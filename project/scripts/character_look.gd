@@ -71,6 +71,22 @@ static func _tex(path: String) -> Texture2D:
         _tex_cache[path] = load(path)
     return _tex_cache[path]
 
+## v1.1.0 loading-screen warm-up: soldier + LOD scenes and the
+## look textures, so first spawn does not pay resource loading.
+## (Body LOD merges are per-look-signature and stay at spawn;
+## measured in the v1.1.0 round report.)
+static func prewarm_resources() -> void:
+    load("res://assets/models_v03/soldier_realistic.glb")
+    load("res://assets/models_v10/soldier_realistic_lod1.glb")
+    load("res://assets/models_v10/soldier_realistic_lod2.glb")
+    for path in CAMO.values():
+        _tex(path)
+    _tex("res://assets/textures/skin.jpg")
+    _tex("res://assets/models_v03/skin_paint.png")
+    _tex("res://assets/textures/cloth_folds_normal.png")
+    _tex("res://assets/textures/skin_normal.png")
+    _tex("res://assets/textures/hair_strands.jpg")
+
 static func _mat(albedo: Color, rough: float, tex: Texture2D = null,
         uv_scale := 2.2, metallic := 0.0, normal_tex: Texture2D = null,
         normal_scale := 0.7) -> StandardMaterial3D:
@@ -243,10 +259,10 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
     var mats := {
         # uniform jacket + trousers: camo fabric, desaturated toward the
         # muted PUBG palette, folds/seams/weave normal detail
-        "Character_Main": _mat(Color(0.78, 0.80, 0.74), 0.94, camo, 2.2, 0.0, cloth_n, 0.85),
-        "Pants": _mat(Color(0.66, 0.68, 0.63), 0.95, camo, 2.2, 0.0, cloth_n, 0.85),
+        "Character_Main": _mat(Color(0.72, 0.74, 0.68), 0.96, camo, 3.1, 0.0, cloth_n, 1.25),
+        "Pants": _mat(Color(0.60, 0.62, 0.57), 0.96, camo, 3.1, 0.0, cloth_n, 1.25),
         # skin: warm realistic tone, slight sheen, pore detail
-        "Skin": _mat(Color(0.88, 0.73, 0.61), 0.62, skin_tex, 1.0, 0.0, skin_n, 0.45),
+        "Skin": _mat(Color(0.84, 0.66, 0.52), 0.58, skin_tex, 1.6, 0.0, skin_n, 0.8),
         # helmet / vest / gear: matte olive-grey polymer & webbing
         "DarkGrey": _mat(Color(0.23, 0.25, 0.22), 0.85, null, 2.0, 0.0, cloth_n, 0.4),
         "Grey": _mat(accent.darkened(0.25), 0.8),
@@ -258,32 +274,32 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "DarkWood": _mat(Color(0.20, 0.15, 0.10), 0.82),
         "Red": _mat(accent.darkened(0.35), 0.8),
         # realistic soldier (CC-BY BAMEN) material names
-        "Soldier_Clothes": _mat(Color(0.80, 0.82, 0.76), 0.94, camo, 2.2, 0.0, cloth_n, 0.85),
-        "Soldier_Fabric": _mat(Color(0.68, 0.70, 0.65), 0.95, camo, 2.2, 0.0, cloth_n, 0.85),
+        "Soldier_Clothes": _mat(Color(0.73, 0.75, 0.69), 0.96, camo, 3.1, 0.0, cloth_n, 1.25),
+        "Soldier_Fabric": _mat(Color(0.61, 0.63, 0.58), 0.96, camo, 3.1, 0.0, cloth_n, 1.25),
         "Soldier_Armor": _mat(Color(0.34, 0.37, 0.30), 0.88, camo, 3.0, 0.0, cloth_n, 0.6),
-        "Soldier_Flesh": _mat(Color(0.98, 0.96, 0.94), 0.60, skin_paint, 1.0, 0.0, skin_n, 0.25),
+        "Soldier_Flesh": _mat(Color(0.93, 0.86, 0.80), 0.56, skin_paint, 1.0, 0.0, skin_n, 0.65),
         # hands/forearms: painted tactical-glove panel of the atlas
-        "Soldier_Skin": _mat(Color(0.98, 0.98, 0.96), 0.62, skin_paint, 1.0, 0.0, skin_n, 0.25),
+        "Soldier_Skin": _mat(Color(0.93, 0.88, 0.83), 0.58, skin_paint, 1.0, 0.0, skin_n, 0.65),
         "Soldier_Iron": _mat(Color(0.29, 0.31, 0.26), 0.80, null, 2.0, 0.12),
         "Soldier_Metal": _mat(Color(0.34, 0.35, 0.33), 0.72, null, 1.0, 0.18),
         "Soldier_Elements": _mat(accent.darkened(0.2), 0.8),
         "Soldier_Shoes": _mat(Color(0.16, 0.13, 0.10), 0.85),
         "Soldier_Boots": _mat(Color(0.13, 0.11, 0.09), 0.85),
         # visor surface is the face itself -> skin, beard/eyes added below
-        "Soldier_Glass": _mat(Color(0.98, 0.96, 0.94), 0.58, skin_paint, 1.0, 0.0, skin_n, 0.25),
+        "Soldier_Glass": _mat(Color(0.93, 0.86, 0.80), 0.55, skin_paint, 1.0, 0.0, skin_n, 0.65),
         # baked Blender beard/hair geometry: strand texture, dark brown
         # (v0.8 darkened — v0.7 read light ginger in close-ups)
-        "Soldier_Beard": _mat(Color(0.55, 0.44, 0.36), 0.96, _tex("res://assets/textures/hair_strands.jpg"), 3.0),
-        "Soldier_Hair": _mat(Color(0.42, 0.35, 0.29), 0.96, _tex("res://assets/textures/hair_strands.jpg"), 3.5),
+        "Soldier_Beard": _mat(Color(0.38, 0.29, 0.22), 0.98, _tex("res://assets/textures/hair_strands.jpg"), 5.0),
+        "Soldier_Hair": _mat(Color(0.30, 0.23, 0.18), 0.98, _tex("res://assets/textures/hair_strands.jpg"), 5.5),
         # v0.8 equip-variant geometry (cap/boonie take the equipped tint)
         "Soldier_Cap": _mat(_helm_tint(lk, Color(0.34, 0.38, 0.30)), 0.94, camo, 2.6, 0.0, cloth_n, 0.6),
         "Soldier_Boonie": _mat(_helm_tint(lk, Color(0.40, 0.42, 0.32)), 0.95, camo, 2.6, 0.0, cloth_n, 0.65),
-        "Soldier_Jacket": _mat(Color(0.62, 0.64, 0.58), 0.95, camo, 2.2, 0.0, cloth_n, 0.85),
+        "Soldier_Jacket": _mat(Color(0.56, 0.58, 0.52), 0.96, camo, 3.1, 0.0, cloth_n, 1.25),
         "Soldier_Tee": _mat(Color(0.23, 0.25, 0.21), 0.96),
         "Soldier_Pad": _mat(Color(0.13, 0.14, 0.12), 0.72),
         "Soldier_Glove": _mat(Color(0.16, 0.16, 0.15), 0.85),
         "Soldier_BootTop": _mat(Color(0.06, 0.05, 0.04), 0.82),
-        "Soldier_Forearm": _mat(Color(0.84, 0.68, 0.55), 0.62, skin_tex, 1.4, 0.0, skin_n, 0.4),
+        "Soldier_Forearm": _mat(Color(0.80, 0.62, 0.48), 0.58, skin_tex, 1.8, 0.0, skin_n, 0.8),
         "Soldier_Strap": _mat(Color(0.13, 0.14, 0.12), 0.95),
     }
     # equipped helmet tint on the dome (gold/steel read; default olive)
@@ -428,6 +444,18 @@ static func _helmet_dressing(head: Node3D, camo: Texture2D,
     _part(head, _box(Vector3(0.046, 0.036, 0.030)), Vector3(0, 0.194, 0.114),
         _mat(Color(0.20, 0.21, 0.20), 0.45, null, 1.0, 0.55),
         Vector3.ONE, Vector3(0.35, 0, 0))
+    # v1.1: side accessory rails + ear covers so the dome reads as a
+    # ballistic helmet, not a smooth cap (PUBG Lv2/3 silhouette)
+    var rail_mat := _mat(Color(0.16, 0.17, 0.15), 0.6, null, 2.0, 0.25, cloth_n, 0.4)
+    for side in [-1.0, 1.0]:
+        _part(head, _box(Vector3(0.018, 0.030, 0.150)),
+            Vector3(side * 0.112, 0.168, 0.010), rail_mat,
+            Vector3.ONE, Vector3(0.06, 0, side * 0.10))
+        _part(head, _box(Vector3(0.020, 0.085, 0.105)),
+            Vector3(side * 0.108, 0.105, 0.005), rail_mat,
+            Vector3.ONE, Vector3(0, 0, side * 0.06))
+        _part(head, _box(Vector3(0.014, 0.022, 0.060)),
+            Vector3(side * 0.118, 0.190, -0.045), rail_mat)
 
 static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
         backpack_color: Color, lk := {}) -> Dictionary:
@@ -477,16 +505,49 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
                 Vector3(side * 0.105, 0.058, 0.060),
                 _mat(Color(0.14, 0.15, 0.13), 0.9, null, 2.0, 0.0, cloth_n, 0.4),
                 Vector3.ONE, Vector3(0.10, 0, side * 0.05))
+    # v1.1 beard shape: darker tapered cheek/jaw wedges over the baked
+    # beard so it reads as a shaped beard with a jaw line, not a blob;
+    # sideburn strips connect beard to helmet edge.
+    if String(lk.get("beard_style", "full")) != "clean":
+        var beard_mat := _mat(Color(0.20, 0.15, 0.11), 0.98,
+            _tex("res://assets/textures/hair_strands.jpg"), 5.0)
+        for side in [-1.0, 1.0]:
+            _part(head, _box(Vector3(0.030, 0.110, 0.070)),
+                Vector3(side * 0.082, 0.045, 0.075), beard_mat, Vector3.ONE,
+                Vector3(0.10, side * 0.35, side * 0.12))
+            _part(head, _box(Vector3(0.018, 0.075, 0.040)),
+                Vector3(side * 0.096, 0.110, 0.045), beard_mat, Vector3.ONE,
+                Vector3(0, side * 0.2, side * 0.05))
+        _part(head, _box(Vector3(0.085, 0.055, 0.035)),
+            Vector3(0, -0.012, 0.098), beard_mat, Vector3.ONE, Vector3(0.35, 0, 0))
     # helmet dressing: camo band + NVG mount (dome/visor only, v0.8)
     if helm_style in ["dome", "visor"]:
         _helmet_dressing(head, camo, cloth_n)
     if helm_style == "visor":
-        var visor_mat := _mat(Color(0.35, 0.70, 0.85, 0.55), 0.15)
-        visor_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-        visor_mat.metallic = 0.35
-        _part(head, _box(Vector3(0.185, 0.072, 0.022)),
-            Vector3(0, 0.128, 0.148), visor_mat, Vector3.ONE,
-            Vector3(0.16, 0, 0))
+        # v1.1: was one pale-blue slab = VR headset. Now ballistic
+        # goggles: smoked amber-grey wrap lens in two angled panels,
+        # dark rubber frame rails, nose bridge notch, side straps
+        # running back to the helmet rails.
+        var lens_mat := _mat(Color(0.13, 0.12, 0.10, 0.88), 0.08)
+        lens_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+        lens_mat.metallic = 0.15
+        var frame_mat := _mat(Color(0.10, 0.11, 0.10), 0.85, null, 2.0, 0.0, cloth_n, 0.5)
+        for side in [-1.0, 1.0]:
+            _part(head, _box(Vector3(0.082, 0.052, 0.014)),
+                Vector3(side * 0.046, 0.130, 0.146), lens_mat, Vector3.ONE,
+                Vector3(0.14, side * -0.38, 0))
+            _part(head, _box(Vector3(0.090, 0.016, 0.020)),
+                Vector3(side * 0.047, 0.160, 0.142), frame_mat, Vector3.ONE,
+                Vector3(0.14, side * -0.38, 0))
+            _part(head, _box(Vector3(0.078, 0.013, 0.018)),
+                Vector3(side * 0.050, 0.101, 0.140), frame_mat, Vector3.ONE,
+                Vector3(0.14, side * -0.38, side * 0.10))
+            # strap from frame corner back along the helmet side
+            _part(head, _box(Vector3(0.016, 0.034, 0.170)),
+                Vector3(side * 0.104, 0.140, 0.055), frame_mat, Vector3.ONE,
+                Vector3(0, side * 0.10, 0))
+        _part(head, _box(Vector3(0.026, 0.018, 0.018)),
+            Vector3(0, 0.152, 0.152), frame_mat, Vector3.ONE, Vector3(0.14, 0, 0))
     # --- vest front: mag pouches, admin pouch, radio + antenna (Spine2)
     var pack_base := backpack_color if backpack_color.a > 0.0 else accent
     var pouch_mat := _mat(Color(0.37, 0.41, 0.33).lerp(_muted(pack_base), 0.25), 0.94, camo, 3.2, 0.0, cloth_n, 0.7)
@@ -580,10 +641,54 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
                                 pack_mats[src.resource_name])
                 for c in pn.get_children():
                     pstack.append(c)
+            # v1.1: GLB packs read as a flat slab from behind (TPP).
+            # Narrow/taper the silhouette and dress the rear face with
+            # MOLLE rows, vertical compression straps and a patch,
+            # placed from the model's own AABB so every variant fits.
+            pnode.scale = Vector3(0.90, 1.03, 0.92)
+            var rear := AABB()
+            var first := true
+            var astack: Array = [pnode]
+            while not astack.is_empty():
+                var an: Node = astack.pop_back()
+                if an is MeshInstance3D and (an as MeshInstance3D).mesh:
+                    var ab: AABB = (an as MeshInstance3D).get_aabb()
+                    rear = ab if first else rear.merge(ab)
+                    first = false
+                for c2 in an.get_children():
+                    astack.append(c2)
+            if not first:
+                var rz := rear.position.z * 0.92 - 0.012
+                var rw := rear.size.x * 0.90
+                var rcy := rear.position.y + rear.size.y * 0.5
+                for i in range(4):
+                    _part(pack, _box(Vector3(rw * 0.78, 0.026, 0.014)),
+                        Vector3(0, rcy - rear.size.y * 0.30 + float(i) * rear.size.y * 0.17, rz),
+                        strap_mat)
+                for side in [-1.0, 1.0]:
+                    _part(pack, _box(Vector3(0.038, rear.size.y * 0.82, 0.014)),
+                        Vector3(side * rw * 0.30, rcy, rz - 0.004), strap_mat)
+                    _part(pack, _box(Vector3(0.055, 0.075, 0.030)),
+                        Vector3(side * rw * 0.30, rcy - rear.size.y * 0.34, rz - 0.008),
+                        _mat(Color(0.30, 0.31, 0.30), 0.45, null, 1.0, 0.6))
+                _part(pack, _box(Vector3(0.110, 0.065, 0.016)),
+                    Vector3(0, rcy + rear.size.y * 0.36, rz),
+                    _mat(_muted(pack_base, 0.85, 1.0), 0.9, camo, 3.0, 0.0, cloth_n, 0.6))
             gear["sway"].append([pnode, 0.45, 70.0, 0.7])
             return gear
-    _part(pack, _sphere(20, 12), Vector3.ZERO, pack_mat, Vector3(0.375, 0.46, 0.21))
-    var pack_flap := _part(pack, _box(Vector3(0.38, 0.14, 0.23)), Vector3(0, 0.185, -0.01), flap_mat)
+    # v1.1 tapered body: wide low volume + narrower shoulders, so the
+    # rear silhouette is a rucksack, not a slab
+    _part(pack, _sphere(20, 12), Vector3(0, -0.07, 0), pack_mat, Vector3(0.39, 0.40, 0.22))
+    _part(pack, _sphere(18, 12), Vector3(0, 0.13, 0.01), pack_mat, Vector3(0.33, 0.30, 0.19))
+    var pack_flap := _part(pack, _box(Vector3(0.36, 0.13, 0.22)), Vector3(0, 0.20, -0.02),
+        flap_mat, Vector3.ONE, Vector3(-0.18, 0, 0))
+    # grab handle + MOLLE rows + morale patch on the rear face
+    _part(pack, _box(Vector3(0.13, 0.025, 0.035)), Vector3(0, 0.295, -0.03), strap_mat)
+    for i in range(3):
+        _part(pack, _box(Vector3(0.27, 0.026, 0.014)),
+            Vector3(0, -0.20 + float(i) * 0.085, -0.185), strap_mat)
+    _part(pack, _box(Vector3(0.105, 0.062, 0.016)), Vector3(0, 0.11, -0.178),
+        _mat(_muted(pack_base, 0.85, 1.0), 0.9, camo, 3.0, 0.0, cloth_n, 0.6))
     gear["sway"].append([pack_flap, 0.65, 75.0, 0.2])
     var rear_pouch := _part(pack, _box(Vector3(0.25, 0.24, 0.08)), Vector3(0, -0.06, -0.13), pouch_mat)
     gear["sway"].append([rear_pouch, 0.9, 70.0, 1.1])
@@ -768,6 +873,12 @@ static func merge_parts(parts: Array, snap := 0.35) -> MeshInstance3D:
 ## so the 25% body / flat-tint surfaces are not readable as a downgrade.
 const LOD1_BEGIN := 7.0
 const LOD2_BEGIN := 16.0
+# v1.1.0 pop mitigation (player.gd drives body+gun LODs manually):
+# switch up/down thresholds sit LOD_HYSTERESIS either side of the
+# centres above, per-player jitter +-0.8 m spreads squad switches,
+# and the switch crossfades over LOD_FADE_TIME seconds.
+const LOD_HYSTERESIS := 0.7
+const LOD_FADE_TIME := 0.22
 static var _lod_mesh_cache := {}
 
 ## Collapse every visible skinned mesh (main body + equip variants:
@@ -933,8 +1044,8 @@ static func _add_body_lods(inst: Node, lk: Dictionary, mats: Dictionary,
                 "PerfMergedBodyLOD" + str(level), level == 2)
             if merged != null:
                 mesh = merged.mesh as ArrayMesh
-                if _lod_mesh_cache.size() > 24:
-                    _lod_mesh_cache.clear()
+                while _lod_mesh_cache.size() >= 32:
+                    _lod_mesh_cache.erase(_lod_mesh_cache.keys()[0])
                 _lod_mesh_cache[key] = mesh
             lod_inst.free()
             if mesh == null:

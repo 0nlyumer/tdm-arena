@@ -790,17 +790,31 @@ func _start_with_loading(mode: String, target: int) -> void:
 	_loading_tip.text = TIPS[randi() % TIPS.size()]
 	var stages := ["Map load ho raha hai…", "Weapons taiyaar…", "Bots position le rahe hain…", "Match shuru!"]
 	_loading_status.text = stages[0]
-	var tw := create_tween()
+	# v1.1.0 spawn-hitch fix (loading hook only): pre-merge every
+	# weapon+selection gun cache here, chunked one gun per frame so
+	# the bar keeps moving, instead of inside the match-start frame.
+	var host := Node3D.new()
+	add_child(host)
+	var jobs := Player.prewarm_jobs()
+	var per_stage := int(ceil(float(jobs.size()) / stages.size()))
 	for i in range(stages.size()):
-		var stage: String = stages[i]
-		tw.tween_callback(func():
-			_loading_status.text = stage
-			Sfx.play_ui("countdown_tick", -11.0))
+		_loading_status.text = stages[i]
+		Sfx.play_ui("countdown_tick", -11.0)
+		if i == 0:
+			MapBuilder.prewarm_materials()
+			CharacterLook.prewarm_resources()
+		for j in range(per_stage):
+			var idx := i * per_stage + j
+			if idx < jobs.size():
+				Player.prewarm_one(host, jobs[idx][0], jobs[idx][1])
+				await get_tree().process_frame
+		var tw := create_tween()
 		tw.tween_property(_loading_bar, "value", float(i + 1) * 25.0, 0.38)
-	tw.tween_callback(func():
-		Sfx.play_ui("countdown_go", -8.0)
-		_starting = false
-		main_ref.start_match(mode))
+		await tw.finished
+	host.queue_free()
+	Sfx.play_ui("countdown_go", -8.0)
+	_starting = false
+	main_ref.start_match(mode)
 
 func _build_searching() -> void:
 	_searching = Control.new()

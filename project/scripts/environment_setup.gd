@@ -87,7 +87,7 @@ func build() -> void:
     env.background_energy_multiplier = 1.0
     # Hemisphere-style ambient from the sky itself (blue above, warm ground).
     env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-    env.ambient_light_sky_contribution = 0.70
+    env.ambient_light_sky_contribution = 0.52  # v1.1: 0.70 washed ground blue
     env.ambient_light_color = Color(0.62, 0.68, 0.78)
     env.ambient_light_energy = 0.30
     env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
@@ -101,11 +101,11 @@ func build() -> void:
     # Film tonemap + gentle glow (both supported in Compatibility).
     env.tonemap_mode = Environment.TONE_MAPPER_ACES
     env.tonemap_exposure = 1.02
-    env.tonemap_white = 1.0
+    env.tonemap_white = 1.18  # v1.1 highlight rolloff, roofs stop clipping
     env.glow_enabled = true
     env.glow_intensity = 0.45
     env.glow_strength = 0.85
-    env.glow_bloom = 0.04
+    env.glow_bloom = 0.02
     env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
     env.adjustment_enabled = true
     world_env = WorldEnvironment.new()
@@ -158,11 +158,11 @@ func apply_settings() -> void:
     # the backdrop skyline/hills sit in haze instead of reading as flat
     # cut-outs; far end of the 72 m arena gets only a light veil.
     var cfg: Array = [
-        [0.65, 1024, 40.0, false, 0.0030, Sky.RADIANCE_SIZE_64, 0.27, 1.20, 1.2, 0.25],
-        [0.85, 2048, 45.0, false, 0.0021, Sky.RADIANCE_SIZE_128, 0.30, 1.28, 1.9, 0.22],
-        [1.00, 4096, 80.0, true, 0.0017, Sky.RADIANCE_SIZE_256, 0.32, 1.36, 2.3, 0.15],
-        [1.00, 4096, 100.0, true, 0.0014, Sky.RADIANCE_SIZE_512, 0.34, 1.43, 2.7, 0.12],
-        [1.00, 8192, 120.0, true, 0.0012, Sky.RADIANCE_SIZE_512, 0.35, 1.49, 3.1, 0.12],
+        [0.65, 1024, 40.0, false, 0.0030, Sky.RADIANCE_SIZE_64, 0.25, 1.12, 1.2, 0.25],
+        [0.85, 2048, 45.0, false, 0.0021, Sky.RADIANCE_SIZE_128, 0.28, 1.20, 1.9, 0.22],
+        [1.00, 4096, 80.0, true, 0.0017, Sky.RADIANCE_SIZE_256, 0.30, 1.27, 2.3, 0.15],
+        [1.00, 4096, 100.0, true, 0.0014, Sky.RADIANCE_SIZE_512, 0.32, 1.33, 2.7, 0.12],
+        [1.00, 8192, 120.0, true, 0.0012, Sky.RADIANCE_SIZE_512, 0.33, 1.38, 3.1, 0.12],
     ][ti]
 
     if vp:
@@ -224,7 +224,7 @@ func apply_settings() -> void:
     env.ambient_light_energy = cfg[6]
     if env.sky:
         env.sky.radiance_size = cfg[5]
-    env.tonemap_exposure = 1.06 if ti >= 3 else 1.02
+    env.tonemap_exposure = 1.01 if ti >= 3 else 1.0
 
     # Interior / accent lights declare the minimum tier they need via meta.
     for n in (get_tree().get_nodes_in_group("gfx_tier_light") if is_inside_tree() else []):

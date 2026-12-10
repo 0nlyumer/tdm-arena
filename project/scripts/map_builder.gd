@@ -168,7 +168,7 @@ static func _label(parent: Node3D, text: String, pos: Vector3, rot_y: float,
     l.outline_modulate = Color(0.05, 0.06, 0.08, 0.85)
     l.position = pos
     l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    l.visibility_range_end = 36.0  # v0.9.0: 56 Label3Ds, cull sooner
+    l.visibility_range_end = 36.0 if height_m >= 0.4 else 24.0  # v1.1.0: small fleet numbers cull sooner
     l.double_sided = false  # no reversed text through doorways
     if flat:
         l.rotation_degrees = Vector3(-90, 0, rad_to_deg(rot_y))
@@ -202,19 +202,19 @@ static func _mm_flush(parent: Node3D) -> void:
     trunk.material = _mm_mat(_mat(Color(0.36, 0.27, 0.19)))
     defs["tree_trunk"] = trunk
     var crown := CylinderMesh.new(); crown.top_radius = 0.05; crown.bottom_radius = 1.7
-    crown.height = 4.6; crown.radial_segments = 10
+    crown.height = 4.6; crown.radial_segments = 7
     crown.material = _mm_mat(_mat(Color(0.24, 0.38, 0.22)))
     defs["tree_crown"] = crown
     var bag := SphereMesh.new(); bag.radius = 0.5; bag.height = 1.0
-    bag.radial_segments = 12; bag.rings = 8
+    bag.radial_segments = 10; bag.rings = 6
     bag.material = _mm_mat(_tex_mat("sandbag", Color(0.62, 0.64, 0.48), 0.95))
     defs["sandbag"] = bag
     var tire := TorusMesh.new(); tire.inner_radius = 0.20; tire.outer_radius = 0.40
-    tire.rings = 20; tire.ring_segments = 10
+    tire.rings = 16; tire.ring_segments = 8
     tire.material = _mm_mat(_mat(Color(0.09, 0.09, 0.10), 0.95))
     defs["tire"] = tire
     var barrel := CylinderMesh.new(); barrel.top_radius = 0.45; barrel.bottom_radius = 0.45
-    barrel.height = 1.1; barrel.radial_segments = 20
+    barrel.height = 1.1; barrel.radial_segments = 14
     barrel.material = _mm_mat(_tex_mat("barrel", Color.WHITE, 0.55, 0.55))
     defs["barrel"] = barrel
     var crate := BoxMesh.new(); crate.size = Vector3.ONE
@@ -227,7 +227,7 @@ static func _mm_flush(parent: Node3D) -> void:
     crate.material = _mm_mat(crate_mat)
     defs["crate"] = crate
     var cone := CylinderMesh.new(); cone.top_radius = 0.035; cone.bottom_radius = 0.17
-    cone.height = 0.56; cone.radial_segments = 14
+    cone.height = 0.56; cone.radial_segments = 10
     cone.material = _mm_mat(_tex_mat("cone", Color.WHITE, 0.7, 0.0, Vector3(2, 1, 1)))
     defs["cone"] = cone
     var cone_base := BoxMesh.new(); cone_base.size = Vector3(0.40, 0.045, 0.40)
@@ -250,7 +250,7 @@ static func _mm_flush(parent: Node3D) -> void:
     streak.material = _mm_alpha_mat("rust_streak.png")
     defs["streak"] = streak
     var crown2 := CylinderMesh.new(); crown2.top_radius = 0.04; crown2.bottom_radius = 1.15
-    crown2.height = 3.0; crown2.radial_segments = 9
+    crown2.height = 3.0; crown2.radial_segments = 7
     crown2.material = _mm_mat(_mat(Color(0.27, 0.42, 0.24)))
     defs["tree_crown2"] = crown2
 
@@ -315,7 +315,7 @@ static func _combined_aabb(node: Node, xf: Transform3D) -> AABB:
             stack.append([c, ct])
     return result
 
-static func add_model(parent: Node3D, path: String, pos: Vector3, target_size: Vector3, rot_y := 0.0, collide := true, tint := Color(0, 0, 0, 0)) -> Node3D:
+static func add_model(parent: Node3D, path: String, pos: Vector3, target_size: Vector3, rot_y := 0.0, collide := true, tint := Color(0, 0, 0, 0), vis_begin := 0.0, vis_end := 48.0) -> Node3D:
     var packed = load(path)
     if packed == null:
         add_box(parent, pos + Vector3(0, target_size.y / 2.0, 0), target_size, Color(0.5, 0.35, 0.2), rot_y, collide)
@@ -341,7 +341,8 @@ static func add_model(parent: Node3D, path: String, pos: Vector3, target_size: V
     while not mstack.is_empty():
         var mn: Node = mstack.pop_back()
         if mn is MeshInstance3D:
-            (mn as MeshInstance3D).visibility_range_end = 48.0
+            (mn as MeshInstance3D).visibility_range_begin = vis_begin
+            (mn as MeshInstance3D).visibility_range_end = vis_end
             (mn as MeshInstance3D).cast_shadow = \
                 GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         for c in mn.get_children():
@@ -349,6 +350,80 @@ static func add_model(parent: Node3D, path: String, pos: Vector3, target_size: V
     if collide:
         _collide(parent, pos + Vector3(0, target_size.y / 2.0, 0), target_size, rot_y)
     return inst
+
+## v1.1.0: point a decimated copy's surfaces at the original model's
+## materials (matched by name). The LOD GLBs ship without textures
+## (APK dedupe), so this is what keeps rack guns / props textured
+## with the single LOD0 texture set. Cached per source path.
+static var _src_mat_cache := {}
+static func _remap_materials(inst: Node, src_path: String) -> void:
+    if inst == null:
+        return
+    if not _src_mat_cache.has(src_path):
+        var map := {}
+        var packed = load(src_path)
+        if packed:
+            var src: Node = packed.instantiate()
+            var stack: Array = [src]
+            while not stack.is_empty():
+                var n: Node = stack.pop_back()
+                if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+                    var mi := n as MeshInstance3D
+                    for s in range(mi.mesh.get_surface_count()):
+                        var mat := mi.mesh.surface_get_material(s)
+                        if mat is StandardMaterial3D \
+                                and mat.resource_name != "" \
+                                and not map.has(mat.resource_name):
+                            map[mat.resource_name] = mat
+                for c in n.get_children():
+                    stack.append(c)
+            src.free()
+        _src_mat_cache[src_path] = map
+    var mats: Dictionary = _src_mat_cache[src_path]
+    if mats.is_empty():
+        return
+    var stack2: Array = [inst]
+    while not stack2.is_empty():
+        var n2: Node = stack2.pop_back()
+        if n2 is MeshInstance3D and (n2 as MeshInstance3D).mesh:
+            var mi2 := n2 as MeshInstance3D
+            for s2 in range(mi2.mesh.get_surface_count()):
+                var mat2 := mi2.mesh.surface_get_material(s2)
+                if mat2 is StandardMaterial3D \
+                        and mats.has(mat2.resource_name):
+                    mi2.set_surface_override_material(s2,
+                        mats[mat2.resource_name])
+        for c2 in n2.get_children():
+            stack2.append(c2)
+
+## v1.1.0 rack display gun: LOD1 inside/near the hut, LOD2 beyond
+## 15 m (merged buckets carry the ranges; see _merge_static). The
+## full-detail rack set was 131k tris per hut (AK alone 82k) drawn
+## in almost every view; LOD1 is 41k, LOD2 22k per hut.
+static func _add_rack_gun(parent: Node3D, lod0_path: String,
+        pos: Vector3, rot_y: float) -> void:
+    for spec in [[1, 0.0, 15.0], [2, 15.0, 48.0]]:
+        var lod_path := lod0_path.replace("models_v03/", "models_v10/") \
+            .replace(".glb", "_lod%d.glb" % spec[0])
+        var inst := add_model(parent, lod_path, pos,
+            Vector3(1.55, 0.50, 0.24), rot_y, false,
+            Color(0, 0, 0, 0), spec[1], spec[2])
+        _remap_materials(inst, lod0_path)
+
+## v1.1.0 loading-screen warm-up: source-material maps for rack
+## guns + decimated props (first map build otherwise pays the
+## LOD0/prop resource loads inside the match-start frame).
+static func prewarm_materials() -> void:
+    var dummy := Node3D.new()
+    for path in ["gun_m4a1_world", "gun_ak47_world", "gun_mp5_world",
+            "gun_bolt_rifle_ph", "gun_shotgun_world", "gun_scarl_world",
+            "prop_military_crate", "prop_wooden_crate",
+            "prop_concrete_barrier", "prop_generator", "prop_forklift",
+            "prop_barrel_rusty", "prop_barrel_03", "prop_jerrycan_green",
+            "prop_propane_tank", "prop_tyre", "prop_ammo_box",
+            "prop_traffic_cone", "prop_grass_tuft"]:
+        _remap_materials(dummy, "res://assets/models_v03/" + path + ".glb")
+    dummy.free()
 
 static func _apply_tint(node: Node, tint: Color) -> void:
     if node is MeshInstance3D:
@@ -415,9 +490,13 @@ static func _merge_static(parent: Node3D) -> void:
                         # prims for -14 draws - not worth it); tiny
                         # grass/small dressing merges globally instead
                         if mi.visibility_range_end >= 55.0:
-                            group = "glb|%.0f" % mi.visibility_range_end
+                            group = "glb|%.0f-%.0f" % [
+                                mi.visibility_range_begin,
+                                mi.visibility_range_end]
                         else:
-                            group = "glb%d|%.0f" % [0 if xf.origin.x < 0.0 else 1,
+                            group = "glb%d|%.0f-%.0f" % [
+                                0 if xf.origin.x < 0.0 else 1,
+                                mi.visibility_range_begin,
                                 mi.visibility_range_end]
                     for surf in range(mats.size()):
                         _merge_add(buckets, mi, xf, mats[surf], surf, group)
@@ -431,6 +510,16 @@ static func _merge_static(parent: Node3D) -> void:
     var idx := 0
     for key in buckets:
         var b: Dictionary = buckets[key]
+        # v1.1.0: GLB buckets sit at their AABB centre (verts shifted)
+        # so visibility-range culling measures from the geometry, not
+        # the map origin - rack LOD / grass / small-prop ranges were
+        # effectively dead before (camera is never 48 m from origin).
+        var centre := Vector3.ZERO
+        if b.has("mn"):
+            centre = (b["mn"] + b["mx"]) * 0.5
+            var shifted: Array = b["verts"]
+            for vi in range(shifted.size()):
+                shifted[vi] = shifted[vi] - centre
         var arrays := []
         arrays.resize(Mesh.ARRAY_MAX)
         arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array(b["verts"])
@@ -447,6 +536,8 @@ static func _merge_static(parent: Node3D) -> void:
         idx += 1
         mi.mesh = mesh
         mi.cast_shadow = b["shadow"]
+        mi.position = centre
+        mi.visibility_range_begin = b.get("vis_begin", 0.0)
         mi.visibility_range_end = b["vis_range"]
         parent.add_child(mi)
     print("[MAP] merged ", originals.size(), " static meshes into ",
@@ -482,9 +573,13 @@ static func _merge_add(buckets: Dictionary, mi: MeshInstance3D,
         mat.albedo_color = Color.WHITE  # tint baked into vertex colours
         mat.vertex_color_use_as_albedo = true
         buckets[key] = {"mat": mat, "shadow": shadow,
+            "vis_begin": mi.visibility_range_begin if group != "prim" else 0.0,
             "vis_range": mi.visibility_range_end if group != "prim" else 0.0,
             "verts": [], "normals": [], "tangents": [], "uvs": [],
             "colors": [], "indices": []}
+        if group != "prim":
+            buckets[key]["mn"] = Vector3.INF
+            buckets[key]["mx"] = -Vector3.INF
     var b: Dictionary = buckets[key]
     var arrays: Array = (mi.mesh as PrimitiveMesh).get_mesh_arrays() \
         if mi.mesh is PrimitiveMesh else \
@@ -504,6 +599,10 @@ static func _merge_add(buckets: Dictionary, mi: MeshInstance3D,
     var nmat := xf.basis.inverse().transposed()
     var uv_scale := Vector2(sm.uv1_scale.x, sm.uv1_scale.y)
     var uv_off := Vector2(sm.uv1_offset.x, sm.uv1_offset.y)
+    if b.has("mn"):
+        # bucket bounds from source AABBs (per surface, not per vert)
+        b["mn"] = (b["mn"] as Vector3).min(aabb.position)
+        b["mx"] = (b["mx"] as Vector3).max(aabb.position + aabb.size)
     for i in range(verts.size()):
         (b["verts"] as Array).append(xf * verts[i])
         (b["normals"] as Array).append(
@@ -621,13 +720,13 @@ static func _sandbag_wall(parent: Node3D, centre: Vector3, length: float, rot_y:
 static func _container(parent: Node3D, pos: Vector3, size: Vector3, colour: Color,
         door_dir := 1.0) -> void:
     var centre := pos + Vector3(0, size.y / 2.0, 0)
-    add_tex_box(parent, centre, size, "container_side", colour, 0, true, 0.30, 0.52, 0.55,
+    add_tex_box(parent, centre, size, "container_side", colour, 0, true, 0.30, 0.64, 0.16,
         Vector3(size.x * 0.30, 1.0, 1.0))
     var dark := colour.darkened(0.35)
     # door end (thin panel proud of the body)
     add_tex_box(parent, Vector3(pos.x + door_dir * (size.x / 2.0 + 0.03), centre.y, pos.z),
         Vector3(0.07, size.y - 0.12, size.z - 0.12), "container_door", colour, 0,
-        true, 0.4, 0.5, 0.55, Vector3(1, 1, 1))
+        true, 0.4, 0.62, 0.16, Vector3(1, 1, 1))
     # corner posts + top rails
     for sx in [-1, 1]:
         for sz in [-1, 1]:
@@ -636,9 +735,11 @@ static func _container(parent: Node3D, pos: Vector3, size: Vector3, colour: Colo
     for sz in [-1, 1]:
         add_box(parent, Vector3(pos.x, pos.y + size.y - 0.07, pos.z + sz * (size.z / 2.0 - 0.06)),
             Vector3(size.x, 0.14, 0.12), dark, 0, false)
+    # v1.1 roof panel: was darkened(0.12)+metallic 0.5 = cream blow-out
+    # in sun; real container roofs are dull, darker than the walls
     add_tex_box(parent, Vector3(pos.x, pos.y + size.y + 0.03, pos.z),
-        Vector3(size.x - 0.1, 0.07, size.z - 0.1), "corrugated", colour.darkened(0.12),
-        0, false, 0.3, 0.6, 0.5)
+        Vector3(size.x - 0.1, 0.07, size.z - 0.1), "corrugated", colour.darkened(0.34),
+        0, false, 0.3, 0.74, 0.10)
     # v0.6.0: original fleet numbers, rust weep streaks, chamfered top
     # edges and a fake-AO grime strip grounding the box (footprint same).
     var fleet := "DY %d" % (2100 + int(absf(pos.x * 13.0 + pos.z * 7.0 + pos.y * 31.0)) % 800)
@@ -654,7 +755,7 @@ static func _container(parent: Node3D, pos: Vector3, size: Vector3, colour: Colo
                 Vector3(0, 0 if sz > 0 else PI, 0), Vector3(0.42, 1.5, 1),
                 Color(1, 1, 1, 0.8))
         _bevel(parent, Vector3(pos.x, pos.y + size.y - 0.02, pos.z + sz * (size.z / 2 - 0.02)),
-            size.x - 0.1, 0, colour.lightened(0.22))
+            size.x - 0.1, 0, colour.darkened(0.08))
         if pos.y < 0.1:
             _mm_add("ao_strip", Vector3(pos.x, 0.30, pos.z + sz * (size.z / 2 + 0.03)),
                 Vector3(0, 0 if sz > 0 else PI, 0), Vector3(size.x, 0.6, 1),
@@ -681,7 +782,7 @@ static func _carriage(parent: Node3D, pos: Vector3, colour: Color) -> void:
             Vector3(11.9, 0.20, 0.05), Color(0.92, 0.72, 0.16), 0, false)
     # curved roof (half-cylinder), underframe, bogies
     var roof := add_cyl(parent, Vector3(pos.x, pos.y + size.y - 0.28, pos.z), 1.32, 11.9,
-        _tex_mat("roof_metal", Color(0.85, 0.86, 0.88), 0.55, 0.6, Vector3(4, 1, 1)),
+        _tex_mat("roof_metal", Color(0.52, 0.54, 0.57), 0.72, 0.14, Vector3(4, 1, 1)),
         Vector3(0, 0, PI / 2), false, 24)
     roof.scale = Vector3(0.42, 1, 1)  # local X maps to world Y after rotZ
     add_box(parent, Vector3(pos.x, pos.y + 0.12, pos.z), Vector3(11.4, 0.28, 2.1),
@@ -769,7 +870,7 @@ static func _light_shaft(parent: Node3D, pos: Vector3, tilt: float) -> void:
         _shaft_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
         _shaft_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
         _shaft_mat.albedo_texture = load(TEX + "fx_soft.png")
-        _shaft_mat.albedo_color = Color(1.0, 0.92, 0.74, 0.10)
+        _shaft_mat.albedo_color = Color(1.0, 0.92, 0.74, 0.15)
         _shaft_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
         _shaft_mat.disable_fog = true
     var mi := MeshInstance3D.new()
@@ -828,7 +929,7 @@ static func _hanging_lamp(parent: Node3D, pos: Vector3, with_light: bool, min_ti
 static func build(parent: Node3D) -> Dictionary:
     _mm.clear()
     _mat_cache.clear()
-    var concrete_tint := Color(0.89, 0.86, 0.80)
+    var concrete_tint := Color(0.72, 0.70, 0.66)  # v1.1 was pale blue-white in sun
 
     # ---- sky / sun / fog / tiers ----------------------------------------
     EnvironmentSetup.install(parent)
@@ -842,17 +943,17 @@ static func build(parent: Node3D) -> Dictionary:
     # asphalt driving lanes
     for z in [-14.0, 0.0, 14.0]:
         add_tex_box(parent, Vector3(0, 0.015, z), Vector3(W - 4, 0.03, 4.6), "asphalt",
-            Color(0.92, 0.92, 0.94), 0, false, 0.25, 0.95, 0, Vector3(20, 1.4, 1))
+            Color(0.74, 0.74, 0.75), 0, false, 0.25, 0.97, 0, Vector3(20, 1.4, 1))
         # dashed centre line + solid edge lines
         for i in range(16):
             var x := -33.75 + i * 4.5
             if absf(x) < 9.0 and z == 0.0:
                 continue  # warehouse footprint
             _mm_add("dash", Vector3(x, 0.045, z), Vector3.ZERO, Vector3.ONE,
-                Color(0.95, 0.80, 0.30) if z == 0.0 else Color(0.92, 0.92, 0.90))
+                Color(0.78, 0.64, 0.24) if z == 0.0 else Color(0.72, 0.72, 0.70))
         for ez in [-2.05, 2.05]:
             add_box(parent, Vector3(0, 0.04, z + ez), Vector3(W - 6, 0.02, 0.16),
-                Color(0.88, 0.88, 0.86), 0, false)
+                Color(0.68, 0.68, 0.66), 0, false)
     # centre line across the yard + centre circle
     add_box(parent, Vector3(0, 0.045, 0), Vector3(0.35, 0.02, D - 6),
         Color(0.92, 0.72, 0.20), 0, false)
@@ -885,18 +986,34 @@ static func build(parent: Node3D) -> Dictionary:
             Vector3(W - 2, 1, 1), Color(0.32, 0.32, 0.31))
     var grng := RandomNumberGenerator.new()
     grng.seed = 60606
-    for i in range(30):  # cracks (yard + warehouse floor)
+    for i in range(48):  # cracks (yard + warehouse floor)
         var cp := Vector3(grng.randf_range(-34, 34), 0.04, grng.randf_range(-21, 21))
         var cs := grng.randf_range(1.3, 3.0)
         _mm_add("crack", cp, Vector3(0, grng.randf() * TAU, 0),
             Vector3(cs, 1, cs), Color(1, 1, 1, grng.randf_range(0.55, 0.9)))
-    for i in range(20):  # oil / dirt splats
+    for i in range(36):  # oil / dirt splats
         var sp := Vector3(grng.randf_range(-34, 34), 0.038, grng.randf_range(-21, 21))
         var ss := grng.randf_range(1.6, 3.8)
         var warm := grng.randf() < 0.5
         _mm_add("splat", sp, Vector3(0, grng.randf() * TAU, 0),
             Vector3(ss, 1, ss * grng.randf_range(0.6, 1.0)),
             Color(0.30, 0.24, 0.18, 0.42) if warm else Color(0.10, 0.10, 0.11, 0.5))
+    # v1.1 ground wear: tyre-polish streaks down each lane + dirt fans
+    # at the warehouse doors / spawn exits (traffic reads on the slab)
+    for lz in [-14.0, 0.0, 14.0]:
+        for i in range(14):
+            var tx := -31.0 + float(i) * 4.7 + grng.randf_range(-0.8, 0.8)
+            if absf(tx) < 9.5 and lz == 0.0:
+                continue
+            _mm_add("splat", Vector3(tx, 0.042, lz + grng.randf_range(-1.1, 1.1)),
+                Vector3(0, grng.randf_range(-0.06, 0.06), 0),
+                Vector3(grng.randf_range(2.6, 4.2), 1, 0.55),
+                Color(0.09, 0.09, 0.10, 0.34))
+    for dp in [Vector3(-9.6, 0, 0), Vector3(9.6, 0, 0), Vector3(0, 0, -8.6),
+            Vector3(0, 0, 8.6), Vector3(-26, 0, 0), Vector3(26, 0, 0)]:
+        _mm_add("splat", dp + Vector3(0, 0.041, 0),
+            Vector3(0, grng.randf() * TAU, 0), Vector3(4.6, 1, 3.4),
+            Color(0.32, 0.26, 0.19, 0.40))
     for i in range(4):  # worn painted bay numbers by the container stacks
         var bsx := -1 if i % 2 == 0 else 1
         var bsz := -1 if i < 2 else 1
@@ -994,7 +1111,7 @@ static func build(parent: Node3D) -> Dictionary:
             [[4.5, 1.8]], "wood_plank", hut_tint, 0.30)
         # roof + team trim + corner posts
         add_tex_box(parent, Vector3(cx, 3.35, 0), Vector3(9.6, 0.3, 13.6), "roof_metal",
-            Color(0.80, 0.82, 0.85), 0, true, 0.35, 0.55, 0.6, Vector3(4.5, 5, 1))
+            Color(0.55, 0.56, 0.58), 0, true, 0.35, 0.72, 0.14, Vector3(4.5, 5, 1))
         add_box(parent, Vector3(inner_x - side * 0.1, 3.05, 0), Vector3(0.18, 0.34, 13.2),
             team_col, 0, false)
         for px in [-4.5, 4.5]:
@@ -1030,9 +1147,9 @@ static func build(parent: Node3D) -> Dictionary:
             add_box(parent, Vector3(outer_x - side * 1.25, 1.86, rz), Vector3(0.5, 0.08, 5.0),
                 team_col, 0, false)
             for k in range(3):
-                add_model(parent, gun_paths[gi % gun_paths.size()],
+                _add_rack_gun(parent, gun_paths[gi % gun_paths.size()],
                     Vector3(outer_x - side * 1.28, 0.62 + (k % 2) * 0.72, rz - 1.6 + k * 1.6),
-                    Vector3(1.55, 0.50, 0.24), side * PI / 2, false)
+                    side * PI / 2)
                 gi += 1
         add_tex_box(parent, Vector3(cx, 0.5, 0), Vector3(3.0, 1.0, 1.6), "wood_plank",
             Color(0.85, 0.78, 0.70), 0, true, 0.5)
@@ -1082,7 +1199,7 @@ static func build(parent: Node3D) -> Dictionary:
             add_cyl(parent, Vector3(px + signf(px) * 0.42, 2.2, pz), 0.07, 4.4,
                 _mat(Color(0.40, 0.42, 0.44), 0.45), Vector3.ZERO, false, 8)  # downpipe
     add_tex_box(parent, Vector3(0, 4.75, 0), Vector3(16.6, 0.3, 14.6), "roof_metal",
-        Color(0.82, 0.84, 0.87), 0, true, 0.3, 0.55, 0.6, Vector3(7, 6, 1))
+        Color(0.54, 0.57, 0.61), 0, true, 0.3, 0.72, 0.14, Vector3(7, 6, 1))
     for s in [-1, 1]:
         add_box(parent, Vector3(0, 5.02, s * 7.18), Vector3(16.6, 0.28, 0.24),
             Color(0.38, 0.40, 0.43), 0, false)
@@ -1103,11 +1220,30 @@ static func build(parent: Node3D) -> Dictionary:
         add_cyl(parent, Vector3(p.x, 5.85, p.y), 0.42, 0.1,
             _mat(Color(0.16, 0.17, 0.18), 0.6), Vector3.ZERO, false, 18)
     # window bands + signs on all four faces
+    # v1.1: near-white tint blew out / read as blank slabs. Darker
+    # sky-reflective glass, steel mullions, a few warm lit panes so
+    # the interior light reads from the lanes.
     for s in [-1, 1]:
         add_tex_box(parent, Vector3(0, 3.75, s * 7.22), Vector3(12.0, 0.95, 0.08),
-            "window", Color(0.92, 0.97, 1.0), 0, false, 0.5, 0.22, 0.45, Vector3(12, 1, 1))
+            "window", Color(0.42, 0.54, 0.64), 0, false, 0.5, 0.16, 0.55, Vector3(12, 1, 1))
         add_tex_box(parent, Vector3(s * 8.22, 3.75, 0), Vector3(0.08, 0.95, 10.0),
-            "window", Color(0.92, 0.97, 1.0), 0, false, 0.5, 0.22, 0.45, Vector3(10, 1, 1))
+            "window", Color(0.42, 0.54, 0.64), 0, false, 0.5, 0.16, 0.55, Vector3(10, 1, 1))
+        for i in range(9):
+            var mx := -6.0 + float(i) * 1.5
+            add_box(parent, Vector3(mx, 3.75, s * 7.28), Vector3(0.09, 1.02, 0.06),
+                Color(0.16, 0.18, 0.20), 0, false)
+            if i % 3 == 1:
+                var lit := add_box(parent, Vector3(mx + 0.75, 3.75, s * 7.27),
+                    Vector3(1.34, 0.82, 0.03), Color(1.0, 0.82, 0.52), 0, false)
+                lit.material_override = _emit_mat(Color(0.82, 0.52, 0.24), 0.16)
+        for i in range(7):
+            var mz := -4.5 + float(i) * 1.5
+            add_box(parent, Vector3(s * 8.28, 3.75, mz), Vector3(0.06, 1.02, 0.09),
+                Color(0.16, 0.18, 0.20), 0, false)
+            if i % 3 == 2:
+                var lit2 := add_box(parent, Vector3(s * 8.27, 3.75, mz + 0.75),
+                    Vector3(0.03, 0.82, 1.34), Color(1.0, 0.82, 0.52), 0, false)
+                lit2.material_override = _emit_mat(Color(0.82, 0.52, 0.24), 0.16)
         _label(parent, "WAREHOUSE 01", Vector3(0, 2.95, s * 7.30),
             0 if s > 0 else PI, 0.62, Color(0.97, 0.82, 0.30))
         _label(parent, "WAREHOUSE 01", Vector3(s * 8.30, 2.95, 0),
@@ -1173,7 +1309,7 @@ static func build(parent: Node3D) -> Dictionary:
     _light_shaft(parent, Vector3(0, 2.75, -5.55), 0.62)
     _light_shaft(parent, Vector3(0, 2.75, 5.55), -0.62)
     for sx in [-6.0, 0.0, 6.0]:  # skylight patches on the floor
-        _floor_glow(parent, Vector3(sx + 0.8, 0.055, 0.6), Vector2(3.2, 8.5), 0.16)
+        _floor_glow(parent, Vector3(sx + 0.8, 0.055, 0.6), Vector2(3.2, 8.5), 0.24)
     for cx2 in [-6.9, 6.9]:  # corner pallet stacks + barrels (clear of doors)
         for cz2 in [-5.7, 5.7]:
             _pallet(parent, Vector3(cx2, 0, cz2), 0.1, 2)
@@ -1283,7 +1419,7 @@ static func build(parent: Node3D) -> Dictionary:
         _wall_with_gaps(parent, Vector3(4.5, 0, cz - sz * 2.25), Vector3(4.5, 0, cz + sz * 2.25),
             2.8, [], "wood_plank", shed_tint, 0.30)
         add_tex_box(parent, Vector3(0, 2.95, cz), Vector3(9.6, 0.25, 5.1), "roof_metal",
-            Color(0.78, 0.74, 0.72), 0, true, 0.35, 0.6, 0.5, Vector3(4, 2, 1))
+            Color(0.54, 0.51, 0.49), 0, true, 0.35, 0.74, 0.12, Vector3(4, 2, 1))
         add_tex_box(parent, Vector3(0, 2.62, cz - sz * 2.37), Vector3(9.4, 0.3, 0.14),
             "corrugated", Color(0.55, 0.36, 0.26), 0, false, 0.4, 0.55, 0.5)
         _label(parent, "NORTH SHED" if sz < 0 else "SOUTH SHED",
@@ -1386,13 +1522,41 @@ static func _backdrop(parent: Node3D) -> void:
             "warehouse_wall", muted[i % 4], -ang + PI / 2, false, 0.12, 0.8, 0.2)
         b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         var roof := add_tex_box(parent, Vector3(p.x, h + 0.4, p.z), Vector3(w + 1, 1.2, 15),
-            "roof_metal", muted[(i + 1) % 4].darkened(0.25), -ang + PI / 2, false, 0.12, 0.7, 0.4)
+            "roof_metal", muted[(i + 1) % 4].darkened(0.42), -ang + PI / 2, false, 0.12, 0.78, 0.10)
         roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         var band := add_tex_box(parent, Vector3(p.x, h * 0.68, p.z) \
                 + Vector3(-cos(ang), 0, -sin(ang)) * 7.1,
             Vector3(w * 0.82, 1.6, 0.15), "window", Color(0.85, 0.90, 0.95),
             -ang + PI / 2, false, 0.5, 0.3, 0.3, Vector3(10, 1, 1))
         band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        # v1.1 backdrop detail: lower window row, pilasters, parapet and
+        # rooftop plant so the skyline is buildings, not blank slabs
+        var face := Vector3(-cos(ang), 0, -sin(ang))
+        var side_v := Vector3(-sin(ang), 0, cos(ang))
+        var band2 := add_tex_box(parent, Vector3(p.x, h * 0.38, p.z) + face * 7.1,
+            Vector3(w * 0.82, 1.3, 0.15), "window", Color(0.55, 0.62, 0.68),
+            -ang + PI / 2, false, 0.5, 0.3, 0.3, Vector3(10, 1, 1))
+        band2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        for k in range(-2, 3):
+            var pil := add_box(parent,
+                Vector3(p.x, h * 0.5 - 0.3, p.z) + face * 7.15 + side_v * (float(k) * w * 0.19),
+                Vector3(0.55, h, 0.3), muted[i % 4].darkened(0.28), -ang + PI / 2, false)
+            pil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        var par := add_box(parent, Vector3(p.x, h + 1.05, p.z) + face * 7.3,
+            Vector3(w + 1, 0.5, 0.4), muted[i % 4].darkened(0.35), -ang + PI / 2, false)
+        par.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        for k in range(2):
+            var plant := add_tex_box(parent,
+                Vector3(p.x, h + 1.6, p.z) + side_v * (float(k) - 0.5) * w * 0.45,
+                Vector3(3.2, 1.6, 2.6), "corrugated", muted[(i + 2) % 4].darkened(0.2),
+                -ang + PI / 2, false, 0.3, 0.7, 0.15)
+            plant.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        if i % 3 == 0:  # a few lit windows
+            var lw := add_box(parent, Vector3(p.x, h * 0.68, p.z) + face * 7.22
+                + side_v * w * 0.22, Vector3(1.6, 1.2, 0.1),
+                Color(1.0, 0.82, 0.52), -ang + PI / 2, false)
+            lw.material_override = _emit_mat(Color(0.82, 0.52, 0.24), 0.14)
+            lw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     # water tower NE, gantry crane NW
     var tower := Vector3(78, 0, -62)
     for off in [Vector3(-3, 0, -3), Vector3(3, 0, -3), Vector3(-3, 0, 3), Vector3(3, 0, 3)]:
@@ -1400,9 +1564,9 @@ static func _backdrop(parent: Node3D) -> void:
             _mat(Color(0.40, 0.42, 0.45), 0.6), Vector3.ZERO, false, 8)
     add_cyl(parent, tower + Vector3(0, 17.5, 0), 5.2, 6.5,
         _tex_mat("corrugated", Color(0.48, 0.54, 0.60), 0.55, 0.5, Vector3(6, 1, 1)),
-        Vector3.ZERO, false, 24)
+        Vector3.ZERO, false, 16)
     add_cyl(parent, tower + Vector3(0, 22.2, 0), 5.6, 2.8,
-        _mat(Color(0.42, 0.36, 0.32), 0.8), Vector3.ZERO, false, 24, 0.4)
+        _mat(Color(0.42, 0.36, 0.32), 0.8), Vector3.ZERO, false, 16, 0.4)
     var crane := Vector3(-86, 0, -58)
     for off in [-7, 7]:
         add_box(parent, crane + Vector3(off, 11, 0), Vector3(1.4, 22, 1.4),
@@ -1419,10 +1583,11 @@ static func _backdrop(parent: Node3D) -> void:
         var hill := add_cyl(parent,
             Vector3(cos(ang) * 215, 0, sin(ang) * 180), randf_range(55, 85),
             randf_range(20, 34), _mat(Color(0.30, 0.38, 0.31), 1.0),
-            Vector3.ZERO, false, 24, 4.0)
+            Vector3.ZERO, false, 12, 4.0)
         hill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    # tree line just outside the walls
-    for i in range(46):
+    # tree line just outside the walls (v1.1.0: 46 -> 40, cone
+    # crowns 10/9 -> 7 segments in _mm_flush)
+    for i in range(40):
         var side := i % 4
         var t := rng.randf_range(-1, 1)
         var p := Vector3.ZERO
@@ -1519,7 +1684,14 @@ static func _dust(parent: Node3D) -> void:
 
 static func _prop(parent: Node3D, path: String, pos: Vector3, rot_y := 0.0,
         scale_f := 1.0) -> void:
-    var ps = load(path)
+    # v1.1.0: map uses the decimated models_v11 copy when one exists
+    # (heavy PBR props were 1-6.9k tris each, ~145k placed); materials
+    # remap by name onto the v03 originals (LOD copies carry no
+    # textures). Lobby stage keeps the full-detail originals.
+    var lod_path := path.replace("models_v03/", "models_v11/") \
+        .replace(".glb", "_lod.glb")
+    var use_lod := ResourceLoader.exists(lod_path)
+    var ps = load(lod_path if use_lod else path)
     if not ps:
         return
     var n: Node3D = ps.instantiate()
@@ -1527,6 +1699,8 @@ static func _prop(parent: Node3D, path: String, pos: Vector3, rot_y := 0.0,
     n.rotation.y = rot_y
     n.scale = Vector3.ONE * scale_f
     parent.add_child(n)
+    if use_lod:
+        _remap_materials(n, path)
     # v0.6.0 prop culling: tiny dressing culled at range + out of the
     # shadow pass; substantial cover props always drawn (gameplay reads).
     var small := "grass" in path or "traffic_cone" in path \
@@ -1537,9 +1711,11 @@ static func _prop(parent: Node3D, path: String, pos: Vector3, rot_y := 0.0,
         if pn is MeshInstance3D:
             var pmi := pn as MeshInstance3D
             if "grass" in path:
-                pmi.visibility_range_end = 55.0
+                # v1.1.0: 34 m + zoned merge (was 55 m global bucket,
+                # drawn in every view); tufts sit on the far walls
+                pmi.visibility_range_end = 34.0
             elif small:
-                pmi.visibility_range_end = 72.0
+                pmi.visibility_range_end = 40.0
             if small:
                 pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         for c in pn.get_children():
@@ -1592,7 +1768,7 @@ static func _realistic_props(parent: Node3D) -> void:
     # grass tufts along walls
     var rng := RandomNumberGenerator.new()
     rng.seed = 777
-    for i in range(36):
+    for i in range(24):  # v1.1.0: 36 -> 24 tufts (decimated copies)
         var gx := rng.randf_range(-34, 34)
         var gz := (21.3 if i % 2 == 0 else -21.3) + rng.randf_range(-0.6, 0.6)
         _prop(parent, M + "prop_grass_tuft.glb", Vector3(gx, 0, gz),

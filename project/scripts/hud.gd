@@ -192,7 +192,7 @@ class FastCompass:
 			return
 		var cx := size.x / 2.0
 		var ppd := size.x / SPAN
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.05, 0.07, 0.38))
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.10, 0.13, 0.16, 0.20))  # v1.1 lighter/translucent PUBG band
 		if _strip_tex:
 			# source region: heading-SPAN/2 .. heading+SPAN/2 (wrap in 2 draws)
 			var src_w := SPAN * _strip_ppd
@@ -206,7 +206,7 @@ class FastCompass:
 				draw_texture_rect_region(_strip_tex,
 					Rect2(dst_first_w, 0, size.x - dst_first_w, size.y),
 					Rect2(0, 0, src_w - first_w, 44))
-		draw_line(Vector2(0, size.y - 1), Vector2(size.x, size.y - 1), Color(1, 1, 1, 0.28), 1.0)
+		draw_line(Vector2(0, size.y - 1), Vector2(size.x, size.y - 1), Color(1, 1, 1, 0.16), 1.0)
 		for m in _markers:
 			var age := float(m["age"])
 			var alpha := clampf(1.0 - age / 1.4, 0.0, 1.0)
@@ -713,9 +713,9 @@ func _build_score() -> void:
 	row.add_theme_constant_override("separation", 0)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(row)
-	_score_a = _score_cell(row, Color(0.16, 0.38, 0.72, 0.85))
+	_score_a = _score_cell(row, Color(0.22, 0.44, 0.76, 0.62))
 	var mid := PanelContainer.new()
-	mid.add_theme_stylebox_override("panel", UiKit.style(Color(0.04, 0.06, 0.08, 0.72), 0, Color(1, 1, 1, 0.25), 1))
+	mid.add_theme_stylebox_override("panel", UiKit.style(Color(0.10, 0.13, 0.16, 0.42), 0, Color(1, 1, 1, 0.16), 1))
 	mid.custom_minimum_size = Vector2(118, 42)
 	row.add_child(mid)
 	var mid_l := Label.new()
@@ -725,7 +725,7 @@ func _build_score() -> void:
 	mid_l.add_theme_font_size_override("font_size", 15)
 	mid_l.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
 	mid.add_child(mid_l)
-	_score_b = _score_cell(row, Color(0.72, 0.22, 0.16, 0.85))
+	_score_b = _score_cell(row, Color(0.76, 0.28, 0.20, 0.62))
 	_score_label = mid_l
 
 func _score_cell(row: HBoxContainer, col: Color) -> Label:
@@ -751,7 +751,7 @@ func _refresh_team_list() -> void:
 		if pl.team == match_ref.local_team:
 			mates.append(pl)
 	if _team_panel_sb == null:
-		_team_panel_sb = UiKit.style(Color(0.04, 0.06, 0.08, 0.45), 5, Color(1, 1, 1, 0.18), 1)
+		_team_panel_sb = UiKit.style(Color(0.10, 0.13, 0.16, 0.30), 5, Color(1, 1, 1, 0.13), 1)
 		_team_panel_sb.content_margin_left = 8
 		_team_panel_sb.content_margin_right = 8
 		_team_panel_sb.content_margin_top = 3

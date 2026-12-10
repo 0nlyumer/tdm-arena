@@ -79,6 +79,19 @@ var _equip_t := 0.0
 # selection (merge is per-vertex GDScript; AK LOD0 alone is 82k tris,
 # so it must happen once per selection, not per equip/switch).
 static var _gun_mesh_cache := {}
+static var _prewarmed_keys := {}  # cache keys built during loading (never evicted first)
+# v1.1.0 LOD pop mitigation: manual state machine over body+gun LODs
+# (visibility_range was a hard switch at exactly 7/16 m for every
+# player). Hysteresis bands stop boundary flicker, a per-player
+# jitter spreads squad switches over ~1.6 m, and switches crossfade
+# via GeometryInstance transparency over LOD_FADE_TIME.
+var _lod_state := -1  # 0/1/2, -1 = not yet resolved
+var _lod_from := -1
+var _lod_fade_t := 1.0
+var _lod_jitter := 0.0
+var _lod_body: Array = []  # [LOD0, LOD1, LOD2] MeshInstance3D or null
+var _lod_gun: Array = [[], [], []]  # per level: [MeshInstance3D]
+var _lod_check_t := 0.0
 var _flinch := 0.0
 var _flash_until := 0.0
 var _spotted_until := 0.0
@@ -287,10 +300,11 @@ func _ready() -> void:
         add_child(_cam_rig)
         _spring = SpringArm3D.new()
         _spring.spring_length = 3.6
-        _spring.margin = 0.25
+        _spring.margin = 0.38  # v1.1: was 0.25, camera grazed walls/body
         _spring.collision_mask = 1
         _cam_rig.add_child(_spring)
         _camera = Camera3D.new()
+        _camera.near = 0.10  # v1.1: default 0.05 sliced into the backpack
         _camera.fov = 72.0
         _camera.position.x = 0.55
         _spring.add_child(_camera)
@@ -359,6 +373,7 @@ func _prepare_model(inst: Node3D) -> void:
             _ik.use_magnet = true
             _ik.magnet = Vector3(-60.0, -40.0, 60.0)  # elbow down/back (cm rig)
             _ik.start()
+        _lod_collect_body()
         # v0.7.0 upper-body layer: reload/throw over crouch/prone/move
         if _anim:
             _upper = CharacterLook.UpperBodyLayer.new()
@@ -411,6 +426,7 @@ func set_net_look(items: Dictionary) -> void:
                 CharacterLook.look_from_items(net_look_items)):
             _flash_mats.append(m)
         _life_rig = _model_inst.get_meta("life_rig", null)
+        _lod_collect_body()
 
 func set_pname(p_name: String) -> void:
     pname = p_name
@@ -445,12 +461,12 @@ func refresh_attachments() -> void:
 ## Toggle the fitted attach_* meshes to match the selection; a swapped
 ## optic that is not fitted spawns its standalone GLB at the fitted
 ## optic's mount (metre-scale model, scaled into gun-model units).
-func _apply_attachment_meshes(inst: Node3D, data: Dictionary) -> void:
-    var sel := attach_selection(weapon_id)
-    var fx := attach_fx()
+static func _apply_attachment_meshes(inst: Node3D, data: Dictionary,
+        wid: String, sel: Dictionary) -> void:
+    var fx := Weapons.attachment_effects(wid, sel)
     var fitted_optic := ""
     var fitted_optic_node: Node3D = null
-    for a in Weapons.attachments(weapon_id):
+    for a in Weapons.attachments(wid):
         if String(a.get("slot", "")) == "optic":
             fitted_optic = String(a.get("type", ""))
             if String(a.get("mesh", "")) != "":
@@ -459,7 +475,7 @@ func _apply_attachment_meshes(inst: Node3D, data: Dictionary) -> void:
     var desired_optic := String(fx.get("optic_type", ""))
     if desired_optic == "":
         desired_optic = fitted_optic
-    for a in Weapons.attachments(weapon_id):
+    for a in Weapons.attachments(wid):
         var mesh_name := String(a.get("mesh", ""))
         if mesh_name == "":
             continue  # fitted_in_body (longshot 8x): cannot toggle
@@ -513,44 +529,9 @@ func _equip_model() -> void:
     # toggles survive as rebuilds), switched by visibility range at
     # the same distances as the body LODs. LOD0 < 7 m covers TPP/ADS.
     var sel := attach_selection(weapon_id)
-    var cache_key := weapon_id + "|" + str(sel)
-    var cached: Dictionary = _gun_mesh_cache.get(cache_key, {})
+    var cached := _gun_cache_entry(_gun_kick, weapon_id, sel)
     var aabb: AABB = cached.get("aabb", AABB())
     var lod_groups: Array = cached.get("lods", [])
-    if lod_groups.is_empty():
-        lod_groups = []
-        var lod0_mats := {}
-        for level in range(3):
-            var packed = load(Weapons.model_path(weapon_id, level))
-            if not packed:
-                lod_groups.append([])
-                continue
-            var inst: Node3D = packed.instantiate()
-            if level == 0:
-                aabb = _model_aabb(inst)
-            # mount first: attachment swap positioning reads globals
-            var grip0 := aabb.position + Vector3(
-                aabb.size.x * float(data["grip_frac"]),
-                aabb.size.y * 0.45, aabb.size.z * 0.5)
-            var offset0 := Node3D.new()
-            offset0.position = -grip0
-            offset0.add_child(inst)
-            var orient0 := Node3D.new()
-            orient0.rotation.y = float(data["view_rot_y"])
-            orient0.scale = Vector3.ONE * scale
-            orient0.add_child(offset0)
-            _gun_kick.add_child(orient0)
-            _apply_attachment_meshes(inst, data)
-            if level == 0:
-                lod0_mats = _gun_material_map(inst)
-            else:
-                _remap_gun_materials(inst, lod0_mats)
-            lod_groups.append(_merge_held_gun(inst))
-            _gun_kick.remove_child(orient0)
-            orient0.free()
-        if _gun_mesh_cache.size() > 16:
-            _gun_mesh_cache.clear()
-        _gun_mesh_cache[cache_key] = {"aabb": aabb, "lods": lod_groups}
     var grip := aabb.position + Vector3(
         aabb.size.x * float(data["grip_frac"]), aabb.size.y * 0.45, aabb.size.z * 0.5)
     for level in range(lod_groups.size()):
@@ -564,13 +545,8 @@ func _equip_model() -> void:
             mi.name = String(g[0])
             mi.mesh = g[1]
             mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-            if level == 0:
-                mi.visibility_range_end = CharacterLook.LOD1_BEGIN
-            elif level == 1:
-                mi.visibility_range_begin = CharacterLook.LOD1_BEGIN
-                mi.visibility_range_end = CharacterLook.LOD2_BEGIN
-            else:
-                mi.visibility_range_begin = CharacterLook.LOD2_BEGIN
+            # v1.1.0: no visibility_range - _lod_update drives these
+            # (hysteresis + jitter + crossfade, same bands as body)
             inst.add_child(mi)
         var offset := Node3D.new()
         offset.position = -grip
@@ -585,9 +561,10 @@ func _equip_model() -> void:
     var gun_len := maxf(aabb.size.x, aabb.size.z) * scale
     _fore_dist = clampf(gun_len * (float(data.get("fore_frac", 0.58))
         - float(data["grip_frac"])), 0.16, 0.34)
+    _lod_collect_gun()
 
 ## Material name -> material for every gun surface (LOD0 reference).
-func _gun_material_map(inst: Node) -> Dictionary:
+static func _gun_material_map(inst: Node) -> Dictionary:
     var map := {}
     var stack: Array = [inst]
     while not stack.is_empty():
@@ -605,7 +582,7 @@ func _gun_material_map(inst: Node) -> Dictionary:
 
 ## Point LOD1/2 surfaces at the LOD0 materials (same names) so the
 ## decimated GLBs' embedded texture copies are never kept in VRAM.
-func _remap_gun_materials(inst: Node, lod0_mats: Dictionary) -> void:
+static func _remap_gun_materials(inst: Node, lod0_mats: Dictionary) -> void:
     if lod0_mats.is_empty():
         return
     var stack: Array = [inst]
@@ -627,7 +604,7 @@ func _remap_gun_materials(inst: Node, lod0_mats: Dictionary) -> void:
 ## preserved). Invisible attachments are dropped (selection changes
 ## rebuild the gun via refresh_attachments). Transforms are baked
 ## relative to the gun instance root.
-func _merge_held_gun(inst: Node3D) -> Array:
+static func _merge_held_gun(inst: Node3D) -> Array:
     var groups := {}
     var order: Array = []
     var stack: Array = [[inst, Transform3D.IDENTITY, "GunBody"]]
@@ -658,7 +635,7 @@ func _merge_held_gun(inst: Node3D) -> Array:
             merged.free()
     return out
 
-func _model_aabb(root: Node3D) -> AABB:
+static func _model_aabb(root: Node3D) -> AABB:
     var result := AABB()
     var first := true
     var stack: Array = [[root, Transform3D.IDENTITY]]
@@ -678,6 +655,247 @@ func _model_aabb(root: Node3D) -> AABB:
         for c in n.get_children():
             stack.append([c, xf])
     return result
+
+## Merged LOD meshes for one weapon+selection, built once and cached
+## (per-vertex GDScript merge: 50-350 ms per gun measured v1.1.0 -
+## that was the first-equip / first-spawn hitch). host must be inside
+## the tree: attachment-swap positioning reads global transforms.
+static func _gun_cache_entry(host: Node3D, wid: String,
+        sel: Dictionary) -> Dictionary:
+    var cache_key := wid + "|" + str(sel)
+    if _gun_mesh_cache.has(cache_key):
+        return _gun_mesh_cache[cache_key]
+    var data := Weapons.get_data(wid)
+    var scale := float(data["view_scale"])
+    var aabb := AABB()
+    var lod_groups: Array = []
+    var lod0_mats := {}
+    for level in range(3):
+        var packed = load(Weapons.model_path(wid, level))
+        if not packed:
+            lod_groups.append([])
+            continue
+        var inst: Node3D = packed.instantiate()
+        if level == 0:
+            aabb = _model_aabb(inst)
+        var grip0 := aabb.position + Vector3(
+            aabb.size.x * float(data["grip_frac"]),
+            aabb.size.y * 0.45, aabb.size.z * 0.5)
+        var offset0 := Node3D.new()
+        offset0.position = -grip0
+        offset0.add_child(inst)
+        var orient0 := Node3D.new()
+        orient0.rotation.y = float(data["view_rot_y"])
+        orient0.scale = Vector3.ONE * scale
+        orient0.add_child(offset0)
+        host.add_child(orient0)
+        _apply_attachment_meshes(inst, data, wid, sel)
+        if level == 0:
+            lod0_mats = _gun_material_map(inst)
+        else:
+            _remap_gun_materials(inst, lod0_mats)
+        lod_groups.append(_merge_held_gun(inst))
+        host.remove_child(orient0)
+        orient0.free()
+    var entry := {"aabb": aabb, "lods": lod_groups}
+    # v1.1.0: FIFO eviction, prewarmed entries go last (the old
+    # clear()-at-17 would have wiped the whole loading prewarm)
+    while _gun_mesh_cache.size() >= 40:
+        var evicted := false
+        for k in _gun_mesh_cache:
+            if not _prewarmed_keys.has(k):
+                _gun_mesh_cache.erase(k)
+                evicted = true
+                break
+        if not evicted:
+            _gun_mesh_cache.erase(_gun_mesh_cache.keys()[0])
+    _gun_mesh_cache[cache_key] = entry
+    return entry
+
+## v1.1.0 spawn-hitch fix: every weapon x {bot default selection,
+## local profile selection} merge job, for the loading screen.
+## Lobby runs these chunked between bar stages; prewarm_caches()
+## runs them all at once (tests / fallback).
+static func prewarm_jobs() -> Array:
+    var jobs: Array = []
+    var seen := {}
+    var gs: Node = null
+    var tree := Engine.get_main_loop() as SceneTree
+    if tree and tree.root:
+        gs = tree.root.get_node_or_null("GS")
+    for wid in Weapons.DATA:
+        var sels: Array = [{}]
+        if gs and gs.has_method("get_attachment"):
+            var sel := {}
+            for slot in ["scope", "grip", "mag", "muzzle", "stock", "laser"]:
+                sel[slot] = gs.call("get_attachment", wid, slot)
+            sels.append(sel)
+        for sel in sels:
+            var key: String = wid + "|" + str(sel)
+            if not seen.has(key) and not _gun_mesh_cache.has(key):
+                seen[key] = true
+                jobs.append([wid, sel])
+    return jobs
+
+static func prewarm_one(host: Node3D, wid: String, sel: Dictionary) -> void:
+    _gun_cache_entry(host, wid, sel)
+    _prewarmed_keys[wid + "|" + str(sel)] = true
+
+static func prewarm_caches(host: Node3D) -> int:
+    var jobs := prewarm_jobs()
+    for job in jobs:
+        prewarm_one(host, job[0], job[1])
+    MapBuilder.prewarm_materials()
+    CharacterLook.prewarm_resources()
+    return jobs.size()
+
+# ---------------- LOD pop mitigation (v1.1.0) ----------------
+func _lod_collect_body() -> void:
+    _lod_jitter = float(absi(hash(pname + str(team))) % 100) / 100.0 \
+        * 1.6 - 0.8
+    _lod_body = [null, null, null]
+    if _skel:
+        var names := ["PerfMergedBody", "PerfMergedBodyLOD1",
+            "PerfMergedBodyLOD2"]
+        for i in range(3):
+            var mi := _skel.get_node_or_null(names[i]) as MeshInstance3D
+            if mi:
+                mi.visibility_range_begin = 0.0
+                mi.visibility_range_end = 0.0
+                _lod_body[i] = mi
+    # gear cull ranges get the same jitter so pouches/pack do not
+    # pop in lockstep with the body switch
+    if _model_inst:
+        var stack: Array = [_model_inst]
+        while not stack.is_empty():
+            var n: Node = stack.pop_back()
+            if n is MeshInstance3D and String(n.name) == "PerfMergedGear":
+                var g := n as MeshInstance3D
+                if g.visibility_range_end > 0.0:
+                    g.visibility_range_end = maxf(4.0,
+                        g.visibility_range_end + _lod_jitter)
+            for c in n.get_children():
+                stack.append(c)
+    _lod_apply()
+
+func _lod_collect_gun() -> void:
+    _lod_gun = [[], [], []]
+    if _gun_kick:
+        for orient in _gun_kick.get_children():
+            if orient.is_queued_for_deletion():
+                continue  # previous gun, freed at frame end
+            for offset in orient.get_children():
+                for inst in offset.get_children():
+                    var nm := String(inst.name)
+                    if nm.begins_with("GunLOD"):
+                        var level := int(nm.trim_prefix("GunLOD"))
+                        if level >= 0 and level < 3:
+                            for mi in inst.get_children():
+                                if mi is MeshInstance3D:
+                                    _lod_gun[level].append(mi)
+    _lod_apply()
+
+func _lod_nodes(level: int) -> Array:
+    var out: Array = []
+    if level >= 0 and level < 3:
+        if _lod_body.size() == 3 and _lod_body[level] != null:
+            out.append(_lod_body[level])
+        out.append_array(_lod_gun[level])
+    return out
+
+## Apply current state/fade to node visibility + transparency.
+func _lod_apply() -> void:
+    if _lod_state < 0:
+        # resolve now so the first rendered frame never draws all
+        # three LODs stacked (camera may not exist yet for the
+        # human/sim bots: fall back to mode default)
+        var cam := get_viewport().get_camera_3d() \
+            if is_inside_tree() else null
+        if cam:
+            _lod_update(global_position.distance_to(
+                cam.global_position), 0.0, true)
+            return
+        _lod_state = 0 if mode == "human" else 2
+        _lod_from = -1
+        _lod_fade_t = 1.0
+    var t := clampf(_lod_fade_t, 0.0, 1.0)
+    var eased := t * t * (3.0 - 2.0 * t)
+    for level in range(3):
+        var nodes := _lod_nodes(level)
+        for mi in nodes:
+            if not is_instance_valid(mi):
+                continue
+            if level == _lod_state:
+                (mi as MeshInstance3D).visible = true
+                (mi as GeometryInstance3D).transparency = \
+                    0.0 if _lod_from < 0 else 1.0 - eased
+            elif level == _lod_from and t < 1.0:
+                (mi as MeshInstance3D).visible = true
+                (mi as GeometryInstance3D).transparency = eased
+            else:
+                (mi as MeshInstance3D).visible = false
+                (mi as GeometryInstance3D).transparency = 0.0
+
+## Distance-driven LOD state. force = test hook (ignore throttle).
+func _lod_update(dist: float, delta: float, force := false) -> void:
+    if _lod_state < 0:
+        # first resolve: centre bands + jitter, no fade (spawn)
+        if dist < CharacterLook.LOD1_BEGIN + _lod_jitter:
+            _lod_state = 0
+        elif dist < CharacterLook.LOD2_BEGIN + _lod_jitter:
+            _lod_state = 1
+        else:
+            _lod_state = 2
+        _lod_from = -1
+        _lod_fade_t = 1.0
+        _lod_apply()
+        return
+    var next := _lod_state
+    var h1 := CharacterLook.LOD_HYSTERESIS
+    var h2 := CharacterLook.LOD_HYSTERESIS + 0.2
+    match _lod_state:
+        0:
+            if dist > CharacterLook.LOD2_BEGIN + h2 + _lod_jitter:
+                next = 2
+            elif dist > CharacterLook.LOD1_BEGIN + h1 + _lod_jitter:
+                next = 1
+        1:
+            if dist > CharacterLook.LOD2_BEGIN + h2 + _lod_jitter:
+                next = 2
+            elif dist < CharacterLook.LOD1_BEGIN - h1 + _lod_jitter:
+                next = 0
+        2:
+            if dist < CharacterLook.LOD1_BEGIN - h1 + _lod_jitter:
+                next = 0
+            elif dist < CharacterLook.LOD2_BEGIN - h2 + _lod_jitter:
+                next = 1
+    if next != _lod_state:
+        _lod_from = _lod_state
+        _lod_state = next
+        _lod_fade_t = 0.0
+    if _lod_fade_t < 1.0:
+        _lod_fade_t = minf(1.0,
+            _lod_fade_t + delta / CharacterLook.LOD_FADE_TIME)
+        if _lod_fade_t >= 1.0:
+            _lod_from = -1
+        _lod_apply()
+
+func _update_lod(delta: float) -> void:
+    if _lod_fade_t < 1.0 and _lod_state >= 0:
+        _lod_fade_t = minf(1.0,
+            _lod_fade_t + delta / CharacterLook.LOD_FADE_TIME)
+        if _lod_fade_t >= 1.0:
+            _lod_from = -1
+        _lod_apply()
+    _lod_check_t -= delta
+    if _lod_check_t > 0.0:
+        return
+    # stagger checks across the squad (instance-id phase)
+    _lod_check_t = 0.12
+    var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+    if cam == null:
+        return
+    _lod_update(global_position.distance_to(cam.global_position), delta)
 
 func switch_weapon(id: String) -> void:
     if id == weapon_id or not Weapons.DATA.has(id):
@@ -818,6 +1036,7 @@ func on_respawn() -> void:
     _play_clip("Idle", 0.05)
 
 func _physics_process(delta: float) -> void:
+    _update_lod(delta)
     var now := Time.get_ticks_msec() / 1000.0
     _shoot_cooldown = maxf(0.0, _shoot_cooldown - delta)
     _kick_visual = lerpf(_kick_visual, 0.0, delta * 9.0)
@@ -1257,14 +1476,24 @@ func _update_camera(delta: float) -> void:
     var fpp := bool(GS.settings.get("fpp", false))
     _model.visible = not fpp
     var hip_len := 0.05 if fpp else 3.6
-    var ads_len := 0.05 if fpp else 1.15
+    var ads_len := 0.05 if fpp else 1.45  # v1.1: 1.15 put lens in the pack
     _spring.spring_length = lerpf(hip_len, ads_len, _ads_blend)
+    # v1.1 TPP clip fix: the shoulder x-offset is NOT spring-tested, so
+    # backed against a wall the lens slid sideways into the body. Pull
+    # the offset in as the spring compresses, and hide the model only
+    # when the spring is crushed almost onto the rig (PUBG-style), so
+    # the camera never renders the inside of the head/backpack.
+    var hit_len := _spring.get_hit_length()
+    var room := clampf(hit_len / 2.4, 0.0, 1.0) if not fpp else 0.0
+    if not fpp:
+        _model.visible = hit_len > 0.85
     var base_fov := float(GS.settings.get("fov", 72.0))
     var hip_fov := base_fov + (6.0 if sprinting and not ads else 0.0)  # sprint FOV kick
     _camera.fov = lerpf(_camera.fov, lerpf(hip_fov, Weapons.zoom_fov(weapon_id, attach_selection(weapon_id)), _ads_blend),
         delta * 10.0)
     _camera.position.x = lerpf(_camera.position.x,
-        (0.0 if fpp else 0.55) + _peek_smooth * 0.55, delta * 10.0)
+        ((0.0 if fpp else 0.55) + _peek_smooth * 0.55) * (0.25 + 0.75 * room),
+        delta * 14.0)
     _camera.position.y = -_land_dip + bob_y + randf_range(-1.0, 1.0) * _shake * 0.05
     _camera.rotation.z = -_peek_smooth * 0.045 + randf_range(-1.0, 1.0) * _shake * 0.02
 

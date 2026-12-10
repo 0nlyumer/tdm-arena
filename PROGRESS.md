@@ -274,3 +274,15 @@ names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code
 - Verified import clean, sim FINAL 2-5, clips 50. APK 119,697,376 v1.0.0
   code 10 sha256 5647e0d6...
 - Raat jaari: v1.1 round map prims, LOD fade, spawn hitch measure.
+
+## v1.1.0 overnight round (11 Dec 2026)
+- Map tris 498,570->259,696 (-48%): rack guns LOD, decimated props, zoned
+  culling fix. Prims views -31..44%, draws ~430 Balanced. LOD hysteresis +
+  jitter + 0.22s crossfade. Spawn prewarm (weapon switch 52-353ms -> ~2ms).
+  APK 119.7->112.1MB (LOD textures stripped).
+- Comparison round 2: ballistic goggles (VR visor gone), backpack MOLLE/
+  tapered, TPP camera clip fix (spring offset + model hide on crush), cloth/
+  skin detail, hair/beard taper, container roof blow-out fix, backdrop detail,
+  warehouse glass/mullions, ground wear, HUD band translucent.
+- Verified import clean, sim FINAL 5-3. APK 112,090,115 v1.1.0 code 11
+  sha256 b51005c1...
