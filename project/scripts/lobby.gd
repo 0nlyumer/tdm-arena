@@ -1,469 +1,1234 @@
 extends CanvasLayer
-# Lobby / profile / settings / friends / armory / offline-room screens.
-# PUBG-style placement, original art & colours (teal/orange identity).
+# Lobby / profile / settings / friends / armory / inventory / offline-room /
+# login screens + loading & searching overlays. PUBG-style placement,
+# original art & colours (teal/orange identity), Roman-Urdu flavour text.
+# Account hook: see ui_kit.gd (defensive; missing Account never crashes).
 
 var main_ref: Node = null
 var _screens := {}
 var _room_list: VBoxContainer
 var _room_status: Label
-var _friends_list: Label
-var _preview_model: Node3D
 var _refresh_t := 0.0
 
-const ACCENT := Color(0.98, 0.55, 0.15)
-const TEAL := Color(0.10, 0.75, 0.72)
-const PANEL := Color(0.08, 0.11, 0.16, 0.88)
+# lobby header / preview
+var _profile_btn: Button
+var _coins_label: Label
+var _name_plate: Label
+var _preview: Node3D
+var _last_drag_msec := 0
+var _mode_idx := 0
+var _mode_title: Label
+var _mode_sub: Label
+var _fpp_chip: Button
+var _swatch_row: HBoxContainer
 
-func _style(bg: Color, radius := 12, border := Color(1, 1, 1, 0.18)) -> StyleBoxFlat:
-    var sb := StyleBoxFlat.new()
-    sb.bg_color = bg
-    sb.border_color = border
-    sb.set_border_width_all(1)
-    sb.set_corner_radius_all(radius)
-    sb.content_margin_left = 16
-    sb.content_margin_right = 16
-    sb.content_margin_top = 10
-    sb.content_margin_bottom = 10
-    return sb
+# profile / friends rebuild containers
+var _profile_rows: VBoxContainer
+var _history_rows: VBoxContainer
+var _friends_rows: VBoxContainer
+var _account_status_label: Label
+
+# settings sync
+var _checks := {}
+var _crosshair_preview: Control
+var _slot_label: Label
+
+# armory
+var _armory_gun_root: Node3D
+var _armory_detail: VBoxContainer
+var _armory_selected := "viper"
+
+# inventory
+var _inv_preview: Node3D
+var _inv_category := "outfit"
+var _inv_selected := ""
+var _inv_grid: GridContainer
+var _inv_detail: VBoxContainer
+var _inv_coins: Label
+var _inv_tabs := {}
+
+# overlays
+var _loading: Control
+var _loading_bar: ProgressBar
+var _loading_status: Label
+var _loading_tip: Label
+var _searching: Control
+var _searching_label: Label
+var _search_cancelled := false
+var _starting := false
+
+const UiKit := preload("res://scripts/ui_kit.gd")
+const HudEditorScript := preload("res://scripts/hud_editor.gd")
+const CharacterPreviewScript := preload("res://scripts/character_preview.gd")
+const InventoryData := preload("res://scripts/inventory_data.gd")
+
+const ACCENT := UiKit.ACCENT
+const TEAL := UiKit.TEAL
+const PANEL := UiKit.PANEL
+
+const MODES := [
+	{"id": "bots", "title": "TDM 4v4 — Depot Yard", "sub": "First to 40 · vs Bots", "target": 40},
+	{"id": "training", "title": "TRAINING — Depot Yard", "sub": "First to 10 · vs Bots · practice", "target": 10},
+	{"id": "lan", "title": "OFFLINE ROOM — LAN", "sub": "Doston ke saath · same Wi-Fi / hotspot", "target": 40},
+]
+const TIPS := [
+	"Tip: Peek & Fire on karke corner se bina poora nikle fire karo.",
+	"Tip: Map ke centre mein LMG-249 Buzzsaw hai — contest karo, magar cover rakho.",
+	"Tip: Settings → Controls → Customize HUD se har button apni jagah rakho.",
+	"Tip: Crouch karne se spread kam hota hai, prone se aur bhi kam.",
+	"Tip: Headshot par 2.4x damage lagta hai — nishana sar par rakho.",
+	"Tip: Spawn hut se nikalte hi protection khatam ho jati hai.",
+]
 
 func _mk_button(parent: Node, text: String, font := 22, bg := PANEL) -> Button:
-    var b := Button.new()
-    b.text = text
-    b.add_theme_font_size_override("font_size", font)
-    b.add_theme_stylebox_override("normal", _style(bg))
-    b.add_theme_stylebox_override("hover", _style(bg.lightened(0.15)))
-    b.add_theme_stylebox_override("pressed", _style(ACCENT))
-    b.focus_mode = Control.FOCUS_NONE
-    parent.add_child(b)
-    return b
+	return UiKit.button(parent, text, font, bg)
 
 func _mk_label(parent: Node, text: String, font := 20, color := Color.WHITE) -> Label:
-    var l := Label.new()
-    l.text = text
-    l.add_theme_font_size_override("font_size", font)
-    l.add_theme_color_override("font_color", color)
-    parent.add_child(l)
-    return l
+	return UiKit.label(parent, text, font, color)
 
 func _place(c: Control, ax: float, ay: float, w: float, h: float) -> void:
-    c.anchor_left = ax
-    c.anchor_top = ay
-    c.anchor_right = ax
-    c.anchor_bottom = ay
-    c.offset_left = -w / 2
-    c.offset_right = w / 2
-    c.offset_top = -h / 2
-    c.offset_bottom = h / 2
+	UiKit.place(c, ax, ay, w, h)
 
 func build(p_main: Node) -> void:
-    main_ref = p_main
-    # background
-    var bg := ColorRect.new()
-    bg.color = Color(0.10, 0.16, 0.22)
-    bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-    add_child(bg)
-    var bg2 := ColorRect.new()
-    bg2.color = Color(0.13, 0.23, 0.30, 0.85)
-    bg2.anchor_top = 0.55
-    bg2.anchor_right = 1.0
-    bg2.anchor_bottom = 1.0
-    add_child(bg2)
-    var title := _mk_label(self, "TDM ARENA", 30, TEAL)
-    _place(title, 0.5, 0.045, 600, 44)
-    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	main_ref = p_main
+	var bg := ColorRect.new()
+	bg.color = Color(0.10, 0.16, 0.22)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+	var bg2 := ColorRect.new()
+	bg2.color = Color(0.13, 0.23, 0.30, 0.85)
+	bg2.anchor_top = 0.55
+	bg2.anchor_right = 1.0
+	bg2.anchor_bottom = 1.0
+	add_child(bg2)
+	var title := _mk_label(self, "TDM ARENA", 30, TEAL)
+	_place(title, 0.5, 0.045, 600, 44)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
-    _build_lobby()
-    _build_profile()
-    _build_settings()
-    _build_friends()
-    _build_armory()
-    _build_offline()
-    show_screen("lobby")
+	_build_lobby()
+	_build_profile()
+	_build_settings()
+	_build_friends()
+	_build_armory()
+	_build_inventory()
+	_build_offline()
+	_build_login()
+	_build_loading()
+	_build_searching()
+	show_screen("lobby")
 
 func _new_screen(sname: String) -> Control:
-    var c := Control.new()
-    c.set_anchors_preset(Control.PRESET_FULL_RECT)
-    c.visible = false
-    add_child(c)
-    _screens[sname] = c
-    return c
+	var c := Control.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.visible = false
+	add_child(c)
+	_screens[sname] = c
+	return c
 
 func show_screen(sname: String) -> void:
-    for k in _screens:
-        _screens[k].visible = k == sname
-    if sname == "offline":
-        Net.start_discovery()
-    else:
-        Net.stop_discovery()
-    if sname == "friends":
-        _refresh_friends()
+	for k in _screens:
+		_screens[k].visible = k == sname
+	if sname == "offline":
+		Net.start_discovery()
+	else:
+		Net.stop_discovery()
+	match sname:
+		"lobby":
+			_refresh_lobby_header()
+			_refresh_swatches()
+			if _preview:
+				_preview.apply_equipment()
+		"profile":
+			_refresh_profile()
+		"friends":
+			_refresh_friends()
+		"inventory":
+			_refresh_inventory()
+			if _inv_preview:
+				_inv_preview.apply_equipment()
+		"armory":
+			_select_armory(_armory_selected)
+		"login":
+			_refresh_login()
 
+# ---------------------------------------------------------------- lobby ----
 func _build_lobby() -> void:
-    var s := _new_screen("lobby")
-    # profile top-left
-    var prof := _mk_button(s, "", 18)
-    _place(prof, 0.115, 0.10, 270, 74)
-    prof.text = "◉ " + String(GS.profile["name"]) + "   Lv." + str(GS.profile["level"]) + "\nID " + String(GS.profile["id"])
-    prof.pressed.connect(func(): show_screen("profile"))
-    # currency top-right
-    var coins := _mk_label(s, "⬢ " + str(GS.profile["coins"]) + "    ◆ " + str(GS.profile["gems"]), 22, Color(1, 0.85, 0.4))
-    _place(coins, 0.87, 0.07, 300, 36)
-    coins.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-    var settings_b := _mk_button(s, "⚙", 26)
-    _place(settings_b, 0.955, 0.16, 64, 64)
-    settings_b.pressed.connect(func(): show_screen("settings"))
+	var s := _new_screen("lobby")
+	_profile_btn = _mk_button(s, "", 18)
+	_place(_profile_btn, 0.115, 0.10, 270, 74)
+	_profile_btn.pressed.connect(func(): show_screen("profile"))
+	var account_b := _mk_button(s, "ACCOUNT", 17)
+	_place(account_b, 0.115, 0.185, 270, 46)
+	account_b.pressed.connect(func(): show_screen("login"))
+	_coins_label = _mk_label(s, "", 22, Color(1, 0.85, 0.4))
+	_place(_coins_label, 0.85, 0.07, 340, 36)
+	_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var settings_b := _mk_button(s, "⚙", 26)
+	_place(settings_b, 0.955, 0.16, 64, 64)
+	settings_b.pressed.connect(func(): show_screen("settings"))
 
-    # character preview centre-right
-    var container := SubViewportContainer.new()
-    container.stretch = true
-    _place(container, 0.60, 0.52, 460, 600)
-    s.add_child(container)
-    var vp := SubViewport.new()
-    vp.size = Vector2i(460, 600)
-    vp.transparent_bg = true
-    vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-    container.add_child(vp)
-    var cam := Camera3D.new()
-    cam.position = Vector3(0, 1.35, 3.4)
-    cam.look_at(Vector3(0, 0.95, 0))
-    vp.add_child(cam)
-    var light := DirectionalLight3D.new()
-    light.rotation_degrees = Vector3(-40, -30, 0)
-    light.light_energy = 1.3
-    vp.add_child(light)
-    var we := WorldEnvironment.new()
-    var env := Environment.new()
-    env.background_mode = Environment.BG_COLOR
-    env.background_color = Color(0, 0, 0, 0)
-    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    env.ambient_light_color = Color(0.7, 0.75, 0.85)
-    env.ambient_light_energy = 0.8
-    we.environment = env
-    vp.add_child(we)
-    _preview_model = Node3D.new()
-    vp.add_child(_preview_model)
-    var packed = load("res://assets/soldier.glb")
-    if packed:
-        var inst: Node3D = packed.instantiate()
-        inst.scale = Vector3.ONE * 0.95
-        _preview_model.add_child(inst)
-        var gun_packed = load("res://assets/rifle_ar.glb")
-        if gun_packed:
-            var gun: Node3D = gun_packed.instantiate()
-            gun.scale = Vector3.ONE * 0.32
-            gun.position = Vector3(0.32, 1.15, 0.25)
-            gun.rotation = Vector3(0.2, 0.5, 0)
-            _preview_model.add_child(gun)
-    var name_plate := _mk_label(s, String(GS.profile["name"]), 24, Color.WHITE)
-    _place(name_plate, 0.60, 0.885, 400, 36)
-    name_plate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# character preview centre-right (drag to rotate)
+	_preview = _make_preview(s, 0.60, 0.50, 460, 560)
+	_name_plate = _mk_label(s, "", 24, Color.WHITE)
+	_place(_name_plate, 0.60, 0.825, 400, 36)
+	_name_plate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# outfit swatches + emote
+	_swatch_row = HBoxContainer.new()
+	_swatch_row.add_theme_constant_override("separation", 8)
+	_swatch_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_place(_swatch_row, 0.60, 0.875, 460, 44)
+	s.add_child(_swatch_row)
+	var emote_b := _mk_button(s, "▶ EMOTE", 17)
+	_place(emote_b, 0.83, 0.825, 150, 48)
+	emote_b.pressed.connect(func():
+		var item := InventoryData.get_item(GS.inventory_equipped("emote"))
+		_preview.play_emote(String(item.get("style", "wave"))))
+	var inv_b := _mk_button(s, "INVENTORY", 18, Color(0.10, 0.35, 0.38, 0.95))
+	_place(inv_b, 0.83, 0.30, 210, 56)
+	inv_b.pressed.connect(func(): show_screen("inventory"))
 
-    # START + mode card left
-    var start := _mk_button(s, "▶  START", 40, ACCENT)
-    _place(start, 0.16, 0.52, 330, 96)
-    start.pressed.connect(func(): main_ref.start_match("bots"))
-    var mode_card := PanelContainer.new()
-    mode_card.add_theme_stylebox_override("panel", _style(PANEL, 12, TEAL))
-    _place(mode_card, 0.16, 0.665, 330, 92)
-    s.add_child(mode_card)
-    var mv := VBoxContainer.new()
-    mode_card.add_child(mv)
-    _mk_label(mv, "TDM 4v4 — Depot Yard", 22, TEAL)
-    _mk_label(mv, "TPP · First to 40 · vs Bots", 16, Color(1, 1, 1, 0.75))
-    var offline_b := _mk_button(s, "📶  OFFLINE ROOM (LAN)", 22, Color(0.10, 0.35, 0.38, 0.95))
-    _place(offline_b, 0.16, 0.775, 330, 64)
-    offline_b.pressed.connect(func(): show_screen("offline"))
-    var online_b := _mk_button(s, "🌐  ONLINE (soon)", 20)
-    _place(online_b, 0.16, 0.865, 330, 56)
-    online_b.disabled = true
+	# START + mode card (tap card to cycle mode) + FPP/TPP chip
+	var start := _mk_button(s, "▶  START", 40, ACCENT)
+	_place(start, 0.16, 0.485, 330, 96)
+	start.pressed.connect(func(): _on_start())
+	var mode_card := _mk_button(s, "", 20, PANEL)
+	_place(mode_card, 0.16, 0.625, 330, 92)
+	mode_card.pressed.connect(func():
+		_mode_idx = (_mode_idx + 1) % MODES.size()
+		_refresh_mode_card())
+	_mode_title = _mk_label(mode_card, "", 19, TEAL)
+	_mode_title.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_mode_title.offset_left = 10
+	_mode_title.offset_right = -10
+	_mode_title.offset_bottom = -34
+	_mode_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mode_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_mode_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mode_sub = _mk_label(mode_card, "", 15, Color(1, 1, 1, 0.75))
+	_mode_sub.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_mode_sub.offset_left = 10
+	_mode_sub.offset_right = -10
+	_mode_sub.offset_top = 34
+	_mode_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mode_sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_mode_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fpp_chip = _mk_button(s, "", 18)
+	_place(_fpp_chip, 0.16, 0.72, 330, 48)
+	_fpp_chip.pressed.connect(func():
+		GS.settings["fpp"] = not bool(GS.settings.get("fpp", false))
+		GS.save()
+		_sync_check("fpp")
+		_refresh_mode_card())
+	var offline_b := _mk_button(s, "OFFLINE ROOM (LAN)", 22, Color(0.10, 0.35, 0.38, 0.95))
+	_place(offline_b, 0.16, 0.795, 330, 56)
+	offline_b.pressed.connect(func(): show_screen("offline"))
+	var online_b := _mk_button(s, "ONLINE (soon)", 20)
+	_place(online_b, 0.16, 0.865, 330, 44)
+	online_b.disabled = true
 
-    # bottom nav
-    var nav := HBoxContainer.new()
-    nav.alignment = BoxContainer.ALIGNMENT_CENTER
-    nav.add_theme_constant_override("separation", 14)
-    nav.anchor_left = 0.5
-    nav.anchor_right = 0.5
-    nav.anchor_top = 1.0
-    nav.anchor_bottom = 1.0
-    nav.offset_left = -420
-    nav.offset_right = 420
-    nav.offset_top = -72
-    nav.offset_bottom = -14
-    s.add_child(nav)
-    for item in [["ARMORY", "armory"], ["FRIENDS", "friends"], ["PROFILE", "profile"], ["SETTINGS", "settings"]]:
-        var b := _mk_button(nav, item[0], 20)
-        b.custom_minimum_size = Vector2(190, 54)
-        var target: String = item[1]
-        b.pressed.connect(func(): show_screen(target))
+	# bottom nav
+	var nav := HBoxContainer.new()
+	nav.alignment = BoxContainer.ALIGNMENT_CENTER
+	nav.add_theme_constant_override("separation", 12)
+	nav.anchor_left = 0.5
+	nav.anchor_right = 0.5
+	nav.anchor_top = 1.0
+	nav.anchor_bottom = 1.0
+	nav.offset_left = -460
+	nav.offset_right = 460
+	nav.offset_top = -64
+	nav.offset_bottom = -14
+	s.add_child(nav)
+	for item in [["ARMORY", "armory"], ["INVENTORY", "inventory"], ["FRIENDS", "friends"], ["PROFILE", "profile"], ["SETTINGS", "settings"]]:
+		var b := _mk_button(nav, item[0], 19)
+		b.custom_minimum_size = Vector2(172, 54)
+		var target: String = item[1]
+		b.pressed.connect(func(): show_screen(target))
+	_refresh_lobby_header()
+	_refresh_mode_card()
+	_refresh_swatches()
 
-func _panel_screen(sname: String, title: String) -> VBoxContainer:
-    var s := _new_screen(sname)
-    var panel := PanelContainer.new()
-    panel.add_theme_stylebox_override("panel", _style(PANEL, 16, TEAL))
-    _place(panel, 0.5, 0.52, 760, 600)
-    s.add_child(panel)
-    var vb := VBoxContainer.new()
-    vb.add_theme_constant_override("separation", 12)
-    panel.add_child(vb)
-    var t := _mk_label(vb, title, 32, TEAL)
-    t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    var back := _mk_button(s, "◀ BACK", 20)
-    _place(back, 0.08, 0.07, 150, 52)
-    back.pressed.connect(func(): show_screen("lobby"))
-    return vb
+func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float) -> Node3D:
+	var container := SubViewportContainer.new()
+	container.stretch = true
+	_place(container, ax, ay, w, h)
+	parent.add_child(container)
+	var vp := SubViewport.new()
+	vp.size = Vector2i(int(w), int(h))
+	vp.transparent_bg = true
+	vp.own_world_3d = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	container.add_child(vp)
+	var cam := Camera3D.new()
+	cam.position = Vector3(0, 1.35, 3.4)
+	cam.look_at(Vector3(0, 0.95, 0))
+	vp.add_child(cam)
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-40, -30, 0)
+	light.light_energy = 1.3
+	vp.add_child(light)
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0, 0, 0, 0)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.7, 0.75, 0.85)
+	env.ambient_light_energy = 0.8
+	we.environment = env
+	vp.add_child(we)
+	var preview := Node3D.new()
+	preview.set_script(CharacterPreviewScript)
+	vp.add_child(preview)
+	# drag-to-rotate overlay
+	var drag := Control.new()
+	_place(drag, ax, ay, w, h)
+	drag.mouse_filter = Control.MOUSE_FILTER_STOP
+	parent.add_child(drag)
+	drag.gui_input.connect(func(event):
+		if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			preview.rotation.y += event.relative.x * 0.012
+			_last_drag_msec = Time.get_ticks_msec())
+	return preview
 
+func _refresh_lobby_header() -> void:
+	if _profile_btn == null:
+		return
+	_profile_btn.text = "◉ " + String(GS.profile["name"]) + "   Lv." + str(GS.profile["level"]) + "\nID " + String(GS.profile["id"])
+	_coins_label.text = "⬢ " + str(GS.profile["coins"]) + "    ◆ " + str(GS.profile["gems"])
+	_name_plate.text = String(GS.profile["name"])
+
+func _refresh_mode_card() -> void:
+	var mode: Dictionary = MODES[_mode_idx]
+	_mode_title.text = String(mode["title"]) + "  ⇄"
+	_mode_sub.text = String(mode["sub"]) + " · tap = mode badlo"
+	_fpp_chip.text = "Camera: " + ("FPP" if bool(GS.settings.get("fpp", false)) else "TPP") + "  (tap = badlo)"
+
+func _refresh_swatches() -> void:
+	if _swatch_row == null:
+		return
+	for c in _swatch_row.get_children():
+		c.queue_free()
+	var owned := GS.inventory_owned()
+	for outfit_name in GS.OUTFITS:
+		var item := _outfit_item(outfit_name)
+		var unlocked := item.is_empty() or owned.has(String(item["id"]))
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(52, 40)
+		b.text = "" if unlocked else "✕"
+		b.add_theme_font_size_override("font_size", 16)
+		var col: Color = GS.OUTFITS[outfit_name]
+		var sel: bool = String(GS.profile.get("outfit", "teal")) == outfit_name
+		b.add_theme_stylebox_override("normal", UiKit.style(col.darkened(0.25), 10, Color.WHITE if sel else Color(0, 0, 0, 0.4), 3 if sel else 1))
+		b.add_theme_stylebox_override("hover", UiKit.style(col.darkened(0.1), 10, Color.WHITE, 2))
+		b.add_theme_stylebox_override("pressed", UiKit.style(col, 10, Color.WHITE, 3))
+		b.focus_mode = Control.FOCUS_NONE
+		_swatch_row.add_child(b)
+		var oname: String = outfit_name
+		b.pressed.connect(func():
+			GS.play_ui_click()
+			var it := _outfit_item(oname)
+			if not it.is_empty() and GS.inventory_owned().has(String(it["id"])):
+				GS.equip_item(String(it["id"]))
+				_preview.apply_equipment()
+				_refresh_swatches()
+			else:
+				UiKit.toast(self, "Ye outfit locked hai — INVENTORY se unlock karo."))
+
+func _outfit_item(outfit_name: String) -> Dictionary:
+	for it in InventoryData.items_in("outfit"):
+		if String(it.get("outfit", "")) == outfit_name:
+			return it
+	return {}
+
+func _on_start() -> void:
+	var mode: Dictionary = MODES[_mode_idx]
+	if String(mode["id"]) == "lan":
+		show_screen("offline")
+		return
+	_start_with_loading("bots", int(mode["target"]))
+
+# ------------------------------------------------------- loading/search ----
+func _build_loading() -> void:
+	_loading = Control.new()
+	_loading.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_loading.visible = false
+	_loading.z_index = 80
+	add_child(_loading)
+	var bg := ColorRect.new()
+	bg.color = Color(0.07, 0.11, 0.16, 0.98)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_loading.add_child(bg)
+	var title := _mk_label(_loading, "DEPOT YARD", 44, TEAL)
+	_place(title, 0.5, 0.34, 700, 60)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading_status = _mk_label(_loading, "Loading…", 22, Color.WHITE)
+	_place(_loading_status, 0.5, 0.52, 700, 36)
+	_loading_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading_bar = ProgressBar.new()
+	_loading_bar.min_value = 0
+	_loading_bar.max_value = 100
+	_loading_bar.show_percentage = true
+	_place(_loading_bar, 0.5, 0.60, 720, 34)
+	var bar_bg := UiKit.style(Color(0, 0, 0, 0.6), 8)
+	var bar_fill := UiKit.style(ACCENT, 8)
+	_loading_bar.add_theme_stylebox_override("background", bar_bg)
+	_loading_bar.add_theme_stylebox_override("fill", bar_fill)
+	_loading.add_child(_loading_bar)
+	_loading_tip = _mk_label(_loading, "", 18, Color(1, 1, 1, 0.7))
+	_place(_loading_tip, 0.5, 0.72, 900, 40)
+	_loading_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+func _start_with_loading(mode: String, target: int) -> void:
+	if _starting:
+		return
+	_starting = true
+	GS.match_target_score = target
+	_loading.visible = true
+	_loading_bar.value = 0
+	_loading_tip.text = TIPS[randi() % TIPS.size()]
+	var stages := ["Map load ho raha hai…", "Weapons taiyaar…", "Bots position le rahe hain…", "Match shuru!"]
+	_loading_status.text = stages[0]
+	var tw := create_tween()
+	for i in range(stages.size()):
+		var stage: String = stages[i]
+		tw.tween_callback(func(): _loading_status.text = stage)
+		tw.tween_property(_loading_bar, "value", float(i + 1) * 25.0, 0.38)
+	tw.tween_callback(func():
+		_starting = false
+		main_ref.start_match(mode))
+
+func _build_searching() -> void:
+	_searching = Control.new()
+	_searching.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_searching.visible = false
+	_searching.z_index = 80
+	add_child(_searching)
+	var bg := ColorRect.new()
+	bg.color = Color(0, 0, 0, 0.72)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_searching.add_child(bg)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UiKit.style(PANEL, 16, TEAL, 2))
+	_place(panel, 0.5, 0.5, 520, 300)
+	_searching.add_child(panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 16)
+	panel.add_child(vb)
+	var t := _mk_label(vb, "ROOM DHOONDH RAHE HAIN", 26, TEAL)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_searching_label = _mk_label(vb, "Connecting…", 20)
+	_searching_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_searching_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mk_button(vb, "CANCEL", 22, Color(0.45, 0.16, 0.14, 0.95)).pressed.connect(func():
+		_search_cancelled = true
+		_searching.visible = false
+		Net.leave()
+		_room_status.text = "Join cancel kar diya.")
+
+# ------------------------------------------------------------ panel base ----
+func _panel_screen(sname: String, title: String, w := 820.0, h := 620.0) -> VBoxContainer:
+	var s := _new_screen(sname)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UiKit.style(PANEL, 16, TEAL))
+	_place(panel, 0.5, 0.53, w, h)
+	s.add_child(panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	panel.add_child(vb)
+	var t := _mk_label(vb, title, 32, TEAL)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var back := _mk_button(s, "◀ BACK", 20)
+	_place(back, 0.08, 0.07, 150, 52)
+	back.pressed.connect(func(): show_screen("lobby"))
+	return vb
+
+func _scroll(parent: VBoxContainer) -> VBoxContainer:
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	parent.add_child(sc)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(vb)
+	return vb
+
+# --------------------------------------------------------------- profile ----
 func _build_profile() -> void:
-    var vb := _panel_screen("profile", "PROFILE")
-    var p := GS.profile
-    var kd := 0.0
-    if int(p["deaths"]) > 0:
-        kd = float(p["kills"]) / float(p["deaths"])
-    var rows := [
-        ["Name", String(p["name"])], ["ID", String(p["id"])], ["Level", str(p["level"])],
-        ["Matches", str(p["matches"])], ["Wins", str(p["wins"])],
-        ["Kills", str(p["kills"])], ["Deaths", str(p["deaths"])],
-        ["K/D", "%.2f" % kd], ["Headshots", str(p["headshots"])],
-        ["Tier", "Gold III"], ["Clan", "—"],
-    ]
-    for r in rows:
-        var h := HBoxContainer.new()
-        vb.add_child(h)
-        var a := _mk_label(h, r[0], 22, Color(1, 1, 1, 0.65))
-        a.custom_minimum_size.x = 260
-        _mk_label(h, r[1], 22, Color.WHITE)
+	var vb := _panel_screen("profile", "PROFILE", 920, 620)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 28)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(cols)
+	_profile_rows = VBoxContainer.new()
+	_profile_rows.add_theme_constant_override("separation", 8)
+	_profile_rows.custom_minimum_size.x = 400
+	cols.add_child(_profile_rows)
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 8)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(right)
+	_mk_label(right, "MATCH HISTORY (recent)", 20, TEAL)
+	_history_rows = VBoxContainer.new()
+	_history_rows.add_theme_constant_override("separation", 6)
+	right.add_child(_history_rows)
+	_account_status_label = _mk_label(vb, "", 18, Color(1, 1, 1, 0.7))
+	_mk_button(vb, "ACCOUNT / LOGIN", 20).pressed.connect(func(): show_screen("login"))
 
+func _refresh_profile() -> void:
+	if _profile_rows == null:
+		return
+	for c in _profile_rows.get_children():
+		c.queue_free()
+	for c in _history_rows.get_children():
+		c.queue_free()
+	var p := GS.profile
+	var kills := int(p["kills"])
+	var deaths := int(p["deaths"])
+	var matches := int(p["matches"])
+	var kd := float(kills) / float(maxi(deaths, 1))
+	var win_pct := 100.0 * float(int(p["wins"])) / float(maxi(matches, 1))
+	var hs_pct := 100.0 * float(int(p["headshots"])) / float(maxi(kills, 1))
+	var tier := "Bronze"
+	if int(p["wins"]) >= 25:
+		tier = "Diamond"
+	elif int(p["wins"]) >= 10:
+		tier = "Platinum"
+	elif int(p["wins"]) >= 4:
+		tier = "Gold"
+	elif int(p["wins"]) >= 1:
+		tier = "Silver"
+	var rows := [
+		["Name", String(p["name"])], ["ID", String(p["id"])], ["Level", str(p["level"])],
+		["Tier", tier], ["Matches", str(matches)], ["Wins", str(p["wins"])],
+		["Win %", "%.0f%%" % win_pct], ["Kills", str(kills)], ["Deaths", str(deaths)],
+		["K/D", "%.2f" % kd], ["Headshots", str(p["headshots"])],
+		["Headshot %", "%.0f%%" % hs_pct],
+		["Coins / Gems", str(p["coins"]) + " / " + str(p["gems"])],
+	]
+	for r in rows:
+		var h := HBoxContainer.new()
+		_profile_rows.add_child(h)
+		var a := _mk_label(h, r[0], 21, Color(1, 1, 1, 0.65))
+		a.custom_minimum_size.x = 190
+		_mk_label(h, r[1], 21, Color.WHITE)
+	var history: Array = p.get("history", [])
+	if history.is_empty():
+		_mk_label(_history_rows, "Abhi koi match nahi khela.\nSTART dabao, pehla match khelo!", 18, Color(1, 1, 1, 0.6))
+	for entry in history:
+		if not (entry is Dictionary):
+			continue
+		var result := String(entry.get("result", "—"))
+		var col := Color(0.45, 0.95, 0.55) if result == "WIN" else Color(0.95, 0.45, 0.40)
+		_mk_label(_history_rows, "%s   %s   K %d / D %d" % [result, String(entry.get("score", "")),
+			int(entry.get("kills", 0)), int(entry.get("deaths", 0))], 19, col)
+	_account_status_label.text = "Account: " + UiKit.account_status(get_tree())
+
+# -------------------------------------------------------------- settings ----
 func _build_settings() -> void:
-    var vb := _panel_screen("settings", "SETTINGS")
-    var tabs := HBoxContainer.new()
-    tabs.add_theme_constant_override("separation", 8)
-    vb.add_child(tabs)
-    var pages := {}
-    var content := VBoxContainer.new()
-    vb.add_child(content)
-    for tab_name in ["Basic", "Controls", "Sensitivity", "Graphics", "Audio", "Crosshair"]:
-        var page := VBoxContainer.new()
-        page.add_theme_constant_override("separation", 10)
-        page.visible = tab_name == "Basic"
-        content.add_child(page)
-        pages[tab_name] = page
-        var b := _mk_button(tabs, tab_name, 18)
-        b.custom_minimum_size = Vector2(118, 44)
-        b.pressed.connect(func():
-            for k in pages:
-                pages[k].visible = k == tab_name)
-    # --- Basic ---
-    var basic: VBoxContainer = pages["Basic"]
-    _mk_label(basic, "Player name", 19, Color(1, 1, 1, 0.7))
-    var name_edit := LineEdit.new()
-    name_edit.text = String(GS.profile["name"])
-    name_edit.add_theme_font_size_override("font_size", 22)
-    name_edit.text_changed.connect(func(t):
-        GS.profile["name"] = t
-        GS.save())
-    basic.add_child(name_edit)
-    _add_check(basic, "Aim assist", "aim_assist")
-    _add_check(basic, "Peek & Fire", "peek_fire")
-    _add_check(basic, "Left fire button (claw)", "left_fire")
-    _add_check(basic, "ADS hold (off = tap toggle)", "", func(on): GS.settings["ads_mode"] = "hold" if on else "tap", String(GS.settings["ads_mode"]) == "hold")
-    _add_check(basic, "FPP camera (off = TPP)", "fpp")
-    _add_slider(basic, "Camera FOV", "fov", 60.0, 100.0)
-    _add_option(basic, "Gyroscope", "gyro_mode", ["off", "scope", "always"])
-    # --- Controls ---
-    var controls: VBoxContainer = pages["Controls"]
-    _add_option(controls, "Layout preset", "layout_preset", ["classic", "arena", "claw"], func(v):
-        if v == "claw":
-            GS.settings["left_fire"] = true
-        GS.save())
-    _add_slider(controls, "Button opacity", "button_opacity", 0.25, 1.0)
-    _add_slider(controls, "Button size", "button_scale", 0.7, 1.4)
-    _mk_label(controls, "Drag-to-customize layout: next update. Presets + size/opacity abhi live hain.", 16, Color(1, 1, 1, 0.6))
-    _mk_label(controls, "PC: WASD move · Mouse look · LMB fire · RMB ADS · Q/E peek · C crouch · Z prone · R reload · 1-7 weapons · G grenade", 16, Color(1, 1, 1, 0.6))
-    # --- Sensitivity ---
-    var sens: VBoxContainer = pages["Sensitivity"]
-    _add_slider(sens, "Camera (TPP no scope)", "sens_tpp", 0.2, 2.5)
-    _add_slider(sens, "ADS red dot / holo", "sens_reddot", 0.1, 1.5)
-    _add_slider(sens, "ADS 2x", "sens_2x", 0.1, 1.2)
-    _add_slider(sens, "ADS 4x", "sens_4x", 0.05, 1.0)
-    _add_slider(sens, "ADS 8x", "sens_8x", 0.05, 0.8)
-    _add_slider(sens, "Gyroscope sensitivity", "gyro_sens", 0.5, 6.0)
-    # --- Graphics ---
-    var gfx: VBoxContainer = pages["Graphics"]
-    _add_option(gfx, "Quality tier", "graphics_tier", ["Smooth", "Balanced", "HD", "HDR"], func(_v): GS.apply_graphics())
-    _add_option(gfx, "Frame rate", "fps_cap", [30, 60, 90, 120], func(_v): GS.apply_graphics())
-    _add_option(gfx, "Anti-aliasing", "aa", ["Off", "FXAA", "MSAA2", "MSAA4"], func(_v): GS.apply_graphics())
-    _add_option(gfx, "Style", "style", ["Classic", "Colorful", "Realistic", "Movie"])
-    _add_check(gfx, "Shadows", "shadows")
-    _add_slider(gfx, "Brightness", "brightness", 0.6, 1.4)
-    # --- Audio ---
-    var audio: VBoxContainer = pages["Audio"]
-    _add_slider(audio, "Master volume", "master_volume", 0.0, 1.0, func(_v): GS.apply_audio())
-    _add_slider(audio, "SFX volume", "sfx_volume", 0.0, 1.0, func(_v): GS.apply_audio())
-    _add_slider(audio, "Music volume", "music_volume", 0.0, 1.0, func(_v): GS.apply_audio())
-    # --- Crosshair ---
-    var cross: VBoxContainer = pages["Crosshair"]
-    _add_option(cross, "Colour", "crosshair_color", ["green", "red", "cyan", "yellow", "white"])
-    _add_option(cross, "Style", "crosshair_style", ["cross", "dot", "circle"])
-    _add_slider(cross, "Size", "crosshair_size", 0.5, 2.0)
+	var vb := _panel_screen("settings", "SETTINGS", 960, 630)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	vb.add_child(tabs)
+	var pages := {}
+	var tab_buttons := {}
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(scroll)
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
+	for tab_name in ["Basic", "Controls", "Sensitivity", "Graphics", "Audio", "Crosshair"]:
+		var page := VBoxContainer.new()
+		page.add_theme_constant_override("separation", 10)
+		page.visible = tab_name == "Basic"
+		content.add_child(page)
+		pages[tab_name] = page
+		var b := _mk_button(tabs, tab_name, 18)
+		b.custom_minimum_size = Vector2(140, 46)
+		tab_buttons[tab_name] = b
+		var tn: String = tab_name
+		b.pressed.connect(func():
+			for k in pages:
+				pages[k].visible = k == tn
+				tab_buttons[k].modulate = Color(1.3, 1.15, 0.8) if k == tn else Color.WHITE)
+	tab_buttons["Basic"].modulate = Color(1.3, 1.15, 0.8)
+
+	# --- Basic ---
+	var basic: VBoxContainer = pages["Basic"]
+	_mk_label(basic, "Player name", 19, Color(1, 1, 1, 0.7))
+	var name_edit := LineEdit.new()
+	name_edit.text = String(GS.profile["name"])
+	name_edit.add_theme_font_size_override("font_size", 22)
+	name_edit.text_changed.connect(func(t):
+		GS.profile["name"] = t
+		GS.save()
+		_refresh_lobby_header())
+	basic.add_child(name_edit)
+	_add_check(basic, "Aim assist", "aim_assist")
+	_add_check(basic, "Peek & Fire (peek dabaye rakho = fire bhi)", "peek_fire")
+	_add_check(basic, "Left fire button (claw)", "left_fire")
+	_add_check(basic, "ADS hold (off = tap toggle)", "", func(on): GS.settings["ads_mode"] = "hold" if on else "tap", String(GS.settings["ads_mode"]) == "hold")
+	_add_check(basic, "FPP camera (off = TPP)", "fpp", func(_on): _refresh_mode_card())
+	_add_slider(basic, "Camera FOV", "fov", 60.0, 100.0)
+	_add_option(basic, "Gyroscope", "gyro_mode", ["off", "scope", "always"])
+	_add_check(basic, "Show FPS counter", "show_fps")
+
+	# --- Controls ---
+	var controls: VBoxContainer = pages["Controls"]
+	_add_option(controls, "Layout preset (active slot par lagega)", "layout_preset", ["classic", "arena", "claw"], func(v):
+		GS.apply_layout_preset(String(v))
+		_sync_check("left_fire")
+		UiKit.toast(self, "Preset '" + String(v) + "' lag gaya (slot " + str(GS.active_layout_slot()) + ")."))
+	var slot_row := HBoxContainer.new()
+	slot_row.add_theme_constant_override("separation", 8)
+	controls.add_child(slot_row)
+	_slot_label = _mk_label(slot_row, "", 19, Color(1, 1, 1, 0.8))
+	_slot_label.custom_minimum_size.x = 300
+	for slot in [1, 2, 3]:
+		var sb := _mk_button(slot_row, "SLOT " + str(slot), 18)
+		sb.custom_minimum_size = Vector2(110, 46)
+		var sl: int = slot
+		sb.pressed.connect(func():
+			GS.set_active_layout_slot(sl)
+			_refresh_slot_label()
+			UiKit.toast(self, "Layout slot " + str(sl) + " active."))
+	_refresh_slot_label()
+	var customize := _mk_button(controls, "✥  CUSTOMIZE HUD LAYOUT (drag / resize / opacity)", 22, ACCENT)
+	customize.custom_minimum_size.y = 62
+	customize.pressed.connect(func():
+		var editor := Control.new()
+		editor.set_script(HudEditorScript)
+		editor.z_index = 70
+		add_child(editor)
+		editor.open()
+		editor.closed.connect(func():
+			_refresh_slot_label()
+			UiKit.toast(self, "HUD layout save ho gaya — agle match mein lagega.")))
+	var reset_b := _mk_button(controls, "Reset active slot to default", 18, Color(0.45, 0.16, 0.14, 0.95))
+	reset_b.pressed.connect(func():
+		GS.reset_hud_layout(GS.active_layout_slot())
+		UiKit.toast(self, "Slot " + str(GS.active_layout_slot()) + " default par reset."))
+	_add_slider(controls, "Button opacity (sab buttons)", "button_opacity", 0.25, 1.0,
+		func(v): GS.set_all_button_opacity(v))
+	_add_slider(controls, "Button size (global)", "button_scale", 0.7, 1.4)
+	_mk_label(controls, "PC: WASD move · Mouse look · LMB fire · RMB ADS · Q/E peek · C crouch · Z prone · R reload · 1-7 weapons · G grenade", 16, Color(1, 1, 1, 0.6))
+
+	# --- Sensitivity ---
+	var sens: VBoxContainer = pages["Sensitivity"]
+	_mk_label(sens, "Camera / ADS / gyro sensitivity — har scope alag.", 16, Color(1, 1, 1, 0.6))
+	_add_slider(sens, "Camera (TPP no scope)", "sens_tpp", 0.2, 2.5)
+	_add_slider(sens, "ADS red dot / holo", "sens_reddot", 0.1, 1.5)
+	_add_slider(sens, "ADS 2x", "sens_2x", 0.1, 1.2)
+	_add_slider(sens, "ADS 4x", "sens_4x", 0.05, 1.0)
+	_add_slider(sens, "ADS 8x", "sens_8x", 0.05, 0.8)
+	_add_slider(sens, "Gyroscope sensitivity", "gyro_sens", 0.5, 6.0)
+
+	# --- Graphics ---
+	var gfx: VBoxContainer = pages["Graphics"]
+	_add_option(gfx, "Quality tier", "graphics_tier", ["Smooth", "Balanced", "HD", "HDR"], func(_v): GS.apply_graphics())
+	_add_option(gfx, "Frame rate", "fps_cap", [30, 60, 90, 120], func(_v): GS.apply_graphics())
+	_add_option(gfx, "Anti-aliasing", "aa", ["Off", "FXAA", "MSAA2", "MSAA4"], func(_v): GS.apply_graphics())
+	_add_option(gfx, "Style (agle match se)", "style", ["Classic", "Colorful", "Realistic", "Movie"])
+	_add_check(gfx, "Shadows (agle match se)", "shadows")
+	_add_slider(gfx, "Brightness (agle match se)", "brightness", 0.6, 1.4)
+	_mk_label(gfx, "Tier / frame rate / AA foran lagte hain; style, shadows aur brightness agle match se.", 16, Color(1, 1, 1, 0.6))
+
+	# --- Audio ---
+	var audio: VBoxContainer = pages["Audio"]
+	_add_slider(audio, "Master volume", "master_volume", 0.0, 1.0, func(_v): GS.apply_audio())
+	_add_slider(audio, "SFX volume (gunshots)", "sfx_volume", 0.0, 1.0, func(_v): GS.apply_audio())
+	_add_slider(audio, "Music volume", "music_volume", 0.0, 1.0, func(_v): GS.apply_audio())
+	_add_slider(audio, "UI volume (button clicks)", "ui_volume", 0.0, 1.0, func(_v): GS.apply_audio())
+	_mk_button(audio, "TEST CLICK SOUND", 19).pressed.connect(func(): GS.play_ui_click())
+
+	# --- Crosshair ---
+	var cross: VBoxContainer = pages["Crosshair"]
+	_crosshair_preview = Control.new()
+	_crosshair_preview.custom_minimum_size = Vector2(0, 130)
+	cross.add_child(_crosshair_preview)
+	_add_option(cross, "Colour", "crosshair_color", ["green", "red", "cyan", "yellow", "white"], func(_v): _refresh_crosshair_preview())
+	_add_option(cross, "Style", "crosshair_style", ["cross", "dot", "circle"], func(_v): _refresh_crosshair_preview())
+	_add_slider(cross, "Size", "crosshair_size", 0.5, 2.0, func(_v): _refresh_crosshair_preview())
+	_refresh_crosshair_preview()
+
+func _refresh_slot_label() -> void:
+	if _slot_label:
+		_slot_label.text = "Active layout slot: " + str(GS.active_layout_slot())
+
+func _refresh_crosshair_preview() -> void:
+	if _crosshair_preview == null:
+		return
+	for c in _crosshair_preview.get_children():
+		c.queue_free()
+	var bg := ColorRect.new()
+	bg.color = Color(0.16, 0.24, 0.30)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_crosshair_preview.add_child(bg)
+	var colors := {"green": Color(0.4, 1, 0.4), "red": Color(1, 0.25, 0.2),
+		"cyan": Color(0.3, 0.95, 1), "yellow": Color(1, 0.9, 0.3), "white": Color.WHITE}
+	var col: Color = colors.get(String(GS.settings.get("crosshair_color", "green")), Color.GREEN)
+	var size := float(GS.settings.get("crosshair_size", 1.0))
+	var style := String(GS.settings.get("crosshair_style", "cross"))
+	if style == "cross":
+		for rect in [[-28, -2, 20, 4], [8, -2, 20, 4], [-2, -28, 4, 20], [-2, 8, 4, 20]]:
+			var c := ColorRect.new()
+			c.color = col
+			c.anchor_left = 0.5
+			c.anchor_top = 0.5
+			c.anchor_right = 0.5
+			c.anchor_bottom = 0.5
+			c.offset_left = rect[0] * size
+			c.offset_top = rect[1] * size
+			c.offset_right = (rect[0] + rect[2]) * size
+			c.offset_bottom = (rect[1] + rect[3]) * size
+			_crosshair_preview.add_child(c)
+	else:
+		var l := _mk_label(_crosshair_preview, "○" if style == "circle" else "•", int(54 * size), col)
+		_place(l, 0.5, 0.5, 200, 70)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _add_check(parent: VBoxContainer, title: String, key: String, on_change := Callable(), initial := false) -> void:
-    var cb := CheckBox.new()
-    cb.text = title
-    cb.button_pressed = bool(GS.settings[key]) if key != "" else initial
-    cb.add_theme_font_size_override("font_size", 20)
-    cb.toggled.connect(func(on):
-        if key != "":
-            GS.settings[key] = on
-        if on_change.is_valid():
-            on_change.call(on)
-        GS.save())
-    parent.add_child(cb)
+	var cb := CheckBox.new()
+	cb.text = title
+	cb.button_pressed = bool(GS.settings[key]) if key != "" else initial
+	cb.add_theme_font_size_override("font_size", 20)
+	cb.toggled.connect(func(on):
+		if key != "":
+			GS.settings[key] = on
+		if on_change.is_valid():
+			on_change.call(on)
+		GS.save())
+	parent.add_child(cb)
+	if key != "":
+		_checks[key] = cb
+
+func _sync_check(key: String) -> void:
+	if _checks.has(key):
+		(_checks[key] as CheckBox).set_pressed_no_signal(bool(GS.settings.get(key, false)))
 
 func _add_option(parent: VBoxContainer, title: String, key: String, options: Array, on_change := Callable()) -> void:
-    var row := HBoxContainer.new()
-    parent.add_child(row)
-    var l := _mk_label(row, title, 19, Color(1, 1, 1, 0.7))
-    l.custom_minimum_size.x = 300
-    var ob := OptionButton.new()
-    for o in options:
-        ob.add_item(str(o))
-    var cur = GS.settings.get(key)
-    ob.selected = max(0, options.find(cur))
-    ob.add_theme_font_size_override("font_size", 20)
-    ob.custom_minimum_size.x = 240
-    ob.item_selected.connect(func(i):
-        GS.settings[key] = options[i]
-        if on_change.is_valid():
-            on_change.call(options[i])
-        GS.save())
-    row.add_child(ob)
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	var l := _mk_label(row, title, 19, Color(1, 1, 1, 0.7))
+	l.custom_minimum_size.x = 340
+	var ob := OptionButton.new()
+	for o in options:
+		ob.add_item(str(o))
+	var cur = GS.settings.get(key)
+	var idx := options.find(cur)
+	if idx < 0:  # JSON float vs int etc.
+		for i in range(options.size()):
+			if str(options[i]) == str(cur) or (options[i] is int and cur is float and int(cur) == options[i]):
+				idx = i
+				break
+	ob.selected = maxi(0, idx)
+	ob.add_theme_font_size_override("font_size", 20)
+	ob.custom_minimum_size.x = 240
+	ob.item_selected.connect(func(i):
+		GS.settings[key] = options[i]
+		if on_change.is_valid():
+			on_change.call(options[i])
+		GS.save())
+	row.add_child(ob)
 
 func _add_slider(vb: VBoxContainer, title: String, key: String, mn: float, mx: float, on_change := Callable()) -> void:
-    var row := HBoxContainer.new()
-    vb.add_child(row)
-    var l := _mk_label(row, title, 19, Color(1, 1, 1, 0.7))
-    l.custom_minimum_size.x = 300
-    var slider := HSlider.new()
-    slider.min_value = mn
-    slider.max_value = mx
-    slider.step = 0.05
-    slider.value = float(GS.settings[key])
-    slider.custom_minimum_size = Vector2(300, 36)
-    row.add_child(slider)
-    var val := _mk_label(row, "%.2f" % slider.value, 19)
-    slider.value_changed.connect(func(v):
-        GS.settings[key] = v
-        val.text = "%.2f" % v
-        if on_change.is_valid():
-            on_change.call(v)
-        GS.save())
+	var row := HBoxContainer.new()
+	vb.add_child(row)
+	var l := _mk_label(row, title, 19, Color(1, 1, 1, 0.7))
+	l.custom_minimum_size.x = 340
+	var slider := HSlider.new()
+	slider.min_value = mn
+	slider.max_value = mx
+	slider.step = 0.05
+	slider.value = float(GS.settings[key])
+	slider.custom_minimum_size = Vector2(320, 36)
+	row.add_child(slider)
+	var val := _mk_label(row, "%.2f" % slider.value, 19)
+	slider.value_changed.connect(func(v):
+		GS.settings[key] = v
+		val.text = "%.2f" % v
+		if on_change.is_valid():
+			on_change.call(v)
+		GS.save())
 
+# --------------------------------------------------------------- friends ----
 func _build_friends() -> void:
-    var vb := _panel_screen("friends", "FRIENDS")
-    _friends_list = _mk_label(vb, "", 22)
-    _friends_list.custom_minimum_size.y = 260
-    var row := HBoxContainer.new()
-    vb.add_child(row)
-    var edit := LineEdit.new()
-    edit.placeholder_text = "Friend name…"
-    edit.add_theme_font_size_override("font_size", 22)
-    edit.custom_minimum_size.x = 420
-    row.add_child(edit)
-    var add := _mk_button(row, "ADD FRIEND", 20, ACCENT)
-    add.pressed.connect(func():
-        if GS.add_friend(edit.text):
-            edit.text = ""
-            _refresh_friends())
+	var vb := _panel_screen("friends", "FRIENDS", 820, 620)
+	_friends_rows = _scroll(vb)
+	var row := HBoxContainer.new()
+	vb.add_child(row)
+	var edit := LineEdit.new()
+	edit.placeholder_text = "Friend name…"
+	edit.add_theme_font_size_override("font_size", 22)
+	edit.custom_minimum_size.x = 420
+	row.add_child(edit)
+	var add := _mk_button(row, "ADD FRIEND", 20, ACCENT)
+	add.pressed.connect(func():
+		if GS.add_friend(edit.text):
+			edit.text = ""
+			_refresh_friends()
+			UiKit.toast(self, "Friend add ho gaya.")
+		else:
+			UiKit.toast(self, "Naam khali hai ya pehle se list mein hai."))
+	_mk_label(vb, "Online presence jald aa raha hai — abhi dost LAN room mein milte hain.", 15, Color(1, 1, 1, 0.55))
 
 func _refresh_friends() -> void:
-    if _friends_list == null:
-        return
-    if GS.friends.is_empty():
-        _friends_list.text = "No friends yet.\nPlay an offline room and add your dost here."
-    else:
-        var text := ""
-        for fr in GS.friends:
-            text += "●  " + String(fr.get("name", "")) + "\n"
-        _friends_list.text = text
+	if _friends_rows == null:
+		return
+	for c in _friends_rows.get_children():
+		c.queue_free()
+	if GS.friends.is_empty():
+		_mk_label(_friends_rows, "No friends yet.\nOffline room khelo aur dost yahan add karo.", 20, Color(1, 1, 1, 0.65))
+		return
+	_mk_label(_friends_rows, str(GS.friends.size()) + " friend(s)", 17, Color(1, 1, 1, 0.6))
+	for fr in GS.friends:
+		var fname := String(fr.get("name", ""))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		_friends_rows.add_child(row)
+		var avatar := _mk_label(row, "◉", 30, TEAL)
+		avatar.custom_minimum_size.x = 44
+		var name_l := _mk_label(row, fname, 22)
+		name_l.custom_minimum_size.x = 280
+		var status := _mk_label(row, "○ Offline — LAN par milega", 17, Color(1, 1, 1, 0.55))
+		status.custom_minimum_size.x = 260
+		var remove := _mk_button(row, "✕ REMOVE", 16, Color(0.45, 0.16, 0.14, 0.95))
+		var n := fname
+		remove.pressed.connect(func():
+			GS.remove_friend(n)
+			_refresh_friends()
+			UiKit.toast(self, n + " friends se hata diya."))
 
+# ---------------------------------------------------------------- armory ----
 func _build_armory() -> void:
-    var vb := _panel_screen("armory", "ARMORY — LOADOUT")
-    for id in Weapons.LOADOUT + ["buzzsaw"]:
-        var d := Weapons.get_data(id)
-        var dps := float(d["damage"]) * int(d["pellets"]) / float(d["interval"])
-        _mk_label(vb, String(d["name"]) + "  ·  " + String(d["kind"]) +
-            "   DMG " + str(int(d["damage"])) + (("×" + str(d["pellets"])) if int(d["pellets"]) > 1 else "") +
-            "   MAG " + str(d["mag"]) + "   DPS ~" + str(int(dps)), 21,
-            Color(1, 0.85, 0.45) if id == "buzzsaw" else Color.WHITE)
-    _mk_label(vb, "LMG-249 Buzzsaw spawns at map centre — contest it!", 17, Color(1, 1, 1, 0.65))
+	var vb := _panel_screen("armory", "ARMORY — LOADOUT", 1080, 630)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 20)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(cols)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 8)
+	cols.add_child(list)
+	for id in Weapons.LOADOUT + ["buzzsaw"]:
+		var d := Weapons.get_data(id)
+		var b := _mk_button(list, String(d["name"]) + "  ·  " + String(d["kind"]), 19,
+			Color(0.35, 0.24, 0.08, 0.95) if id == "buzzsaw" else PANEL)
+		b.custom_minimum_size = Vector2(300, 52)
+		var wid: String = id
+		b.pressed.connect(func(): _select_armory(wid))
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 8)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(right)
+	# 3D gun preview
+	var container := SubViewportContainer.new()
+	container.stretch = true
+	container.custom_minimum_size = Vector2(0, 240)
+	right.add_child(container)
+	var vp := SubViewport.new()
+	vp.size = Vector2i(640, 240)
+	vp.transparent_bg = true
+	vp.own_world_3d = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	container.add_child(vp)
+	var cam := Camera3D.new()
+	cam.position = Vector3(0, 0.25, 2.2)
+	cam.look_at(Vector3.ZERO)
+	vp.add_child(cam)
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-40, -30, 0)
+	light.light_energy = 2.4
+	vp.add_child(light)
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0, 0, 0, 0)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.75, 0.8, 0.9)
+	env.ambient_light_energy = 1.25
+	we.environment = env
+	vp.add_child(we)
+	_armory_gun_root = Node3D.new()
+	vp.add_child(_armory_gun_root)
+	_armory_detail = VBoxContainer.new()
+	_armory_detail.add_theme_constant_override("separation", 6)
+	right.add_child(_armory_detail)
 
+func _select_armory(wid: String) -> void:
+	_armory_selected = wid
+	if _armory_detail == null:
+		return
+	for c in _armory_detail.get_children():
+		c.queue_free()
+	for c in _armory_gun_root.get_children():
+		c.queue_free()
+	var d := Weapons.get_data(wid)
+	# gun model, auto-fitted by AABB, gun-skin tint applied
+	var packed = load(String(d["model"]))
+	if packed:
+		var inst: Node3D = packed.instantiate()
+		var aabb := _local_aabb(inst)
+		var s := 3.4 / maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z)) if aabb.size.length() > 0.01 else 0.3
+		var offset := Node3D.new()
+		offset.position = -aabb.get_center()
+		offset.add_child(inst)
+		var orient := Node3D.new()
+		orient.rotation.y = float(d.get("view_rot_y", PI / 2.0)) - PI / 2.0
+		orient.scale = Vector3.ONE * s
+		orient.add_child(offset)
+		_armory_gun_root.add_child(orient)
+		var skin := InventoryData.get_item(GS.inventory_equipped("gun_skin"))
+		var tint: Color = skin.get("color", Color.WHITE)
+		if true:  # always lighten a touch: model materials are near-black
+			for node in inst.find_children("*", "MeshInstance3D", true, false):
+				var mi := node as MeshInstance3D
+				if mi.mesh == null:
+					continue
+				for surf in range(mi.mesh.get_surface_count()):
+					var mat := mi.mesh.surface_get_material(surf)
+					if mat is StandardMaterial3D:
+						var dup := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+						var base := dup.albedo_color
+						dup.albedo_color = base.lerp(tint, 0.45)
+						mi.set_surface_override_material(surf, dup)
+	var dps := float(d["damage"]) * int(d["pellets"]) / float(d["interval"])
+	var title := _mk_label(_armory_detail, String(d["name"]) + "  ·  " + String(d["kind"]) +
+		("   ★ centre spawn" if wid == "buzzsaw" else ""), 26, Color(1, 0.85, 0.45) if wid == "buzzsaw" else Color.WHITE)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stat_bar(_armory_detail, "Damage", float(d["damage"]) * int(d["pellets"]) / 225.0,
+		str(int(d["damage"])) + (("×" + str(d["pellets"])) if int(d["pellets"]) > 1 else ""))
+	_stat_bar(_armory_detail, "Fire rate", (1.0 / float(d["interval"])) / 21.0,
+		str(int(round(60.0 / float(d["interval"])))) + " rpm")
+	_stat_bar(_armory_detail, "Range", float(d["range"]) / 450.0, str(int(d["range"])) + " m")
+	_stat_bar(_armory_detail, "Control", 1.0 - float(d["recoil"]) / 2.8, "recoil %.2f" % float(d["recoil"]))
+	_stat_bar(_armory_detail, "Magazine", float(d["mag"]) / 100.0, str(d["mag"]))
+	_mk_label(_armory_detail, "DPS ~%d · Reload %.1fs · %s" % [int(dps), float(d["reload"]),
+		"Full-auto" if bool(d["auto"]) else "Semi / bolt"], 17, Color(1, 1, 1, 0.7))
+	if wid == "buzzsaw":
+		_mk_label(_armory_detail, "LMG-249 Buzzsaw map ke centre mein spawn hota hai — contest karo!", 16, Color(1, 0.85, 0.45))
+
+func _local_aabb(root: Node3D) -> AABB:
+	var result := AABB()
+	var first := true
+	var stack: Array = [[root, Transform3D.IDENTITY]]
+	while not stack.is_empty():
+		var item: Array = stack.pop_back()
+		var n: Node = item[0]
+		var xf: Transform3D = item[1]
+		if n is Node3D and n != root:
+			xf = xf * (n as Node3D).transform
+		if n is MeshInstance3D:
+			var ab: AABB = xf * (n as MeshInstance3D).get_aabb()
+			if first:
+				result = ab
+				first = false
+			else:
+				result = result.merge(ab)
+		for c in n.get_children():
+			stack.append([c, xf])
+	return result
+
+func _stat_bar(parent: VBoxContainer, title: String, frac: float, value: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	parent.add_child(row)
+	var l := _mk_label(row, title, 18, Color(1, 1, 1, 0.75))
+	l.custom_minimum_size.x = 120
+	var bar := ProgressBar.new()
+	bar.min_value = 0
+	bar.max_value = 1
+	bar.value = clampf(frac, 0.02, 1.0)
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(320, 20)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_theme_stylebox_override("background", UiKit.style(Color(0, 0, 0, 0.55), 6))
+	bar.add_theme_stylebox_override("fill", UiKit.style(TEAL, 6))
+	row.add_child(bar)
+	_mk_label(row, value, 17)
+
+# ------------------------------------------------------------- inventory ----
+func _build_inventory() -> void:
+	var s := _new_screen("inventory")
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UiKit.style(PANEL, 16, TEAL))
+	_place(panel, 0.5, 0.53, 1180, 640)
+	s.add_child(panel)
+	var back := _mk_button(s, "◀ BACK", 20)
+	_place(back, 0.08, 0.07, 150, 52)
+	back.pressed.connect(func(): show_screen("lobby"))
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	panel.add_child(vb)
+	var head := HBoxContainer.new()
+	vb.add_child(head)
+	var t := _mk_label(head, "INVENTORY", 32, TEAL)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_inv_coins = _mk_label(head, "", 22, Color(1, 0.85, 0.4))
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 18)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(cols)
+	# left: character preview (equip shows here; drag to rotate)
+	var left := VBoxContainer.new()
+	left.custom_minimum_size.x = 320
+	cols.add_child(left)
+	var preview_holder := Control.new()
+	preview_holder.custom_minimum_size = Vector2(320, 430)
+	left.add_child(preview_holder)
+	_inv_preview = _make_preview(preview_holder, 0.5, 0.5, 320, 430)
+	_mk_label(left, "Drag karke character ghumao", 14, Color(1, 1, 1, 0.55)).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# right: category tabs + grid + detail
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 10)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(right)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	right.add_child(tabs)
+	for cat in InventoryData.CATEGORIES:
+		var b := _mk_button(tabs, String(cat["label"]), 17)
+		b.custom_minimum_size = Vector2(148, 46)
+		_inv_tabs[String(cat["id"])] = b
+		var cid: String = cat["id"]
+		b.pressed.connect(func():
+			_inv_category = cid
+			_inv_selected = GS.inventory_equipped(cid)
+			_refresh_inventory())
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right.add_child(sc)
+	_inv_grid = GridContainer.new()
+	_inv_grid.columns = 3
+	_inv_grid.add_theme_constant_override("h_separation", 10)
+	_inv_grid.add_theme_constant_override("v_separation", 10)
+	_inv_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(_inv_grid)
+	_inv_detail = VBoxContainer.new()
+	_inv_detail.add_theme_constant_override("separation", 6)
+	right.add_child(_inv_detail)
+	_inv_selected = GS.inventory_equipped(_inv_category)
+
+func _refresh_inventory() -> void:
+	if _inv_grid == null:
+		return
+	_inv_coins.text = "⬢ " + str(GS.profile["coins"]) + " coins"
+	for cid in _inv_tabs:
+		(_inv_tabs[cid] as Button).modulate = Color(1.3, 1.15, 0.8) if cid == _inv_category else Color.WHITE
+	for c in _inv_grid.get_children():
+		c.queue_free()
+	var owned := GS.inventory_owned()
+	var equipped := GS.inventory_equipped(_inv_category)
+	for item in InventoryData.items_in(_inv_category):
+		var iid := String(item["id"])
+		var is_owned := owned.has(iid)
+		var is_equipped := equipped == iid
+		var rarity_col := InventoryData.rarity_color(String(item["rarity"]))
+		var status := "EQUIPPED ✓" if is_equipped else ("OWNED" if is_owned else "LOCKED  ⬢ " + str(item["price"]))
+		var card := Button.new()
+		card.custom_minimum_size = Vector2(248, 104)
+		card.text = "%s\n%s\n%s" % [String(item["name"]), InventoryData.rarity_label(String(item["rarity"])), status]
+		card.add_theme_font_size_override("font_size", 18)
+		var item_col: Color = item.get("color", Color.GRAY)
+		var bg := Color(item_col.r * 0.35, item_col.g * 0.35, item_col.b * 0.35, 0.95)
+		if not is_owned:
+			bg = bg.darkened(0.45)
+		var border_w := 4 if iid == _inv_selected else 2
+		card.add_theme_stylebox_override("normal", UiKit.style(bg, 12, rarity_col, border_w))
+		card.add_theme_stylebox_override("hover", UiKit.style(bg.lightened(0.15), 12, rarity_col, border_w))
+		card.add_theme_stylebox_override("pressed", UiKit.style(bg.lightened(0.3), 12, Color.WHITE, 4))
+		card.focus_mode = Control.FOCUS_NONE
+		_inv_grid.add_child(card)
+		var id_copy := iid
+		card.pressed.connect(func():
+			GS.play_ui_click()
+			_inv_selected = id_copy
+			_refresh_inventory()
+			if _inv_category == "emote":
+				_inv_preview.play_emote(String(InventoryData.get_item(id_copy).get("style", "wave"))))
+	_refresh_inv_detail()
+
+func _refresh_inv_detail() -> void:
+	for c in _inv_detail.get_children():
+		c.queue_free()
+	var item := InventoryData.get_item(_inv_selected)
+	if item.is_empty():
+		return
+	var iid := String(item["id"])
+	var owned := GS.inventory_owned().has(iid)
+	var equipped := GS.inventory_equipped(_inv_category) == iid
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	_inv_detail.add_child(row)
+	var info := _mk_label(row, "%s  ·  %s" % [String(item["name"]),
+		InventoryData.rarity_label(String(item["rarity"]))], 22,
+		InventoryData.rarity_color(String(item["rarity"])))
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if equipped:
+		_mk_button(row, "UNEQUIP", 19, Color(0.45, 0.16, 0.14, 0.95)).pressed.connect(func():
+			GS.unequip_category(_inv_category)
+			_inv_preview.apply_equipment()
+			if _preview:
+				_preview.apply_equipment()
+			_refresh_inventory()
+			UiKit.toast(self, String(item["name"]) + " unequip ho gaya."))
+	elif owned:
+		_mk_button(row, "EQUIP", 20, ACCENT).pressed.connect(func():
+			GS.equip_item(iid)
+			_inv_preview.apply_equipment()
+			if _preview:
+				_preview.apply_equipment()
+			_refresh_inventory()
+			_refresh_lobby_header()
+			if _inv_category == "emote":
+				_inv_preview.play_emote(String(item.get("style", "wave")))
+			UiKit.toast(self, String(item["name"]) + " equip ho gaya ✓"))
+	else:
+		var buy := _mk_button(row, "BUY  ⬢ " + str(item["price"]), 20, ACCENT)
+		buy.disabled = int(GS.profile["coins"]) < int(item["price"])
+		buy.pressed.connect(func():
+			var err := GS.buy_item(iid)
+			if err == "":
+				GS.equip_item(iid)
+				_inv_preview.apply_equipment()
+				if _preview:
+					_preview.apply_equipment()
+				_refresh_inventory()
+				_refresh_lobby_header()
+				UiKit.toast(self, String(item["name"]) + " khareed liya aur equip kar diya ✓")
+			else:
+				UiKit.toast(self, err))
+
+# --------------------------------------------------------------- offline ----
 func _build_offline() -> void:
-    var vb := _panel_screen("offline", "OFFLINE ROOM — LAN / HOTSPOT")
-    _mk_label(vb, "Same Wi-Fi ya aik phone ka hotspot. Internet nahi chahiye.", 17, Color(1, 1, 1, 0.7))
-    var host_b := _mk_button(vb, "CREATE ROOM (HOST)", 24, ACCENT)
-    host_b.pressed.connect(func():
-        var err := Net.host_game(String(GS.profile["name"]) + "'s Room")
-        if err == OK:
-            _room_status.text = "Room live! Dost ko ye IP batao: " + ", ".join(Net.get_local_ips()) + "\nPhir START MATCH dabao — dost beech match mein join kar lega."
-        else:
-            _room_status.text = "Host failed (error " + str(err) + ")")
-    var start_b := _mk_button(vb, "START MATCH (HOST + BOTS)", 24, Color(0.10, 0.35, 0.38, 0.95))
-    start_b.pressed.connect(func():
-        if Net.is_host:
-            main_ref.start_match("lan_host")
-        else:
-            _room_status.text = "Pehle CREATE ROOM dabao.")
-    _room_status = _mk_label(vb, "", 18, Color(1, 0.9, 0.6))
-    _room_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    _mk_label(vb, "Nearby rooms (auto-search):", 19, TEAL)
-    _room_list = VBoxContainer.new()
-    vb.add_child(_room_list)
-    var row := HBoxContainer.new()
-    vb.add_child(row)
-    var ip_edit := LineEdit.new()
-    ip_edit.placeholder_text = "Host IP, e.g. 192.168.1.5"
-    ip_edit.add_theme_font_size_override("font_size", 22)
-    ip_edit.custom_minimum_size.x = 380
-    row.add_child(ip_edit)
-    var join_b := _mk_button(row, "JOIN BY IP", 20, ACCENT)
-    join_b.pressed.connect(func(): _join(ip_edit.text.strip_edges()))
+	var vb := _panel_screen("offline", "OFFLINE ROOM — LAN / HOTSPOT")
+	_mk_label(vb, "Same Wi-Fi ya aik phone ka hotspot. Internet nahi chahiye.", 17, Color(1, 1, 1, 0.7))
+	var host_b := _mk_button(vb, "CREATE ROOM (HOST)", 24, ACCENT)
+	host_b.pressed.connect(func():
+		var err := Net.host_game(String(GS.profile["name"]) + "'s Room")
+		if err == OK:
+			_room_status.text = "Room live! Dost ko ye IP batao: " + ", ".join(Net.get_local_ips()) + "\nPhir START MATCH dabao — dost beech match mein join kar lega."
+		else:
+			_room_status.text = "Host failed (error " + str(err) + ")")
+	var start_b := _mk_button(vb, "START MATCH (HOST + BOTS)", 24, Color(0.10, 0.35, 0.38, 0.95))
+	start_b.pressed.connect(func():
+		if Net.is_host:
+			_start_with_loading("lan_host", 40)
+		else:
+			_room_status.text = "Pehle CREATE ROOM dabao.")
+	_room_status = _mk_label(vb, "", 18, Color(1, 0.9, 0.6))
+	_room_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mk_label(vb, "Nearby rooms (auto-search):", 19, TEAL)
+	_room_list = VBoxContainer.new()
+	vb.add_child(_room_list)
+	var row := HBoxContainer.new()
+	vb.add_child(row)
+	var ip_edit := LineEdit.new()
+	ip_edit.placeholder_text = "Host IP, e.g. 192.168.1.5"
+	ip_edit.add_theme_font_size_override("font_size", 22)
+	ip_edit.custom_minimum_size.x = 380
+	row.add_child(ip_edit)
+	var join_b := _mk_button(row, "JOIN BY IP", 20, ACCENT)
+	join_b.pressed.connect(func(): _join(ip_edit.text.strip_edges()))
 
 func _join(ip: String) -> void:
-    if ip == "":
-        _room_status.text = "IP likho pehle."
-        return
-    var err := Net.join_game(ip)
-    if err != OK:
-        _room_status.text = "Join failed (error " + str(err) + ")"
-        return
-    _room_status.text = "Connecting to " + ip + "…"
-    var ok := await _wait_connected(6.0)
-    if ok:
-        main_ref.start_match("lan_client")
-    else:
-        _room_status.text = "Connect nahi hua — IP / Wi-Fi check karo."
-        Net.leave()
+	if ip == "":
+		_room_status.text = "IP likho pehle."
+		return
+	var err := Net.join_game(ip)
+	if err != OK:
+		_room_status.text = "Join failed (error " + str(err) + ")"
+		return
+	_search_cancelled = false
+	_searching.visible = true
+	_searching_label.text = "Connecting to " + ip + " …"
+	var ok := await _wait_connected(8.0)
+	_searching.visible = false
+	if _search_cancelled:
+		return
+	if ok:
+		_start_with_loading("lan_client", 40)
+	else:
+		_room_status.text = "Connect nahi hua — IP / Wi-Fi check karo."
+		Net.leave()
 
 func _wait_connected(timeout: float) -> bool:
-    var t := 0.0
-    while t < timeout:
-        if multiplayer.get_peers().size() > 0:
-            return true
-        await get_tree().create_timer(0.2).timeout
-        t += 0.2
-    return false
+	var t := 0.0
+	while t < timeout:
+		if _search_cancelled:
+			return false
+		if multiplayer.get_peers().size() > 0:
+			return true
+		_searching_label.text = "Connecting… " + ".".repeat(1 + int(t * 2.0) % 3) + "  (" + str(int(t)) + "s)"
+		await get_tree().create_timer(0.2).timeout
+		t += 0.2
+	return false
 
+# ----------------------------------------------------------------- login ----
+var _login_status: Label
+
+func _build_login() -> void:
+	var vb := _panel_screen("login", "ACCOUNT", 640, 560)
+	_mk_label(vb, "TDM ARENA", 36, TEAL).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_login_status = _mk_label(vb, "", 19, Color(1, 1, 1, 0.8))
+	_login_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_login_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var guest := _mk_button(vb, "▶  PLAY AS GUEST", 24, ACCENT)
+	guest.custom_minimum_size.y = 68
+	guest.pressed.connect(func():
+		var acc := UiKit.account(get_tree())
+		if acc and acc.has_method("create_guest"):
+			acc.call("create_guest", String(GS.profile["name"]))
+		elif acc and acc.has_method("sign_in_guest"):
+			acc.call("sign_in_guest")
+		GS.profile["account_mode"] = "guest"
+		GS.save()
+		UiKit.toast(self, "Guest mode — profile is phone par save hoga.")
+		show_screen("lobby"))
+	var google := _mk_button(vb, "G  SIGN IN WITH GOOGLE", 22, Color(0.92, 0.92, 0.94, 0.97))
+	google.add_theme_color_override("font_color", Color(0.15, 0.15, 0.18))
+	google.custom_minimum_size.y = 68
+	google.pressed.connect(func():
+		var acc := UiKit.account(get_tree())
+		if acc and acc.has_method("sign_in_google"):
+			if acc.has_method("is_google_configured") and not bool(acc.call("is_google_configured")):
+				UiKit.toast(self, "Google sign-in setup baqi hai — abhi Guest se khelo.")
+			elif bool(acc.call("sign_in_google")):
+				GS.profile["account_mode"] = "google"
+				GS.save()
+				UiKit.toast(self, "Google sign-in khul raha hai…")
+				_refresh_login()
+			else:
+				UiKit.toast(self, "Google sign-in shuru nahi hua — Guest se khelo.")
+		else:
+			UiKit.toast(self, "Google sign-in jald aa raha hai — abhi Guest se khelo."))
+	_mk_label(vb, "Guest profile (stats, inventory, settings) is device par save hota hai.\nGoogle account se progress har phone par milega (jald).", 16, Color(1, 1, 1, 0.6)).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+func _refresh_login() -> void:
+	if _login_status:
+		_login_status.text = "Abhi: " + UiKit.account_status(get_tree()) + "\n" + String(GS.profile["name"]) + " · ID " + String(GS.profile["id"])
+
+# --------------------------------------------------------------- process ----
 func _process(delta: float) -> void:
-    if _preview_model:
-        _preview_model.rotation.y += delta * 0.5
-    if _screens.get("offline") and _screens["offline"].visible:
-        _refresh_t -= delta
-        if _refresh_t <= 0.0:
-            _refresh_t = 1.2
-            for c in _room_list.get_children():
-                c.queue_free()
-            if Net.rooms.is_empty():
-                _mk_label(_room_list, "Searching… (koi room nahi mila abhi)", 17, Color(1, 1, 1, 0.6))
-            for ip in Net.rooms:
-                var info: Dictionary = Net.rooms[ip]
-                var b := _mk_button(_room_list, String(info["name"]) + "  ·  " + str(info["players"]) + " players  ·  " + ip, 19)
-                b.pressed.connect(func(): _join(ip))
+	var idle := Time.get_ticks_msec() - _last_drag_msec > 2500
+	if _preview and _screens.get("lobby") and _screens["lobby"].visible and idle:
+		_preview.rotation.y += delta * 0.5
+	if _inv_preview and _screens.get("inventory") and _screens["inventory"].visible and idle:
+		_inv_preview.rotation.y += delta * 0.4
+	if _armory_gun_root and _screens.get("armory") and _screens["armory"].visible:
+		_armory_gun_root.rotation.y += delta * 0.8
+	if _screens.get("offline") and _screens["offline"].visible:
+		_refresh_t -= delta
+		if _refresh_t <= 0.0:
+			_refresh_t = 1.2
+			for c in _room_list.get_children():
+				c.queue_free()
+			if Net.rooms.is_empty():
+				_mk_label(_room_list, "Searching… (koi room nahi mila abhi)", 17, Color(1, 1, 1, 0.6))
+			for ip in Net.rooms:
+				var info: Dictionary = Net.rooms[ip]
+				var b := _mk_button(_room_list, String(info["name"]) + "  ·  " + str(info["players"]) + " players  ·  " + ip, 19)
+				var room_ip: String = ip
+				b.pressed.connect(func(): _join(room_ip))

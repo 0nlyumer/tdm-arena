@@ -1,6 +1,13 @@
 class_name Player
 extends CharacterBody3D
 # Human / bot / remote-puppet player. Match (authority) resolves damage & score.
+# v0.2 gameplay pass: animation states (Quaternius clips), team colours,
+# nameplates, hit flash / death fall / spawn shield, gun-in-hand view model
+# with sway/bob/recoil/reload procedural animation, recoil patterns, spread
+# bloom, footsteps, sprint FOV kick, landing dip, smarter bots.
+
+signal damaged(attacker: Player, headshot: bool)
+signal died(attacker: Player)
 
 var team := 0
 var pname := "Player"
@@ -19,7 +26,10 @@ var stance := "stand"  # stand | crouch | prone
 var ads := false
 var yaw := 0.0
 var pitch := 0.0
-var peek := 0.0  # -1 left, 1 right
+var peek := 0.0  # -1 left, 1 right (HUD writes this directly)
+var sprinting := false
+var spread_mult := 1.0  # read by match.resolve_shot
+var bot_difficulty := 1.0  # >1 harder; match sets it, nothing else drives it yet
 
 # touch input (written by HUD)
 var touch_move := Vector2.ZERO
@@ -32,20 +42,50 @@ var grenades := 2
 var _gravity := 14.0
 var _shoot_cooldown := 0.0
 var _reload_until := 0.0
-var _recoil := 0.0
-var _bob_time := 0.0
+var _reload_started := 0.0
+var _burst_index := 0
+var _last_shot_at := -99.0
+var _bloom := 0.0
+var _trigger_was_down := false
+var _kick_visual := 0.0
+var _bob_phase := 0.0
+var _step_accum := 0.0
+var _step_side := 1
+var _ads_blend := 0.0
+var _peek_smooth := 0.0
+var _kb_peek_active := false
+var _equip_t := 0.0
+var _flinch := 0.0
+var _flash_until := 0.0
+var _spotted_until := 0.0
+var _land_dip := 0.0
+var _shake := 0.0
+var _prev_vy := 0.0
+var _was_on_floor := true
+var _look_vel := Vector2.ZERO
+var _prev_yaw := 0.0
+var _prev_pitch := 0.0
+var _label_t := 0.0
+var _remote_prev_pos := Vector3.ZERO
+var _remote_speed := 0.0
+
 var _model: Node3D
 var _anim: AnimationPlayer
-var _anim_idle := ""
-var _anim_run := ""
+var _clips := {}
 var _gun_mount: Node3D
-var _gun_node: Node3D
+var _gun_kick: Node3D
+var _muzzle: Node3D
+var _muzzle_flash: MeshInstance3D
+var _flash_t := 0.0
 var _cam_rig: Node3D
 var _spring: SpringArm3D
 var _camera: Camera3D
 var _col_shape: CollisionShape3D
 var _capsule: CapsuleShape3D
 var _label: Label3D
+var _disc: MeshInstance3D
+var _shield: MeshInstance3D
+var _flash_mats: Array[StandardMaterial3D] = []
 
 # bot state
 var _bot_route: Array = []
@@ -59,10 +99,16 @@ var _bot_burst_left := 0
 var _bot_pause_until := 0.0
 var _bot_skill := 1.0
 var _bot_stuck_t := 0.0
-var _bot_last_pos := Vector3.ZERO
+var _bot_cover_until := 0.0
+var _bot_grenade_cd := 0.0
 
 const MODEL_YAW := PI  # glb faces +Z; rotate to face -Z (verified by screenshot)
 const TEAM_COLORS := [Color(0.20, 0.55, 1.0), Color(1.0, 0.35, 0.25)]
+const TEAM_NAMES := ["BLUE", "RED"]
+# Built-in weapon props baked into soldier.glb — hidden; we mount our own gun.
+const BAKED_WEAPONS := ["AK", "GrenadeLauncher", "Knife_1", "Knife_2", "Pistol",
+    "Revolver", "Revolver_Small", "RocketLauncher", "ShortCannon", "Shotgun",
+    "Shovel", "SMG", "Sniper", "Sniper_2"]
 
 func setup(p_team: int, p_name: String, p_mode: String, p_peer: int, p_match: Node) -> void:
     team = p_team
@@ -90,17 +136,9 @@ func _ready() -> void:
     if packed:
         var inst: Node3D = packed.instantiate()
         inst.rotation.y = MODEL_YAW
-        _model.add_child(inst)
-        # NOTE: glb AABB is inflated by rig helper meshes; scale tuned visually.
         inst.scale = Vector3.ONE * 0.95
-        _anim = _find_anim(inst)
-        if _anim:
-            for clip in _anim.get_animation_list():
-                var low := clip.to_lower()
-                if _anim_idle == "" and ("idle" in low):
-                    _anim_idle = clip
-                if _anim_run == "" and ("run" in low or "walk" in low or "jog" in low):
-                    _anim_run = clip
+        _model.add_child(inst)
+        _prepare_model(inst)
     else:
         var mi := MeshInstance3D.new()
         var cap := CapsuleMesh.new()
@@ -111,34 +149,76 @@ func _ready() -> void:
         mi.position.y = 0.9
         _model.add_child(mi)
 
-    # team disc + name
-    var disc := MeshInstance3D.new()
+    # team disc + spawn shield + nameplate
+    _disc = MeshInstance3D.new()
     var cyl := CylinderMesh.new()
     cyl.top_radius = 0.45
     cyl.bottom_radius = 0.45
     cyl.height = 0.04
-    cyl.material = MapBuilder._mat(TEAM_COLORS[team])
-    disc.mesh = cyl
-    disc.position.y = 0.03
-    add_child(disc)
+    var disc_mat := StandardMaterial3D.new()
+    disc_mat.albedo_color = Color(TEAM_COLORS[team], 0.85)
+    disc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    disc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    cyl.material = disc_mat
+    _disc.mesh = cyl
+    _disc.position.y = 0.03
+    add_child(_disc)
+
+    _shield = MeshInstance3D.new()
+    var sphere := SphereMesh.new()
+    sphere.radius = 0.85
+    sphere.height = 1.9
+    sphere.radial_segments = 20
+    sphere.rings = 12
+    var shield_mat := StandardMaterial3D.new()
+    shield_mat.albedo_color = Color(TEAM_COLORS[team].lightened(0.35), 0.16)
+    shield_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    shield_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    shield_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+    sphere.material = shield_mat
+    _shield.mesh = sphere
+    _shield.position.y = 0.95
+    _shield.visible = false
+    add_child(_shield)
+
     _label = Label3D.new()
     _label.text = pname
-    _label.font_size = 64
-    _label.pixel_size = 0.004
-    _label.modulate = TEAM_COLORS[team].lightened(0.4)
-    _label.outline_size = 12
-    _label.position.y = 2.15
+    _label.font_size = 56
+    _label.pixel_size = 0.0038
+    _label.modulate = TEAM_COLORS[team].lightened(0.45)
+    _label.outline_size = 14
+    _label.outline_modulate = Color(0, 0, 0, 0.85)
+    _label.position.y = 2.12
     _label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
     _label.no_depth_test = true
     add_child(_label)
+    if mode == "human":
+        _label.visible = false
+        _disc.visible = false
 
     _gun_mount = Node3D.new()
-    _gun_mount.position = Vector3(0.30, 1.32, -0.30)
+    _gun_mount.position = Vector3(0.28, 1.30, -0.22)
     add_child(_gun_mount)
+    _gun_kick = Node3D.new()
+    _gun_mount.add_child(_gun_kick)
+    _muzzle = Node3D.new()
+    _gun_kick.add_child(_muzzle)
+    _muzzle_flash = MeshInstance3D.new()
+    var flash_mesh := SphereMesh.new()
+    flash_mesh.radius = 0.09
+    flash_mesh.height = 0.18
+    var flash_mat := StandardMaterial3D.new()
+    flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    flash_mat.albedo_color = Color(1.0, 0.72, 0.25, 0.9)
+    flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    flash_mesh.material = flash_mat
+    _muzzle_flash.mesh = flash_mesh
+    _muzzle_flash.scale = Vector3(1.0, 1.0, 2.2)
+    _muzzle_flash.visible = false
+    _muzzle.add_child(_muzzle_flash)
     _equip_model()
 
     if mode == "human":
-        _label.visible = false
         _cam_rig = Node3D.new()
         _cam_rig.position.y = 1.62
         add_child(_cam_rig)
@@ -153,6 +233,44 @@ func _ready() -> void:
         _spring.add_child(_camera)
         _camera.current = true
 
+func _prepare_model(inst: Node3D) -> void:
+    _anim = _find_anim(inst)
+    if _anim:
+        for clip in _anim.get_animation_list():
+            _clips[clip] = clip
+            var a := _anim.get_animation(clip)
+            if clip in ["Death", "HitReact", "Jump", "Jump_Land"]:
+                a.loop_mode = Animation.LOOP_NONE
+            else:
+                a.loop_mode = Animation.LOOP_LINEAR
+    # hide baked-in weapons, tint team colours, collect flash materials
+    var stack: Array = [inst]
+    while not stack.is_empty():
+        var n: Node = stack.pop_back()
+        if n is BoneAttachment3D and String(n.name) in BAKED_WEAPONS:
+            (n as Node3D).visible = false
+            continue
+        if n is MeshInstance3D:
+            var mi := n as MeshInstance3D
+            for s in range(mi.mesh.get_surface_count()):
+                var mat := mi.mesh.surface_get_material(s)
+                if mat is StandardMaterial3D:
+                    var dup := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+                    match dup.resource_name:
+                        "Character_Main":
+                            dup.albedo_color = TEAM_COLORS[team].darkened(0.15)
+                        "Pants":
+                            dup.albedo_color = TEAM_COLORS[team].darkened(0.55).lerp(Color(0.25, 0.25, 0.28), 0.45)
+                        "Grey":
+                            dup.albedo_color = TEAM_COLORS[team]  # shoulder pads / helmet band
+                    dup.emission_enabled = true
+                    dup.emission = Color(1.0, 0.25, 0.15)
+                    dup.emission_energy_multiplier = 0.0
+                    mi.set_surface_override_material(s, dup)
+                    _flash_mats.append(dup)
+        for c in n.get_children():
+            stack.append(c)
+
 func _find_anim(n: Node) -> AnimationPlayer:
     if n is AnimationPlayer:
         return n
@@ -163,25 +281,62 @@ func _find_anim(n: Node) -> AnimationPlayer:
     return null
 
 func _equip_model() -> void:
-    if _gun_node:
-        _gun_node.queue_free()
-        _gun_node = null
+    for c in _gun_kick.get_children():
+        if c != _muzzle:
+            c.queue_free()
     var data := Weapons.get_data(weapon_id)
     var packed = load(String(data["model"]))
-    if packed:
-        _gun_node = packed.instantiate()
-        _gun_node.rotation.y = PI  # barrel forward (-Z)
-        _gun_node.scale = Vector3.ONE * (0.42 if weapon_id == "buzzsaw" else 0.32)
-        _gun_mount.add_child(_gun_node)
+    if not packed:
+        return
+    var inst: Node3D = packed.instantiate()
+    var aabb := _model_aabb(inst)
+    var scale := float(data["view_scale"])
+    var grip := aabb.position + Vector3(
+        aabb.size.x * float(data["grip_frac"]), aabb.size.y * 0.45, aabb.size.z * 0.5)
+    var offset := Node3D.new()
+    offset.position = -grip
+    offset.add_child(inst)
+    var orient := Node3D.new()
+    orient.rotation.y = float(data["view_rot_y"])
+    orient.scale = Vector3.ONE * scale
+    orient.add_child(offset)
+    _gun_kick.add_child(orient)
+    var barrel := maxf(aabb.size.x, aabb.size.z) * (1.0 - float(data["grip_frac"])) * scale
+    _muzzle.position = Vector3(0.0, 0.03, -barrel)
+
+func _model_aabb(root: Node3D) -> AABB:
+    var result := AABB()
+    var first := true
+    var stack: Array = [[root, Transform3D.IDENTITY]]
+    while not stack.is_empty():
+        var item: Array = stack.pop_back()
+        var n: Node = item[0]
+        var xf: Transform3D = item[1]
+        if n is Node3D and n != root:
+            xf = xf * (n as Node3D).transform
+        if n is MeshInstance3D:
+            var ab: AABB = xf * (n as MeshInstance3D).get_aabb()
+            if first:
+                result = ab
+                first = false
+            else:
+                result = result.merge(ab)
+        for c in n.get_children():
+            stack.append([c, xf])
+    return result
 
 func switch_weapon(id: String) -> void:
     if id == weapon_id or not Weapons.DATA.has(id):
         return
     weapon_id = id
     _reload_until = 0.0
+    _burst_index = 0
+    _equip_t = 0.30
     _equip_model()
-    if mode == "human" and match_ref and match_ref.has_method("on_hud_weapon"):
-        match_ref.on_hud_weapon()
+    if mode == "human":
+        Sfx.play("weapon_switch", -8.0)
+        if match_ref and match_ref.has_method("on_hud_weapon"):
+            match_ref.on_hud_weapon()
 
 func eye_pos() -> Vector3:
     var h := 1.62
@@ -189,66 +344,313 @@ func eye_pos() -> Vector3:
     elif stance == "prone": h = 0.55
     return global_position + Vector3(0, h, 0)
 
+func head_height() -> float:
+    if stance == "crouch": return 1.05
+    if stance == "prone": return 0.45
+    return 1.42
+
 func is_invincible() -> bool:
     return Time.get_ticks_msec() / 1000.0 < invincible_until
 
+func get_camera() -> Camera3D:
+    return _camera
+
+func add_shake(amount: float) -> void:
+    _shake = minf(1.0, _shake + amount)
+
+# ---------------- damage / death / respawn presentation ----------------
+func on_damaged(attacker: Player, headshot: bool) -> void:
+    _flash_until = Time.get_ticks_msec() / 1000.0 + 0.09
+    _flinch = 1.0
+    if match_ref and attacker == match_ref.local_player:
+        _spotted_until = Time.get_ticks_msec() / 1000.0 + 2.5
+    if mode == "bot" and alive and randf() < 0.45:
+        # duck into cover briefly instead of standing in the open
+        _bot_cover_until = Time.get_ticks_msec() / 1000.0 + randf_range(0.8, 1.5)
+        _bot_strafe = 1.0 if randf() < 0.5 else -1.0
+    damaged.emit(attacker, headshot)
+
+func on_death(attacker: Player) -> void:
+    _play_clip("Death", 0.08)
+    if _label: _label.visible = false
+    if _shield: _shield.visible = false
+    if _disc: _disc.visible = false
+    if _gun_mount: _gun_mount.visible = false
+    died.emit(attacker)
+
+func on_respawn() -> void:
+    stance = "stand"
+    _apply_stance()
+    ads = false
+    _ads_blend = 0.0
+    peek = 0.0
+    _peek_smooth = 0.0
+    _burst_index = 0
+    _bloom = 0.0
+    _reload_until = 0.0
+    _spotted_until = 0.0
+    _bot_target = null
+    _bot_cover_until = 0.0
+    _equip_t = 0.30
+    if _model:
+        _model.rotation = Vector3.ZERO
+        _model.position = Vector3.ZERO
+        _model.scale = Vector3.ONE
+        _model.visible = true
+    if _gun_mount: _gun_mount.visible = true
+    if _disc and mode != "human": _disc.visible = true
+    _play_clip("Idle", 0.05)
+
 func _physics_process(delta: float) -> void:
-    if mode == "remote":
-        return
     var now := Time.get_ticks_msec() / 1000.0
     _shoot_cooldown = maxf(0.0, _shoot_cooldown - delta)
-    _recoil = lerpf(_recoil, 0.0, delta * 7.0)
+    _kick_visual = lerpf(_kick_visual, 0.0, delta * 9.0)
+    _flinch = lerpf(_flinch, 0.0, delta * 7.0)
+    _bloom = maxf(0.0, _bloom - delta * 2.6)
+    if now - _last_shot_at > 0.38:
+        _burst_index = 0
+    # reload completion (refill even if the trigger is never touched again)
+    if _reload_until > 0.0 and now >= _reload_until:
+        ammo[weapon_id] = int(Weapons.get_data(weapon_id)["mag"])
+        _reload_until = 0.0
+        if mode == "human" and match_ref:
+            match_ref.on_hud_weapon()
+    if mode == "remote":
+        var delta_pos := global_position - _remote_prev_pos
+        _remote_prev_pos = global_position
+        _remote_speed = lerpf(_remote_speed,
+            Vector2(delta_pos.x, delta_pos.z).length() / maxf(delta, 0.001), delta * 8.0)
+        _animate(delta, _remote_speed)
+        _update_nameplate(delta)
+        _update_shield(now)
+        return
     if not alive:
         velocity = Vector3.ZERO
+        _animate(delta, 0.0)
         return
     # health regen (authority-side; offline/host)
     if match_ref and match_ref.is_authority() and health < 100.0 and now - last_damage_time > 5.0:
         health = minf(100.0, health + 22.0 * delta)
         if mode == "human":
             match_ref.on_hud_health()
+    var prev_pos := global_position
     if mode == "human":
         _human_move(delta)
     elif mode == "bot":
         _bot_move(delta)
-    _animate(delta)
+    var h_speed := Vector2(velocity.x, velocity.z).length()
+    _update_spread(h_speed)
+    _update_footsteps(prev_pos)
+    _animate(delta, h_speed)
     _update_camera(delta)
+    _update_nameplate(delta)
+    _update_shield(now)
+    _update_flash(now)
 
-func _animate(delta: float) -> void:
-    var speed := Vector2(velocity.x, velocity.z).length()
-    if _anim:
-        var clip := _anim_run if speed > 0.6 else _anim_idle
-        if clip != "" and _anim.current_animation != clip:
-            _anim.play(clip)
-        if clip == _anim_run and speed > 0.6:
-            _anim.speed_scale = clampf(speed / 4.5, 0.7, 1.6)
-    _bob_time += delta * speed * 1.6
+func _update_spread(h_speed: float) -> void:
+    var m := 1.0 + _bloom
+    m += clampf(h_speed / 6.6, 0.0, 1.0) * (0.25 if ads else 0.55)
+    if not is_on_floor():
+        m += 1.1
+    if stance == "crouch":
+        m *= 0.8
+    elif stance == "prone":
+        m *= 0.65
+    spread_mult = m
+
+func _update_footsteps(prev_pos: Vector3) -> void:
+    if not is_on_floor() or stance == "prone":
+        return
+    var moved := Vector2(global_position.x - prev_pos.x,
+        global_position.z - prev_pos.z).length()
+    _step_accum += moved
+    var stride := 2.6 if sprinting else (1.7 if stance == "crouch" else 2.2)
+    if _step_accum < stride:
+        return
+    _step_accum = 0.0
+    _step_side = 3 - _step_side  # alternate 1/2
+    # surface-ish: warehouse + spawn huts are concrete, yard is dirt
+    var p := global_position
+    var concrete := (absf(p.x) < 15.0 and absf(p.z) < 11.0) or absf(p.x) > 30.0
+    var sound := ("footstep_concrete" if concrete else "footstep_dirt") + str(_step_side)
+    if mode == "human":
+        Sfx.play(sound, -20.0 if stance == "crouch" else -15.0, randf_range(0.94, 1.06))
+    else:
+        Sfx.play_at(sound, global_position, -14.0 if stance == "crouch" else -7.0,
+            randf_range(0.94, 1.06))
+
+func _update_shield(now: float) -> void:
+    if _shield == null:
+        return
+    var show := alive and now < invincible_until
+    _shield.visible = show
+    if show:
+        var pulse := 1.0 + sin(now * 9.0) * 0.045
+        _shield.scale = Vector3(pulse, 1.0, pulse)
+
+func _update_flash(now: float) -> void:
+    var energy := 0.85 if now < _flash_until else 0.0
+    for mat in _flash_mats:
+        if mat.emission_energy_multiplier != energy:
+            mat.emission_energy_multiplier = energy
+
+func _update_nameplate(delta: float) -> void:
+    if _label == null or mode == "human":
+        return
+    _label_t -= delta
+    var local: Player = match_ref.local_player if match_ref else null
+    if local == null or not alive:
+        _label.visible = false
+        return
+    var dist := global_position.distance_to(local.global_position)
+    var now := Time.get_ticks_msec() / 1000.0
+    if team == local.team:
+        # teammates: always visible (through walls), name + HP
+        _label.visible = dist < 70.0
+        if _label_t <= 0.0:
+            _label_t = 0.25
+            _label.text = pname + "\nHP " + str(int(maxf(0.0, health)))
+    else:
+        # enemies: only briefly after the local player damages them
+        _label.visible = now < _spotted_until and dist < 45.0
+        if _label_t <= 0.0:
+            _label_t = 0.25
+            _label.text = pname
+    if _label.visible:
+        var alpha := clampf(1.15 - dist / 55.0, 0.25, 1.0)
+        _label.modulate = Color(TEAM_COLORS[team].lightened(0.45), alpha)
+
+func _play_clip(clip: String, blend := 0.14) -> void:
+    if _anim == null or not _clips.has(clip):
+        return
+    if _anim.current_animation != clip:
+        _anim.play(clip, blend)
+
+func _animate(delta: float, speed: float) -> void:
+    if _flash_t > 0.0:
+        _flash_t -= delta
+        if _flash_t <= 0.0 and _muzzle_flash:
+            _muzzle_flash.visible = false
+    if _model == null:
+        return
+    var now := Time.get_ticks_msec() / 1000.0
+    var firing := now - _last_shot_at < 0.20
+    if not alive:
+        _play_clip("Death", 0.08)
+    elif mode != "remote" and not is_on_floor():
+        _play_clip("Jump" if velocity.y > 1.0 else "Jump_Idle", 0.10)
+    elif stance == "crouch" and speed <= 0.6:
+        # hold the Duck clip mid-crouch
+        if _anim and _clips.has("Duck") and _anim.current_animation != "Duck":
+            _anim.play("Duck", 0.12)
+            _anim.seek(0.85, true)
+            _anim.speed_scale = 0.0
+    elif firing or ads:
+        if speed > 3.4:
+            _play_clip("Run_Shoot")
+        elif speed > 0.6:
+            _play_clip("Walk_Shoot")
+        else:
+            _play_clip("Idle_Shoot")
+    elif speed > 3.4:
+        _play_clip("Run_Gun")
+    elif speed > 0.6:
+        _play_clip("Walk")
+    elif _flinch > 0.55:
+        _play_clip("HitReact", 0.05)
+    else:
+        _play_clip("Idle")
+    if _anim and stance != "crouch":
+        var clip := _anim.current_animation
+        if clip in ["Run_Gun", "Run_Shoot"]:
+            _anim.speed_scale = clampf(speed / 5.2, 0.75, 1.45)
+        elif clip in ["Walk", "Walk_Shoot"]:
+            _anim.speed_scale = clampf(speed / 2.6, 0.6, 1.5)
+        elif clip == "Idle_Shoot" and ads and not firing:
+            _anim.speed_scale = 0.25  # held aim pose, gentle sway
+        else:
+            _anim.speed_scale = 1.0
+    # stance squash / prone tilt / peek lean / flinch, all procedural
+    _peek_smooth = lerpf(_peek_smooth, peek, delta * 10.0)
     var squash := 1.0
-    if stance == "crouch": squash = 0.74
-    elif stance == "prone": squash = 0.45
+    if stance == "crouch": squash = 0.78
+    elif stance == "prone": squash = 0.92
     _model.scale.y = lerpf(_model.scale.y, squash, delta * 10.0)
-    _model.position.y = absf(sin(_bob_time)) * 0.05 * clampf(speed / 5.0, 0.0, 1.0)
-    _model.rotation.z = lerpf(_model.rotation.z, -peek * 0.18, delta * 8.0)
-    _gun_mount.rotation.x = pitch + _recoil * 0.6
-    _gun_mount.position.y = lerpf(_gun_mount.position.y, 1.32 * squash, delta * 10.0)
+    var target_tilt := -1.22 if stance == "prone" else 0.0
+    _model.rotation.x = lerpf(_model.rotation.x, target_tilt - _flinch * 0.10, delta * 8.0)
+    _model.position.y = lerpf(_model.position.y,
+        0.18 if stance == "prone" else 0.0, delta * 8.0)
+    _model.rotation.z = lerpf(_model.rotation.z, -_peek_smooth * 0.20, delta * 8.0)
+    # gun mount: hip -> ADS alignment, bob, sway, reload/equip procedural anim
+    var data := Weapons.get_data(weapon_id)
+    var ads_rate := 1.0 / maxf(0.05, float(data["ads_time"]))
+    _ads_blend = move_toward(_ads_blend, 1.0 if ads else 0.0, delta * ads_rate)
+    _equip_t = maxf(0.0, _equip_t - delta)
+    var fpp := bool(GS.settings.get("fpp", false)) and mode == "human"
+    var eye_h := 1.62
+    if stance == "crouch": eye_h = 1.12
+    elif stance == "prone": eye_h = 0.55
+    var hip := Vector3(0.34 + _peek_smooth * 0.10, minf(1.36, eye_h - 0.24), -0.30)
+    var aimed := Vector3(0.0 if fpp else 0.10, eye_h - 0.05, -0.46)
+    var mount_pos := hip.lerp(aimed, _ads_blend)
+    _bob_phase += delta * speed * 1.9
+    var bob_amt := clampf(speed / 5.0, 0.0, 1.0) * (1.0 - _ads_blend * 0.8)
+    mount_pos.x += sin(_bob_phase) * 0.018 * bob_amt
+    mount_pos.y += absf(cos(_bob_phase)) * 0.022 * bob_amt
+    # look sway (gun lags the camera slightly)
+    mount_pos.x += clampf(_look_vel.x * 0.012, -0.05, 0.05) * (1.0 - _ads_blend * 0.6)
+    mount_pos.y += clampf(_look_vel.y * 0.010, -0.04, 0.04) * (1.0 - _ads_blend * 0.6)
+    _gun_mount.position = _gun_mount.position.lerp(mount_pos, delta * 14.0)
+    _gun_mount.rotation.x = pitch * (0.35 + 0.65 * _ads_blend) + _kick_visual * 0.8
+    _gun_mount.rotation.z = -_peek_smooth * 0.14
+    # kick / reload dip / equip raise on the inner node
+    var dip := 0.0
+    var dip_rot := 0.0
+    if is_reloading():
+        var total := maxf(0.1, _reload_until - _reload_started)
+        var phase := clampf((now - _reload_started) / total, 0.0, 1.0)
+        var curve := sin(phase * PI)
+        dip = curve * 0.16
+        dip_rot = curve * 0.85
+    var raise := sin(clampf(_equip_t / 0.30, 0.0, 1.0) * PI * 0.5)
+    _gun_kick.position = Vector3(0.0, -dip - raise * 0.22, _kick_visual * 0.55)
+    _gun_kick.rotation.x = dip_rot + raise * 0.7 + _kick_visual * 1.6
 
 func _update_camera(delta: float) -> void:
     if mode != "human" or _camera == null:
         return
+    # look velocity for weapon sway
+    if delta > 0.0:
+        _look_vel = _look_vel.lerp(Vector2(
+            wrapf(yaw - _prev_yaw, -PI, PI) / delta,
+            (pitch - _prev_pitch) / delta), delta * 10.0)
+    _prev_yaw = yaw
+    _prev_pitch = pitch
     var target_h := 1.62
     if stance == "crouch": target_h = 1.12
     elif stance == "prone": target_h = 0.55
+    _land_dip = lerpf(_land_dip, 0.0, delta * 7.0)
+    _shake = lerpf(_shake, 0.0, delta * 6.0)
+    var bob_y := absf(cos(_bob_phase)) * 0.035 * clampf(
+        Vector2(velocity.x, velocity.z).length() / 6.0, 0.0, 1.0) * (1.0 - _ads_blend)
     _cam_rig.position.y = lerpf(_cam_rig.position.y, target_h, delta * 10.0)
-    _cam_rig.rotation.y = 0.0
+    _cam_rig.position.x = _peek_smooth * 0.38
     rotation.y = yaw
-    _spring.rotation.x = pitch + _recoil
+    _spring.rotation.x = pitch + _kick_visual
     var data := Weapons.get_data(weapon_id)
     var fpp := bool(GS.settings.get("fpp", false))
     _model.visible = not fpp
-    var target_len := 1.05 if ads else (0.05 if fpp else 3.6)
-    var target_fov := float(data["zoom_fov"]) if ads else float(GS.settings.get("fov", 72.0))
-    _spring.spring_length = lerpf(_spring.spring_length, target_len, delta * 12.0)
-    _camera.fov = lerpf(_camera.fov, target_fov, delta * 12.0)
-    _camera.position.x = lerpf(_camera.position.x, 0.55 + peek * 0.65, delta * 10.0)
+    var hip_len := 0.05 if fpp else 3.6
+    var ads_len := 0.05 if fpp else 1.15
+    _spring.spring_length = lerpf(hip_len, ads_len, _ads_blend)
+    var base_fov := float(GS.settings.get("fov", 72.0))
+    var hip_fov := base_fov + (6.0 if sprinting and not ads else 0.0)  # sprint FOV kick
+    _camera.fov = lerpf(_camera.fov, lerpf(hip_fov, float(data["zoom_fov"]), _ads_blend),
+        delta * 10.0)
+    _camera.position.x = lerpf(_camera.position.x,
+        (0.0 if fpp else 0.55) + _peek_smooth * 0.55, delta * 10.0)
+    _camera.position.y = -_land_dip + bob_y + randf_range(-1.0, 1.0) * _shake * 0.05
+    _camera.rotation.z = -_peek_smooth * 0.045 + randf_range(-1.0, 1.0) * _shake * 0.02
 
 func _human_move(delta: float) -> void:
     var input_vec := Vector2(
@@ -256,17 +658,28 @@ func _human_move(delta: float) -> void:
         Input.get_axis("move_forward", "move_back"))
     if touch_move.length() > 0.05:
         input_vec = Vector2(touch_move.x, touch_move.y)
-    var sprinting := (Input.is_action_pressed("sprint") or touch_sprint or touch_move.y < -0.92) and input_vec.y < -0.3 and stance == "stand"
+    # peek: keyboard wins while held; otherwise HUD-written value stands
+    var kb_peek := 0.0
+    if Input.is_action_pressed("peek_left"): kb_peek = -1.0
+    if Input.is_action_pressed("peek_right"): kb_peek = 1.0
+    if kb_peek != 0.0:
+        peek = kb_peek
+        _kb_peek_active = true
+    elif _kb_peek_active:
+        peek = 0.0
+        _kb_peek_active = false
+    sprinting = (Input.is_action_pressed("sprint") or touch_sprint or touch_move.y < -0.92) \
+        and input_vec.y < -0.3 and stance == "stand" and peek == 0.0
+    var was_ads := ads
     ads = (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or touch_ads) and not sprinting
+    if ads and not was_ads:
+        Sfx.play("ads_in", -14.0)
     if Input.is_action_just_pressed("crouch"):
         stance = "stand" if stance == "crouch" else "crouch"
         _apply_stance()
     if Input.is_action_just_pressed("prone"):
         stance = "stand" if stance == "prone" else "prone"
         _apply_stance()
-    peek = 0.0
-    if Input.is_action_pressed("peek_left"): peek = -1.0
-    if Input.is_action_pressed("peek_right"): peek = 1.0
     if Input.is_action_just_pressed("weapon_1"): switch_weapon(Weapons.LOADOUT[0])
     if Input.is_action_just_pressed("weapon_2"): switch_weapon(Weapons.LOADOUT[1])
     if Input.is_action_just_pressed("weapon_3"): switch_weapon(Weapons.LOADOUT[2])
@@ -283,27 +696,44 @@ func _human_move(delta: float) -> void:
     elif ads: speed = 2.6
     elif stance == "crouch": speed = 2.3
     elif stance == "prone": speed = 1.3
+    if peek != 0.0:
+        speed *= 0.78
     var basis_y := Basis(Vector3.UP, yaw)
     var dir := (basis_y * Vector3(input_vec.x, 0, input_vec.y))
     if dir.length() > 1.0:
         dir = dir.normalized()
-    velocity.x = dir.x * speed
-    velocity.z = dir.z * speed
+    var accel := 14.0 if is_on_floor() else 3.5
+    velocity.x = lerpf(velocity.x, dir.x * speed, delta * accel)
+    velocity.z = lerpf(velocity.z, dir.z * speed, delta * accel)
+    _prev_vy = velocity.y
     if not is_on_floor():
         velocity.y -= _gravity * delta
+        _was_on_floor = false
     elif Input.is_action_just_pressed("jump") or touch_jump:
         velocity.y = 5.0
         touch_jump = false
+        Sfx.play("jump", -16.0)
         if stance != "stand":
             stance = "stand"
             _apply_stance()
     else:
+        if not _was_on_floor:
+            _was_on_floor = true
+            var fall := -_prev_vy
+            if fall > 3.0:
+                _land_dip = clampf((fall - 3.0) * 0.035, 0.04, 0.22)
+                Sfx.play("land", -10.0)
+                add_shake(clampf(fall / 40.0, 0.0, 0.25))
         velocity.y = -0.5
     move_and_slide()
-    # firing
+    # firing (peek & fire setting: holding peek also fires)
     var firing := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or touch_fire
-    if firing:
+    if not firing and peek != 0.0 and bool(GS.settings.get("peek_fire", false)):
+        firing = true
+    var data := Weapons.get_data(weapon_id)
+    if firing and (bool(data["auto"]) or not _trigger_was_down):
         try_shoot()
+    _trigger_was_down = firing
 
 func _apply_stance() -> void:
     match stance:
@@ -326,6 +756,10 @@ func throw_grenade() -> void:
     if mode == "human" and _camera:
         dir = -_camera.global_transform.basis.z
     dir = (dir + Vector3.UP * 0.35).normalized()
+    if mode == "human":
+        Sfx.play("grenade_throw", -10.0)
+    else:
+        Sfx.play_at("grenade_throw", global_position, -6.0)
     if match_ref:
         match_ref.spawn_grenade(self, origin, dir)
         if mode == "human":
@@ -342,7 +776,12 @@ func start_reload() -> void:
     var now := Time.get_ticks_msec() / 1000.0
     if now < _reload_until:
         return
+    _reload_started = now
     _reload_until = now + float(data["reload"])
+    if mode == "human":
+        Sfx.play("reload", -7.0)
+    else:
+        Sfx.play_at("reload", global_position, -4.0)
     if mode == "human" and match_ref:
         match_ref.on_hud_weapon()
 
@@ -355,17 +794,34 @@ func try_shoot() -> void:
     var now := Time.get_ticks_msec() / 1000.0
     if now < _reload_until:
         return
-    if _reload_until > 0.0 and now >= _reload_until:
-        ammo[weapon_id] = int(Weapons.get_data(weapon_id)["mag"])
-        _reload_until = 0.0
     var data := Weapons.get_data(weapon_id)
     if int(ammo[weapon_id]) <= 0:
+        if mode == "human":
+            Sfx.play("dry_fire", -8.0)
         start_reload()
         _shoot_cooldown = 0.3
         return
     ammo[weapon_id] = int(ammo[weapon_id]) - 1
     _shoot_cooldown = float(data["interval"])
-    _recoil += float(data["recoil"]) * 0.012
+    _last_shot_at = now
+    _bloom = minf(0.85, _bloom + 0.09)
+    # recoil pattern: climb mostly stays (pull down to control), part is visual
+    var kick := Weapons.recoil_kick(weapon_id, _burst_index)
+    _burst_index += 1
+    if mode == "human":
+        var control := 0.72 if ads else 0.55
+        pitch = clampf(pitch + kick.y * control, -1.25, 1.25)
+        yaw -= kick.x * (0.8 if ads else 0.6)
+        _kick_visual += kick.y * 0.55
+        if weapon_id in ["marksman", "longshot", "twin"]:
+            add_shake(0.18)
+    else:
+        _kick_visual += kick.y * 0.4
+    if _muzzle_flash:
+        _muzzle_flash.visible = true
+        _muzzle_flash.rotation.z = randf() * TAU
+        _muzzle_flash.scale = Vector3.ONE * randf_range(0.85, 1.3) * Vector3(1, 1, 2.2)
+        _flash_t = 0.045
     var origin: Vector3
     var dir: Vector3
     if mode == "human" and _camera:
@@ -377,7 +833,9 @@ func try_shoot() -> void:
         if randf() < 0.18:
             aim_at.y = _bot_target.global_position.y + 1.62  # headshot attempts
         dir = (aim_at - origin).normalized()
-        var err := 0.030 / _bot_skill
+        var err := 0.030 / (_bot_skill * bot_difficulty)
+        if _bot_target.sprinting:
+            err *= 1.25
         dir = dir.rotated(Vector3.UP, randf_range(-err, err))
         dir = dir.rotated(Vector3.RIGHT, randf_range(-err, err) * 0.7)
     else:
@@ -404,41 +862,67 @@ func _bot_move(delta: float) -> void:
         _bot_perceive(now)
     var move_dir := Vector3.ZERO
     var speed := 5.2
+    sprinting = false
+    var in_cover := now < _bot_cover_until
     if _bot_target and is_instance_valid(_bot_target) and _bot_target.alive:
         var to_t := _bot_target.global_position - global_position
         to_t.y = 0
         var dist := to_t.length()
         var desired := 15.0
-        if weapon_id == "marksman": desired = 28.0
+        if weapon_id == "marksman" or weapon_id == "longshot": desired = 28.0
         elif weapon_id == "twin": desired = 7.0
+        elif weapon_id == "wasp": desired = 10.0
         yaw = atan2(-to_t.x, -to_t.z)
+        ads = dist > 12.0 and not in_cover
+        peek = _bot_strafe * 0.6 if in_cover else 0.0
         _bot_strafe_t -= delta
         if _bot_strafe_t <= 0.0:
             _bot_strafe_t = randf_range(0.7, 1.6)
             _bot_strafe = 1.0 if randf() < 0.5 else -1.0
-            if randf() < 0.25 and is_on_floor():
+            if randf() < 0.18 and is_on_floor() and not in_cover:
                 velocity.y = 5.0
         var fwd := to_t.normalized()
         var side := Vector3(-fwd.z, 0, fwd.x) * _bot_strafe
-        if dist > desired + 3.0:
-            move_dir = (fwd + side * 0.4).normalized()
-        elif dist < desired - 4.0:
-            move_dir = (-fwd * 0.7 + side * 0.6).normalized()
+        if in_cover or is_reloading():
+            # break line of fire: sidestep + crouch while reloading / under fire
+            stance = "crouch"
+            move_dir = (side - fwd * 0.35).normalized()
+            speed = 2.4
         else:
-            move_dir = side
-            speed = 3.4
-        # fire control: bursts with reaction delay
-        if now - _bot_seen_at > 0.38 / _bot_skill and dist < 52.0:
+            stance = "stand"
+            if dist > desired + 3.0:
+                move_dir = (fwd + side * 0.4).normalized()
+                sprinting = dist > desired + 12.0
+                speed = 6.2 if sprinting else 5.2
+            elif dist < desired - 4.0:
+                move_dir = (-fwd * 0.7 + side * 0.6).normalized()
+            else:
+                move_dir = side
+                speed = 3.4
+        _apply_stance()
+        # rare grenade: target held at mid range for a while
+        if grenades > 0 and now > _bot_grenade_cd and dist > 11.0 and dist < 26.0 \
+                and now - _bot_seen_at > 2.5 and randf() < 0.012 * bot_difficulty:
+            _bot_grenade_cd = now + 11.0
+            throw_grenade()
+        # fire control: bursts with reaction delay; cover pauses between bursts
+        if not in_cover and now - _bot_seen_at > 0.38 / (_bot_skill * bot_difficulty) and dist < 52.0:
             if _bot_burst_left > 0:
                 var before := _shoot_cooldown
                 try_shoot()
                 if _shoot_cooldown > before:
                     _bot_burst_left -= 1
                     if _bot_burst_left <= 0:
-                        _bot_pause_until = now + randf_range(0.35, 0.9)
+                        _bot_pause_until = now + randf_range(0.35, 0.9) / bot_difficulty
+                        if randf() < 0.22:
+                            _bot_cover_until = now + randf_range(0.7, 1.3)
             elif now >= _bot_pause_until:
-                _bot_burst_left = randi_range(3, 7) if weapon_id != "marksman" else 1
+                _bot_burst_left = randi_range(3, 7) if weapon_id not in ["marksman", "longshot"] else 1
     else:
+        ads = false
+        peek = 0.0
+        stance = "stand"
+        _apply_stance()
         if _bot_route.is_empty():
             move_dir = Vector3.ZERO
         else:
@@ -452,6 +936,8 @@ func _bot_move(delta: float) -> void:
             else:
                 move_dir = to_wp.normalized()
                 yaw = lerpf(yaw, atan2(-move_dir.x, -move_dir.z), delta * 6.0)
+                sprinting = true
+                speed = 5.8
     rotation.y = yaw
     velocity.x = move_dir.x * speed
     velocity.z = move_dir.z * speed

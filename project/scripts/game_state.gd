@@ -1,137 +1,337 @@
 extends Node
-# Autoload "GS": settings, profile, friends, input actions, save/load.
+# Autoload "GS": settings, profile, friends, HUD layouts, input actions,
+# save/load, UI click sound.
+#
+# Save file: user://depot_yard_save.json
+#   {save_version, settings{...}, profile{...}, friends[{name,note}]}
+# HUD layouts live in settings.hud_layouts = {"1": {id:{x,y,s,o}}, "2": {}, "3": {}}
+# and settings.hud_layout_slot (1..3) picks the active one. See ui_layout.gd.
+
+const UiLayout := preload("res://scripts/ui_layout.gd")
 
 var settings := {
-    "sensitivity": 1.0,
-    "ads_sensitivity": 0.6,
-    "graphics_tier": "HD",
-    "fps_cap": 60,
-    "left_fire": false,
-    "ads_mode": "tap",
-    "music_volume": 0.7,
-    "sfx_volume": 0.9,
-    "master_volume": 1.0,
-    "sens_tpp": 1.25,
-    "sens_reddot": 0.55,
-    "sens_2x": 0.45,
-    "sens_4x": 0.35,
-    "sens_8x": 0.25,
-    "gyro_mode": "off",
-    "gyro_sens": 3.0,
-    "aim_assist": true,
-    "peek_fire": false,
-    "fpp": false,
-    "fov": 72.0,
-    "layout_preset": "classic",
-    "button_opacity": 0.85,
-    "button_scale": 1.0,
-    "shadows": true,
-    "aa": "MSAA2",
-    "brightness": 1.0,
-    "style": "Colorful",
-    "crosshair_color": "green",
-    "crosshair_size": 1.0,
-    "crosshair_style": "cross",
+	"sensitivity": 1.0,        # legacy, kept for old saves
+	"ads_sensitivity": 0.6,    # legacy, kept for old saves
+	"graphics_tier": "HD",
+	"fps_cap": 60,
+	"left_fire": false,
+	"ads_mode": "tap",         # tap | hold
+	"music_volume": 0.7,
+	"sfx_volume": 0.9,
+	"master_volume": 1.0,
+	"ui_volume": 0.8,
+	"sens_tpp": 1.25,
+	"sens_reddot": 0.55,
+	"sens_2x": 0.45,
+	"sens_4x": 0.35,
+	"sens_8x": 0.25,
+	"gyro_mode": "off",        # off | scope | always
+	"gyro_sens": 3.0,
+	"aim_assist": true,
+	"peek_fire": false,        # holding peek also fires (hud.gd)
+	"fpp": false,
+	"fov": 72.0,
+	"layout_preset": "classic",  # classic | arena | claw
+	"button_opacity": 0.85,    # bulk-set into layout entries from Controls tab
+	"button_scale": 1.0,       # global multiplier over per-element size
+	"hud_layout_slot": 1,
+	"hud_layouts": {"1": {}, "2": {}, "3": {}},
+	"shadows": true,
+	"aa": "MSAA2",
+	"brightness": 1.0,
+	"style": "Colorful",
+	"crosshair_color": "green",
+	"crosshair_size": 1.0,
+	"crosshair_style": "cross",
+	"show_fps": true,
 }
 var profile := {
-    "name": "Omer",
-    "id": "DY-1001",
-    "level": 12,
-    "matches": 0,
-    "wins": 0,
-    "kills": 0,
-    "deaths": 0,
-    "headshots": 0,
-    "coins": 12500,
-    "gems": 340,
+	"name": "Omer",
+	"id": "DY-1001",
+	"level": 12,
+	"matches": 0,
+	"wins": 0,
+	"kills": 0,
+	"deaths": 0,
+	"headshots": 0,
+	"coins": 12500,
+	"gems": 340,
+	"outfit": "teal",
+	"history": [],             # [{result, score, kills, deaths}] newest first
+	"account_mode": "guest",   # guest | google (set by login UI / Account hook)
+	# Inventory: equipped item id per category + owned item ids (see
+	# inventory_data.gd for the catalog). Empty owned = defaults granted.
+	"inventory": {"equipped": {}, "owned": []},
 }
 var friends: Array = []  # [{name, note}]
 var match_target_score := 40
 var pending_mode := "bots"  # bots | lan_host | lan_client
 
 const SAVE_PATH := "user://depot_yard_save.json"
+const SAVE_VERSION := 2
+
+# Outfit colours (lobby preview tint; player.gd may read outfit_color() too).
+const OUTFITS := {
+	"teal": Color(0.35, 0.95, 0.90),
+	"orange": Color(1.0, 0.62, 0.30),
+	"crimson": Color(0.95, 0.35, 0.40),
+	"sand": Color(0.92, 0.82, 0.58),
+	"violet": Color(0.72, 0.55, 1.0),
+	"charcoal": Color(0.45, 0.48, 0.55),
+}
+
+var _ui_player: AudioStreamPlayer
+var _ui_stream: AudioStreamWAV
 
 func _ready() -> void:
-    _setup_input()
-    load_save()
-    apply_graphics()
-    apply_audio()
+	_setup_input()
+	load_save()
+	apply_graphics()
+	apply_audio()
+	_setup_ui_sound()
 
+# ---------------------------------------------------------------- audio ----
 func apply_audio() -> void:
-    for bus_name in ["Music", "SFX"]:
-        if AudioServer.get_bus_index(bus_name) == -1:
-            AudioServer.add_bus()
-            AudioServer.set_bus_name(AudioServer.bus_count - 1, bus_name)
-    AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.001, float(settings["master_volume"]))))
-    AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Music"), linear_to_db(maxf(0.001, float(settings["music_volume"]))))
-    AudioServer.set_bus_volume_db(AudioServer.get_bus_index("SFX"), linear_to_db(maxf(0.001, float(settings["sfx_volume"]))))
+	for bus_name in ["Music", "SFX", "UI"]:
+		if AudioServer.get_bus_index(bus_name) == -1:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, bus_name)
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.001, float(settings["master_volume"]))))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Music"), linear_to_db(maxf(0.001, float(settings["music_volume"]))))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("SFX"), linear_to_db(maxf(0.001, float(settings["sfx_volume"]))))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("UI"), linear_to_db(maxf(0.001, float(settings.get("ui_volume", 0.8)))))
 
+# Short synthesised UI click (original). If an audio module later provides its
+# own sounds it can replace this stream; callers only use play_ui_click().
+func _setup_ui_sound() -> void:
+	var rate := 22050
+	var frames := int(rate * 0.055)
+	var data := PackedByteArray()
+	data.resize(frames * 2)
+	for i in range(frames):
+		var t := float(i) / rate
+		var env := exp(-t * 90.0)
+		var v := int(clampf(sin(TAU * 1350.0 * t) * env, -1.0, 1.0) * 9000.0)
+		data.encode_s16(i * 2, v)
+	_ui_stream = AudioStreamWAV.new()
+	_ui_stream.format = AudioStreamWAV.FORMAT_16_BITS
+	_ui_stream.mix_rate = rate
+	_ui_stream.data = data
+	_ui_player = AudioStreamPlayer.new()
+	_ui_player.stream = _ui_stream
+	_ui_player.bus = "UI"
+	add_child(_ui_player)
+
+func play_ui_click() -> void:
+	if _ui_player and float(settings.get("ui_volume", 0.8)) > 0.01:
+		_ui_player.pitch_scale = randf_range(0.96, 1.05)
+		_ui_player.play()
+
+# ---------------------------------------------------------------- input ----
 func _setup_input() -> void:
-    var defs := {
-        "move_forward": [KEY_W], "move_back": [KEY_S], "move_left": [KEY_A], "move_right": [KEY_D],
-        "jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "crouch": [KEY_C, KEY_CTRL], "prone": [KEY_Z],
-        "reload": [KEY_R], "peek_left": [KEY_Q], "peek_right": [KEY_E],
-        "weapon_1": [KEY_1], "weapon_2": [KEY_2], "weapon_3": [KEY_3], "weapon_4": [KEY_4], "weapon_5": [KEY_5], "weapon_6": [KEY_6], "weapon_7": [KEY_7], "grenade": [KEY_G],
-        "interact": [KEY_F], "scoreboard": [KEY_TAB],
-    }
-    for action in defs:
-        if not InputMap.has_action(action):
-            InputMap.add_action(action)
-        for k in defs[action]:
-            var ev := InputEventKey.new()
-            ev.physical_keycode = k
-            InputMap.action_add_event(action, ev)
+	var defs := {
+		"move_forward": [KEY_W], "move_back": [KEY_S], "move_left": [KEY_A], "move_right": [KEY_D],
+		"jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "crouch": [KEY_C, KEY_CTRL], "prone": [KEY_Z],
+		"reload": [KEY_R], "peek_left": [KEY_Q], "peek_right": [KEY_E],
+		"weapon_1": [KEY_1], "weapon_2": [KEY_2], "weapon_3": [KEY_3], "weapon_4": [KEY_4], "weapon_5": [KEY_5], "weapon_6": [KEY_6], "weapon_7": [KEY_7], "grenade": [KEY_G],
+		"interact": [KEY_F], "scoreboard": [KEY_TAB],
+	}
+	for action in defs:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		for k in defs[action]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = k
+			InputMap.action_add_event(action, ev)
 
+# ----------------------------------------------------------------- save ----
 func load_save() -> void:
-    if FileAccess.file_exists(SAVE_PATH):
-        var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
-        if f:
-            var data = JSON.parse_string(f.get_as_text())
-            if data is Dictionary:
-                if data.has("settings"): settings.merge(data["settings"], true)
-                if data.has("profile"): profile.merge(data["profile"], true)
-                if data.has("friends"): friends = data["friends"]
+	if FileAccess.file_exists(SAVE_PATH):
+		var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+		if f:
+			var data = JSON.parse_string(f.get_as_text())
+			if data is Dictionary:
+				if data.get("settings") is Dictionary:
+					settings.merge(data["settings"], true)
+				if data.get("profile") is Dictionary:
+					profile.merge(data["profile"], true)
+				if data.get("friends") is Array:
+					friends = data["friends"]
+	_coerce_types()
+
+# JSON turns every number into a float; restore ints so OptionButtons,
+# array lookups and "%d" formatting behave after a reload.
+func _coerce_types() -> void:
+	settings["fps_cap"] = int(settings.get("fps_cap", 60))
+	settings["hud_layout_slot"] = clampi(int(settings.get("hud_layout_slot", 1)), 1, 3)
+	if not (settings.get("hud_layouts") is Dictionary):
+		settings["hud_layouts"] = {"1": {}, "2": {}, "3": {}}
+	for slot in ["1", "2", "3"]:
+		if not (settings["hud_layouts"].get(slot) is Dictionary):
+			settings["hud_layouts"][slot] = {}
+	for k in ["level", "matches", "wins", "kills", "deaths", "headshots", "coins", "gems"]:
+		profile[k] = int(profile.get(k, 0))
+	if not (profile.get("history") is Array):
+		profile["history"] = []
+	if not (profile.get("inventory") is Dictionary):
+		profile["inventory"] = {"equipped": {}, "owned": []}
+	if not (profile["inventory"].get("equipped") is Dictionary):
+		profile["inventory"]["equipped"] = {}
+	if not (profile["inventory"].get("owned") is Array):
+		profile["inventory"]["owned"] = []
+	var clean_friends: Array = []
+	for fr in friends:
+		if fr is Dictionary and String(fr.get("name", "")).strip_edges() != "":
+			clean_friends.append({"name": String(fr["name"]), "note": String(fr.get("note", ""))})
+	friends = clean_friends
 
 func save() -> void:
-    var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-    if f:
-        f.store_string(JSON.stringify({"settings": settings, "profile": profile, "friends": friends}))
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({
+			"save_version": SAVE_VERSION,
+			"settings": settings, "profile": profile, "friends": friends}))
 
+# -------------------------------------------------------------- friends ----
 func add_friend(fname: String) -> bool:
-    fname = fname.strip_edges()
-    if fname == "":
-        return false
-    for fr in friends:
-        if String(fr.get("name", "")).to_lower() == fname.to_lower():
-            return false
-    friends.append({"name": fname, "note": ""})
-    save()
-    return true
+	fname = fname.strip_edges()
+	if fname == "":
+		return false
+	for fr in friends:
+		if String(fr.get("name", "")).to_lower() == fname.to_lower():
+			return false
+	friends.append({"name": fname, "note": ""})
+	save()
+	return true
 
+func remove_friend(fname: String) -> bool:
+	for i in range(friends.size()):
+		if String(friends[i].get("name", "")).to_lower() == fname.strip_edges().to_lower():
+			friends.remove_at(i)
+			save()
+			return true
+	return false
+
+# ----------------------------------------------------------- HUD layout ----
+func active_layout_slot() -> int:
+	return clampi(int(settings.get("hud_layout_slot", 1)), 1, 3)
+
+func set_active_layout_slot(slot: int) -> void:
+	settings["hud_layout_slot"] = clampi(slot, 1, 3)
+	save()
+
+# Complete layout (every element, clamped) for a slot; -1 = active slot.
+func hud_layout(slot := -1) -> Dictionary:
+	if slot < 0:
+		slot = active_layout_slot()
+	var saved: Dictionary = settings["hud_layouts"].get(str(clampi(slot, 1, 3)), {})
+	return UiLayout.merge(saved)
+
+func save_hud_layout(slot: int, layout: Dictionary) -> void:
+	settings["hud_layouts"][str(clampi(slot, 1, 3))] = layout.duplicate(true)
+	save()
+
+func reset_hud_layout(slot: int) -> void:
+	settings["hud_layouts"][str(clampi(slot, 1, 3))] = {}
+	save()
+
+# Choosing a preset writes its overrides into the ACTIVE slot (the slot stays
+# freely editable afterwards) and applies its left-fire choice.
+func apply_layout_preset(preset: String) -> void:
+	settings["layout_preset"] = preset
+	var p: Dictionary = UiLayout.PRESETS.get(preset, UiLayout.PRESETS["classic"])
+	settings["left_fire"] = bool(p["left_fire"])
+	settings["hud_layouts"][str(active_layout_slot())] = UiLayout.preset_overrides(preset)
+	save()
+
+# Bulk opacity from the Controls tab: set every element in the active slot.
+func set_all_button_opacity(opacity: float) -> void:
+	settings["button_opacity"] = opacity
+	var layout := hud_layout()
+	for id in layout:
+		layout[id]["o"] = opacity
+	save_hud_layout(active_layout_slot(), layout)
+
+# --------------------------------------------------------------- outfit ----
+func outfit_color() -> Color:
+	return OUTFITS.get(String(profile.get("outfit", "teal")), OUTFITS["teal"])
+
+func set_outfit(name: String) -> void:
+	if OUTFITS.has(name):
+		profile["outfit"] = name
+		save()
+
+# ------------------------------------------------------------ inventory ----
+const InventoryData := preload("res://scripts/inventory_data.gd")
+
+func inventory_owned() -> Array:
+	var owned: Array = profile["inventory"]["owned"]
+	if owned.is_empty():
+		owned = InventoryData.default_owned()
+		profile["inventory"]["owned"] = owned
+	return owned
+
+func inventory_equipped(category: String) -> String:
+	var eq: Dictionary = profile["inventory"]["equipped"]
+	return String(eq.get(category, InventoryData.default_equipped(category)))
+
+func equip_item(item_id: String) -> bool:
+	var item := InventoryData.get_item(item_id)
+	if item.is_empty() or not inventory_owned().has(item_id):
+		return false
+	profile["inventory"]["equipped"][String(item["category"])] = item_id
+	if String(item["category"]) == "outfit" and item.has("outfit"):
+		profile["outfit"] = String(item["outfit"])  # keep outfit_color() in sync
+	save()
+	return true
+
+func unequip_category(category: String) -> void:
+	profile["inventory"]["equipped"].erase(category)
+	save()
+
+# Buy with coins; returns "" on success or a reason string.
+func buy_item(item_id: String) -> String:
+	var item := InventoryData.get_item(item_id)
+	if item.is_empty():
+		return "Item nahi mila."
+	if inventory_owned().has(item_id):
+		return "Pehle se owned hai."
+	var price := int(item.get("price", 0))
+	if int(profile["coins"]) < price:
+		return "Coins kam hain (" + str(price) + " chahiye)."
+	profile["coins"] = int(profile["coins"]) - price
+	inventory_owned().append(item_id)
+	save()
+	return ""
+
+# ------------------------------------------------------------- graphics ----
+# NOTE (graphics agent): tier/AA/FPS apply immediately here. shadows / style /
+# brightness are read by map_builder.gd when a match builds, so they take
+# effect from the next match; the settings UI labels that honestly.
 func apply_graphics() -> void:
-    var tier := String(settings.get("graphics_tier", "HD"))
-    Engine.max_fps = int(settings.get("fps_cap", 60))
-    match tier:
-        "Smooth":
-            get_viewport().scaling_3d_scale = 0.7
-            get_viewport().msaa_3d = Viewport.MSAA_DISABLED
-        "Balanced":
-            get_viewport().scaling_3d_scale = 0.85
-            get_viewport().msaa_3d = Viewport.MSAA_DISABLED
-        "HD":
-            get_viewport().scaling_3d_scale = 1.0
-            get_viewport().msaa_3d = Viewport.MSAA_2X
-        "HDR":
-            get_viewport().scaling_3d_scale = 1.0
-            get_viewport().msaa_3d = Viewport.MSAA_4X
-    match String(settings.get("aa", "MSAA2")):
-        "Off":
-            get_viewport().msaa_3d = Viewport.MSAA_DISABLED
-            get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
-        "FXAA":
-            get_viewport().msaa_3d = Viewport.MSAA_DISABLED
-            get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
-        "MSAA2":
-            get_viewport().msaa_3d = Viewport.MSAA_2X
-        "MSAA4":
-            get_viewport().msaa_3d = Viewport.MSAA_4X
+	var tier := String(settings.get("graphics_tier", "HD"))
+	Engine.max_fps = int(settings.get("fps_cap", 60))
+	match tier:
+		"Smooth":
+			get_viewport().scaling_3d_scale = 0.7
+			get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+		"Balanced":
+			get_viewport().scaling_3d_scale = 0.85
+			get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+		"HD":
+			get_viewport().scaling_3d_scale = 1.0
+			get_viewport().msaa_3d = Viewport.MSAA_2X
+		"HDR":
+			get_viewport().scaling_3d_scale = 1.0
+			get_viewport().msaa_3d = Viewport.MSAA_4X
+	match String(settings.get("aa", "MSAA2")):
+		"Off":
+			get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+			get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+		"FXAA":
+			get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+			get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+		"MSAA2":
+			get_viewport().msaa_3d = Viewport.MSAA_2X
+		"MSAA4":
+			get_viewport().msaa_3d = Viewport.MSAA_4X

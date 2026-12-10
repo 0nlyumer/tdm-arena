@@ -3,6 +3,7 @@ extends Node3D
 
 const PlayerScript := preload("res://scripts/player.gd")
 const HudScript := preload("res://scripts/hud.gd")
+const FeedbackScript := preload("res://scripts/feedback_overlay.gd")
 
 var players: Array = []
 var local_player: Player = null
@@ -20,7 +21,9 @@ var _lmg_respawn_at := 0.0
 var _team_list_t := 0.0
 var _started_at := 0.0
 var _grenades: Array = []  # {node, vel, fuse, thrower}
-var _shot_player: AudioStreamPlayer
+var feedback: CanvasLayer  # FeedbackOverlay: hitmarker/direction/vignette
+var bot_difficulty := 1.0  # scales bot reaction/aim/bursts; nothing drives it yet
+var _gyro_smooth := Vector3.ZERO
 
 const BOT_NAMES := {0: ["Falcon", "Raptor", "Jawan", "Sher"], 1: ["Viper", "Cobra", "Shaheen", "Baaz"]}
 
@@ -36,7 +39,10 @@ func start(p_mode: String) -> void:
     _players_node.name = "Players"
     add_child(_players_node)
     _build_lmg_pickup()
-    _setup_audio()
+    Sfx.start_ambient()
+    feedback = CanvasLayer.new()
+    feedback.set_script(FeedbackScript)
+    add_child(feedback)
     hud = CanvasLayer.new()
     hud.set_script(HudScript)
     add_child(hud)
@@ -45,6 +51,7 @@ func start(p_mode: String) -> void:
         local_player = _spawn_player(0, String(GS.profile["name"]), "human", multiplayer.get_unique_id(), "P_" + str(multiplayer.get_unique_id()))
         _fill_bots()
         hud.build(self)
+        Sfx.play("match_start", -6.0, 1.0, "Music")
         _announce("Match started — first to " + str(target_score))
         if mode == "lan_host":
             Net.peer_joined.connect(_on_peer_joined)
@@ -69,7 +76,7 @@ func start(p_mode: String) -> void:
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _fill_bots(all_bots := false) -> void:
-    var weapons_cycle := ["viper", "bear", "viper", "marksman"]
+    var weapons_cycle := ["viper", "bear", "falcon", "marksman", "wasp", "viper", "bear", "twin"]
     for team in [0, 1]:
         var count := 4
         if not all_bots and team == 0:
@@ -78,7 +85,8 @@ func _fill_bots(all_bots := false) -> void:
             var idx := i if all_bots or team == 1 else i + 1
             var bname: String = BOT_NAMES[team][idx % 4]
             var bot := _spawn_player(team, bname, "bot", 1, "B_" + str(team) + "_" + str(idx))
-            bot.switch_weapon(weapons_cycle[(idx + team) % 4])
+            bot.switch_weapon(weapons_cycle[(idx + team * 3) % weapons_cycle.size()])
+            bot.bot_difficulty = bot_difficulty
             bot.bot_init_route(_make_route(team), randf_range(0.85, 1.15))
 
 func _spawn_player(team: int, pname: String, pmode: String, peer: int, node_name: String) -> Player:
@@ -146,18 +154,26 @@ func has_los(a: Vector3, b: Vector3, exclude: Player) -> bool:
 # ---------------- shooting / damage (authority) ----------------
 func resolve_shot(shooter: Player, origin: Vector3, dir: Vector3, weapon_id: String) -> void:
     if Net.is_online and not Net.is_host:
-        # client: local tracer + ask host to resolve
+        # client: local tracer + sound, ask host to resolve
+        Sfx.play(String(Weapons.get_data(weapon_id)["sound"]), -4.0, randf_range(0.97, 1.04))
         var end := origin + dir * 120.0
         var hit := _raycast(origin, dir, Weapons.get_data(weapon_id)["range"], shooter)
         if not hit.is_empty():
             end = hit["position"]
+            _spawn_impact(hit["position"], hit["normal"],
+                "player" if hit["collider"] is Player else "concrete")
+        _spawn_muzzle(shooter, dir)  # FX-HOOK (graphics pass)
         _spawn_tracer(origin, end, shooter.team)
         rpc_id(1, "net_shoot", origin, dir, weapon_id)
         return
     if not is_authority():
         return
     var data := Weapons.get_data(weapon_id)
-    _play_shot(weapon_id)
+    if shooter == local_player:
+        Sfx.play(String(data["sound"]), -4.0, randf_range(0.97, 1.04))
+    else:
+        Sfx.play_at(String(data["sound"]), shooter.global_position + Vector3(0, 1.3, 0),
+            -2.0, randf_range(0.94, 1.05))
     if shooter.mode == "human" and bool(GS.settings.get("aim_assist", true)):
         var best: Player = null
         var best_angle := 0.055
@@ -173,9 +189,10 @@ func resolve_shot(shooter: Player, origin: Vector3, dir: Vector3, weapon_id: Str
                 best = p
         if best:
             var target_dir := (best.global_position + Vector3(0, 1.25, 0) - origin).normalized()
-            dir = dir.slerp(target_dir, 0.45).normalized()
+            dir = dir.slerp(target_dir, 0.35).normalized()
+    _spawn_muzzle(shooter, dir)  # FX-HOOK (graphics pass)
     for pellet in range(int(data["pellets"])):
-        var spread: float = data["ads_spread"] if shooter.ads else data["spread"]
+        var spread: float = (data["ads_spread"] if shooter.ads else data["spread"]) * shooter.spread_mult
         var d := dir
         if spread > 0.0:
             d = d.rotated(Vector3.UP, randf_range(-spread, spread))
@@ -187,12 +204,13 @@ func resolve_shot(shooter: Player, origin: Vector3, dir: Vector3, weapon_id: Str
             end = hit["position"]
             var collider = hit["collider"]
             if collider is Player and collider.team != shooter.team and collider.alive:
-                var headshot: bool = hit["position"].y > collider.global_position.y + 1.42
+                var headshot: bool = hit["position"].y > collider.global_position.y + collider.head_height()
                 var dmg := float(data["damage"]) * (2.4 if headshot else 1.0) * 0.6  # Lv2 armour/helmet
-                var dist := origin.distance_to(hit["position"])
-                if dist > 55.0 and weapon_id != "marksman":
-                    dmg *= 0.75
+                dmg *= Weapons.falloff_mult(weapon_id, origin.distance_to(hit["position"]))
+                _spawn_impact(hit["position"], hit["normal"], "player")  # FX-HOOK
                 _apply_damage(collider, dmg, shooter, weapon_id, headshot)
+            elif pellet == 0:
+                _spawn_impact(hit["position"], hit["normal"], "concrete")  # FX-HOOK
         _spawn_tracer(origin, end, shooter.team)
         if Net.is_online:
             rpc("net_tracer", origin, end, shooter.team)
@@ -209,10 +227,26 @@ func _apply_damage(victim: Player, dmg: float, attacker: Player, weapon_id: Stri
         return
     victim.health -= dmg
     victim.last_damage_time = Time.get_ticks_msec() / 1000.0
-    if attacker == local_player:
-        hud.show_hitmarker(victim.health <= 0.0)
+    victim.on_damaged(attacker, headshot)
+    var killed := victim.health <= 0.0
+    if attacker == local_player and attacker != victim:
+        feedback.show_hit(headshot, killed)
+        if killed:
+            Sfx.play("kill_confirm", -6.0)
+            feedback.show_kill(("HEADSHOT  " if headshot else "") + "ELIMINATED " + victim.pname)
+        elif headshot:
+            Sfx.play("headshot", -8.0)
+        else:
+            Sfx.play("hitmarker", -10.0)
     if victim == local_player:
         hud.set_health(maxf(0.0, victim.health))
+        feedback.set_health_frac(maxf(0.0, victim.health) / 100.0)
+        Sfx.play("hurt", -8.0)
+        victim.add_shake(0.22)
+        if attacker and attacker != victim:
+            var to_atk := attacker.global_position - victim.global_position
+            var world_ang := atan2(-to_atk.x, -to_atk.z)
+            feedback.show_damage(wrapf(world_ang - victim.yaw, -PI, PI))
     if Net.is_online:
         rpc("net_player_state", victim.name, victim.health, victim.alive, victim.global_position)
     if victim.health <= 0.0:
@@ -224,7 +258,7 @@ func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) 
     victim.deaths += 1
     attacker.kills += 1
     score[attacker.team] += 1
-    victim.visible = false
+    victim.on_death(attacker)  # Death clip plays; body hidden just before respawn
     victim.set_deferred("collision_layer", 0)
     var wname: String = Weapons.get_data(weapon_id)["name"]
     var feed := attacker.pname + "  [" + wname + (" ☠HS" if headshot else "") + "]  " + victim.pname
@@ -243,7 +277,10 @@ func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) 
     if score[attacker.team] >= target_score:
         _end_match(attacker.team)
         return
-    await get_tree().create_timer(2.5).timeout
+    await get_tree().create_timer(2.2).timeout
+    if is_instance_valid(victim) and not victim.alive:
+        victim.visible = false
+    await get_tree().create_timer(0.3).timeout
     if is_instance_valid(victim) and not match_over:
         _respawn(victim)
 
@@ -259,12 +296,14 @@ func _respawn(p: Player) -> void:
     for id in Weapons.DATA:
         p.ammo[id] = int(Weapons.DATA[id]["mag"])
     p.grenades = 2
+    p.on_respawn()
     if p.mode == "bot":
         p.bot_init_route(_make_route(p.team), p._bot_skill)
     if p == local_player:
         hud.set_health(100)
         hud.set_weapon()
         hud.show_respawn("")
+        feedback.set_health_frac(1.0)
     if Net.is_online:
         rpc("net_player_state", p.name, 100.0, true, p.global_position)
 
@@ -295,38 +334,17 @@ func _end_match(winning_team: int) -> void:
             "kills": local_player.kills, "deaths": local_player.deaths})
         GS.profile["history"] = history.slice(0, 10)
         GS.save()
+        var acc = get_node_or_null("/root/Account")
+        if acc and acc.has_method("record_match_result"):
+            acc.record_match_result({"won": winning_team == local_team,
+                "kills": local_player.kills, "deaths": local_player.deaths})
     hud.show_end(lines)
+    Sfx.stop_ambient()
+    Sfx.play("match_end_win" if winning_team == local_team else "match_end_lose",
+        -6.0, 1.0, "Music")
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     if Net.is_online and Net.is_host:
         rpc("net_match_end", winning_team, score[0], score[1], mvp.pname)
-
-func _setup_audio() -> void:
-    # Synthesised gunshot (noise burst) - no external audio files.
-    var rate := 22050
-    var frames := int(rate * 0.14)
-    var data := PackedByteArray()
-    data.resize(frames * 2)
-    for i in range(frames):
-        var t := float(i) / rate
-        var env := exp(-t * 42.0)
-        var sample := (randf() * 2.0 - 1.0) * env * 0.85 + sin(t * 900.0) * env * 0.25
-        var v := int(clampf(sample, -1.0, 1.0) * 32000.0)
-        data.encode_s16(i * 2, v)
-    var stream := AudioStreamWAV.new()
-    stream.format = AudioStreamWAV.FORMAT_16_BITS
-    stream.mix_rate = rate
-    stream.data = data
-    _shot_player = AudioStreamPlayer.new()
-    _shot_player.stream = stream
-    _shot_player.bus = "SFX"
-    _shot_player.max_polyphony = 8
-    add_child(_shot_player)
-
-func _play_shot(weapon_id: String) -> void:
-    if DisplayServer.get_name() == "headless" or _shot_player == null:
-        return
-    _shot_player.pitch_scale = 0.75 if weapon_id in ["marksman", "longshot", "twin"] else randf_range(0.95, 1.1)
-    _shot_player.play()
 
 func spawn_grenade(thrower: Player, origin: Vector3, dir: Vector3) -> void:
     if Net.is_online and not Net.is_host:
@@ -344,8 +362,8 @@ func _visual_grenade(origin: Vector3, dir: Vector3, thrower: Player) -> void:
     sphere.height = 0.18
     sphere.material = MapBuilder._mat(Color(0.22, 0.30, 0.20))
     node.mesh = sphere
-    node.global_position = origin
     add_child(node)
+    node.global_position = origin
     _grenades.append({"node": node, "vel": dir * 17.0, "fuse": 2.2, "thrower": thrower})
 
 func _update_grenades(delta: float) -> void:
@@ -367,21 +385,12 @@ func _update_grenades(delta: float) -> void:
             _grenades.erase(g)
 
 func _explode(pos: Vector3, thrower: Player) -> void:
-    var flash := MeshInstance3D.new()
-    var sphere := SphereMesh.new()
-    sphere.radius = 1.6
-    sphere.height = 3.2
-    var mat := StandardMaterial3D.new()
-    mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    mat.albedo_color = Color(1.0, 0.62, 0.20, 0.85)
-    mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    sphere.material = mat
-    flash.mesh = sphere
-    flash.global_position = pos + Vector3(0, 0.5, 0)
-    add_child(flash)
-    var tw := create_tween()
-    tw.tween_property(flash, "scale", Vector3.ONE * 2.6, 0.28)
-    tw.tween_callback(flash.queue_free)
+    FxEffects.blast(self, pos + Vector3(0, 0.4, 0))  # FX-HOOK (graphics pass)
+    Sfx.play_at("explosion", pos, 2.0)
+    if local_player and local_player.alive:
+        var d := pos.distance_to(local_player.global_position)
+        if d < 16.0:
+            local_player.add_shake(clampf(1.0 - d / 16.0, 0.0, 0.8))
     print("[MATCH] grenade exploded at ", pos.round(), " by ", thrower.pname if thrower else "?")
     if not is_authority():
         return
@@ -412,6 +421,9 @@ func net_grenade(origin: Vector3, dir: Vector3) -> void:
 func net_grenade_visual(origin: Vector3, dir: Vector3) -> void:
     _visual_grenade(origin, dir, local_player)
 
+func _spawn_impact(pos: Vector3, normal := Vector3.UP, kind := "concrete") -> void:
+    FxEffects.impact(self, pos, normal, kind)  # FX-HOOK (graphics pass)
+
 func _announce(text: String) -> void:
     hud.add_killfeed(text, Color(1, 0.9, 0.5))
 
@@ -438,6 +450,9 @@ func _build_lmg_pickup() -> void:
 func _process(delta: float) -> void:
     _update_grenades(delta)
     _apply_gyro(delta)
+    _apply_aim_assist(delta)
+    if local_player and feedback:
+        feedback.set_health_frac(maxf(0.0, local_player.health) / 100.0)
     if _lmg_node and _lmg_available:
         _lmg_node.rotation.y += delta * 1.2
         _lmg_node.position.y = map_info["lmg_pos"].y + 0.7 + sin(Time.get_ticks_msec() / 400.0) * 0.12
@@ -459,6 +474,10 @@ func _process(delta: float) -> void:
                     p.ammo["buzzsaw"] = 100
                     p.switch_weapon("buzzsaw")
                     _announce(p.pname + " picked up LMG-249 Buzzsaw!")
+                    if p == local_player:
+                        Sfx.play("pickup", -6.0)
+                    else:
+                        Sfx.play_at("pickup", p.global_position, -4.0)
                     print("[MATCH] LMG pickup by ", p.pname)
                     if Net.is_online:
                         rpc("net_lmg", false, p.pname)
@@ -478,24 +497,13 @@ func _process(delta: float) -> void:
         hud.set_team_list(text)
 
 func _spawn_tracer(from: Vector3, to: Vector3, team: int) -> void:
-    if DisplayServer.get_name() == "headless":
-        return
-    var mi := MeshInstance3D.new()
-    var mesh := ImmediateMesh.new()
-    mesh.surface_begin(Mesh.PRIMITIVE_LINES)
-    mesh.surface_add_vertex(from)
-    mesh.surface_add_vertex(to)
-    mesh.surface_end()
-    mi.mesh = mesh
-    var mat := StandardMaterial3D.new()
-    mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    mat.albedo_color = Color(1.0, 0.85, 0.4, 0.9) if team == 0 else Color(1.0, 0.5, 0.35, 0.9)
-    mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    mi.material_override = mat
-    add_child(mi)
-    var tw := create_tween()
-    tw.tween_interval(0.07)
-    tw.tween_callback(mi.queue_free)
+    FxEffects.tracer(self, from, to, team)  # FX-HOOK (graphics pass)
+
+func _spawn_muzzle(shooter: Player, dir: Vector3) -> void:
+    # FX-HOOK (graphics pass): flash at the gun, approximated from the body.
+    var flat := Vector3(dir.x, 0, dir.z).normalized()
+    var muzzle := shooter.global_position + Vector3(0, 1.38, 0) + flat * 0.62
+    FxEffects.muzzle_flash(self, muzzle, dir)
 
 # HUD callbacks
 func on_hud_health() -> void:
@@ -506,36 +514,79 @@ func on_hud_weapon() -> void:
     hud.set_weapon()
 
 func exit_to_lobby() -> void:
+    Sfx.stop_ambient()
     Net.leave()
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     get_parent().show_lobby()
     queue_free()
 
 # ---------------- input: look ----------------
+func _look_sensitivity() -> float:
+    # ADS sensitivity comes from the equipped weapon's scope bucket, exactly
+    # as set in Settings (sens_reddot / sens_2x / sens_4x / sens_8x).
+    if local_player.ads:
+        return float(GS.settings.get(Weapons.sens_key(local_player.weapon_id), 0.55))
+    return float(GS.settings.get("sens_tpp", 1.25))
+
+func _aim_assist_target() -> Player:
+    # Nearest visible enemy inside a soft cone around the crosshair.
+    if local_player == null or local_player.mode != "human" or not local_player.alive:
+        return null
+    if not bool(GS.settings.get("aim_assist", true)):
+        return null
+    var cam := local_player.get_camera()
+    if cam == null:
+        return null
+    var origin := cam.global_position
+    var dir := -cam.global_transform.basis.z
+    var best: Player = null
+    var best_angle := 0.11 if local_player.ads else 0.085  # ~6.3 / 4.9 degrees
+    for p in players:
+        if p.team == local_player.team or not p.alive:
+            continue
+        var to_p: Vector3 = (p.global_position + Vector3(0, 1.25, 0)) - origin
+        if to_p.length() > 60.0:
+            continue
+        var ang := dir.angle_to(to_p.normalized())
+        if ang < best_angle and has_los(origin, p.global_position + Vector3(0, 1.25, 0), local_player):
+            best_angle = ang
+            best = p
+    return best
+
+func _apply_aim_assist(delta: float) -> void:
+    # Soft magnetism: while ADS, gently pull the crosshair toward a target
+    # already near it. Never snaps; player input always wins.
+    if match_over or local_player == null or not local_player.ads:
+        return
+    var target := _aim_assist_target()
+    if target == null:
+        return
+    var cam := local_player.get_camera()
+    var to_p: Vector3 = (target.global_position + Vector3(0, 1.25, 0)) - cam.global_position
+    var desired_yaw := atan2(-to_p.x, -to_p.z)
+    var desired_pitch := asin(clampf(to_p.normalized().y, -1.0, 1.0))
+    var pull := delta * 2.4
+    local_player.yaw += wrapf(desired_yaw - local_player.yaw, -PI, PI) * pull
+    local_player.pitch = clampf(local_player.pitch +
+        (desired_pitch - local_player.pitch) * pull, -1.25, 1.25)
+
 func _unhandled_input(event: InputEvent) -> void:
     if local_player == null or local_player.mode != "human" or match_over:
         return
-    var sens := float(GS.settings["sens_tpp"])
-    if local_player.ads:
-        var zf := float(Weapons.get_data(local_player.weapon_id)["zoom_fov"])
-        if zf <= 20.0:
-            sens = float(GS.settings["sens_8x"])
-        elif zf <= 30.0:
-            sens = float(GS.settings["sens_4x"])
-        elif zf <= 45.0:
-            sens = float(GS.settings["sens_2x"])
-        else:
-            sens = float(GS.settings["sens_reddot"])
-        sens *= 2.2
+    var sens := _look_sensitivity()
+    # Aim-assist slowdown: look speed eases off while the crosshair is on/near
+    # a visible enemy, so tracking does not overshoot.
+    if _aim_assist_target() != null:
+        sens *= 0.52 if local_player.ads else 0.68
     if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
         var mm := event as InputEventMouseMotion
-        local_player.yaw -= mm.relative.x * 0.0022 * sens
-        local_player.pitch = clampf(local_player.pitch - mm.relative.y * 0.0022 * sens, -1.25, 1.25)
+        local_player.yaw -= mm.relative.x * 0.0035 * sens
+        local_player.pitch = clampf(local_player.pitch - mm.relative.y * 0.0035 * sens, -1.25, 1.25)
     elif event is InputEventScreenDrag:
         var d := event as InputEventScreenDrag
         if d.position.x > get_viewport().get_visible_rect().size.x * 0.32:
-            local_player.yaw -= d.relative.x * 0.0045 * sens
-            local_player.pitch = clampf(local_player.pitch - d.relative.y * 0.0045 * sens, -1.25, 1.25)
+            local_player.yaw -= d.relative.x * 0.0070 * sens
+            local_player.pitch = clampf(local_player.pitch - d.relative.y * 0.0070 * sens, -1.25, 1.25)
     elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
     elif event.is_action_pressed("ui_cancel"):
@@ -546,11 +597,20 @@ func _apply_gyro(delta: float) -> void:
         return
     var gyro_mode := String(GS.settings.get("gyro_mode", "off"))
     if gyro_mode == "off" or (gyro_mode == "scope" and not local_player.ads):
+        _gyro_smooth = Vector3.ZERO
         return
-    var gyro := Input.get_gyroscope()
-    var gs := float(GS.settings.get("gyro_sens", 3.0)) * 0.12
-    local_player.yaw -= gyro.y * delta * gs
-    local_player.pitch = clampf(local_player.pitch - gyro.x * delta * gs, -1.25, 1.25)
+    # Deadzone + smoothing so hand tremor does not jitter the crosshair;
+    # sensitivity setting scaled down while scoped (finer control at 4x/8x).
+    var raw := Input.get_gyroscope()
+    if raw.length() < 0.035:
+        raw = Vector3.ZERO
+    _gyro_smooth = _gyro_smooth.lerp(raw, clampf(delta * 14.0, 0.0, 1.0))
+    var gs := float(GS.settings.get("gyro_sens", 3.0)) * 0.14
+    if local_player.ads:
+        var scope := String(Weapons.get_data(local_player.weapon_id)["scope"])
+        gs *= {"reddot": 0.75, "2x": 0.6, "4x": 0.42, "8x": 0.3}.get(scope, 0.7)
+    local_player.yaw -= _gyro_smooth.y * delta * gs
+    local_player.pitch = clampf(local_player.pitch - _gyro_smooth.x * delta * gs, -1.25, 1.25)
 
 # ---------------- LAN ----------------
 func _on_peer_joined(peer_id: int) -> void:
@@ -650,12 +710,13 @@ func net_player_state(node_name: String, hp: float, is_alive: bool, pos: Vector3
                 p.visible = true
                 p.collision_layer = 2
                 p.global_position = pos
+                p.on_respawn()
                 if p == local_player:
                     hud.set_health(100)
                     hud.show_respawn("")
             elif not is_alive and p.alive:
                 p.alive = false
-                p.visible = false
+                p.on_death(null)
                 p.set_deferred("collision_layer", 0)
                 if p == local_player:
                     hud.show_respawn("ELIMINATED — respawning…")
@@ -684,4 +745,7 @@ func net_match_end(winning_team: int, s0: int, s1: int, mvp_name: String) -> voi
     var text := ("VICTORY\n" if winning_team == local_team else "DEFEAT\n")
     text += "Score  " + str(s0) + " — " + str(s1) + "\nMVP: " + mvp_name
     hud.show_end(text)
+    Sfx.stop_ambient()
+    Sfx.play("match_end_win" if winning_team == local_team else "match_end_lose",
+        -6.0, 1.0, "Music")
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

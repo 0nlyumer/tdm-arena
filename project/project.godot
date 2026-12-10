@@ -13,6 +13,8 @@ config/features=PackedStringArray("4.3", "GL Compatibility")
 
 GS="*res://scripts/game_state.gd"
 Net="*res://scripts/net.gd"
+Account="*res://scripts/account.gd"
+Online="*res://scripts/online.gd"
 
 [display]
 

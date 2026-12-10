@@ -1,0 +1,165 @@
+extends Node3D
+# Lobby/inventory character preview: soldier + gun + equipped helmet/backpack
+# (simple original primitive builds), outfit & gun-skin tints, emote tweens.
+# Reads equipment from GS (inventory_data.gd catalog). Rotate via rotation.y
+# from the owning screen (drag / auto-rotate).
+
+const InventoryData := preload("res://scripts/inventory_data.gd")
+
+var _soldier: Node3D
+var _gun: Node3D
+var _helmet: Node3D
+var _backpack: Node3D
+var _base_albedo := {}  # "instanceid:surface" -> Color (untinted)
+var _emote_tween: Tween
+
+func _ready() -> void:
+	_soldier = Node3D.new()
+	add_child(_soldier)
+	var packed = load("res://assets/soldier.glb")
+	if packed:
+		var inst: Node3D = packed.instantiate()
+		inst.scale = Vector3.ONE * 0.95
+		_soldier.add_child(inst)
+	_gun = Node3D.new()
+	add_child(_gun)
+	var gun_packed = load("res://assets/rifle_ar.glb")
+	if gun_packed:
+		var gun: Node3D = gun_packed.instantiate()
+		gun.scale = Vector3.ONE * 0.26
+		gun.position = Vector3(0.30, 1.02, 0.34)
+		gun.rotation = Vector3(0.2, 0.5, 0)
+		_gun.add_child(gun)
+	_helmet = Node3D.new()
+	add_child(_helmet)
+	_backpack = Node3D.new()
+	add_child(_backpack)
+	apply_equipment()
+
+func apply_equipment() -> void:
+	_tint(_soldier, GS.outfit_color().lerp(Color.WHITE, 0.12))
+	var skin := InventoryData.get_item(GS.inventory_equipped("gun_skin"))
+	_tint(_gun, skin.get("color", Color.WHITE))
+	_build_helmet(InventoryData.get_item(GS.inventory_equipped("helmet")))
+	_build_backpack(InventoryData.get_item(GS.inventory_equipped("backpack")))
+
+func _tint(root: Node, tint: Color) -> void:
+	if root == null:
+		return
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for s in range(mi.mesh.get_surface_count()):
+			var key := str(mi.get_instance_id()) + ":" + str(s)
+			var mat := mi.get_surface_override_material(s)
+			if mat == null:
+				mat = mi.mesh.surface_get_material(s)
+			if not (mat is StandardMaterial3D):
+				continue
+			if not _base_albedo.has(key):
+				_base_albedo[key] = (mat as StandardMaterial3D).albedo_color
+			var dup := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+			var base: Color = _base_albedo[key]
+			dup.albedo_color = Color(base.r * tint.r, base.g * tint.g, base.b * tint.b, base.a)
+			mi.set_surface_override_material(s, dup)
+
+func _mat(color: Color, alpha := 1.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(color.r, color.g, color.b, alpha)
+	m.roughness = 0.65
+	if alpha < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
+
+func _part(parent: Node3D, mesh: Mesh, pos: Vector3, color: Color, alpha := 1.0, rot := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = pos
+	mi.rotation = rot
+	mi.material_override = _mat(color, alpha)
+	parent.add_child(mi)
+	return mi
+
+func _clear(node: Node3D) -> void:
+	for c in node.get_children():
+		c.queue_free()
+
+func _build_helmet(item: Dictionary) -> void:
+	_clear(_helmet)
+	if item.is_empty():
+		return
+	var color: Color = item.get("color", Color.GRAY)
+	var style := String(item.get("style", "dome"))
+	var dome := SphereMesh.new()
+	dome.radius = 0.175
+	dome.height = 0.30
+	_part(_helmet, dome, Vector3(0, 1.68, 0.01), color)
+	if style == "cap":
+		var brim := CylinderMesh.new()
+		brim.top_radius = 0.16
+		brim.bottom_radius = 0.16
+		brim.height = 0.025
+		var b := _part(_helmet, brim, Vector3(0, 1.70, 0.16), color.darkened(0.15))
+		b.scale = Vector3(1.0, 1.0, 1.25)
+	elif style == "visor":
+		var visor := BoxMesh.new()
+		visor.size = Vector3(0.30, 0.13, 0.04)
+		_part(_helmet, visor, Vector3(0, 1.64, 0.17), Color(0.55, 0.9, 1.0), 0.45, Vector3(0.25, 0, 0))
+		var rim := CylinderMesh.new()
+		rim.top_radius = 0.185
+		rim.bottom_radius = 0.19
+		rim.height = 0.05
+		_part(_helmet, rim, Vector3(0, 1.60, 0.01), color.darkened(0.2))
+	else:  # dome
+		var rim := CylinderMesh.new()
+		rim.top_radius = 0.19
+		rim.bottom_radius = 0.20
+		rim.height = 0.06
+		_part(_helmet, rim, Vector3(0, 1.59, 0.01), color.darkened(0.2))
+		var stripe := BoxMesh.new()
+		stripe.size = Vector3(0.07, 0.05, 0.34)
+		_part(_helmet, stripe, Vector3(0, 1.82, 0.01), color.lightened(0.35))
+
+func _build_backpack(item: Dictionary) -> void:
+	_clear(_backpack)
+	if item.is_empty():
+		return
+	var color: Color = item.get("color", Color.GRAY)
+	var main := BoxMesh.new()
+	main.size = Vector3(0.40, 0.52, 0.24)
+	_part(_backpack, main, Vector3(0, 1.18, -0.30), color)
+	var flap := BoxMesh.new()
+	flap.size = Vector3(0.42, 0.16, 0.26)
+	_part(_backpack, flap, Vector3(0, 1.42, -0.30), color.darkened(0.18))
+	var pouch := BoxMesh.new()
+	pouch.size = Vector3(0.26, 0.24, 0.08)
+	_part(_backpack, pouch, Vector3(0, 1.08, -0.45), color.lightened(0.15))
+	var strap := BoxMesh.new()
+	strap.size = Vector3(0.07, 0.44, 0.03)
+	_part(_backpack, strap, Vector3(-0.14, 1.22, 0.20), color.darkened(0.25), 1.0, Vector3(0, 0, 0.10))
+	_part(_backpack, strap, Vector3(0.14, 1.22, 0.20), color.darkened(0.25), 1.0, Vector3(0, 0, -0.10))
+
+func play_emote(style: String) -> void:
+	if _emote_tween and _emote_tween.is_valid():
+		_emote_tween.kill()
+	position.y = 0.0
+	rotation.x = 0.0
+	rotation.z = 0.0
+	_emote_tween = create_tween()
+	match style:
+		"spin":
+			_emote_tween.tween_property(self, "rotation:y", rotation.y + TAU, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		"jump":
+			for i in range(2):
+				_emote_tween.tween_property(self, "position:y", 0.38, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+				_emote_tween.tween_property(self, "position:y", 0.0, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		"bow":
+			_emote_tween.tween_property(self, "rotation:x", 0.55, 0.45)
+			_emote_tween.tween_interval(0.25)
+			_emote_tween.tween_property(self, "rotation:x", 0.0, 0.45)
+		_:  # wave
+			for i in range(3):
+				_emote_tween.tween_property(self, "rotation:z", 0.16, 0.16)
+				_emote_tween.tween_property(self, "rotation:z", -0.16, 0.16)
+			_emote_tween.tween_property(self, "rotation:z", 0.0, 0.16)
