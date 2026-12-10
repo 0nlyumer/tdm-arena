@@ -19,7 +19,7 @@ func _ready() -> void:
 	var packed = load("res://assets/soldier.glb")
 	if packed:
 		var inst: Node3D = packed.instantiate()
-		inst.scale = Vector3.ONE * 0.95
+		inst.scale = Vector3(0.90, 1.02, 0.90)  # taller, realistic proportions
 		_soldier.add_child(inst)
 	_gun = Node3D.new()
 	add_child(_gun)
@@ -36,8 +36,12 @@ func _ready() -> void:
 	add_child(_backpack)
 	apply_equipment()
 
+const OUTFIT_CAMO := {"teal": "woodland", "sand": "desert", "charcoal": "dark",
+	"orange": "desert", "crimson": "woodland", "violet": "dark"}
+
 func apply_equipment() -> void:
-	_tint(_soldier, GS.outfit_color().lerp(Color.WHITE, 0.12))
+	var variant: String = OUTFIT_CAMO.get(String(GS.profile.get("outfit", "teal")), "woodland")
+	CharacterLook.apply(_soldier, variant, GS.outfit_color())
 	var skin := InventoryData.get_item(GS.inventory_equipped("gun_skin"))
 	_tint(_gun, skin.get("color", Color.WHITE))
 	_build_helmet(InventoryData.get_item(GS.inventory_equipped("helmet")))

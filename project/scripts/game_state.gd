@@ -72,12 +72,12 @@ const SAVE_VERSION := 2
 
 # Outfit colours (lobby preview tint; player.gd may read outfit_color() too).
 const OUTFITS := {
-	"teal": Color(0.35, 0.95, 0.90),
-	"orange": Color(1.0, 0.62, 0.30),
-	"crimson": Color(0.95, 0.35, 0.40),
-	"sand": Color(0.92, 0.82, 0.58),
-	"violet": Color(0.72, 0.55, 1.0),
-	"charcoal": Color(0.45, 0.48, 0.55),
+	"teal": Color(0.38, 0.44, 0.32),
+	"orange": Color(0.55, 0.42, 0.28),
+	"crimson": Color(0.48, 0.30, 0.26),
+	"sand": Color(0.62, 0.55, 0.40),
+	"violet": Color(0.36, 0.38, 0.42),
+	"charcoal": Color(0.28, 0.30, 0.32),
 }
 
 var _ui_player: AudioStreamPlayer

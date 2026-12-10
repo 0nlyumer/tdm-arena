@@ -103,7 +103,7 @@ var _bot_cover_until := 0.0
 var _bot_grenade_cd := 0.0
 
 const MODEL_YAW := PI  # glb faces +Z; rotate to face -Z (verified by screenshot)
-const TEAM_COLORS := [Color(0.20, 0.55, 1.0), Color(1.0, 0.35, 0.25)]
+const TEAM_COLORS := [Color(0.35, 0.55, 0.85), Color(0.85, 0.42, 0.32)]
 const TEAM_NAMES := ["BLUE", "RED"]
 # Built-in weapon props baked into soldier.glb — hidden; we mount our own gun.
 const BAKED_WEAPONS := ["AK", "GrenadeLauncher", "Knife_1", "Knife_2", "Pistol",
@@ -136,7 +136,7 @@ func _ready() -> void:
     if packed:
         var inst: Node3D = packed.instantiate()
         inst.rotation.y = MODEL_YAW
-        inst.scale = Vector3.ONE * 0.95
+        inst.scale = Vector3(0.90, 1.02, 0.90)  # taller, realistic proportions
         _model.add_child(inst)
         _prepare_model(inst)
     else:
@@ -243,31 +243,19 @@ func _prepare_model(inst: Node3D) -> void:
                 a.loop_mode = Animation.LOOP_NONE
             else:
                 a.loop_mode = Animation.LOOP_LINEAR
-    # hide baked-in weapons, tint team colours, collect flash materials
+    # hide baked-in weapons; realistic camo uniform (team colour only as
+    # a muted accent on pads/band so soldiers read military, not cartoon)
+    var variant := "woodland" if team == 0 else "desert"
+    var accent := Color(0.30, 0.38, 0.45) if team == 0 else Color(0.45, 0.32, 0.24)
+    _flash_mats.clear()
+    for m in CharacterLook.apply(inst, variant, accent):
+        _flash_mats.append(m)
     var stack: Array = [inst]
     while not stack.is_empty():
         var n: Node = stack.pop_back()
         if n is BoneAttachment3D and String(n.name) in BAKED_WEAPONS:
             (n as Node3D).visible = false
             continue
-        if n is MeshInstance3D:
-            var mi := n as MeshInstance3D
-            for s in range(mi.mesh.get_surface_count()):
-                var mat := mi.mesh.surface_get_material(s)
-                if mat is StandardMaterial3D:
-                    var dup := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
-                    match dup.resource_name:
-                        "Character_Main":
-                            dup.albedo_color = TEAM_COLORS[team].darkened(0.15)
-                        "Pants":
-                            dup.albedo_color = TEAM_COLORS[team].darkened(0.55).lerp(Color(0.25, 0.25, 0.28), 0.45)
-                        "Grey":
-                            dup.albedo_color = TEAM_COLORS[team]  # shoulder pads / helmet band
-                    dup.emission_enabled = true
-                    dup.emission = Color(1.0, 0.25, 0.15)
-                    dup.emission_energy_multiplier = 0.0
-                    mi.set_surface_override_material(s, dup)
-                    _flash_mats.append(dup)
         for c in n.get_children():
             stack.append(c)
 
