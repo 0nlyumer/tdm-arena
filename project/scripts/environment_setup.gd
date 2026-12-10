@@ -46,14 +46,14 @@ func build() -> void:
     # ---- Sun -------------------------------------------------------------
     sun = DirectionalLight3D.new()
     sun.name = "Sun"
-    sun.rotation_degrees = Vector3(-52.0, -35.0, 0.0)  # warm late afternoon
-    sun.light_color = Color(1.0, 0.95, 0.86)
+    sun.rotation_degrees = Vector3(-49.0, -38.0, 0.0)  # warm late afternoon
+    sun.light_color = Color(1.0, 0.93, 0.81)
     sun.light_energy = 1.35
     sun.shadow_enabled = true
-    sun.shadow_blur = 1.1
+    sun.shadow_blur = 1.9  # v0.6.0 softer PCF edge (per-tier below)
     sun.shadow_bias = 0.06
     sun.shadow_normal_bias = 0.9
-    sun.shadow_opacity = 0.96
+    sun.shadow_opacity = 0.94
     sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
     sun.directional_shadow_blend_splits = true
     sun.directional_shadow_max_distance = 80.0
@@ -69,12 +69,12 @@ func build() -> void:
     _sky_mat.sky_horizon_color = Color(0.72, 0.78, 0.84)
     _sky_mat.sky_curve = 0.13
     _sky_mat.sky_energy_multiplier = 1.0
-    _sky_mat.ground_bottom_color = Color(0.45, 0.42, 0.36)
-    _sky_mat.ground_horizon_color = Color(0.68, 0.66, 0.60)
+    _sky_mat.ground_bottom_color = Color(0.66, 0.64, 0.58)
+    _sky_mat.ground_horizon_color = Color(0.76, 0.76, 0.72)
     _sky_mat.ground_curve = 0.06
     _sky_mat.ground_energy_multiplier = 0.7
-    _sky_mat.sun_angle_max = 18.0
-    _sky_mat.sun_curve = 0.06
+    _sky_mat.sun_angle_max = 24.0
+    _sky_mat.sun_curve = 0.08
     var sky := Sky.new()
     sky.sky_material = _sky_mat
     sky.process_mode = Sky.PROCESS_MODE_AUTOMATIC
@@ -87,7 +87,7 @@ func build() -> void:
     env.background_energy_multiplier = 1.0
     # Hemisphere-style ambient from the sky itself (blue above, warm ground).
     env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-    env.ambient_light_sky_contribution = 0.65
+    env.ambient_light_sky_contribution = 0.70
     env.ambient_light_color = Color(0.62, 0.68, 0.78)
     env.ambient_light_energy = 0.30
     env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
@@ -95,17 +95,17 @@ func build() -> void:
     env.fog_enabled = true
     env.fog_light_color = Color(0.72, 0.79, 0.87)
     env.fog_light_energy = 1.0
-    env.fog_sun_scatter = 0.35
+    env.fog_sun_scatter = 0.5
     env.fog_density = 0.0011
-    env.fog_sky_affect = 0.18
+    env.fog_sky_affect = 0.25
     # Film tonemap + gentle glow (both supported in Compatibility).
     env.tonemap_mode = Environment.TONE_MAPPER_ACES
     env.tonemap_exposure = 1.02
     env.tonemap_white = 1.0
     env.glow_enabled = true
-    env.glow_intensity = 0.35
+    env.glow_intensity = 0.45
     env.glow_strength = 0.85
-    env.glow_bloom = 0.06
+    env.glow_bloom = 0.04
     env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
     env.adjustment_enabled = true
     world_env = WorldEnvironment.new()
@@ -150,12 +150,15 @@ func apply_settings() -> void:
     var vp := get_viewport()
     # tier: [render_scale, shadow_atlas, shadow_distance, glow, fog_density,
     #        sky_radiance, ambient_energy, sun_energy]
+    # v0.6.0: fog raised on every tier - PUBG-style aerial perspective so
+    # the backdrop skyline/hills sit in haze instead of reading as flat
+    # cut-outs; far end of the 72 m arena gets only a light veil.
     var cfg: Array = [
-        [0.65, 1024, 40.0, false, 0.0022, Sky.RADIANCE_SIZE_64, 0.26, 1.18],
-        [0.85, 2048, 58.0, true, 0.0016, Sky.RADIANCE_SIZE_128, 0.29, 1.26],
-        [1.00, 4096, 80.0, true, 0.0011, Sky.RADIANCE_SIZE_256, 0.31, 1.35],
-        [1.00, 4096, 100.0, true, 0.0009, Sky.RADIANCE_SIZE_512, 0.33, 1.42],
-        [1.00, 8192, 120.0, true, 0.0007, Sky.RADIANCE_SIZE_512, 0.34, 1.48],
+        [0.65, 1024, 40.0, false, 0.0030, Sky.RADIANCE_SIZE_64, 0.27, 1.20, 1.2],
+        [0.85, 2048, 58.0, true, 0.0021, Sky.RADIANCE_SIZE_128, 0.30, 1.28, 1.9],
+        [1.00, 4096, 80.0, true, 0.0017, Sky.RADIANCE_SIZE_256, 0.32, 1.36, 2.3],
+        [1.00, 4096, 100.0, true, 0.0014, Sky.RADIANCE_SIZE_512, 0.34, 1.43, 2.7],
+        [1.00, 8192, 120.0, true, 0.0012, Sky.RADIANCE_SIZE_512, 0.35, 1.49, 3.1],
     ][ti]
 
     if vp:
@@ -202,6 +205,7 @@ func apply_settings() -> void:
         else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
     sun.directional_shadow_max_distance = cfg[2]
     sun.light_energy = cfg[7]
+    sun.shadow_blur = cfg[8]
     RenderingServer.directional_shadow_atlas_set_size(int(cfg[1]), false)
 
     env.glow_enabled = bool(cfg[3])
@@ -216,6 +220,8 @@ func apply_settings() -> void:
     for n in (get_tree().get_nodes_in_group("gfx_tier_light") if is_inside_tree() else []):
         var min_tier := int(n.get_meta("min_tier", 1))
         (n as Node3D).visible = ti >= min_tier
+    for n in (get_tree().get_nodes_in_group("gfx_decor") if is_inside_tree() else []):
+        (n as Node3D).visible = ti >= int(n.get_meta("min_tier", 1))
     # Cloud billboards are decoration: hide on Smooth.
     for n in (get_tree().get_nodes_in_group("gfx_cloud") if is_inside_tree() else []):
         (n as Node3D).visible = ti > 0

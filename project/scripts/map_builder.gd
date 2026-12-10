@@ -23,9 +23,15 @@ static var _mm: Dictionary = {}  # kind -> Array of [Transform3D, Color]
 
 # ---------------------------------------------------------------- materials
 static func _mat(c: Color, rough := 0.9) -> StandardMaterial3D:
+    # v0.6.0: cached + shared (was a fresh material per call: 362 unique
+    # materials in the built map, which also blocked geometry merging).
+    var key := "flat|%s|%.3f" % [c, rough]
+    if _mat_cache.has(key):
+        return _mat_cache[key]
     var m := StandardMaterial3D.new()
     m.albedo_color = c
     m.roughness = rough
+    _mat_cache[key] = m
     return m
 
 static func _tex_mat(tex_name: String, tint := Color.WHITE, rough := 0.85,
@@ -161,6 +167,8 @@ static func _label(parent: Node3D, text: String, pos: Vector3, rot_y: float,
     l.outline_size = 10
     l.outline_modulate = Color(0.05, 0.06, 0.08, 0.85)
     l.position = pos
+    l.visibility_range_end = 70.0  # v0.6.0: far labels culled, not drawn
+    l.double_sided = false  # no reversed text through doorways
     if flat:
         l.rotation_degrees = Vector3(-90, 0, rad_to_deg(rot_y))
     else:
@@ -209,7 +217,13 @@ static func _mm_flush(parent: Node3D) -> void:
     barrel.material = _mm_mat(_tex_mat("barrel", Color.WHITE, 0.55, 0.55))
     defs["barrel"] = barrel
     var crate := BoxMesh.new(); crate.size = Vector3.ONE
-    crate.material = _mm_mat(_tex_mat("wood_crate", Color.WHITE, 0.9))
+    # v0.6.0: original framed crate face (battens + diagonal brace + nails)
+    # instead of plain planks - reads as a PUBG-style crate at distance.
+    var crate_mat := StandardMaterial3D.new()
+    crate_mat.albedo_texture = load(TEX + "crate_face.png")
+    crate_mat.roughness = 0.9
+    crate_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+    crate.material = _mm_mat(crate_mat)
     defs["crate"] = crate
     var cone := CylinderMesh.new(); cone.top_radius = 0.035; cone.bottom_radius = 0.17
     cone.height = 0.56; cone.radial_segments = 14
@@ -218,6 +232,26 @@ static func _mm_flush(parent: Node3D) -> void:
     var cone_base := BoxMesh.new(); cone_base.size = Vector3(0.40, 0.045, 0.40)
     cone_base.material = _mm_mat(_mat(Color(0.72, 0.32, 0.12), 0.8))
     defs["cone_base"] = cone_base
+    # v0.6.0 ground/wall detail decals, all batched (1 draw call per kind).
+    var crack := BoxMesh.new(); crack.size = Vector3(1, 0.012, 1)
+    crack.material = _mm_alpha_mat("crack.png")
+    defs["crack"] = crack
+    var splat := BoxMesh.new(); splat.size = Vector3(1, 0.012, 1)
+    splat.material = _mm_alpha_mat("scorch.png")
+    defs["splat"] = splat
+    var joint := BoxMesh.new(); joint.size = Vector3(1, 0.012, 0.07)
+    joint.material = _mm_mat(_mat(Color(0.30, 0.30, 0.29), 0.95))
+    defs["joint"] = joint
+    var ao := QuadMesh.new(); ao.size = Vector2.ONE
+    ao.material = _mm_alpha_mat("ao_gradient.png")
+    defs["ao_strip"] = ao
+    var streak := QuadMesh.new(); streak.size = Vector2.ONE
+    streak.material = _mm_alpha_mat("rust_streak.png")
+    defs["streak"] = streak
+    var crown2 := CylinderMesh.new(); crown2.top_radius = 0.04; crown2.bottom_radius = 1.15
+    crown2.height = 3.0; crown2.radial_segments = 9
+    crown2.material = _mm_mat(_mat(Color(0.27, 0.42, 0.24)))
+    defs["tree_crown2"] = crown2
 
     for kind in _mm:
         var items: Array = _mm[kind]
@@ -234,8 +268,20 @@ static func _mm_flush(parent: Node3D) -> void:
         var mmi := MultiMeshInstance3D.new()
         mmi.name = "MM_" + kind
         mmi.multimesh = mm
+        if kind in ["crack", "splat", "joint", "ao_strip", "streak", "dash"]:
+            mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         parent.add_child(mmi)
     _mm.clear()
+
+static func _mm_alpha_mat(tex_name: String) -> Material:
+    var m := StandardMaterial3D.new()
+    m.albedo_texture = load(TEX + tex_name)
+    m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    m.vertex_color_use_as_albedo = true
+    m.roughness = 0.95
+    m.cull_mode = BaseMaterial3D.CULL_DISABLED
+    m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+    return m
 
 static func _mm_mat(m: Material) -> Material:
     # Instance colours multiply through the COLOR channel.
@@ -286,6 +332,17 @@ static func add_model(parent: Node3D, path: String, pos: Vector3, target_size: V
     inst.rotation.y = rot_y
     if tint.a > 0.0:
         _apply_tint(inst, tint)
+    # v0.6.0: display models live inside the huts - cull beyond 48 m and
+    # keep them out of the shadow pass (they were ~100 draw calls).
+    var mstack: Array = [inst]
+    while not mstack.is_empty():
+        var mn: Node = mstack.pop_back()
+        if mn is MeshInstance3D:
+            (mn as MeshInstance3D).visibility_range_end = 48.0
+            (mn as MeshInstance3D).cast_shadow = \
+                GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        for c in mn.get_children():
+            mstack.append(c)
     if collide:
         _collide(parent, pos + Vector3(0, target_size.y / 2.0, 0), target_size, rot_y)
     return inst
@@ -295,6 +352,147 @@ static func _apply_tint(node: Node, tint: Color) -> void:
         (node as MeshInstance3D).material_override = _mat(tint, 0.75)
     for c in node.get_children():
         _apply_tint(c, tint)
+
+
+# ---------------------------------------------------------------- merging
+## v0.6.0 PERFORMANCE: bake every static opaque primitive (boxes/cylinders/
+## quads the map is built from, ~490 MeshInstances) into one ArrayMesh per
+## material, UV scale baked into the UVs so texture variants collapse too.
+## Draw calls were ~1,315 in the overview (main + shadow pass); the merged
+## map geometry is a few dozen surfaces. GLB props, labels, transparent
+## decals and MultiMesh batches are left as they are. Visuals unchanged:
+## same triangles, same materials, same transforms.
+static func _merge_static(parent: Node3D) -> void:
+    var buckets := {}
+    var originals: Array = []
+    var stack: Array = []
+    for c in parent.get_children():
+        stack.append([c, Transform3D.IDENTITY])
+    while not stack.is_empty():
+        var item = stack.pop_back()
+        var n: Node = item[0]
+        var xf: Transform3D = item[1]
+        if n is Node3D:
+            xf = xf * (n as Node3D).transform
+        if n.name in ["Clouds", "AmbientDust"] or n.is_in_group("gfx_cloud") \
+                or n.is_in_group("gfx_decor"):
+            continue
+        if n is MeshInstance3D:
+            var mi := n as MeshInstance3D
+            if mi.mesh is PrimitiveMesh and mi.mesh.get_surface_count() == 1:
+                var mat := mi.get_surface_override_material(0)
+                if mat == null:
+                    mat = mi.mesh.surface_get_material(0)
+                if mat is StandardMaterial3D:
+                    var sm := mat as StandardMaterial3D
+                    if sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED \
+                            and sm.billboard_mode == BaseMaterial3D.BILLBOARD_DISABLED:
+                        _merge_add(buckets, mi, xf, sm)
+                        originals.append(mi)
+                        continue
+        for c in n.get_children():
+            stack.append([c, xf])
+    for mi in originals:
+        mi.get_parent().remove_child(mi)
+        mi.free()
+    var idx := 0
+    for key in buckets:
+        var b: Dictionary = buckets[key]
+        var arrays := []
+        arrays.resize(Mesh.ARRAY_MAX)
+        arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array(b["verts"])
+        arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array(b["normals"])
+        arrays[Mesh.ARRAY_TANGENT] = PackedFloat32Array(b["tangents"])
+        arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array(b["uvs"])
+        arrays[Mesh.ARRAY_COLOR] = PackedColorArray(b["colors"])
+        arrays[Mesh.ARRAY_INDEX] = PackedInt32Array(b["indices"])
+        var mesh := ArrayMesh.new()
+        mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+        mesh.surface_set_material(0, b["mat"])
+        var mi := MeshInstance3D.new()
+        mi.name = "Merged_%02d" % idx
+        idx += 1
+        mi.mesh = mesh
+        mi.cast_shadow = b["shadow"]
+        parent.add_child(mi)
+    print("[MAP] merged ", originals.size(), " static primitives into ",
+        buckets.size(), " surfaces")
+
+static func _merge_add(buckets: Dictionary, mi: MeshInstance3D,
+        xf: Transform3D, sm: StandardMaterial3D) -> void:
+    # albedo colour is baked into vertex colours, so it is NOT in the key:
+    # every flat-colour box shares one bucket, textured ones share per set.
+    var key := "%s|%s|%s|%.3f|%.3f|%.2f|%s|%s|%d|%d|%d" % [
+        sm.albedo_texture.resource_path if sm.albedo_texture else "",
+        sm.normal_texture.resource_path if sm.normal_texture else "",
+        sm.roughness_texture.resource_path if sm.roughness_texture else "",
+        sm.roughness, sm.metallic, sm.normal_scale,
+        sm.emission if sm.emission_enabled else Color.BLACK,
+        sm.emission_energy_multiplier if sm.emission_enabled else 0.0,
+        sm.cull_mode, sm.shading_mode, mi.cast_shadow]
+    if not buckets.has(key):
+        var mat := sm.duplicate() as StandardMaterial3D
+        mat.uv1_scale = Vector3.ONE  # scale baked into UVs below
+        mat.uv1_offset = Vector3.ZERO
+        mat.albedo_color = Color.WHITE  # tint baked into vertex colours
+        mat.vertex_color_use_as_albedo = true
+        # plain Arrays (reference types) - Packed*Arrays retrieved from a
+        # Dictionary are copies, appends would be lost (v0.6.0 first cut bug)
+        buckets[key] = {"mat": mat, "shadow": mi.cast_shadow,
+            "verts": [], "normals": [], "tangents": [], "uvs": [],
+            "colors": [], "indices": []}
+    var b: Dictionary = buckets[key]
+    var arrays := (mi.mesh as PrimitiveMesh).get_mesh_arrays()
+    var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+    var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+    var tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT] \
+        if arrays[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
+    var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] \
+        if arrays[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+    var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] \
+        if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+    var base: int = (b["verts"] as Array).size()
+    var nmat := xf.basis.inverse().transposed()
+    var uv_scale := Vector2(sm.uv1_scale.x, sm.uv1_scale.y)
+    var uv_off := Vector2(sm.uv1_offset.x, sm.uv1_offset.y)
+    for i in range(verts.size()):
+        (b["verts"] as Array).append(xf * verts[i])
+        (b["normals"] as Array).append(
+            (nmat * normals[i]).normalized() if i < normals.size() else Vector3.UP)
+        if tangents.size() >= (i + 1) * 4:
+            var t := Vector3(tangents[i * 4], tangents[i * 4 + 1], tangents[i * 4 + 2])
+            t = (xf.basis * t).normalized()
+            (b["tangents"] as Array).append_array(
+                [t.x, t.y, t.z, tangents[i * 4 + 3]])
+        else:
+            (b["tangents"] as Array).append_array([1, 0, 0, 1])
+        (b["uvs"] as Array).append(
+            uvs[i] * uv_scale + uv_off if i < uvs.size() else Vector2.ZERO)
+        (b["colors"] as Array).append(sm.albedo_color)
+    if indices.is_empty():
+        for i in range(verts.size()):
+            (b["indices"] as Array).append(base + i)
+    else:
+        for ix in indices:
+            (b["indices"] as Array).append(base + ix)
+
+## Chamfer strip along a top edge (bevel look without resizing the block):
+## a thin box rotated 45 degrees, sunk into the corner so only the angled
+## face shows and catches the light like a rounded/chamfered edge.
+static func _bevel(parent: Node3D, pos: Vector3, length: float, rot_y: float,
+        colour: Color, axis_along_x := true) -> void:
+    var mi := MeshInstance3D.new()
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3(length, 0.09, 0.09) if axis_along_x else Vector3(0.09, 0.09, length)
+    mesh.material = _mat(colour, 0.8)
+    mi.mesh = mesh
+    mi.position = pos
+    mi.rotation.y = rot_y
+    if axis_along_x:
+        mi.rotate_object_local(Vector3.RIGHT, PI / 4)
+    else:
+        mi.rotate_object_local(Vector3.FORWARD, PI / 4)
+    parent.add_child(mi)
 
 # ---------------------------------------------------------------- props
 static func _wall_with_gaps(parent: Node3D, from: Vector3, to: Vector3, height: float,
@@ -391,6 +589,26 @@ static func _container(parent: Node3D, pos: Vector3, size: Vector3, colour: Colo
     add_tex_box(parent, Vector3(pos.x, pos.y + size.y + 0.03, pos.z),
         Vector3(size.x - 0.1, 0.07, size.z - 0.1), "corrugated", colour.darkened(0.12),
         0, false, 0.3, 0.6, 0.5)
+    # v0.6.0: original fleet numbers, rust weep streaks, chamfered top
+    # edges and a fake-AO grime strip grounding the box (footprint same).
+    var fleet := "DY %d" % (2100 + int(absf(pos.x * 13.0 + pos.z * 7.0 + pos.y * 31.0)) % 800)
+    for sz in [-1, 1]:
+        _label(parent, fleet, Vector3(pos.x - size.x / 2 + 1.15,
+            pos.y + size.y - 0.42, pos.z + sz * (size.z / 2 + 0.04)),
+            0 if sz > 0 else PI, 0.34, Color(0.95, 0.94, 0.90, 0.88))
+        for k in range(3):
+            var sx_off := -size.x / 2 + 0.9 + k * (size.x - 1.8) / 2.0 \
+                + sin(pos.x + k * 2.7) * 0.4
+            _mm_add("streak", Vector3(pos.x + sx_off, pos.y + size.y - 0.75,
+                pos.z + sz * (size.z / 2 + 0.025)),
+                Vector3(0, 0 if sz > 0 else PI, 0), Vector3(0.42, 1.5, 1),
+                Color(1, 1, 1, 0.8))
+        _bevel(parent, Vector3(pos.x, pos.y + size.y - 0.02, pos.z + sz * (size.z / 2 - 0.02)),
+            size.x - 0.1, 0, colour.lightened(0.22))
+        if pos.y < 0.1:
+            _mm_add("ao_strip", Vector3(pos.x, 0.30, pos.z + sz * (size.z / 2 + 0.03)),
+                Vector3(0, 0 if sz > 0 else PI, 0), Vector3(size.x, 0.6, 1),
+                Color(1, 1, 1, 0.85))
 
 ## Train carriage on its track bed (same footprint as v0.1).
 static func _carriage(parent: Node3D, pos: Vector3, colour: Color) -> void:
@@ -425,6 +643,36 @@ static func _carriage(parent: Node3D, pos: Vector3, colour: Color) -> void:
             for wz in [-0.78, 0.78]:
                 add_cyl(parent, Vector3(pos.x + sx + wx, 0.34, pos.z + wz), 0.34, 0.12,
                     _mat(Color(0.20, 0.20, 0.22), 0.45), Vector3(PI / 2, 0, 0), false, 16)
+    # v0.6.0 train detail: side ribs, sliding-door outline, couplers,
+    # end handrails, fleet number + rust weep under the window band.
+    var rib_col := colour.darkened(0.18)
+    for sz in [-1, 1]:
+        for i in range(10):
+            add_box(parent, Vector3(pos.x - 5.4 + i * 1.2, pos.y + 1.05,
+                pos.z + sz * (size.z / 2 + 0.02)), Vector3(0.10, 2.1, 0.05),
+                rib_col, 0, false)
+        add_box(parent, Vector3(pos.x + 3.4, pos.y + 1.35, pos.z + sz * (size.z / 2 + 0.03)),
+            Vector3(1.7, 2.3, 0.05), colour.darkened(0.28), 0, false)  # door
+        add_box(parent, Vector3(pos.x + 3.4, pos.y + 2.05, pos.z + sz * (size.z / 2 + 0.06)),
+            Vector3(1.3, 0.7, 0.04), Color(0.16, 0.20, 0.24), 0, false)  # door window
+        _label(parent, "DYF 118", Vector3(pos.x - 4.4, pos.y + 0.82,
+            pos.z + sz * (size.z / 2 + 0.06)), 0 if sz > 0 else PI, 0.36,
+            Color(1, 1, 1, 0.9))
+        for k in range(4):
+            _mm_add("streak", Vector3(pos.x - 4.5 + k * 3.0, pos.y + 1.15,
+                pos.z + sz * (size.z / 2 + 0.045)),
+                Vector3(0, 0 if sz > 0 else PI, 0), Vector3(0.36, 1.1, 1),
+                Color(1, 1, 1, 0.65))
+        _mm_add("ao_strip", Vector3(pos.x, 0.30, pos.z + sz * (size.z / 2 + 0.03)),
+            Vector3(0, 0 if sz > 0 else PI, 0), Vector3(size.x - 0.4, 0.6, 1),
+            Color(1, 1, 1, 0.8))
+    for sx in [-1, 1]:
+        add_box(parent, Vector3(pos.x + sx * (size.x / 2 + 0.35), pos.y + 0.55, pos.z),
+            Vector3(0.7, 0.22, 0.3), Color(0.18, 0.18, 0.20), 0, false)  # coupler
+        for rz in [-0.9, 0.9]:
+            add_cyl(parent, Vector3(pos.x + sx * (size.x / 2 + 0.08), pos.y + 1.5,
+                pos.z + rz), 0.03, 1.9, _mat(Color(0.62, 0.64, 0.66), 0.4),
+                Vector3.ZERO, false, 8)  # handrail
     _label(parent, "DY FREIGHT", Vector3(pos.x, pos.y + 0.85, pos.z + size.z / 2.0 + 0.06),
         0, 0.42, Color(1, 1, 1, 0.9))
 
@@ -461,6 +709,51 @@ static func _floodlight_pole(parent: Node3D, pos: Vector3, face_centre: bool) ->
         lamp.material_override = _emit_mat(Color(1.0, 0.93, 0.76), 1.1)
         lamp.rotation.x = -0.35
 
+static var _shaft_mat: StandardMaterial3D
+static func _light_shaft(parent: Node3D, pos: Vector3, tilt: float) -> void:
+    # Fake volumetric shaft from the window band (Compatibility has no
+    # volumetrics): one additive quad, tier-gated via gfx_decor.
+    if _shaft_mat == null:
+        _shaft_mat = StandardMaterial3D.new()
+        _shaft_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+        _shaft_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+        _shaft_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+        _shaft_mat.albedo_texture = load(TEX + "fx_soft.png")
+        _shaft_mat.albedo_color = Color(1.0, 0.92, 0.74, 0.10)
+        _shaft_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+        _shaft_mat.disable_fog = true
+    var mi := MeshInstance3D.new()
+    var quad := QuadMesh.new()
+    quad.size = Vector2(11.0, 3.6)
+    quad.material = _shaft_mat
+    mi.mesh = quad
+    mi.position = pos
+    mi.rotation.x = tilt
+    mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    mi.add_to_group("gfx_decor")
+    mi.set_meta("min_tier", 1)
+    parent.add_child(mi)
+
+static func _floor_glow(parent: Node3D, pos: Vector3, size: Vector2, alpha: float) -> void:
+    var mi := MeshInstance3D.new()
+    var quad := QuadMesh.new()
+    quad.size = size
+    quad.orientation = PlaneMesh.FACE_Y
+    var m := StandardMaterial3D.new()
+    m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+    m.albedo_texture = load(TEX + "fx_soft.png")
+    m.albedo_color = Color(1.0, 0.94, 0.78, alpha)
+    m.disable_fog = true
+    quad.material = m
+    mi.mesh = quad
+    mi.position = pos
+    mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    mi.add_to_group("gfx_decor")
+    mi.set_meta("min_tier", 1)
+    parent.add_child(mi)
+
 static func _hanging_lamp(parent: Node3D, pos: Vector3, with_light: bool, min_tier := 1) -> void:
     add_cyl(parent, pos + Vector3(0, 0.35, 0), 0.02, 0.7, _mat(Color(0.15, 0.15, 0.16)),
         Vector3.ZERO, false, 6)
@@ -485,7 +778,7 @@ static func _hanging_lamp(parent: Node3D, pos: Vector3, with_light: bool, min_ti
 static func build(parent: Node3D) -> Dictionary:
     _mm.clear()
     _mat_cache.clear()
-    var concrete_tint := Color(0.84, 0.82, 0.78)
+    var concrete_tint := Color(0.89, 0.86, 0.80)
 
     # ---- sky / sun / fog / tiers ----------------------------------------
     EnvironmentSetup.install(parent)
@@ -519,7 +812,7 @@ static func build(parent: Node3D) -> Dictionary:
     stain_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
     stain_mat.roughness = 0.35
     var puddle_mat := StandardMaterial3D.new()
-    puddle_mat.albedo_color = Color(0.10, 0.13, 0.17)
+    puddle_mat.albedo_color = Color(0.17, 0.20, 0.23)
     puddle_mat.metallic = 0.15
     puddle_mat.roughness = 0.06
     for p in [Vector3(-19, 0.04, -6), Vector3(23, 0.04, 6.5), Vector3(-8, 0.04, 14.5),
@@ -533,6 +826,36 @@ static func build(parent: Node3D) -> Dictionary:
             Vector3.ZERO, false, 24)
         puddle.scale.z = 0.6
         puddle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+    # ---- ground wear (v0.6.0): expansion joints, cracks, oil splats,
+    # worn bay markings - all MultiMesh, sizes/placement of cover unchanged
+    for i in range(9):  # concrete expansion joints every 8 m
+        var jx := -32.0 + i * 8.0
+        _mm_add("joint", Vector3(jx, 0.012, 0), Vector3(0, PI / 2, 0),
+            Vector3(D - 2, 1, 1), Color(0.32, 0.32, 0.31))
+    for i in range(6):
+        var jz := -20.0 + i * 8.0
+        _mm_add("joint", Vector3(0, 0.012, jz), Vector3.ZERO,
+            Vector3(W - 2, 1, 1), Color(0.32, 0.32, 0.31))
+    var grng := RandomNumberGenerator.new()
+    grng.seed = 60606
+    for i in range(30):  # cracks (yard + warehouse floor)
+        var cp := Vector3(grng.randf_range(-34, 34), 0.04, grng.randf_range(-21, 21))
+        var cs := grng.randf_range(1.3, 3.0)
+        _mm_add("crack", cp, Vector3(0, grng.randf() * TAU, 0),
+            Vector3(cs, 1, cs), Color(1, 1, 1, grng.randf_range(0.55, 0.9)))
+    for i in range(20):  # oil / dirt splats
+        var sp := Vector3(grng.randf_range(-34, 34), 0.038, grng.randf_range(-21, 21))
+        var ss := grng.randf_range(1.6, 3.8)
+        var warm := grng.randf() < 0.5
+        _mm_add("splat", sp, Vector3(0, grng.randf() * TAU, 0),
+            Vector3(ss, 1, ss * grng.randf_range(0.6, 1.0)),
+            Color(0.30, 0.24, 0.18, 0.42) if warm else Color(0.10, 0.10, 0.11, 0.5))
+    for i in range(4):  # worn painted bay numbers by the container stacks
+        var bsx := -1 if i % 2 == 0 else 1
+        var bsz := -1 if i < 2 else 1
+        _label(parent, "BAY %d" % (i + 1), Vector3(bsx * 14.5, 0.06, bsz * 12.6),
+            0, 0.9, Color(0.92, 0.90, 0.84, 0.55), true)
 
     # ---- perimeter: block wall + coping + chain-link + posts -------------
     var wall_tint := Color(0.82, 0.78, 0.72)
@@ -695,8 +1018,8 @@ static func build(parent: Node3D) -> Dictionary:
         hut_bounds[team] = AABB(Vector3(cx - 4.5, 0, -6.5), Vector3(9, 3.2, 13))
 
     # ---- central warehouse 16 x 14, FOUR entrances (researched) ---------------------------------------
-    var cont_colours := [Color(0.52, 0.30, 0.24), Color(0.28, 0.38, 0.50), Color(0.34, 0.44, 0.34), Color(0.58, 0.48, 0.32)]
-    var ware_tint := Color(0.62, 0.66, 0.70)
+    var cont_colours := [Color(0.62, 0.36, 0.28), Color(0.36, 0.47, 0.60), Color(0.42, 0.53, 0.41), Color(0.68, 0.57, 0.38)]
+    var ware_tint := Color(0.86, 0.89, 0.93)
     _wall_with_gaps(parent, Vector3(-8, 0, -7), Vector3(-8, 0, 7), 4.6,
         [[7.0, 2.4]], "warehouse_wall", ware_tint, 0.22, 0.6, 0.35)
     _wall_with_gaps(parent, Vector3(8, 0, -7), Vector3(8, 0, 7), 4.6,
@@ -743,6 +1066,11 @@ static func build(parent: Node3D) -> Dictionary:
             0 if s > 0 else PI, 0.62, Color(0.97, 0.82, 0.30))
         _label(parent, "WAREHOUSE 01", Vector3(s * 8.30, 2.95, 0),
             s * PI / 2, 0.62, Color(0.97, 0.82, 0.30))
+    for s in [-1, 1]:  # exterior AO grime at warehouse wall bases
+        _mm_add("ao_strip", Vector3(0, 0.34, s * 7.22), Vector3(0, 0 if s > 0 else PI, 0),
+            Vector3(15.8, 0.68, 1), Color(1, 1, 1, 0.85))
+        _mm_add("ao_strip", Vector3(s * 8.22, 0.34, 0), Vector3(0, s * PI / 2, 0),
+            Vector3(13.8, 0.68, 1), Color(1, 1, 1, 0.85))
     # door frames + rolled shutters + hazard thresholds (4 doors)
     var doors := [
         [Vector3(-8, 0, 0), PI / 2], [Vector3(8, 0, 0), PI / 2],
@@ -769,7 +1097,46 @@ static func build(parent: Node3D) -> Dictionary:
             add_box(parent, Vector3(px, 0.45, pz), Vector3(0.56, 0.9, 0.56),
                 Color(0.92, 0.72, 0.16), 0, false)
     for lx in [-6.0, 0.0, 6.0]:
-        _hanging_lamp(parent, Vector3(lx, 4.05, 0), lx != 0.0, 1)
+        _hanging_lamp(parent, Vector3(lx, 4.05, 0), true, 1)  # centre light too: interior was too dark
+    # v0.6.0 interior detail (all against walls / overhead, routes clear):
+    # roof trusses, extra emissive lamps, wainscot stripe, painted floor
+    # walkways, window light shafts + skylight floor patches, corner stock.
+    var steel := Color(0.24, 0.26, 0.29)
+    for tz in [-6.0, -3.0, 0.0, 3.0, 6.0]:
+        add_box(parent, Vector3(0, 4.38, tz), Vector3(15.6, 0.26, 0.20), steel, 0, false)
+        add_box(parent, Vector3(0, 4.02, tz), Vector3(15.6, 0.12, 0.12), steel, 0, false)
+        for tx in [-6.0, -3.0, 0.0, 3.0, 6.0]:
+            add_box(parent, Vector3(tx, 4.20, tz), Vector3(0.10, 0.42, 0.10), steel, 0, false)
+    for lx in [-6.0, 6.0]:
+        for lz in [-3.5, 3.5]:
+            _hanging_lamp(parent, Vector3(lx, 3.85, lz), false)
+    for sz in [-1, 1]:  # wainscot stripe + AO grime inside N/S walls
+        add_box(parent, Vector3(0, 0.62, sz * 6.80), Vector3(15.6, 1.24, 0.05),
+            Color(0.30, 0.42, 0.44), 0, false)
+        _mm_add("ao_strip", Vector3(0, 0.32, sz * 6.76),
+            Vector3(0, PI if sz > 0 else 0, 0), Vector3(15.6, 0.64, 1),
+            Color(1, 1, 1, 0.9))
+        # painted walkway lines flanking the indoor containers
+        add_box(parent, Vector3(0, 0.045, sz * 1.85), Vector3(11.0, 0.02, 0.14),
+            Color(0.88, 0.70, 0.22), 0, false)
+        add_box(parent, Vector3(0, 0.045, sz * 4.62), Vector3(11.0, 0.02, 0.14),
+            Color(0.88, 0.70, 0.22), 0, false)
+    for sx in [-1, 1]:
+        add_box(parent, Vector3(sx * 7.80, 0.62, 0), Vector3(0.05, 1.24, 13.6),
+            Color(0.30, 0.42, 0.44), 0, false)
+    _light_shaft(parent, Vector3(0, 2.75, -5.55), 0.62)
+    _light_shaft(parent, Vector3(0, 2.75, 5.55), -0.62)
+    for sx in [-6.0, 0.0, 6.0]:  # skylight patches on the floor
+        _floor_glow(parent, Vector3(sx + 0.8, 0.055, 0.6), Vector2(3.2, 8.5), 0.16)
+    for cx2 in [-6.9, 6.9]:  # corner pallet stacks + barrels (clear of doors)
+        for cz2 in [-5.7, 5.7]:
+            _pallet(parent, Vector3(cx2, 0, cz2), 0.1, 2)
+            _crate(parent, Vector3(cx2, 0.34, cz2), 0.95, 0.15,
+                Color(0.94, 0.90, 0.84), false)
+        _barrel(parent, Vector3(cx2 + (0.55 if cx2 < 0 else -0.55), 0, -2.9),
+            Color(0.42, 0.54, 0.70))
+        _barrel(parent, Vector3(cx2 + (0.55 if cx2 < 0 else -0.55), 0, 2.9),
+            Color(0.66, 0.46, 0.34))
     for sz in [-1, 1]:
         for sx in [-4.2, 4.2]:  # shelving against N/S walls
             var base := Vector3(sx, 0, sz * 6.15)
@@ -795,6 +1162,10 @@ static func build(parent: Node3D) -> Dictionary:
         concrete_tint, 0, true, 0.45)
     add_tex_box(parent, Vector3(0, 0.55, 5.6), Vector3(3.6, 1.1, 0.5), "concrete",
         concrete_tint, 0, true, 0.45)
+    for bz in [-5.6, 5.6]:
+        for ez in [-0.23, 0.23]:
+            _bevel(parent, Vector3(0, 1.08, bz + ez), 3.6, 0,
+                concrete_tint.lightened(0.18))
     # low centre plinth + LMG between the containers, hazard border, cones
     add_tex_box(parent, Vector3(0, 0.175, 0), Vector3(3.2, 0.35, 3.2), "concrete",
         Color(0.92, 0.90, 0.86), 0, true, 0.4)
@@ -817,7 +1188,7 @@ static func build(parent: Node3D) -> Dictionary:
 
     # ---- container yards + train carriages (researched positions) -------
     # Outdoor stacks x=+-14.5 z=+-10 (2 high); carriages diagonal near spawns.
-    var carriage_colours := [Color(0.32, 0.40, 0.48), Color(0.48, 0.32, 0.28)]
+    var carriage_colours := [Color(0.40, 0.49, 0.58), Color(0.57, 0.39, 0.34)]
     var ci := 0
     for sx in [-1, 1]:
         for sz in [-1, 1]:
@@ -845,6 +1216,8 @@ static func build(parent: Node3D) -> Dictionary:
             _barrel(parent, Vector3(sx * 16.9, 1.1, sz * 4.9), Color(0.66, 0.46, 0.34), false)
             add_tex_box(parent, Vector3(sx * 19, 0.55, sz * 7), Vector3(3.4, 1.1, 0.5),
                 "concrete", concrete_tint, sz * 0.35, true, 0.45)
+            _bevel(parent, Vector3(sx * 19, 1.08, sz * 7), 3.4, sz * 0.35,
+                concrete_tint.lightened(0.18))
             _crate(parent, Vector3(sx * 23, 0, sz * 8.5), 1.5, 0.4)
             _crate(parent, Vector3(sx * 23.5, 0, sz * 3.5), 1.2, -0.25,
                 Color(0.94, 0.90, 0.84))
@@ -898,6 +1271,7 @@ static func build(parent: Node3D) -> Dictionary:
             add_cyl(parent, p + Vector3(k * 0.42 - 0.42, 1.16, (k % 2) * 0.3), 0.07, 0.14,
                 _mat(Color(0.30, 0.31, 0.33), 0.4), Vector3.ZERO, false, 10)
     _mm_flush(parent)
+    _merge_static(parent)
 
     return {
         "spawns": spawns,
@@ -952,8 +1326,8 @@ static func _spool(parent: Node3D, pos: Vector3) -> void:
 # ---------------------------------------------------------------- backdrop
 static func _backdrop(parent: Node3D) -> void:
     # Distant industrial skyline + hills + trees outside the walls (no collision).
-    var muted := [Color(0.42, 0.46, 0.52), Color(0.50, 0.45, 0.40),
-        Color(0.39, 0.45, 0.49), Color(0.48, 0.42, 0.37)]
+    var muted := [Color(0.52, 0.53, 0.55), Color(0.58, 0.52, 0.45),
+        Color(0.48, 0.52, 0.54), Color(0.56, 0.50, 0.44)]
     var rng := RandomNumberGenerator.new()
     rng.seed = 4242
     for i in range(16):
@@ -968,6 +1342,11 @@ static func _backdrop(parent: Node3D) -> void:
         var roof := add_tex_box(parent, Vector3(p.x, h + 0.4, p.z), Vector3(w + 1, 1.2, 15),
             "roof_metal", muted[(i + 1) % 4].darkened(0.25), -ang + PI / 2, false, 0.12, 0.7, 0.4)
         roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        var band := add_tex_box(parent, Vector3(p.x, h * 0.68, p.z) \
+                + Vector3(-cos(ang), 0, -sin(ang)) * 7.1,
+            Vector3(w * 0.82, 1.6, 0.15), "window", Color(0.85, 0.90, 0.95),
+            -ang + PI / 2, false, 0.5, 0.3, 0.3, Vector3(10, 1, 1))
+        band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     # water tower NE, gantry crane NW
     var tower := Vector3(78, 0, -62)
     for off in [Vector3(-3, 0, -3), Vector3(3, 0, -3), Vector3(-3, 0, 3), Vector3(3, 0, 3)]:
@@ -993,7 +1372,7 @@ static func _backdrop(parent: Node3D) -> void:
         var ang := i / 7.0 * TAU + 0.35
         var hill := add_cyl(parent,
             Vector3(cos(ang) * 215, 0, sin(ang) * 180), randf_range(55, 85),
-            randf_range(20, 34), _mat(Color(0.27, 0.35, 0.29), 1.0),
+            randf_range(20, 34), _mat(Color(0.30, 0.38, 0.31), 1.0),
             Vector3.ZERO, false, 24, 4.0)
         hill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     # tree line just outside the walls
@@ -1012,7 +1391,10 @@ static func _backdrop(parent: Node3D) -> void:
             Vector3.ONE * s, Color(0.36 * shade, 0.27 * shade, 0.19 * shade))
         _mm_add("tree_crown", p + Vector3(0, (1.6 + 2.3) * s, 0),
             Vector3(0, rng.randf() * TAU, 0), Vector3.ONE * s,
-            Color(0.19 * shade, 0.36 * shade, 0.20 * shade))
+            Color(0.15 * shade, 0.30 * shade, 0.16 * shade))
+        _mm_add("tree_crown2", p + Vector3(0.35 * s, (1.6 + 3.4) * s, 0.2 * s),
+            Vector3(0, rng.randf() * TAU, 0), Vector3.ONE * s,
+            Color(0.18 * shade, 0.34 * shade, 0.19 * shade))
 
 static func _clouds(parent: Node3D) -> void:
     var root := Node3D.new()
@@ -1023,7 +1405,7 @@ static func _clouds(parent: Node3D) -> void:
     mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
     mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
     mat.albedo_texture = load(TEX + "cloud.png")
-    mat.albedo_color = Color(1, 1, 1, 0.52)
+    mat.albedo_color = Color(1, 1, 1, 0.62)
     mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
     mat.no_depth_test = false
     mat.disable_fog = true
@@ -1038,7 +1420,7 @@ static func _clouds(parent: Node3D) -> void:
         quad.size = Vector2(w, w * 0.42)
         quad.material = mat
         mi.mesh = quad
-        mi.position = Vector3(cos(ang) * dist, rng.randf_range(52, 82), sin(ang) * dist)
+        mi.position = Vector3(cos(ang) * dist, rng.randf_range(64, 98), sin(ang) * dist)
         mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         mi.add_to_group("gfx_cloud")
         root.add_child(mi)
@@ -1089,6 +1471,23 @@ static func _prop(parent: Node3D, path: String, pos: Vector3, rot_y := 0.0,
     n.rotation.y = rot_y
     n.scale = Vector3.ONE * scale_f
     parent.add_child(n)
+    # v0.6.0 prop culling: tiny dressing culled at range + out of the
+    # shadow pass; substantial cover props always drawn (gameplay reads).
+    var small := "grass" in path or "traffic_cone" in path \
+        or "ammo_box" in path or "jerrycan" in path
+    var pstack: Array = [n]
+    while not pstack.is_empty():
+        var pn: Node = pstack.pop_back()
+        if pn is MeshInstance3D:
+            var pmi := pn as MeshInstance3D
+            if "grass" in path:
+                pmi.visibility_range_end = 55.0
+            elif small:
+                pmi.visibility_range_end = 72.0
+            if small:
+                pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        for c in pn.get_children():
+            pstack.append(c)
     # v0.5.0: PBR dressing props were visual-only - players/bots/bullets
     # passed straight through barrels, crates, forklifts and barriers.
     # Give every substantial prop a collision box from its real AABB

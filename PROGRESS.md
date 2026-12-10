@@ -197,3 +197,21 @@ names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code
   stars, equip sounds).
 - Verified import clean, sim FINAL 5-4, SFX 73/73. APK 110,464,757 v0.5.0
   code 5 sha256 76a77974...
+
+## v0.6.0 overnight round (11 Dec 2026)
+- Blender 4.2.3 LTS installed (mirror), character mesh edited headless:
+  heavier build baked, face sculpt (jaw/cheek/brow/sockets), baked beard/
+  moustache/hair geometry, helmet refit matte, eyes inset natural. 50 clips
+  verified playing, backup in tools/character_v06/. Face still stylised.
+- Graphics/perf: draw calls overview 1315->300 (-77%) via material cache +
+  static merge (641 primitives -> 39 surfaces) + culling; warehouse interior
+  (trusses, lamps, walkways, light shafts), ground cracks/splats/markings,
+  container numbers/rust, train detail, shell casings, scorch, impact kinds.
+  Gaps: scope_glint + impact surface kinds need match/player hooks (next).
+- Match flow: 3-2-1-GO countdown freeze, grenade cooking (hold, fuse arc,
+  overcook explosion), smarter bots (lanes/roles/cover/peek/difficulty
+  Easy/Normal/Hard), results screen (MVP, K/D/A/damage/accuracy), damage
+  numbers toggle, LAN ping/refresh/reconnect, online room-code UI ready
+  (GD-Sync key = Omer step, ONLINE-PLAN.md).
+- Verified import clean, sim FINAL 5-4, SFX 73/73. APK 110,867,211 v0.6.0
+  code 6 sha256 cddb49a2...

@@ -23,7 +23,13 @@ var _started_at := 0.0
 var _grenades: Array = []  # {node, vel, fuse, thrower}
 var _arc_dots: Array = []  # grenade throw arc preview (local human, hold G)
 var feedback: CanvasLayer  # FeedbackOverlay: hitmarker/direction/vignette
-var bot_difficulty := 1.0  # scales bot reaction/aim/bursts; nothing drives it yet
+var bot_difficulty := 1.0  # from GS.settings "bot_difficulty" (easy/normal/hard)
+const DIFFICULTY_SCALE := {"easy": 0.55, "normal": 1.0, "hard": 1.45}
+var countdown_active := false
+var _countdown_left := 0.0  # seconds until GO (3 -> 0)
+var _countdown_step := -1    # last number announced (3/2/1/0=GO)
+var _go_hide_at := 0.0
+var _ping_t := 0.0           # LAN ping probe timer (WebSocket transport)
 var _gyro_smooth := Vector3.ZERO
 
 const BOT_NAMES := {0: ["Falcon", "Raptor", "Jawan", "Sher"], 1: ["Viper", "Cobra", "Shaheen", "Baaz"]}
@@ -31,9 +37,61 @@ const BOT_NAMES := {0: ["Falcon", "Raptor", "Jawan", "Sher"], 1: ["Viper", "Cobr
 func is_authority() -> bool:
     return not Net.is_online or Net.is_host
 
+## PUBG TDM match-start countdown: 3-2-1-GO, everyone frozen at spawn
+## (look around only), tick/go sounds, spawn protection starts at GO.
+## LAN host runs it; a client joining mid-countdown gets the remaining
+## time in the roster and freezes locally for the same duration.
+func _begin_countdown(seconds: float) -> void:
+    countdown_active = true
+    _countdown_left = seconds
+    _countdown_step = -1
+    for p in players:
+        p.frozen = true
+        p.velocity = Vector3.ZERO
+    print("[MATCH] countdown ", seconds, "s, players frozen")
+
+func _update_countdown(delta: float) -> void:
+    if _go_hide_at > 0.0 and Time.get_ticks_msec() / 1000.0 >= _go_hide_at:
+        _go_hide_at = 0.0
+        if hud and hud.has_method("show_countdown"):
+            hud.show_countdown("", "")
+    if not countdown_active:
+        return
+    _countdown_left -= delta
+    var step := int(ceil(_countdown_left))
+    if _countdown_left > 0.0 and step != _countdown_step and step >= 1:
+        _countdown_step = step
+        Sfx.play("countdown_tick", -7.0)
+        if hud and hud.has_method("show_countdown"):
+            hud.show_countdown(str(step), "First to " + str(target_score) + " — taiyaar ho jao!")
+    if _countdown_left <= 0.0:
+        countdown_active = false
+        for p in players:
+            p.frozen = false
+            p.invincible_until = Time.get_ticks_msec() / 1000.0 + 5.0
+        Sfx.play("countdown_go", -5.0)
+        Sfx.play("match_start", -6.0, 1.0, "Music")
+        if hud and hud.has_method("show_countdown"):
+            hud.show_countdown("GO!", "")
+        _go_hide_at = Time.get_ticks_msec() / 1000.0 + 0.8
+        _announce("Match started — first to " + str(target_score))
+        print("[MATCH] GO")
+
+## Live difficulty change from the pause/settings UI.
+func set_bot_difficulty(name: String) -> void:
+    GS.settings["bot_difficulty"] = name
+    GS.save()
+    bot_difficulty = float(DIFFICULTY_SCALE.get(name, 1.0))
+    for p in players:
+        if p.mode == "bot":
+            p.bot_difficulty = bot_difficulty
+    print("[MATCH] bot difficulty ", name, " x", bot_difficulty)
+
 func start(p_mode: String) -> void:
     mode = p_mode
     target_score = GS.match_target_score
+    bot_difficulty = float(DIFFICULTY_SCALE.get(
+        String(GS.settings.get("bot_difficulty", "normal")), 1.0))
     _started_at = Time.get_ticks_msec() / 1000.0
     map_info = MapBuilder.build(self)
     _players_node = Node3D.new()
@@ -52,8 +110,7 @@ func start(p_mode: String) -> void:
         local_player = _spawn_player(0, String(GS.profile["name"]), "human", multiplayer.get_unique_id(), "P_" + str(multiplayer.get_unique_id()))
         _fill_bots()
         hud.build(self)
-        Sfx.play("match_start", -6.0, 1.0, "Music")
-        _announce("Match started — first to " + str(target_score))
+        _begin_countdown(3.0)
         if mode == "lan_host":
             Net.peer_joined.connect(_on_peer_joined)
             Net.peer_left.connect(_on_peer_left)
@@ -63,6 +120,7 @@ func start(p_mode: String) -> void:
         _fill_bots(true)
         local_player = players[0]
         hud.build(self)
+        _begin_countdown(3.0)
         var cam := Camera3D.new()
         cam.position = Vector3(0, 34, 38)
         cam.look_at(Vector3.ZERO)
@@ -78,17 +136,25 @@ func start(p_mode: String) -> void:
 
 func _fill_bots(all_bots := false) -> void:
     var weapons_cycle := ["viper", "bear", "falcon", "marksman", "wasp", "viper", "bear", "twin"]
+    # team coordination: lanes are dealt round-robin (shuffled per team)
+    # so a whole team never rushes one lane; roles spread the push out
+    var roles := ["rusher", "support", "anchor", "sniper"]
     for team in [0, 1]:
         var count := 4
         if not all_bots and team == 0:
             count = 3  # human + 3 bots
+        var lanes := [0, 1, 2, 1]
+        lanes.shuffle()
         for i in range(count):
             var idx := i if all_bots or team == 1 else i + 1
             var bname: String = BOT_NAMES[team][idx % 4]
             var bot := _spawn_player(team, bname, "bot", 1, "B_" + str(team) + "_" + str(idx))
             bot.switch_weapon(weapons_cycle[(idx + team * 3) % weapons_cycle.size()])
             bot.bot_difficulty = bot_difficulty
-            bot.bot_init_route(_make_route(team), randf_range(0.85, 1.15))
+            var role: String = "sniper" if bot.weapon_id in ["marksman", "longshot"] \
+                else roles[idx % roles.size()]
+            bot.bot_init_route(_make_route(team, lanes[i]), randf_range(0.85, 1.15),
+                lanes[i], role)
 
 func _spawn_player(team: int, pname: String, pmode: String, peer: int, node_name: String) -> Player:
     var p := CharacterBody3D.new()
@@ -153,8 +219,10 @@ func _physics_process(_delta: float) -> void:
                 p.global_position = _pick_spawn(p.team)
                 p.velocity = Vector3.ZERO
 
-func _make_route(team: int) -> Array:
-    var lane_z: float = [-14.0, 0.0, 14.0][randi() % 3]
+func _make_route(team: int, lane := -1) -> Array:
+    if lane < 0:
+        lane = randi() % 3
+    var lane_z: float = [-14.0, 0.0, 14.0][lane]
     var dir := 1.0 if team == 0 else -1.0
     var gap_z := 0.0
     if lane_z < 0.0:
@@ -178,7 +246,47 @@ func _make_route(team: int) -> Array:
     return pts
 
 func bot_new_route(bot: Player) -> void:
-    bot.bot_init_route(_make_route(bot.team), bot._bot_skill)
+    # pick the lane fewest teammates are using (no 4-man single-lane rush)
+    var counts := [0, 0, 0]
+    for p in players:
+        if p != bot and p.team == bot.team and p.mode == "bot" and p.alive:
+            counts[clampi(p.bot_lane, 0, 2)] += 1
+    var lane := 0
+    for i in range(3):
+        if counts[i] < counts[lane]:
+            lane = i
+    bot.bot_init_route(_make_route(bot.team, lane), bot._bot_skill, lane, bot.bot_role)
+
+## Cover points around the known hard cover (container stacks, warehouse
+## doors/pillars, flank sheds, crouch crates). Returns the nearest point
+## within 14 m that actually blocks the target's line of sight, else INF.
+const COVER_POINTS := [
+    Vector3(-14.5, 0, -7.6), Vector3(-14.5, 0, -12.4), Vector3(14.5, 0, -7.6),
+    Vector3(14.5, 0, -12.4), Vector3(-14.5, 0, 7.6), Vector3(-14.5, 0, 12.4),
+    Vector3(14.5, 0, 7.6), Vector3(14.5, 0, 12.4),
+    Vector3(-9.5, 0, -3.2), Vector3(-9.5, 0, 3.2), Vector3(9.5, 0, -3.2),
+    Vector3(9.5, 0, 3.2), Vector3(-4.5, 0, -5.5), Vector3(4.5, 0, 5.5),
+    Vector3(-4.5, 0, 5.5), Vector3(4.5, 0, -5.5),
+    Vector3(-20, 0, -14), Vector3(20, 0, -14), Vector3(-20, 0, 14),
+    Vector3(20, 0, 14), Vector3(-7, 0, -14), Vector3(7, 0, 14),
+    Vector3(-7, 0, 14), Vector3(7, 0, -14), Vector3(0, 0, -17.5),
+    Vector3(0, 0, 17.5), Vector3(-24, 0, -4.5), Vector3(24, 0, 4.5),
+    Vector3(-24, 0, 4.5), Vector3(24, 0, -4.5),
+]
+
+func bot_cover_point(bot: Player, target: Player) -> Vector3:
+    var best := Vector3.INF
+    var best_dist := 14.0
+    var target_eye := target.global_position + Vector3(0, 1.35, 0)
+    for c in COVER_POINTS:
+        var d := bot.global_position.distance_to(c)
+        if d >= best_dist:
+            continue
+        # cover only counts if the target cannot see a crouched bot there
+        if not has_los(target_eye, c + Vector3(0, 0.85, 0), target):
+            best = c
+            best_dist = d
+    return best
 
 func has_los(a: Vector3, b: Vector3, exclude: Player) -> bool:
     var space := get_world_3d().direct_space_state
@@ -189,6 +297,8 @@ func has_los(a: Vector3, b: Vector3, exclude: Player) -> bool:
 
 # ---------------- shooting / damage (authority) ----------------
 func resolve_shot(shooter: Player, origin: Vector3, dir: Vector3, weapon_id: String) -> void:
+    if countdown_active or shooter.frozen:
+        return
     if Net.is_online and not Net.is_host:
         # client: local tracer + sound, ask host to resolve
         Sfx.play(String(Weapons.get_data(weapon_id)["sound"]), -4.0, randf_range(0.97, 1.04))
@@ -261,6 +371,7 @@ func resolve_shot(shooter: Player, origin: Vector3, dir: Vector3, weapon_id: Str
                 var dmg := Weapons.damage_for(weapon_id, zone,
                     shooter.global_position.distance_to(hit["position"]))
                 _spawn_impact(hit["position"], hit["normal"], "player")  # FX-HOOK
+                shooter.shots_hit += 1
                 _apply_damage(collider, dmg, shooter, weapon_id, zone == "head", zone)
             elif pellet == 0:
                 _spawn_impact(hit["position"], hit["normal"],
@@ -279,9 +390,22 @@ func _raycast(origin: Vector3, dir: Vector3, max_dist: float, exclude: Player) -
 
 func _apply_damage(victim: Player, dmg: float, attacker: Player, weapon_id: String,
         headshot: bool, zone := "torso") -> void:
-    if match_over or not victim.alive or victim.is_invincible():
+    if match_over or countdown_active or not victim.alive or victim.is_invincible():
         return
+    var dealt := minf(dmg, maxf(0.0, victim.health))
     victim.health -= dmg
+    if attacker and attacker != victim and attacker.team != victim.team:
+        attacker.damage_dealt += dealt
+        var key := attacker.get_instance_id()
+        var entry: Dictionary = victim.recent_damagers.get(key,
+            {"player": attacker, "dmg": 0.0, "at": 0.0})
+        entry["dmg"] = float(entry["dmg"]) + dealt
+        entry["at"] = Time.get_ticks_msec() / 1000.0
+        victim.recent_damagers[key] = entry
+        # LAN client attacker: host tells them to float the number locally
+        if Net.is_online and Net.is_host and attacker.peer_id > 1:
+            rpc_id(attacker.peer_id, "net_damage_number",
+                victim.global_position + Vector3(0, 1.9, 0), dmg, headshot)
     # optional floating damage numbers (Settings key "damage_numbers",
     # default off like PUBG; the toggle UI lives in hud/settings files)
     if attacker == local_player and attacker != victim \
@@ -337,9 +461,16 @@ func _update_damage_numbers(delta: float) -> void:
     for entry in _dmg_numbers.duplicate():
         var node: Label3D = entry["node"]
         node.global_position.y += delta * 0.9
+        var left := float(entry["until"]) - now
+        node.modulate.a = clampf(left / 0.35, 0.0, 1.0)
         if now >= float(entry["until"]):
             node.queue_free()
             _dmg_numbers.erase(entry)
+
+@rpc("authority", "call_remote", "unreliable")
+func net_damage_number(pos: Vector3, dmg: float, headshot: bool) -> void:
+    if bool(GS.settings.get("damage_numbers", false)):
+        _spawn_damage_number(pos, dmg, headshot)
 
 func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) -> void:
     victim.alive = false
@@ -351,6 +482,16 @@ func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) 
     else:
         attacker.kills += 1
         score[attacker.team] += 1
+    # assists: anyone else who dealt >=20 dmg in the last 6 s
+    if not suicide:
+        var now_k := Time.get_ticks_msec() / 1000.0
+        for key in victim.recent_damagers:
+            var e: Dictionary = victim.recent_damagers[key]
+            var helper: Player = e["player"]
+            if helper != attacker and is_instance_valid(helper) \
+                    and float(e["dmg"]) >= 20.0 and now_k - float(e["at"]) < 6.0:
+                helper.assists += 1
+    victim.recent_damagers.clear()
     victim.on_death(attacker)  # Death clip plays; body hidden just before respawn
     victim.set_deferred("collision_layer", 0)
     var wname: String = "Frag Grenade" if weapon_id == "grenade" \
@@ -389,8 +530,9 @@ func _respawn(p: Player) -> void:
         p.ammo[id] = int(Weapons.DATA[id]["mag"])
     p.grenades = Weapons.GRENADE_COUNT
     p.on_respawn()
+    p.recent_damagers.clear()
     if p.mode == "bot":
-        p.bot_init_route(_make_route(p.team), p._bot_skill)
+        bot_new_route(p)
     if p == local_player:
         hud.set_health(100)
         hud.set_weapon()
@@ -399,21 +541,36 @@ func _respawn(p: Player) -> void:
     if Net.is_online:
         rpc("net_player_state", p.name, 100.0, true, p.global_position)
 
-func _end_match(winning_team: int) -> void:
-    match_over = true
+## PUBG-style results payload: MVP (kills, then damage), per-team rows
+## with K/D/A, damage dealt and accuracy. Sent whole to LAN clients.
+func results_data(winning_team: int) -> Dictionary:
     var mvp: Player = players[0]
     for p in players:
-        if p.kills > mvp.kills:
+        if p.kills > mvp.kills or (p.kills == mvp.kills
+                and p.damage_dealt > mvp.damage_dealt):
             mvp = p
-    var lines := ""
-    lines += "VICTORY\n" if winning_team == local_team else "DEFEAT\n"
-    lines += "Score  " + str(score[0]) + " — " + str(score[1]) + "\n"
-    lines += "MVP: " + mvp.pname + " (" + str(mvp.kills) + " kills)\n\n"
-    var sorted := players.duplicate()
-    sorted.sort_custom(func(a, b): return a.kills > b.kills)
-    for p in sorted:
-        lines += p.pname + "   K " + str(p.kills) + " / D " + str(p.deaths) + "\n"
-    print("[MATCH] END winner_team=", winning_team, " score=", score, " mvp=", mvp.pname)
+    var rows: Array = []
+    for p in players:
+        rows.append({"name": p.pname, "team": p.team, "kills": p.kills,
+            "deaths": p.deaths, "assists": p.assists,
+            "damage": int(roundf(p.damage_dealt)),
+            "accuracy": int(roundf(100.0 * float(p.shots_hit)
+                / maxf(1.0, float(p.shots_fired)))),
+            "mvp": p == mvp, "local": p == local_player})
+    rows.sort_custom(func(a, b):
+        if a["team"] != b["team"]:
+            return a["team"] < b["team"]
+        if a["kills"] != b["kills"]:
+            return a["kills"] > b["kills"]
+        return a["damage"] > b["damage"])
+    return {"winner": winning_team, "score": [score[0], score[1]],
+        "mvp": mvp.pname, "rows": rows}
+
+func _end_match(winning_team: int) -> void:
+    match_over = true
+    var data := results_data(winning_team)
+    var mvp_name := String(data["mvp"])
+    print("[MATCH] END winner_team=", winning_team, " score=", score, " mvp=", mvp_name)
     if mode != "sim" and local_player and local_player.mode == "human":
         GS.profile["matches"] = int(GS.profile["matches"]) + 1
         if winning_team == local_team:
@@ -430,24 +587,53 @@ func _end_match(winning_team: int) -> void:
         if acc and acc.has_method("record_match_result"):
             acc.record_match_result({"won": winning_team == local_team,
                 "kills": local_player.kills, "deaths": local_player.deaths})
-    hud.show_end(lines)
+    if hud.has_method("show_results"):
+        hud.show_results(data)
+    else:
+        hud.show_end("VICTORY" if winning_team == local_team else "DEFEAT")
     Sfx.stop_ambient()
     Sfx.play("match_end_win" if winning_team == local_team else "match_end_lose",
         -6.0, 1.0, "Music")
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     if Net.is_online and Net.is_host:
-        rpc("net_match_end", winning_team, score[0], score[1], mvp.pname)
+        rpc("net_match_end", winning_team, score[0], score[1], mvp_name, data["rows"])
 
-func spawn_grenade(thrower: Player, origin: Vector3, dir: Vector3) -> void:
-    if Net.is_online and not Net.is_host:
-        rpc_id(1, "net_grenade", origin, dir)
-        _visual_grenade(origin, dir, thrower)
+func spawn_grenade(thrower: Player, origin: Vector3, dir: Vector3,
+        fuse := Weapons.GRENADE_FUSE) -> void:
+    if countdown_active:
         return
-    _visual_grenade(origin, dir, thrower)
+    if Net.is_online and not Net.is_host:
+        rpc_id(1, "net_grenade", origin, dir, fuse)
+        _visual_grenade(origin, dir, thrower, fuse)
+        return
+    _visual_grenade(origin, dir, thrower, fuse)
     if Net.is_online:
-        rpc("net_grenade_visual", origin, dir)
+        rpc("net_grenade_visual", origin, dir, fuse)
 
-func _visual_grenade(origin: Vector3, dir: Vector3, thrower: Player) -> void:
+## Overcooked frag: bursts in the thrower's hand (self-damage, suicide
+## scoring and killfeed all flow through the normal explosion path).
+func explode_in_hand(thrower: Player) -> void:
+    print("[MATCH] grenade overcooked in hand by ", thrower.pname)
+    if Net.is_online and not Net.is_host:
+        rpc_id(1, "net_explode_in_hand")
+        _explode(thrower.eye_pos(), thrower)  # local FX; host does damage
+        return
+    _explode(thrower.eye_pos(), thrower)
+    if Net.is_online:
+        rpc("net_grenade_visual", thrower.eye_pos(), Vector3.UP, 0.01)
+
+@rpc("any_peer", "call_remote", "reliable")
+func net_explode_in_hand() -> void:
+    if not Net.is_host:
+        return
+    var sender := multiplayer.get_remote_sender_id()
+    for p in players:
+        if p.peer_id == sender and p.alive:
+            _explode(p.eye_pos(), p)
+            return
+
+func _visual_grenade(origin: Vector3, dir: Vector3, thrower: Player,
+        fuse := Weapons.GRENADE_FUSE) -> void:
     var node := MeshInstance3D.new()
     var sphere := SphereMesh.new()
     sphere.radius = 0.09
@@ -456,7 +642,7 @@ func _visual_grenade(origin: Vector3, dir: Vector3, thrower: Player) -> void:
     node.mesh = sphere
     add_child(node)
     node.global_position = origin
-    _grenades.append({"node": node, "vel": dir * 17.0, "fuse": Weapons.GRENADE_FUSE, "thrower": thrower})
+    _grenades.append({"node": node, "vel": dir * 17.0, "fuse": fuse, "thrower": thrower})
 
 func _update_grenades(delta: float) -> void:
     # substep at <=1/60 s so a 17 m/s grenade cannot tunnel through a
@@ -521,19 +707,19 @@ func _explode(pos: Vector3, thrower: Player) -> void:
             _apply_damage(p, dmg, thrower, "grenade", false)
 
 @rpc("any_peer", "call_remote", "reliable")
-func net_grenade(origin: Vector3, dir: Vector3) -> void:
+func net_grenade(origin: Vector3, dir: Vector3, fuse := Weapons.GRENADE_FUSE) -> void:
     if not Net.is_host:
         return
     var sender := multiplayer.get_remote_sender_id()
     for p in players:
         if p.peer_id == sender:
-            _visual_grenade(origin, dir, p)
-            rpc("net_grenade_visual", origin, dir)
+            _visual_grenade(origin, dir, p, fuse)
+            rpc("net_grenade_visual", origin, dir, fuse)
             return
 
 @rpc("authority", "call_remote", "reliable")
-func net_grenade_visual(origin: Vector3, dir: Vector3) -> void:
-    _visual_grenade(origin, dir, local_player)
+func net_grenade_visual(origin: Vector3, dir: Vector3, fuse := Weapons.GRENADE_FUSE) -> void:
+    _visual_grenade(origin, dir, local_player, fuse)
 
 func update_grenade_arc(points: Array) -> void:
     while _arc_dots.size() < points.size():
@@ -585,6 +771,8 @@ func _build_lmg_pickup() -> void:
     _lmg_node.add_child(label)
 
 func _process(delta: float) -> void:
+    _update_countdown(delta)
+    _update_lan_ping(delta)
     _update_grenades(delta)
     _update_damage_numbers(delta)
     _apply_gyro(delta)
@@ -754,6 +942,28 @@ func _apply_gyro(delta: float) -> void:
     local_player.pitch = clampf(local_player.pitch - _gyro_smooth.x * delta * gs, -1.25, 1.25)
 
 # ---------------- LAN ----------------
+# Host migration note: ENet host-authoritative — if the host phone dies,
+# the match cannot migrate (state lives on the host). Clients auto-
+# reconnect (net.gd) if the host comes back on the same IP; true host
+# migration arrives with the GD-Sync online relay (ONLINE-PLAN.md).
+func _update_lan_ping(delta: float) -> void:
+    if not Net.is_online or Net.is_host:
+        return
+    if not Net.use_ws:
+        Net.ping_ms = Net.enet_ping_ms()  # ENet tracks RTT itself
+        return
+    _ping_t -= delta
+    if _ping_t <= 0.0:
+        _ping_t = 2.0
+        rpc_id(1, "net_ping", Time.get_ticks_msec())
+
+@rpc("any_peer", "call_remote", "unreliable")
+func net_ping(sent_msec: int) -> void:
+    rpc_id(multiplayer.get_remote_sender_id(), "net_pong", sent_msec)
+
+@rpc("authority", "call_remote", "unreliable")
+func net_pong(sent_msec: int) -> void:
+    Net.ping_ms = Time.get_ticks_msec() - sent_msec
 func _on_peer_joined(peer_id: int) -> void:
     print("[NETTEST] PEER_JOINED id=", peer_id)
     # replace one enemy bot with the joining human
@@ -776,7 +986,9 @@ func _on_peer_joined(peer_id: int) -> void:
         replaced.queue_free()
     var guest := _spawn_player(1, "Guest-" + str(peer_id % 1000), "remote", peer_id, "P_" + str(peer_id))
     guest.global_position = map_info["spawns"][1][0]
-    rpc_id(peer_id, "net_roster", roster, score[0], score[1], target_score)
+    guest.frozen = countdown_active
+    rpc_id(peer_id, "net_roster", roster, score[0], score[1], target_score,
+        _countdown_left if countdown_active else 0.0)
     for other in multiplayer.get_peers():
         if other != peer_id:
             rpc_id(other, "net_spawn_player", "P_" + str(peer_id), guest.pname, 1, peer_id, guest.global_position)
@@ -790,13 +1002,21 @@ func _on_peer_left(peer_id: int) -> void:
             rpc("net_remove_player", p.name)
             p.queue_free()
             var bot := _spawn_player(1, BOT_NAMES[1][randi() % 4], "bot", 1, "B_1_" + str(randi() % 10000))
-            bot.bot_init_route(_make_route(1), 1.0)
+            bot.bot_difficulty = bot_difficulty
+            bot_new_route(bot)
             rpc("net_spawn_player", bot.name, bot.pname, 1, 1, bot.global_position)
 
 @rpc("authority", "call_remote", "reliable")
-func net_roster(roster: Array, s0: int, s1: int, target: int) -> void:
+func net_roster(roster: Array, s0: int, s1: int, target: int,
+        countdown_left := 0.0) -> void:
     score = [s0, s1]
     target_score = target
+    match_over = false
+    # reconnect: drop the stale roster before rebuilding it
+    for p in players.duplicate():
+        players.erase(p)
+        p.queue_free()
+    local_player = null
     for entry in roster:
         var is_me: bool = int(entry["peer"]) == multiplayer.get_unique_id()
         var p := _spawn_player(int(entry["team"]), String(entry["pname"]),
@@ -808,8 +1028,16 @@ func net_roster(roster: Array, s0: int, s1: int, target: int) -> void:
         if is_me:
             local_player = p
             local_team = p.team
+    if hud.get("_built") == true:
+        # reconnect: HUD closures captured the old local player; rebuild it
+        hud.queue_free()
+        hud = CanvasLayer.new()
+        hud.set_script(HudScript)
+        add_child(hud)
     hud.build(self)
     hud.set_score(score[0], score[1])
+    if countdown_left > 0.05:
+        _begin_countdown(countdown_left)
     _announce("Connected — match in progress")
     print("[NETTEST] CLIENT_ROSTER players=", players.size(), " me=", local_player.pname if local_player else "none")
 
@@ -880,12 +1108,17 @@ func net_lmg(available: bool, who: String) -> void:
         _announce(who + " picked up LMG-249 Buzzsaw!")
 
 @rpc("authority", "call_remote", "reliable")
-func net_match_end(winning_team: int, s0: int, s1: int, mvp_name: String) -> void:
+func net_match_end(winning_team: int, s0: int, s1: int, mvp_name: String,
+        rows: Array = []) -> void:
     score = [s0, s1]
     match_over = true
-    var text := ("VICTORY\n" if winning_team == local_team else "DEFEAT\n")
-    text += "Score  " + str(s0) + " — " + str(s1) + "\nMVP: " + mvp_name
-    hud.show_end(text)
+    if hud.has_method("show_results") and not rows.is_empty():
+        hud.show_results({"winner": winning_team, "score": [s0, s1],
+            "mvp": mvp_name, "rows": rows})
+    else:
+        var text := ("VICTORY\n" if winning_team == local_team else "DEFEAT\n")
+        text += "Score  " + str(s0) + " — " + str(s1) + "\nMVP: " + mvp_name
+        hud.show_end(text)
     Sfx.stop_ambient()
     Sfx.play("match_end_win" if winning_team == local_team else "match_end_lose",
         -6.0, 1.0, "Music")

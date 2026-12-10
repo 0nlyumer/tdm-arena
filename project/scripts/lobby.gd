@@ -9,6 +9,9 @@ var _screens := {}
 var _room_list: VBoxContainer
 var _room_status: Label
 var _refresh_t := 0.0
+var _room_sig := ""
+var _online_status: Label
+var _online_code_label: Label
 
 # lobby header / preview
 var _profile_btn: Button
@@ -339,9 +342,9 @@ func _build_lobby() -> void:
 	var offline_b := _mk_button(s, "OFFLINE ROOM (LAN)", 20, Color(0.10, 0.35, 0.38, 0.92))
 	_place(offline_b, 0.145, 0.665, 336, 54)
 	offline_b.pressed.connect(func(): show_screen("offline"))
-	var online_b := _mk_button(s, "ONLINE (soon)", 18, Color(0.05, 0.07, 0.10, 0.60))
+	var online_b := _mk_button(s, "ONLINE ROOM (CODE)", 18, Color(0.10, 0.28, 0.42, 0.92))
 	_place(online_b, 0.145, 0.732, 336, 44)
-	online_b.disabled = true
+	online_b.pressed.connect(func(): show_screen("offline"))
 
 	# ---- right column: friends panel + emote
 	var friends_panel := PanelContainer.new()
@@ -1597,9 +1600,21 @@ func _build_offline() -> void:
 			_room_status.text = "Pehle CREATE ROOM dabao.")
 	_room_status = _mk_label(vb, "", 18, Color(1, 0.9, 0.6))
 	_room_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_mk_label(vb, "Nearby rooms (auto-search):", 19, TEAL)
+	var room_head := HBoxContainer.new()
+	room_head.add_theme_constant_override("separation", 10)
+	vb.add_child(room_head)
+	_mk_label(room_head, "Nearby rooms (auto-search):", 19, TEAL)
+	var refresh_b := _mk_button(room_head, "↻ REFRESH", 17)
+	refresh_b.pressed.connect(func():
+		Net.refresh_rooms()
+		_room_sig = ""
+		_room_status.text = "Rooms dobara dhoondh rahe hain…")
+	if Net.last_join_ip != "":
+		var rec_b := _mk_button(room_head, "RECONNECT (" + Net.last_join_ip + ")", 17)
+		rec_b.pressed.connect(func(): _join(Net.last_join_ip))
 	_room_list = VBoxContainer.new()
 	vb.add_child(_room_list)
+	_mk_label(vb, "Note: host ka phone band ho jaye to match ruk jata hai (host migration online mode mein aayega). Host wapas aaye to RECONNECT se dobara join ho jata hai.", 14, Color(1, 1, 1, 0.55)).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var row := HBoxContainer.new()
 	vb.add_child(row)
 	var ip_edit := LineEdit.new()
@@ -1609,6 +1624,42 @@ func _build_offline() -> void:
 	row.add_child(ip_edit)
 	var join_b := _mk_button(row, "JOIN BY IP", 20, ACCENT)
 	join_b.pressed.connect(func(): _join(ip_edit.text.strip_edges()))
+
+	# --- online room code (GD-Sync; ready for Omer's API key) ---
+	_mk_label(vb, "ONLINE ROOM — 6-letter code se internet par join", 20, TEAL)
+	_online_status = _mk_label(vb, Online.status_text(), 16, Color(1, 1, 1, 0.75))
+	_online_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_online_code_label = _mk_label(vb, "", 30, Color(1.0, 0.85, 0.35))
+	_online_code_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var orow := HBoxContainer.new()
+	orow.add_theme_constant_override("separation", 10)
+	vb.add_child(orow)
+	var create_b := _mk_button(orow, "CREATE ONLINE ROOM", 20, Color(0.10, 0.28, 0.42, 0.95))
+	create_b.pressed.connect(func():
+		var err := Online.create_room()
+		if err == OK:
+			_online_code_label.text = "ROOM CODE: " + Online.room_code
+			_online_status.text = "Code doston ko bhejo — wo yehi code likh kar join karenge."
+		else:
+			_online_status.text = Online.status_text())
+	var code_edit := LineEdit.new()
+	code_edit.placeholder_text = "Room code, e.g. K7QX2M"
+	code_edit.max_length = 6
+	code_edit.add_theme_font_size_override("font_size", 22)
+	code_edit.custom_minimum_size.x = 240
+	orow.add_child(code_edit)
+	var ojoin_b := _mk_button(orow, "JOIN BY CODE", 20, ACCENT)
+	ojoin_b.pressed.connect(func():
+		var code := code_edit.text.strip_edges().to_upper()
+		if not Online.valid_room_code(code):
+			_online_status.text = "Code 6 characters ka hota hai (0/O, 1/I/L nahi hote) — dobara check karo."
+			return
+		var err := Online.join_room(code)
+		if err == OK:
+			_online_code_label.text = "ROOM CODE: " + Online.room_code
+			_online_status.text = "Room " + code + " join ho gaya — host ke start ka intezaar karo."
+		else:
+			_online_status.text = Online.status_text())
 
 func _join(ip: String) -> void:
 	if ip == "":
@@ -1700,13 +1751,22 @@ func _process(delta: float) -> void:
 		_refresh_t -= delta
 		if _refresh_t <= 0.0:
 			_refresh_t = 1.2
-			for c in _room_list.get_children():
-				c.queue_free()
-			if Net.rooms.is_empty():
-				_mk_label(_room_list, "Searching… (koi room nahi mila abhi)", 17, Color(1, 1, 1, 0.6))
+			# rebuild only when the list actually changed (taps stay stable)
+			var sig := ""
 			for ip in Net.rooms:
 				var info: Dictionary = Net.rooms[ip]
-				var b := _mk_button(_room_list, String(info["name"]) + "  ·  " + str(info["players"]) + " players  ·  " + ip, 19)
-				var room_ip: String = ip
-				b.pressed.connect(func(): _join(room_ip))
-			_wire_clicks(self)
+				sig += ip + ":" + str(info["players"]) + ":" + str(info.get("ping", -1)) + ";"
+			if sig != _room_sig:
+				_room_sig = sig
+				for c in _room_list.get_children():
+					c.queue_free()
+				if Net.rooms.is_empty():
+					_mk_label(_room_list, "Searching… (koi room nahi mila abhi)", 17, Color(1, 1, 1, 0.6))
+				for ip in Net.rooms:
+					var info: Dictionary = Net.rooms[ip]
+					var ping := int(info.get("ping", -1))
+					var ping_txt := ("  ·  " + str(ping) + " ms") if ping >= 0 else "  ·  ping…"
+					var b := _mk_button(_room_list, String(info["name"]) + "  ·  " + str(info["players"]) + "/8 players" + ping_txt + "  ·  " + ip, 19)
+					var room_ip: String = ip
+					b.pressed.connect(func(): _join(room_ip))
+				_wire_clicks(self)

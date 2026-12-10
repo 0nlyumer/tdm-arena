@@ -14,6 +14,10 @@ extends Node
 
 const ONLINE_ENABLED := false  # flip only after plugin + API key are in
 const PROVIDER := "gdsync"     # planned provider; see ONLINE-PLAN.md
+# OMER STEP: gd-sync.com par free account -> dashboard -> API key bana kar
+# yahan paste karo (aur Muse ko batao). Phir Muse plugin install karke
+# ONLINE_ENABLED true karega. Key ke baghair online room nahi banega.
+const API_KEY := ""
 
 signal online_ready
 signal online_failed(reason: String)
@@ -25,14 +29,37 @@ var room_code := ""
 var is_host := false
 
 func is_available() -> bool:
-	return ONLINE_ENABLED and _plugin() != null
+	return ONLINE_ENABLED and API_KEY != "" and _plugin() != null
 
 func unavailable_reason() -> String:
-	if not ONLINE_ENABLED:
-		return "online_disabled"
+	if API_KEY == "":
+		return "api_key_missing"
 	if _plugin() == null:
 		return "plugin_missing"
+	if not ONLINE_ENABLED:
+		return "online_disabled"
 	return ""
+
+## Roman-Urdu status for the room-code UI (lobby.gd offline screen).
+func status_text() -> String:
+	match unavailable_reason():
+		"api_key_missing":
+			return "Online room ke liye GD-Sync API key baqi hai — gd-sync.com par free account bana kar key Muse ko do (ONLINE-PLAN.md). LAN room abhi chal raha hai."
+		"plugin_missing":
+			return "GD-Sync plugin install baqi hai — key milte hi Muse laga dega."
+		"online_disabled":
+			return "Online mode abhi band hai (testing ke baad on hoga)."
+		_:
+			return "Online taiyaar hai — room code banao ya dost ka code likh kar join karo."
+
+func valid_room_code(code: String) -> bool:
+	code = code.strip_edges().to_upper()
+	if code.length() != 6:
+		return false
+	for ch in code:
+		if not "ABCDEFGHJKMNPQRSTUVWXYZ23456789".contains(ch):
+			return false
+	return true
 
 func _plugin() -> Node:
 	# GD-Sync registers an autoload singleton named "GDSync" when installed.
@@ -60,7 +87,7 @@ func create_room() -> int:
 
 func join_room(code: String) -> int:
 	code = code.strip_edges().to_upper()
-	if code.length() != 6:
+	if not valid_room_code(code):
 		online_failed.emit("bad_room_code")
 		return ERR_INVALID_PARAMETER
 	if not is_available():

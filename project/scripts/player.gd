@@ -18,6 +18,12 @@ var health := 100.0
 var alive := true
 var kills := 0
 var deaths := 0
+var assists := 0
+var damage_dealt := 0.0
+var shots_fired := 0
+var shots_hit := 0
+var frozen := false  # match-start countdown: look around, no move/fire
+var recent_damagers := {}  # attacker instance id -> {player, dmg, at} (assists)
 var weapon_id := "viper"
 var ammo := {}
 var invincible_until := 0.0
@@ -116,6 +122,15 @@ var _bot_skill := 1.0
 var _bot_stuck_t := 0.0
 var _bot_cover_until := 0.0
 var _bot_grenade_cd := 0.0
+var bot_lane := 1  # 0 top / 1 mid / 2 bottom; match balances lanes per team
+var bot_role := "rusher"  # rusher | support | anchor | sniper
+var _bot_cover_pos := Vector3.INF  # chosen cover point (INF = none)
+var _bot_peek_until := 0.0  # peek-out shooting window while at cover
+var _bot_hide_until := 0.0  # tucked-in window between peeks
+var _bot_last_known := Vector3.INF  # last seen enemy position (grenades)
+var _bot_last_known_at := -99.0
+var _bot_shots_at_spot := 0  # sniper relocates after a few shots
+var _cook_started_at := -1.0  # >=0 while a frag is cooking in hand
 
 const MODEL_YAW := PI  # glb faces +Z; rotate to face -Z (verified by screenshot)
 const TEAM_COLORS := [Color(0.35, 0.55, 0.85), Color(0.85, 0.42, 0.32)]
@@ -432,6 +447,7 @@ func on_damaged(attacker: Player, headshot: bool) -> void:
     if mode == "bot" and alive and randf() < 0.45:
         # duck into cover briefly instead of standing in the open
         _bot_cover_until = Time.get_ticks_msec() / 1000.0 + randf_range(0.8, 1.5)
+        _bot_cover_pos = Vector3.INF  # re-pick cover vs the shooter
         _bot_strafe = 1.0 if randf() < 0.5 else -1.0
     damaged.emit(attacker, headshot)
 
@@ -456,6 +472,11 @@ func on_respawn() -> void:
     _spotted_until = 0.0
     _bot_target = null
     _bot_cover_until = 0.0
+    _bot_cover_pos = Vector3.INF
+    _bot_last_known = Vector3.INF
+    _bot_shots_at_spot = 0
+    _cook_started_at = -1.0
+    recent_damagers.clear()
     _equip_t = 0.30
     _throw_until = 0.0
     _hit_until = 0.0
@@ -501,8 +522,19 @@ func _physics_process(delta: float) -> void:
         return
     if not alive:
         velocity = Vector3.ZERO
+        _cook_started_at = -1.0
         _animate(delta, 0.0)
         return
+    if frozen:
+        # countdown freeze: camera/look still work, body and trigger do not
+        velocity = Vector3.ZERO
+        rotation.y = yaw
+        _animate(delta, 0.0)
+        _update_camera(delta)
+        _update_nameplate(delta)
+        _update_shield(now)
+        return
+    _update_cooking(now)
     # health regen (authority-side; offline/host)
     if match_ref and match_ref.is_authority() and health < 100.0 and now - last_damage_time > 5.0:
         health = minf(100.0, health + 22.0 * delta)
@@ -923,18 +955,14 @@ func _human_move(delta: float) -> void:
     if Input.is_action_just_pressed("weapon_5"): switch_weapon(Weapons.LOADOUT[4])
     if Input.is_action_just_pressed("weapon_6"): switch_weapon(Weapons.LOADOUT[5])
     if Input.is_action_just_pressed("weapon_7"): switch_weapon(Weapons.LOADOUT[6])
-    if Input.is_action_just_pressed("grenade") and grenades > 0 and alive:
-        _grenade_held = true
-        Sfx.play("grenade_pin", -10.0)
+    if Input.is_action_just_pressed("grenade"):
+        start_cook()
     if _grenade_held:
         if Input.is_action_pressed("grenade"):
             if match_ref:
                 match_ref.update_grenade_arc(_grenade_arc_points())
         else:
-            _grenade_held = false
-            if match_ref:
-                match_ref.clear_grenade_arc()
-            throw_grenade(true)
+            release_cook()
     if Input.is_action_just_pressed("reload"):
         start_reload()
     var speed := 4.3
@@ -1084,8 +1112,67 @@ func _grenade_arc_points() -> Array:
             break
     return pts
 
-func throw_grenade(pin_pulled := false) -> void:
-    if not alive or grenades <= 0:
+## Grenade cooking (PUBG TDM pace): pin out on press, fuse (2.2 s total)
+## burns in hand, release throws with whatever fuse is left, holding the
+## full fuse explodes in hand. HUD arc reads cook_frac().
+func start_cook() -> void:
+    if not alive or frozen or grenades <= 0 or _cook_started_at >= 0.0:
+        return
+    _cook_started_at = Time.get_ticks_msec() / 1000.0
+    _grenade_held = true
+    if mode == "human":
+        Sfx.play("grenade_pin", -10.0)
+    else:
+        Sfx.play_at("grenade_pin", global_position, -8.0)
+
+func is_cooking() -> bool:
+    return _cook_started_at >= 0.0
+
+func cook_frac() -> float:
+    if _cook_started_at < 0.0:
+        return 0.0
+    return clampf((Time.get_ticks_msec() / 1000.0 - _cook_started_at)
+        / Weapons.GRENADE_FUSE, 0.0, 1.0)
+
+func cook_remaining() -> float:
+    if _cook_started_at < 0.0:
+        return Weapons.GRENADE_FUSE
+    return maxf(0.0, Weapons.GRENADE_FUSE
+        - (Time.get_ticks_msec() / 1000.0 - _cook_started_at))
+
+func release_cook() -> void:
+    if _cook_started_at < 0.0:
+        return
+    var remaining := cook_remaining()
+    _cook_started_at = -1.0
+    _grenade_held = false
+    if match_ref:
+        match_ref.clear_grenade_arc()
+    throw_grenade(true, maxf(0.12, remaining))
+
+func cancel_cook() -> void:
+    _cook_started_at = -1.0
+    _grenade_held = false
+    if match_ref:
+        match_ref.clear_grenade_arc()
+
+func _update_cooking(now: float) -> void:
+    if _cook_started_at < 0.0:
+        return
+    if now - _cook_started_at >= Weapons.GRENADE_FUSE:
+        # overcooked: it goes off in hand (self damage + suicide scoring
+        # handled by match._explode/_apply_damage with attacker == self)
+        _cook_started_at = -1.0
+        _grenade_held = false
+        grenades = maxi(0, grenades - 1)
+        if match_ref:
+            match_ref.clear_grenade_arc()
+            match_ref.explode_in_hand(self)
+            if mode == "human":
+                match_ref.on_hud_weapon()
+
+func throw_grenade(pin_pulled := false, fuse_remaining := -1.0) -> void:
+    if not alive or frozen or grenades <= 0:
         return
     grenades -= 1
     invincible_until = 0.0  # attacking ends spawn protection
@@ -1099,10 +1186,13 @@ func throw_grenade(pin_pulled := false) -> void:
         Sfx.play_at("grenade_throw", global_position, -6.0)
     if match_ref and mode == "human":
         match_ref.on_hud_weapon()
-    # grenade leaves the hand mid throw-clip
+    # grenade leaves the hand mid throw-clip; the fuse keeps burning
+    # during the wind-up, so a cooked throw bursts sooner after release
+    var fuse := Weapons.GRENADE_FUSE if fuse_remaining < 0.0 else fuse_remaining
     await get_tree().create_timer(0.26).timeout
     if alive and match_ref:
-        match_ref.spawn_grenade(self, eye_pos(), _grenade_dir())
+        match_ref.spawn_grenade(self, eye_pos(), _grenade_dir(),
+            maxf(0.08, fuse - 0.26))
 
 func set_stance(s: String) -> void:
     stance = s
@@ -1140,7 +1230,7 @@ func is_reloading() -> bool:
     return Time.get_ticks_msec() / 1000.0 < _reload_until
 
 func try_shoot() -> void:
-    if not alive or _shoot_cooldown > 0.0:
+    if not alive or frozen or _shoot_cooldown > 0.0:
         return
     var now := Time.get_ticks_msec() / 1000.0
     if now < _reload_until:
@@ -1153,6 +1243,8 @@ func try_shoot() -> void:
         _shoot_cooldown = 0.3
         return
     ammo[weapon_id] = int(ammo[weapon_id]) - 1
+    shots_fired += int(data["pellets"])
+    _bot_shots_at_spot += 1
     invincible_until = 0.0  # attacking ends spawn protection
     _shoot_cooldown = float(data["interval"])
     _last_shot_at = now
@@ -1201,65 +1293,130 @@ func try_shoot() -> void:
         match_ref.on_hud_weapon()
 
 # ---------------- BOT AI ----------------
-func bot_init_route(route: Array, skill: float) -> void:
+# v0.6: lane/role coordination (match assigns), real cover points with
+# peek-shooting cycles, grenades at last-known/grouped enemies, sniper
+# prone + relocate, focus fire. Difficulty (bot_difficulty, set from the
+# Easy/Normal/Hard setting) scales reaction, aim error, perception rate
+# and range, burst pauses and grenade/peek eagerness.
+func bot_init_route(route: Array, skill: float, lane := -1, role := "") -> void:
     _bot_route = route
     _bot_route_idx = 0
     _bot_skill = skill
+    if lane >= 0:
+        bot_lane = lane
+    if role != "":
+        bot_role = role
+    _bot_cover_pos = Vector3.INF
+    _bot_shots_at_spot = 0
+
+func _bot_is_sniper() -> bool:
+    return weapon_id in ["marksman", "longshot"]
+
+func _bot_want_cover(now: float) -> bool:
+    # hurt, reloading, or between bursts: get behind something solid
+    return is_reloading() or health < 38.0 or now < _bot_cover_until
 
 func _bot_move(delta: float) -> void:
     var now := Time.get_ticks_msec() / 1000.0
     _bot_perceive_t -= delta
     if _bot_perceive_t <= 0.0:
-        _bot_perceive_t = 0.15
+        _bot_perceive_t = clampf(0.15 / bot_difficulty, 0.07, 0.32)
         _bot_perceive(now)
     var move_dir := Vector3.ZERO
     var speed := 5.2
     sprinting = false
-    var in_cover := now < _bot_cover_until
-    if _bot_target and is_instance_valid(_bot_target) and _bot_target.alive:
+    var has_target := _bot_target and is_instance_valid(_bot_target) and _bot_target.alive
+    if has_target:
         var to_t := _bot_target.global_position - global_position
         to_t.y = 0
         var dist := to_t.length()
         var desired := 15.0
-        if weapon_id == "marksman" or weapon_id == "longshot": desired = 28.0
+        if _bot_is_sniper(): desired = 28.0
         elif weapon_id == "twin": desired = 7.0
         elif weapon_id == "wasp": desired = 10.0
+        elif bot_role == "anchor": desired = 19.0
         yaw = atan2(-to_t.x, -to_t.z)
-        ads = dist > 12.0 and not in_cover
-        peek = _bot_strafe * 0.6 if in_cover else 0.0
         _bot_strafe_t -= delta
         if _bot_strafe_t <= 0.0:
             _bot_strafe_t = randf_range(0.7, 1.6)
             _bot_strafe = 1.0 if randf() < 0.5 else -1.0
-            if randf() < 0.18 and is_on_floor() and not in_cover:
+            if randf() < 0.14 and is_on_floor() and not _bot_want_cover(now):
                 velocity.y = 5.0
         var fwd := to_t.normalized()
         var side := Vector3(-fwd.z, 0, fwd.x) * _bot_strafe
-        if in_cover or is_reloading():
-            # break line of fire: sidestep + crouch (snipers prone) under fire
-            stance = "prone" if (weapon_id in ["marksman", "longshot"]
-                and dist > 20.0 and not is_reloading()) else "crouch"
-            move_dir = (side - fwd * 0.35).normalized()
-            speed = 1.2 if stance == "prone" else 2.4
-        else:
-            stance = "stand"
-            if dist > desired + 3.0:
-                move_dir = (fwd + side * 0.4).normalized()
-                sprinting = dist > desired + 12.0
-                speed = 6.2 if sprinting else 5.2
-            elif dist < desired - 4.0:
-                move_dir = (-fwd * 0.7 + side * 0.6).normalized()
+        # --- cover + peek cycle -------------------------------------------
+        var at_cover := false
+        var peeking := false
+        if _bot_want_cover(now) and dist > 6.0:
+            if _bot_cover_pos == Vector3.INF and match_ref:
+                _bot_cover_pos = match_ref.bot_cover_point(self, _bot_target)
+            if _bot_cover_pos != Vector3.INF:
+                var to_c := _bot_cover_pos - global_position
+                to_c.y = 0
+                if to_c.length() > 0.9:
+                    move_dir = to_c.normalized()
+                    speed = 5.4
+                    stance = "stand"
+                else:
+                    at_cover = true
+                    # alternate: tuck in (crouch/prone, no fire) -> peek out
+                    # (lean + burst) -> tuck in. Hard bots peek sooner.
+                    if now >= _bot_peek_until and now >= _bot_hide_until:
+                        if randf() < 0.5:
+                            _bot_hide_until = now + randf_range(0.5, 1.1) / bot_difficulty
+                        else:
+                            _bot_peek_until = now + randf_range(0.7, 1.3)
+                            _bot_burst_left = maxi(_bot_burst_left, randi_range(2, 5))
+                    peeking = now < _bot_peek_until and not is_reloading()
+                    stance = "prone" if (_bot_is_sniper() and dist > 18.0) else "crouch"
+                    peek = _bot_strafe * (0.85 if peeking else 0.25)
+                    move_dir = side * (0.55 if peeking else 0.0)
+                    speed = 1.6
             else:
-                move_dir = side
-                speed = 3.4
+                # no cover point nearby: old sidestep + crouch fallback
+                stance = "prone" if (_bot_is_sniper() and dist > 20.0
+                    and not is_reloading()) else "crouch"
+                peek = _bot_strafe * 0.6
+                move_dir = (side - fwd * 0.35).normalized()
+                speed = 1.2 if stance == "prone" else 2.4
+        else:
+            if not _bot_want_cover(now):
+                _bot_cover_pos = Vector3.INF
+            peek = 0.0
+            if _bot_is_sniper() and dist > 18.0 and _bot_shots_at_spot < 3:
+                # sniper: prone, scoped, still — relocate after 3 shots
+                stance = "prone"
+                ads = true
+                move_dir = Vector3.ZERO
+                speed = 1.0
+            elif _bot_is_sniper() and _bot_shots_at_spot >= 3:
+                stance = "stand"
+                ads = false
+                move_dir = (side - fwd * 0.5).normalized()  # relocate
+                speed = 5.6
+                if randf() < delta * 0.5:
+                    _bot_shots_at_spot = 0
+            else:
+                stance = "stand"
+                ads = dist > 12.0
+                if dist > desired + 3.0:
+                    move_dir = (fwd + side * 0.4).normalized()
+                    sprinting = dist > desired + 12.0 and bot_role != "anchor"
+                    speed = 6.2 if sprinting else 5.2
+                elif dist < desired - 4.0:
+                    move_dir = (-fwd * 0.7 + side * 0.6).normalized()
+                else:
+                    move_dir = side
+                    speed = 3.4
+        if at_cover:
+            ads = peeking and dist > 12.0
         _apply_stance()
-        # rare grenade: target held at mid range for a while
-        if grenades > 0 and now > _bot_grenade_cd and dist > 11.0 and dist < 26.0 \
-                and now - _bot_seen_at > 2.5 and randf() < 0.012 * bot_difficulty:
-            _bot_grenade_cd = now + 11.0
-            throw_grenade()
-        # fire control: bursts with reaction delay; cover pauses between bursts
-        if not in_cover and now - _bot_seen_at > 0.38 / (_bot_skill * bot_difficulty) and dist < 52.0:
+        _bot_maybe_grenade(now, dist, delta)
+        # fire control: reaction delay, bursts; tucked-in bots hold fire,
+        # peeking bots fire their burst, everyone else fires in the open
+        var may_fire := (peeking or not at_cover) and not (now < _bot_hide_until and at_cover)
+        if may_fire and not is_reloading() \
+                and now - _bot_seen_at > 0.38 / (_bot_skill * bot_difficulty) and dist < 52.0:
             if _bot_burst_left > 0:
                 var before := _shoot_cooldown
                 try_shoot()
@@ -1267,15 +1424,23 @@ func _bot_move(delta: float) -> void:
                     _bot_burst_left -= 1
                     if _bot_burst_left <= 0:
                         _bot_pause_until = now + randf_range(0.35, 0.9) / bot_difficulty
-                        if randf() < 0.22:
-                            _bot_cover_until = now + randf_range(0.7, 1.3)
+                        if randf() < 0.30 * bot_difficulty:
+                            _bot_cover_until = now + randf_range(0.9, 1.8)
+                            _bot_cover_pos = Vector3.INF
             elif now >= _bot_pause_until:
-                _bot_burst_left = randi_range(3, 7) if weapon_id not in ["marksman", "longshot"] else 1
+                _bot_burst_left = 1 if _bot_is_sniper() else randi_range(3, 7)
     else:
         ads = false
         peek = 0.0
         stance = "stand"
         _apply_stance()
+        # enemy ducked out of sight recently: frag the last-known spot
+        if _bot_last_known != Vector3.INF and now - _bot_last_known_at < 4.0 \
+                and grenades > 0 and now > _bot_grenade_cd:
+            var d_known := global_position.distance_to(_bot_last_known)
+            if d_known > 9.0 and d_known < 27.0 and randf() < 0.25 * bot_difficulty * delta:
+                _bot_grenade_cd = now + 12.0
+                _bot_throw_at(_bot_last_known, randf_range(0.5, 1.0))
         if _bot_route.is_empty():
             move_dir = Vector3.ZERO
         else:
@@ -1289,8 +1454,9 @@ func _bot_move(delta: float) -> void:
             else:
                 move_dir = to_wp.normalized()
                 yaw = lerpf(yaw, atan2(-move_dir.x, -move_dir.z), delta * 6.0)
-                sprinting = true
-                speed = 5.8
+                # anchors hold their lane instead of rushing the enemy hut
+                sprinting = bot_role != "anchor"
+                speed = 5.8 if sprinting else 4.6
     rotation.y = yaw
     velocity.x = move_dir.x * speed
     velocity.z = move_dir.z * speed
@@ -1317,19 +1483,65 @@ func _bot_move(delta: float) -> void:
         else:
             _bot_stuck_t = 0.0
 
+func _bot_maybe_grenade(now: float, dist: float, delta: float) -> void:
+    if grenades <= 0 or now <= _bot_grenade_cd or bot_difficulty < 0.6:
+        return  # Easy bots keep their frags in the pouch
+    if dist < 10.0 or dist > 27.0 or now - _bot_seen_at < 2.0:
+        return
+    # grouped enemies or a target holding one spot = frag it, cooked so
+    # it bursts on arrival instead of bouncing away
+    var grouped := 0
+    for p in match_ref.players:
+        if p.team != team and p.alive \
+                and p.global_position.distance_to(_bot_target.global_position) < 4.5:
+            grouped += 1
+    # per-second probabilities (this runs every physics frame)
+    var chance := 0.05 * bot_difficulty
+    if grouped >= 2:
+        chance = 0.35 * bot_difficulty
+    elif health < 45.0:
+        chance = 0.18 * bot_difficulty  # hurt bot frags to break the push
+    if randf() < chance * delta:
+        _bot_grenade_cd = now + randf_range(10.0, 16.0)
+        _bot_throw_at(_bot_target.global_position, randf_range(0.6, 1.1))
+
+func _bot_throw_at(target_pos: Vector3, cook: float) -> void:
+    # aim the throw at a point (grenade_dir is facing-based for humans)
+    var to := target_pos - global_position
+    yaw = atan2(-to.x, -to.z)
+    rotation.y = yaw
+    throw_grenade(false, maxf(0.5, Weapons.GRENADE_FUSE - cook))
+
 func _bot_perceive(now: float) -> void:
     var best: Player = null
-    var best_dist := 55.0
+    var best_score := 1e9
+    var range_max := clampf(55.0 * bot_difficulty, 38.0, 62.0)
     for p in match_ref.players:
         if p.team == team or not p.alive:
             continue
         var dist := global_position.distance_to(p.global_position)
-        if dist > best_dist:
+        if dist > range_max:
             continue
-        if match_ref.has_los(eye_pos(), p.global_position + Vector3(0, 1.25, 0), self):
+        if not match_ref.has_los(eye_pos(), p.global_position + Vector3(0, 1.25, 0), self):
+            continue
+        # focus fire: prefer the enemy a teammate is already engaging,
+        # and finish wounded targets — team coordination, not lone rushes
+        var score := dist
+        if p.health < 45.0:
+            score -= 9.0
+        for mate in match_ref.players:
+            if mate != self and mate.team == team and mate.mode == "bot" \
+                    and mate._bot_target == p:
+                score -= 7.0
+                break
+        if score < best_score:
             best = p
-            best_dist = dist
+            best_score = score
+    if best:
+        _bot_last_known = best.global_position
+        _bot_last_known_at = now
     if best != _bot_target:
         _bot_target = best
         if best:
             _bot_seen_at = now
+            _bot_cover_pos = Vector3.INF

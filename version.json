@@ -1,6 +1,6 @@
 {
-  "versionCode": 5,
-  "versionName": "0.5.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v0.5.0/TDM-Arena.apk",
-  "notes": "v0.5.0: character comparison loop (idle life, blinking, cloth sway, hair/eyes), animations smooth, PUBG TDM damage math helmet/vest, collision solid no overlap, 73 sounds, lobby music, inventory polish."
+  "versionCode": 6,
+  "versionName": "0.6.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v0.6.0/TDM-Arena.apk",
+  "notes": "v0.6.0: Blender-edited character (heavier, sculpted face, baked beard/hair), draw calls 1315->300, warehouse interior detail, countdown 3-2-1, grenade cooking, smarter bots + difficulty, results screen, LAN ping/reconnect."
 }

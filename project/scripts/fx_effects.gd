@@ -8,6 +8,9 @@ extends Node3D
 #   FxEffects.tracer(parent, from, to, team)
 #   FxEffects.impact(parent, hit_pos, hit_normal, "concrete"|"metal"|"wood"|"player")
 #   FxEffects.blast(parent, pos)            # grenade explosion
+#   FxEffects.shell_casing(parent, pos, dir)  # also auto from muzzle_flash
+#   FxEffects.scope_glint(parent, pos)      # sniper lens glint (needs a
+#                                           # player-code hook to fire live)
 #
 # Hooked from match.gd resolve_shot/_spawn_tracer (marked FX-HOOK there).
 
@@ -81,6 +84,9 @@ static func muzzle_flash(parent: Node, pos: Vector3, dir: Vector3, scale_f := 1.
     root.add_child(light)
 
     _sparks(root, Vector3.ZERO, dir, 3, Color(1.0, 0.75, 0.35), 3.2, 0.16, 0.035)
+    _puff(root, dir * 0.6 + Vector3.UP * 0.5, 2, Color(0.72, 0.70, 0.66, 0.28),
+        0.9, 0.7, 0.10)  # lingering smoke wisp
+    shell_casing(parent, pos, dir)  # v0.6.0 brass eject, no hook needed
     var tw := root.create_tween()
     tw.tween_property(light, "light_energy", 0.0, 0.07)
     tw.tween_callback(root.queue_free)
@@ -111,6 +117,21 @@ static func tracer(parent: Node, from: Vector3, to: Vector3, team := 0) -> void:
     parent.add_child(mi)
     mi.global_position = start.lerp(to, 0.5)
     mi.look_at(to, Vector3.UP)
+    # v0.6.0 outer glow tube around the core (reads as bloom at range)
+    var glow_mi := MeshInstance3D.new()
+    var glow_mesh := BoxMesh.new()
+    glow_mesh.size = Vector3(0.085, 0.085, length)
+    var glow_mat := StandardMaterial3D.new()
+    glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    glow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+    glow_mat.albedo_color = Color(colour.r, colour.g, colour.b, 0.16)
+    glow_mesh.material = glow_mat
+    glow_mi.mesh = glow_mesh
+    glow_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    parent.add_child(glow_mi)
+    glow_mi.global_position = mi.global_position
+    glow_mi.global_rotation = mi.global_rotation
 
     # Bright head travelling to the impact point.
     var head := MeshInstance3D.new()
@@ -127,7 +148,9 @@ static func tracer(parent: Node, from: Vector3, to: Vector3, team := 0) -> void:
     tw.set_parallel(true)
     tw.tween_property(head, "global_position", to, travel)
     tw.tween_property(mat, "albedo_color:a", 0.0, travel + 0.06)
+    tw.tween_property(glow_mat, "albedo_color:a", 0.0, travel + 0.06)
     tw.chain().tween_callback(mi.queue_free)
+    tw.tween_callback(glow_mi.queue_free)
     tw.tween_callback(head.queue_free)
 
 # ---------------------------------------------------------------- impact
@@ -139,18 +162,29 @@ static func impact(parent: Node, pos: Vector3, normal := Vector3.UP, kind := "co
     root.position = pos + n * 0.03
     parent.add_child(root)
     match kind:
-        "player":
-            _puff(root, n, 7, Color(0.62, 0.10, 0.08, 0.75), 1.5, 0.34, 0.16)
-            _sparks(root, Vector3.ZERO, n, 5, Color(0.75, 0.16, 0.12), 2.0, 0.30, 0.05)
+        "player":  # mild hit puff (kept tasteful, PUBG-like)
+            _puff(root, n, 5, Color(0.58, 0.12, 0.10, 0.55), 1.3, 0.30, 0.13)
+            _sparks(root, Vector3.ZERO, n, 3, Color(0.70, 0.18, 0.14), 1.7, 0.24, 0.04)
         "metal":
-            _sparks(root, Vector3.ZERO, n, 11, Color(1.0, 0.72, 0.30), 4.2, 0.38, 0.022)
-            _puff(root, n, 4, Color(0.55, 0.53, 0.50, 0.38), 1.1, 0.42, 0.11)
+            _sparks(root, Vector3.ZERO, n, 13, Color(1.0, 0.74, 0.32), 4.6, 0.40, 0.022)
+            _puff(root, n, 4, Color(0.55, 0.53, 0.50, 0.36), 1.1, 0.42, 0.11)
         "wood":
             _puff(root, n, 8, Color(0.62, 0.48, 0.30, 0.65), 1.7, 0.45, 0.12)
-            _sparks(root, Vector3.ZERO, n, 5, Color(0.80, 0.62, 0.36), 2.4, 0.4, 0.04)
-        _:  # concrete / ground / default dust
-            _puff(root, n, 9, Color(0.72, 0.68, 0.60, 0.60), 1.9, 0.55, 0.15)
-            _sparks(root, Vector3.ZERO, n, 4, Color(0.95, 0.80, 0.55), 2.6, 0.3, 0.03)
+            _sparks(root, Vector3.ZERO, n, 7, Color(0.82, 0.64, 0.38), 2.6, 0.42, 0.035)
+        "dirt", "sand":
+            _puff(root, n + Vector3.UP * 0.6, 10, Color(0.58, 0.48, 0.34, 0.70), 2.1, 0.65, 0.16)
+            _sparks(root, Vector3.ZERO, n + Vector3.UP, 6, Color(0.66, 0.55, 0.38), 2.8, 0.45, 0.04)
+        "grass":
+            _puff(root, n + Vector3.UP * 0.5, 7, Color(0.42, 0.52, 0.30, 0.60), 1.6, 0.5, 0.12)
+            _sparks(root, Vector3.ZERO, n + Vector3.UP, 6, Color(0.50, 0.62, 0.34), 2.4, 0.4, 0.03)
+        "glass":
+            _sparks(root, Vector3.ZERO, n, 12, Color(0.85, 0.93, 1.0), 3.4, 0.45, 0.025)
+            _puff(root, n, 3, Color(0.80, 0.88, 0.95, 0.30), 0.9, 0.35, 0.09)
+        _:  # concrete / ground / default dust (ground hits read browner)
+            var ground := pos.y < 0.18
+            _puff(root, n, 9, Color(0.64, 0.56, 0.44, 0.62) if ground \
+                else Color(0.72, 0.68, 0.60, 0.60), 1.9, 0.55, 0.15)
+            _sparks(root, Vector3.ZERO, n, 5, Color(0.95, 0.80, 0.55), 2.8, 0.32, 0.028)
     _free_after(parent, root, 1.1)
     if kind != "player":
         _bullet_hole(parent, pos, n)
@@ -204,12 +238,130 @@ static func blast(parent: Node, pos: Vector3, radius := 3.2) -> void:
     light.shadow_enabled = false
     root.add_child(light)
     _puff(root, Vector3.UP, 16, Color(0.45, 0.42, 0.38, 0.70), 3.4, 0.95, 0.55)
-    _sparks(root, Vector3.ZERO, Vector3.UP, 22, Color(1.0, 0.70, 0.32), 6.5, 0.6, 0.05)
+    _puff(root, Vector3.UP, 8, Color(0.30, 0.29, 0.27, 0.55), 1.6, 1.5, 0.70)
+    _sparks(root, Vector3.ZERO, Vector3.UP, 26, Color(1.0, 0.70, 0.32), 7.0, 0.65, 0.05)
+    _scorch(parent, pos, radius)
+    # expanding dust shockwave ring hugging the ground
+    var ring := MeshInstance3D.new()
+    var rq := QuadMesh.new()
+    rq.size = Vector2.ONE
+    rq.orientation = PlaneMesh.FACE_Y
+    rq.material = _sprite_mat("fx_soft.png", false)
+    ring.mesh = rq
+    ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    parent.add_child(ring)
+    ring.global_position = Vector3(pos.x, maxf(pos.y - 0.35, 0.06), pos.z)
+    ring.scale = Vector3.ONE * radius * 0.8
+    var rtw := ring.create_tween()
+    rtw.set_parallel(true)
+    rtw.tween_property(ring, "scale", Vector3.ONE * radius * 2.6, 0.45) \
+        .set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+    rtw.chain().tween_callback(ring.queue_free)
     var tw := root.create_tween()
     tw.set_parallel(true)
     tw.tween_property(light, "light_energy", 0.0, 0.32)
     tw.tween_property(flash, "scale", Vector3.ONE * 1.5, 0.18)
     _free_after(parent, root, 1.6)
+
+# ---------------------------------------------------------------- casing
+static var _casings: Array = []
+static var _brass_mat: StandardMaterial3D
+static func shell_casing(parent: Node, pos: Vector3, dir: Vector3) -> void:
+    if _headless() or parent == null:
+        return
+    if _brass_mat == null:
+        _brass_mat = StandardMaterial3D.new()
+        _brass_mat.albedo_color = Color(0.85, 0.64, 0.28)
+        _brass_mat.metallic = 0.9
+        _brass_mat.roughness = 0.32
+    var flat := Vector3(dir.x, 0, dir.z)
+    var right := flat.cross(Vector3.UP).normalized() if flat.length() > 0.01 \
+        else Vector3.RIGHT
+    var mi := MeshInstance3D.new()
+    var cyl := CylinderMesh.new()
+    cyl.top_radius = 0.011
+    cyl.bottom_radius = 0.013
+    cyl.height = 0.045
+    cyl.radial_segments = 8
+    cyl.material = _brass_mat
+    mi.mesh = cyl
+    mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    parent.add_child(mi)
+    var start := pos - dir.normalized() * 0.25 + right * 0.06
+    mi.global_position = start
+    var land := start + right * randf_range(0.55, 0.95) \
+        + Vector3(0, 0, 0) - flat.normalized() * randf_range(0.05, 0.3)
+    land.y = 0.035
+    var apex := start.lerp(land, 0.45) + Vector3(0, randf_range(0.22, 0.34), 0)
+    var tw := mi.create_tween()
+    tw.set_parallel(true)
+    tw.tween_property(mi, "global_position", apex, 0.16) \
+        .set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+    tw.chain().tween_property(mi, "global_position", land, 0.30) \
+        .set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+    tw.tween_property(mi, "global_position",
+        land + right * 0.12 + Vector3(0, 0.05, 0), 0.10)
+    tw.tween_property(mi, "global_position:y", 0.03, 0.10)
+    tw.tween_interval(1.6)
+    tw.tween_callback(mi.queue_free)
+    var spin := mi.create_tween()
+    spin.tween_property(mi, "rotation", Vector3(randf() * 9.0, randf() * 9.0, 0), 0.55)
+    _casings.append(mi)
+    if _casings.size() > 28:
+        var old = _casings.pop_front()
+        if is_instance_valid(old):
+            old.queue_free()
+
+# ---------------------------------------------------------------- glint
+static func scope_glint(parent: Node, pos: Vector3, seconds := 1.4) -> void:
+    if _headless() or parent == null:
+        return
+    var root := Node3D.new()
+    root.position = pos
+    parent.add_child(root)
+    for spec in [[0.55, "fx_flash.png"], [0.30, "fx_soft.png"]]:
+        var mi := MeshInstance3D.new()
+        var quad := QuadMesh.new()
+        quad.size = Vector2.ONE * float(spec[0])
+        quad.material = _sprite_mat(String(spec[1]), true)
+        mi.mesh = quad
+        mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        root.add_child(mi)
+    var tw := root.create_tween()
+    tw.set_parallel(true)
+    tw.tween_property(root, "scale", Vector3.ONE * 1.5, seconds * 0.4) \
+        .set_trans(Tween.TRANS_SINE)
+    tw.chain().tween_property(root, "scale", Vector3.ONE * 0.25, seconds * 0.6)
+    tw.tween_callback(root.queue_free)
+
+static var _scorches: Array = []
+static func _scorch(parent: Node, pos: Vector3, radius: float) -> void:
+    # Blast scorch mark on the ground (quad decal, capped pool, long fade).
+    var mi := MeshInstance3D.new()
+    var quad := QuadMesh.new()
+    var d := radius * randf_range(1.5, 1.9)
+    quad.size = Vector2(d, d)
+    quad.orientation = PlaneMesh.FACE_Y
+    var m := StandardMaterial3D.new()
+    m.albedo_texture = _tex("scorch.png")
+    m.albedo_color = Color(1, 1, 1, 0.92)
+    m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    m.roughness = 1.0
+    quad.material = m
+    mi.mesh = quad
+    mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    parent.add_child(mi)
+    mi.global_position = Vector3(pos.x, maxf(pos.y - 0.38, 0.045), pos.z)
+    mi.rotation.y = randf() * TAU
+    _scorches.append(mi)
+    if _scorches.size() > 24:
+        var old = _scorches.pop_front()
+        if is_instance_valid(old):
+            old.queue_free()
+    var tw := mi.create_tween()
+    tw.tween_interval(22.0)
+    tw.tween_property(m, "albedo_color:a", 0.0, 4.0)
+    tw.tween_callback(mi.queue_free)
 
 # ---------------------------------------------------------------- helpers
 static func _puff(parent: Node, dir: Vector3, amount: int, colour: Color,

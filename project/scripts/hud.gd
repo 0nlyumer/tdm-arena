@@ -31,6 +31,10 @@ var _joystick: Control
 var _weapon_buttons := {}
 var _fps_label: Label
 var _pause_panel: PanelContainer
+var _countdown_label: Label
+var _countdown_sub: Label
+var _fuse_arc: Control
+var _results_box: VBoxContainer
 var _bag_panel: PanelContainer
 var _bag_label: Label
 var _fire_held := false
@@ -42,6 +46,22 @@ var _medkits := 1
 var _heal_cooldown := 0.0
 
 const JoystickScript := preload("res://scripts/joystick.gd")
+
+# Grenade-cook fuse arc: ring fills green->amber->red as the fuse burns.
+class FuseArc:
+	extends Control
+	var frac := 0.0
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.42
+		draw_arc(c, r, 0.0, TAU, 48, Color(0, 0, 0, 0.45), 9.0, true)
+		var col := Color(0.45, 0.95, 0.50) if frac < 0.55 else \
+			(Color(1.0, 0.75, 0.25) if frac < 0.82 else Color(1.0, 0.30, 0.20))
+		draw_arc(c, r, -PI / 2.0, -PI / 2.0 + TAU * frac, 48, col, 9.0, true)
+		var font := get_theme_default_font()
+		var left := "%.1f" % maxf(0.0, (1.0 - frac) * Weapons.GRENADE_FUSE)
+		draw_string(font, c + Vector2(-14, r + 30), left,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 26, col)
 const MinimapScript := preload("res://scripts/minimap.gd")
 const HudEditorScript := preload("res://scripts/hud_editor.gd")
 const UiLayout := preload("res://scripts/ui_layout.gd")
@@ -244,7 +264,9 @@ func build(p_match: Node) -> void:
 	_btn("prone", "PRONE", 14).pressed.connect(func(): p.set_stance("stand" if p.stance == "prone" else "prone"))
 	_btn("reload", "RELOAD", 15).pressed.connect(func(): p.start_reload())
 	var grenade_b := _btn("grenade", "FRAG x2", 15)
-	grenade_b.pressed.connect(func(): p.throw_grenade())
+	# hold = cook (fuse arc + trajectory), release = throw
+	grenade_b.button_down.connect(func(): p.start_cook())
+	grenade_b.button_up.connect(func(): p.release_cook())
 	set_meta("grenade_btn", grenade_b)
 	_grenade_badge = Label.new()
 	_grenade_badge.text = "x2"
@@ -354,6 +376,30 @@ func build(p_match: Node) -> void:
 	_respawn_label = _label("", 0.5, 0.42, 34, Color(1, 0.45, 0.35))
 	_respawn_label.visible = false
 
+	# match-start countdown (3-2-1-GO), big centre, PUBG style
+	_countdown_label = _label("", 0.5, 0.30, 130, Color(1.0, 0.85, 0.30))
+	_countdown_label.z_index = 65
+	_countdown_label.offset_top = -90
+	_countdown_label.offset_bottom = 90
+	_countdown_label.visible = false
+	_countdown_sub = _label("", 0.5, 0.46, 24, Color(1, 1, 1, 0.9))
+	_countdown_sub.z_index = 65
+	_countdown_sub.visible = false
+
+	# grenade-cook fuse arc around the crosshair
+	_fuse_arc = FuseArc.new()
+	_fuse_arc.anchor_left = 0.5
+	_fuse_arc.anchor_top = 0.5
+	_fuse_arc.anchor_right = 0.5
+	_fuse_arc.anchor_bottom = 0.5
+	_fuse_arc.offset_left = -62
+	_fuse_arc.offset_right = 62
+	_fuse_arc.offset_top = -62
+	_fuse_arc.offset_bottom = 86
+	_fuse_arc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fuse_arc.visible = false
+	add_child(_fuse_arc)
+
 	_build_pause()
 	_build_bag()
 
@@ -363,20 +409,24 @@ func build(p_match: Node) -> void:
 	_end_panel.anchor_top = 0.5
 	_end_panel.anchor_right = 0.5
 	_end_panel.anchor_bottom = 0.5
-	_end_panel.offset_left = -300
-	_end_panel.offset_right = 300
-	_end_panel.offset_top = -230
-	_end_panel.offset_bottom = 230
+	_end_panel.offset_left = -430
+	_end_panel.offset_right = 430
+	_end_panel.offset_top = -300
+	_end_panel.offset_bottom = 300
 	_end_panel.add_theme_stylebox_override("panel", UiKit.style(Color(0.07, 0.09, 0.13, 0.94), 14, UiKit.ACCENT, 2))
 	_end_panel.visible = false
+	_end_panel.z_index = 65
 	add_child(_end_panel)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
+	vb.add_theme_constant_override("separation", 10)
 	_end_panel.add_child(vb)
+	_results_box = VBoxContainer.new()
+	_results_box.add_theme_constant_override("separation", 6)
+	vb.add_child(_results_box)
 	_end_label = Label.new()
 	_end_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_end_label.add_theme_font_size_override("font_size", 24)
-	vb.add_child(_end_label)
+	_results_box.add_child(_end_label)
 	UiKit.button(vb, "BACK TO LOBBY", 24, UiKit.ACCENT).pressed.connect(func(): match_ref.exit_to_lobby())
 
 	_apply_layout()
@@ -504,7 +554,7 @@ func _update_fire(p: Player) -> void:
 func _build_pause() -> void:
 	_pause_panel = PanelContainer.new()
 	_pause_panel.add_theme_stylebox_override("panel", UiKit.style(UiKit.PANEL, 16, UiKit.TEAL, 2))
-	UiKit.place(_pause_panel, 0.5, 0.5, 420, 380)
+	UiKit.place(_pause_panel, 0.5, 0.5, 440, 470)
 	_pause_panel.visible = false
 	_pause_panel.z_index = 60
 	add_child(_pause_panel)
@@ -515,6 +565,28 @@ func _build_pause() -> void:
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UiKit.label(vb, "Match chalta rahega (online style) — jaldi wapas aao!", 15, Color(1, 1, 1, 0.6)).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UiKit.button(vb, "▶  RESUME", 24, UiKit.ACCENT).pressed.connect(func(): _toggle_pause(false))
+	# --- match settings (persisted; difficulty applies live) ---
+	var dmg_check := CheckBox.new()
+	dmg_check.text = "Damage numbers (floating)"
+	dmg_check.add_theme_font_size_override("font_size", 19)
+	dmg_check.button_pressed = bool(GS.settings.get("damage_numbers", false))
+	dmg_check.toggled.connect(func(on):
+		GS.settings["damage_numbers"] = on
+		GS.save())
+	vb.add_child(dmg_check)
+	var diff_row := HBoxContainer.new()
+	diff_row.add_theme_constant_override("separation", 10)
+	vb.add_child(diff_row)
+	UiKit.label(diff_row, "Bot difficulty", 19)
+	var diff_opt := OptionButton.new()
+	for dname in ["easy", "normal", "hard"]:
+		diff_opt.add_item(dname.capitalize())
+	diff_opt.selected = maxi(0, ["easy", "normal", "hard"].find(
+		String(GS.settings.get("bot_difficulty", "normal"))))
+	diff_opt.add_theme_font_size_override("font_size", 19)
+	diff_opt.item_selected.connect(func(i):
+		match_ref.set_bot_difficulty(["easy", "normal", "hard"][i]))
+	diff_row.add_child(diff_opt)
 	UiKit.button(vb, "CUSTOMIZE HUD LAYOUT", 21).pressed.connect(func():
 		_toggle_pause(false)
 		var editor := Control.new()
@@ -616,6 +688,16 @@ func _process(delta: float) -> void:
 	_set_active("prone", p.stance == "prone")
 	if _fps_label.visible:
 		_fps_label.text = str(Engine.get_frames_per_second()) + " FPS"
+		if Net.is_online and Net.ping_ms >= 0:
+			_fps_label.text += " · " + str(Net.ping_ms) + " ms"
+	if _fuse_arc:
+		var cooking: bool = p.is_cooking()
+		_fuse_arc.visible = cooking
+		if cooking:
+			_fuse_arc.frac = p.cook_frac()
+			_fuse_arc.queue_redraw()
+			if match_ref:
+				match_ref.update_grenade_arc(p._grenade_arc_points())
 	var mm: Control = get_meta("minimap")
 	if mm:
 		mm.queue_redraw()
@@ -718,8 +800,77 @@ func show_respawn(text: String) -> void:
 	_respawn_label.text = text
 	_respawn_label.visible = text != ""
 
+func show_countdown(text: String, sub := "") -> void:
+	if _countdown_label == null:
+		return
+	_countdown_label.text = text
+	_countdown_label.visible = text != ""
+	_countdown_label.modulate = Color(0.45, 1.0, 0.50) if text == "GO!" else Color.WHITE
+	if text != "":
+		_countdown_label.pivot_offset = Vector2(260, 90)
+		_countdown_label.scale = Vector2.ONE * 1.45
+		var tw := create_tween()
+		tw.tween_property(_countdown_label, "scale", Vector2.ONE, 0.32) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_countdown_sub.text = sub
+	_countdown_sub.visible = sub != ""
+
 func show_end(text: String) -> void:
 	_end_label.text = text
 	_end_panel.visible = true
 	_pause_panel.visible = false
 	_bag_panel.visible = false
+
+## PUBG-style results: VICTORY/DEFEAT banner, score, MVP line, then a
+## table per team — Player | K | D | A | Damage | Accuracy.
+func show_results(data: Dictionary) -> void:
+	for c in _results_box.get_children():
+		c.queue_free()
+	var winner := int(data.get("winner", 0))
+	var sc: Array = data.get("score", [0, 0])
+	var won: bool = winner == match_ref.local_team
+	var banner := UiKit.label(_results_box, "VICTORY" if won else "DEFEAT",
+		54, Color(1.0, 0.80, 0.25) if won else Color(0.95, 0.45, 0.40))
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var score_l := UiKit.label(_results_box,
+		"BLUE  %d  —  %d  RED" % [int(sc[0]), int(sc[1])], 26, Color.WHITE)
+	score_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var mvp_l := UiKit.label(_results_box, "★ MVP — " + String(data.get("mvp", "")),
+		24, Color(1.0, 0.85, 0.35))
+	mvp_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var rows: Array = data.get("rows", [])
+	for team in [0, 1]:
+		var head := UiKit.label(_results_box,
+			"BLUE TEAM" if team == 0 else "RED TEAM", 19,
+			Player.TEAM_COLORS[team].lightened(0.45))
+		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_results_row(["Player", "K", "D", "A", "Damage", "Accuracy"],
+			Color(1, 1, 1, 0.55), false)
+		for r in rows:
+			if int(r["team"]) != team:
+				continue
+			var pname := String(r["name"])
+			if bool(r.get("mvp", false)):
+				pname = "★ " + pname
+			if bool(r.get("local", false)):
+				pname += " (you)"
+			_results_row([pname, str(int(r["kills"])), str(int(r["deaths"])),
+				str(int(r["assists"])), str(int(r["damage"])),
+				str(int(r["accuracy"])) + "%"],
+				Color(1.0, 0.90, 0.55) if bool(r.get("local", false)) else Color.WHITE,
+				bool(r.get("mvp", false)))
+	_end_panel.visible = true
+	_pause_panel.visible = false
+	_bag_panel.visible = false
+
+func _results_row(cells: Array, color: Color, bold: bool) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	_results_box.add_child(row)
+	var widths := [250, 60, 60, 60, 110, 110]
+	for i in range(cells.size()):
+		var l := UiKit.label(row, String(cells[i]), 20 if bold else 19, color)
+		l.custom_minimum_size.x = widths[i]
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if i == 0 \
+			else HORIZONTAL_ALIGNMENT_CENTER
+		l.clip_text = true

@@ -33,9 +33,17 @@ extends RefCounted
 #    (breathing, weight shift, neck/head look-around incl. up/down,
 #    blinking, finger/hand micro-movement, lobby gun-inspect sway) and
 #    cloth secondary motion (spring sway on backpack flap/pouches/straps,
-#    vest mag pouches, radio antenna, belt pouches, jacket hem panels,
-#    beard tip, hair locks) driven by acceleration, turning and footfalls.
-#    Works in lobby and match; aiming/prone/death damp it correctly.
+#    vest mag pouches, radio antenna, belt pouches, jacket hem panels)
+#    driven by acceleration, turning and footfalls. Works in lobby/match.
+#
+# v0.6.0 Blender character edit (tools/character_v06/blender_edit_character.py,
+# Blender 4.2.3 headless): the heavier build is now BAKED into
+# soldier_realistic.glb (runtime widen removed below) with extra torso/
+# arm/thigh mass, sculpted face (jaw/cheek/brow/socket/chin), helmet
+# refit lower/snugger, and original beard/moustache/hair/nose/brow/ear
+# geometry weighted to the Head bone (Soldier_Beard/Soldier_Hair mats).
+# Code keeps only eyes/blinking lids, chin strap, helmet band/NVG and
+# vest/belt/backpack gear, refit outward for the stockier torso.
 
 const CAMO := {
     "woodland": "res://assets/textures/camo_woodland.jpg",
@@ -43,7 +51,6 @@ const CAMO := {
     "dark": "res://assets/textures/camo_dark.jpg",
 }
 static var _tex_cache := {}
-static var _heavy_cache := {}
 
 static func _tex(path: String) -> Texture2D:
     if not _tex_cache.has(path):
@@ -98,15 +105,18 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Soldier_Clothes": _mat(Color(0.80, 0.82, 0.76), 0.94, camo, 2.2, 0.0, cloth_n, 0.85),
         "Soldier_Fabric": _mat(Color(0.68, 0.70, 0.65), 0.95, camo, 2.2, 0.0, cloth_n, 0.85),
         "Soldier_Armor": _mat(Color(0.34, 0.37, 0.30), 0.88, camo, 3.0, 0.0, cloth_n, 0.6),
-        "Soldier_Flesh": _mat(Color(0.90, 0.76, 0.64), 0.60, skin_tex, 1.0, 0.0, skin_n, 0.45),
+        "Soldier_Flesh": _mat(Color(0.72, 0.63, 0.55), 0.60, skin_tex, 1.0, 0.0, skin_n, 0.45),
         "Soldier_Skin": _mat(Color(0.16, 0.17, 0.16), 0.7),
-        "Soldier_Iron": _mat(Color(0.22, 0.24, 0.23), 0.45, null, 1.0, 0.6),
-        "Soldier_Metal": _mat(Color(0.35, 0.37, 0.36), 0.38, null, 1.0, 0.7),
+        "Soldier_Iron": _mat(Color(0.29, 0.31, 0.26), 0.80, null, 2.0, 0.12, cloth_n, 0.35),
+        "Soldier_Metal": _mat(Color(0.34, 0.35, 0.33), 0.55, null, 1.0, 0.35),
         "Soldier_Elements": _mat(accent.darkened(0.2), 0.8),
         "Soldier_Shoes": _mat(Color(0.16, 0.13, 0.10), 0.85),
         "Soldier_Boots": _mat(Color(0.13, 0.11, 0.09), 0.85),
         # visor surface is the face itself -> skin, beard/eyes added below
-        "Soldier_Glass": _mat(Color(0.87, 0.71, 0.59), 0.58, skin_tex, 1.0, 0.0, skin_n, 0.5),
+        "Soldier_Glass": _mat(Color(0.72, 0.63, 0.55), 0.58, skin_tex, 1.0, 0.0, skin_n, 0.5),
+        # baked Blender beard/hair geometry: strand texture, near-black brown
+        "Soldier_Beard": _mat(Color(0.92, 0.84, 0.76), 0.96, _tex("res://assets/textures/hair_strands.jpg"), 3.0),
+        "Soldier_Hair": _mat(Color(0.72, 0.64, 0.57), 0.96, _tex("res://assets/textures/hair_strands.jpg"), 3.5),
     }
     var applied: Array = []
     var baked := ["AK", "GrenadeLauncher", "Knife_1", "Knife_2", "Pistol",
@@ -163,49 +173,12 @@ static func _fix_proportions(skel: Skeleton3D) -> void:
                 or nm.begins_with("Pinky") or nm.begins_with("Thumb"):
             skel.set_bone_pose_scale(bone_name, Vector3.ONE * 0.85)
 
-# ---------------- heavier build (bind-pose vertex widen) ----------------
-static func _width_factor(y: float) -> float:
-    # smooth height band: legs -> hips/belly -> torso -> chest -> head
-    var keys := [[0.0, 1.05], [0.6, 1.10], [0.95, 1.145], [1.25, 1.175],
-        [1.55, 1.13], [1.75, 1.03], [2.15, 1.02]]
-    if y <= keys[0][0]:
-        return keys[0][1]
-    for i in range(1, keys.size()):
-        if y <= keys[i][0]:
-            var t: float = (y - keys[i - 1][0]) / (keys[i][0] - keys[i - 1][0])
-            return lerpf(keys[i - 1][1], keys[i][1], t * t * (3.0 - 2.0 * t))
-    return keys[-1][1]
-
+# ---------------- heavier build (baked in Blender v0.6.0) ----------------
 static func _heavier(src: Mesh) -> Mesh:
-    var key := src.get_instance_id()
-    if _heavy_cache.has(key):
-        return _heavy_cache[key]
-    var out := ArrayMesh.new()
-    for s in range(src.get_surface_count()):
-        var arrays := src.surface_get_arrays(s)
-        var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-        var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-        for i in range(verts.size()):
-            var v := verts[i]
-            var f := _width_factor(v.y)
-            var belly := 0.0
-            if v.z > 0.04 and v.y > 0.92 and v.y < 1.38:
-                belly = 0.028 * sin((v.y - 0.92) / 0.46 * PI)
-            verts[i] = Vector3(v.x * f, v.y,
-                0.01 + (v.z - 0.01) * (1.0 + (f - 1.0) * 1.15) + belly)
-            if normals.size() == verts.size():
-                var nrm := normals[i]
-                normals[i] = Vector3(nrm.x / f, nrm.y,
-                    nrm.z / (1.0 + (f - 1.0) * 1.15)).normalized()
-        arrays[Mesh.ARRAY_VERTEX] = verts
-        if normals.size() == verts.size():
-            arrays[Mesh.ARRAY_NORMAL] = normals
-        out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-        var m := src.surface_get_material(s)
-        if m:
-            out.surface_set_material(s, m)
-    _heavy_cache[key] = out
-    return out
+    # v0.4 widened bind-pose vertices here at runtime; v0.6 bakes that
+    # widen (plus extra torso/arm/thigh mass) into soldier_realistic.glb
+    # via Blender, so the mesh is used as-is. Kept as a seam in apply().
+    return src
 
 # ---------------- beard / face / gear (original geometry) ----------------
 static func _part(parent: Node3D, mesh: Mesh, pos: Vector3, mat: Material,
@@ -273,123 +246,86 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
     var gear := {"skel": skel, "sway": [], "eyelids": []}
     var cloth_n := _tex("res://assets/textures/cloth_folds_normal.png")
     var skin_n := _tex("res://assets/textures/skin_normal.png")
-    var hair_tex := _tex("res://assets/textures/hair_strands.jpg")
     var skin_tex := _tex("res://assets/textures/skin.jpg")
-    # --- beard + face details on Head bone (holder +z = forward, +y = up)
-    var hair := _mat(Color(0.85, 0.78, 0.70), 0.96, hair_tex, 3.0)
-    var hair_dark := _mat(Color(0.55, 0.48, 0.42), 0.96, hair_tex, 3.5)
-    var skin := _mat(Color(0.87, 0.71, 0.59), 0.58, skin_tex, 1.0, 0.0, skin_n, 0.5)
-    var skin_shadow := _mat(Color(0.78, 0.62, 0.50), 0.62, skin_tex, 1.0, 0.0, skin_n, 0.5)
+    # --- eyes on Head bone (holder +z = forward, +y = up). Beard, hair,
+    # moustache, nose, brows and ears are baked Blender geometry (v0.6).
+    var skin_shadow := _mat(Color(0.76, 0.60, 0.48), 0.62, skin_tex, 1.0, 0.0, skin_n, 0.5)
     var head := _attach(skel, "mixamorig_Head", "GearBeard")
-    # hair cap under helmet (back/sides; front stays behind the face slab)
-    _part(head, _sphere(), Vector3(0, 0.150, 0.005), hair_dark, Vector3(0.192, 0.205, 0.175))
-    # beard: cheek mass + jaw sides + tapered lower beard (sways with lag)
-    _part(head, _sphere(), Vector3(0, 0.058, 0.098), hair, Vector3(0.178, 0.195, 0.088))
     for side in [-1.0, 1.0]:
-        _part(head, _sphere(), Vector3(side * 0.062, 0.030, 0.082), hair,
-            Vector3(0.085, 0.150, 0.075), Vector3(0, side * 0.25, side * 0.10))
-        # sideburn + hair lock over the ear (slight sway)
-        _part(head, _sphere(), Vector3(side * 0.088, 0.092, 0.058), hair,
-            Vector3(0.040, 0.145, 0.070), Vector3(0.08, 0, side * 0.06))
-        var lock := _part(head, _sphere(),
-            Vector3(side * 0.093, 0.052, 0.018), hair_dark, Vector3(0.034, 0.125, 0.060),
-            Vector3(-0.06, 0, side * 0.10))
-        gear["sway"].append([lock, 0.55, 70.0, side * 1.7])
-        # ear
-        _part(head, _sphere(), Vector3(side * 0.094, 0.112, 0.042), skin_shadow,
-            Vector3(0.018, 0.036, 0.026))
-        # eye: white, iris, pupil, highlight, blinking upper lid, brow
+        # eye: smaller + inset into the sculpted socket (was googly in v0.5)
         _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.123),
-            _mat(Color(0.93, 0.90, 0.86), 0.28), Vector3(0.037, 0.027, 0.020))
-        _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.136),
-            _mat(Color(0.30, 0.17, 0.08), 0.16), Vector3(0.019, 0.019, 0.010))
-        _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.142),
-            _mat(Color(0.02, 0.015, 0.015), 0.12), Vector3(0.0095, 0.0095, 0.006))
+            _mat(Color(0.92, 0.89, 0.85), 0.28), Vector3(0.034, 0.025, 0.019))
+        _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.1335),
+            _mat(Color(0.28, 0.16, 0.08), 0.16), Vector3(0.0165, 0.0165, 0.009))
+        _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.1385),
+            _mat(Color(0.02, 0.015, 0.015), 0.12), Vector3(0.008, 0.008, 0.005))
         var hl := _mat(Color(1, 1, 1), 0.1)
         hl.emission_enabled = true
         hl.emission = Color(1, 1, 1)
         hl.emission_energy_multiplier = 0.85
-        _part(head, _sphere(), Vector3(side * 0.032, 0.134, 0.145), hl,
-            Vector3(0.005, 0.005, 0.003))
-        var lid := _part(head, _sphere(), Vector3(side * 0.037, 0.139, 0.124),
-            skin_shadow, Vector3(0.039, 0.014, 0.021))
+        _part(head, _sphere(), Vector3(side * 0.033, 0.133, 0.141), hl,
+            Vector3(0.004, 0.004, 0.0025))
+        var lid := _part(head, _sphere(), Vector3(side * 0.037, 0.138, 0.124),
+            skin_shadow, Vector3(0.033, 0.011, 0.018))
         gear["eyelids"].append([lid, lid.position, lid.scale])
-        _part(head, _box(Vector3(0.042, 0.008, 0.013)),
-            Vector3(side * 0.038, 0.153, 0.129), hair_dark, Vector3.ONE,
-            Vector3(0, -side * 0.18, -side * 0.13))
-        # moustache wing
-        _part(head, _sphere(), Vector3(side * 0.026, 0.079, 0.136), hair,
-            Vector3(0.058, 0.024, 0.028), Vector3(0.22, side * 0.15, -side * 0.30))
-        # helmet chin strap
-        _part(head, _box(Vector3(0.015, 0.125, 0.032)),
-            Vector3(side * 0.090, 0.062, 0.078),
+        # helmet chin strap, outside the baked beard
+        _part(head, _box(Vector3(0.014, 0.125, 0.030)),
+            Vector3(side * 0.105, 0.058, 0.060),
             _mat(Color(0.14, 0.15, 0.13), 0.9, null, 2.0, 0.0, cloth_n, 0.4),
             Vector3.ONE, Vector3(0.10, 0, side * 0.05))
-    var beard_low := _part(head, _sphere(), Vector3(0, -0.030, 0.094), hair,
-        Vector3(0.128, 0.165, 0.072))
-    gear["sway"].append([beard_low, 0.7, 55.0, 0.4])
-    # mouth shadow between moustache and beard
-    _part(head, _box(Vector3(0.036, 0.007, 0.010)), Vector3(0, 0.065, 0.136),
-        _mat(Color(0.30, 0.16, 0.13), 0.7))
-    # nose: bridge + tip + nostril shadow
-    _part(head, _sphere(), Vector3(0, 0.108, 0.133), skin,
-        Vector3(0.024, 0.052, 0.034), Vector3(0.32, 0, 0))
-    _part(head, _sphere(), Vector3(0, 0.087, 0.149), skin, Vector3(0.030, 0.023, 0.025))
-    _part(head, _box(Vector3(0.024, 0.006, 0.010)), Vector3(0, 0.075, 0.146),
-        skin_shadow, Vector3.ONE, Vector3(0.4, 0, 0))
-    # helmet dressing: camo band + NVG mount (dome itself is the model's)
+    # helmet dressing: camo band + NVG mount (dome refit lower in Blender)
     var band := TorusMesh.new()
-    band.inner_radius = 0.098
-    band.outer_radius = 0.112
+    band.inner_radius = 0.100
+    band.outer_radius = 0.114
     band.rings = 24
     band.ring_segments = 8
-    _part(head, band, Vector3(0, 0.178, 0.032),
+    _part(head, band, Vector3(0, 0.165, 0.032),
         _mat(Color(0.72, 0.74, 0.68), 0.94, camo, 3.0, 0.0, cloth_n, 0.6),
-        Vector3(1.0, 0.62, 1.10), Vector3(PI / 2.0, 0, 0))
-    _part(head, _box(Vector3(0.046, 0.036, 0.030)), Vector3(0, 0.208, 0.108),
+        Vector3(1.0, 0.62, 1.10))
+    _part(head, _box(Vector3(0.046, 0.036, 0.030)), Vector3(0, 0.194, 0.114),
         _mat(Color(0.20, 0.21, 0.20), 0.45, null, 1.0, 0.55), Vector3.ONE, Vector3(0.35, 0, 0))
     # --- vest front: mag pouches, admin pouch, radio + antenna (Spine2)
     var pack_base := backpack_color if backpack_color.a > 0.0 else accent
-    var pouch_mat := _mat(_muted(pack_base).lightened(0.55), 0.94, camo, 3.2, 0.0, cloth_n, 0.7)
+    var pouch_mat := _mat(Color(0.37, 0.41, 0.33).lerp(_muted(pack_base), 0.25), 0.94, camo, 3.2, 0.0, cloth_n, 0.7)
     var vest_mat := _mat(Color(0.30, 0.33, 0.27), 0.92, camo, 2.8, 0.0, cloth_n, 0.65)
     var webbing := _mat(Color(0.17, 0.18, 0.15), 0.92, null, 3.0, 0.0, cloth_n, 0.5)
     var vest := _attach(skel, "mixamorig_Spine2", "GearVest")
     for i in range(3):
         var x := -0.115 + float(i) * 0.115
         var pouch := _part(vest, _box(Vector3(0.096, 0.170, 0.056)),
-            Vector3(x, -0.165, 0.188), pouch_mat, Vector3.ONE, Vector3(0.05, 0, 0))
+            Vector3(x, -0.165, 0.200), pouch_mat, Vector3.ONE, Vector3(0.05, 0, 0))
         gear["sway"].append([pouch, 0.8, 95.0, float(i) * 0.9])
         var flap := _part(vest, _box(Vector3(0.102, 0.055, 0.062)),
-            Vector3(x, -0.088, 0.190), vest_mat, Vector3.ONE, Vector3(0.05, 0, 0))
+            Vector3(x, -0.088, 0.202), vest_mat, Vector3.ONE, Vector3(0.05, 0, 0))
         gear["sway"].append([flap, 1.0, 80.0, float(i) * 0.9 + 0.4])
-        _part(vest, _box(Vector3(0.030, 0.150, 0.012)), Vector3(x, -0.160, 0.220), webbing)
-    _part(vest, _box(Vector3(0.165, 0.105, 0.042)), Vector3(0, 0.015, 0.198), vest_mat)
-    _part(vest, _box(Vector3(0.150, 0.028, 0.046)), Vector3(0, 0.058, 0.198), webbing)
+        _part(vest, _box(Vector3(0.030, 0.150, 0.012)), Vector3(x, -0.160, 0.232), webbing)
+    _part(vest, _box(Vector3(0.175, 0.105, 0.042)), Vector3(0, 0.015, 0.210), vest_mat)
+    _part(vest, _box(Vector3(0.160, 0.028, 0.046)), Vector3(0, 0.058, 0.210), webbing)
     # chem-light stick, muted accent (small colour read, PUBG-style)
     var chem := _mat(_muted(accent, 0.8, 0.95), 0.4)
     chem.emission_enabled = true
     chem.emission = _muted(accent, 0.9, 1.0)
     chem.emission_energy_multiplier = 0.35
-    _part(vest, _cyl(0.008, 0.085, 8), Vector3(0.145, 0.020, 0.195), chem,
+    _part(vest, _cyl(0.008, 0.085, 8), Vector3(0.155, 0.020, 0.207), chem,
         Vector3.ONE, Vector3(0, 0, 0.25))
     # radio pouch + whip antenna (biggest sway read)
-    _part(vest, _box(Vector3(0.075, 0.150, 0.055)), Vector3(-0.195, -0.060, 0.105),
+    _part(vest, _box(Vector3(0.075, 0.150, 0.055)), Vector3(-0.208, -0.060, 0.112),
         pouch_mat, Vector3.ONE, Vector3(0, 0.5, 0))
-    var antenna := _part(vest, _cyl(0.0035, 0.340, 6), Vector3(-0.205, 0.175, 0.085),
+    var antenna := _part(vest, _cyl(0.0035, 0.340, 6), Vector3(-0.218, 0.175, 0.090),
         _mat(Color(0.10, 0.10, 0.10), 0.6), Vector3.ONE, Vector3(-0.05, 0, 0.07))
     gear["sway"].append([antenna, 1.6, 38.0, 2.2])
     # --- belt + jacket hem panels (Spine = waist)
     var belt := _attach(skel, "mixamorig_Spine", "GearBelt")
     var belt_ring := TorusMesh.new()
-    belt_ring.inner_radius = 0.185
-    belt_ring.outer_radius = 0.218
+    belt_ring.inner_radius = 0.197
+    belt_ring.outer_radius = 0.230
     belt_ring.rings = 28
     belt_ring.ring_segments = 8
     _part(belt, belt_ring, Vector3(0, 0.055, 0.005), webbing,
-        Vector3(1.14, 0.55, 0.94), Vector3(PI / 2.0, 0, 0))
-    _part(belt, _box(Vector3(0.075, 0.045, 0.020)), Vector3(0, 0.055, 0.205),
+        Vector3(1.14, 0.55, 0.94))
+    _part(belt, _box(Vector3(0.075, 0.045, 0.020)), Vector3(0, 0.055, 0.218),
         _mat(Color(0.32, 0.33, 0.32), 0.4, null, 1.0, 0.65))
-    for spec in [[-0.235, 0.02, 0.5], [0.235, 0.02, -0.5], [-0.13, -0.175, 2.6], [0.13, -0.175, -2.6]]:
+    for spec in [[-0.250, 0.02, 0.5], [0.250, 0.02, -0.5], [-0.14, -0.188, 2.6], [0.14, -0.188, -2.6]]:
         var bp := _part(belt, _box(Vector3(0.095, 0.135, 0.055)),
             Vector3(spec[0], -0.015, spec[1]), pouch_mat, Vector3.ONE, Vector3(0, spec[2], 0))
         gear["sway"].append([bp, 1.0, 85.0, spec[2] * 1.3])
@@ -397,21 +333,21 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
     var hem_mat := _mat(Color(0.56, 0.58, 0.52), 0.95, camo, 2.4, 0.0, cloth_n, 0.85)
     for i in range(8):
         var ang := float(i) / 8.0 * TAU + 0.20
-        var px := sin(ang) * 0.238
-        var pz := cos(ang) * 0.188
+        var px := sin(ang) * 0.254
+        var pz := cos(ang) * 0.202
         var panel := _part(belt, _box(Vector3(0.145, 0.175, 0.014)),
             Vector3(px, -0.085, pz), hem_mat, Vector3.ONE,
             Vector3(cos(ang) * 0.14, ang, -sin(ang) * 0.14))
         gear["sway"].append([panel, 1.25, 62.0, ang * 1.6])
     # --- backpack on Spine2 (holder +z = forward, so rear parts sit at -z)
-    var pack_mat := _mat(_muted(pack_base).lightened(0.42), 0.94, camo, 2.6, 0.0, cloth_n, 0.7)
-    var flap_mat := _mat(_muted(pack_base).lightened(0.22), 0.92, camo, 2.6, 0.0, cloth_n, 0.7)
+    var pack_mat := _mat(Color(0.34, 0.38, 0.30).lerp(_muted(pack_base), 0.30), 0.94, camo, 2.6, 0.0, cloth_n, 0.7)
+    var flap_mat := _mat(Color(0.28, 0.32, 0.25).lerp(_muted(pack_base), 0.30), 0.92, camo, 2.6, 0.0, cloth_n, 0.7)
     var strap_mat := _mat(Color(0.16, 0.17, 0.15), 0.92, null, 3.0, 0.0, cloth_n, 0.5)
     var roll_mat := _mat(Color(0.36, 0.40, 0.30), 0.95, camo, 2.0, 0.0, cloth_n, 0.8)
     var pack := _attach(skel, "mixamorig_Spine2", "GearBackpack")
-    pack.position = Vector3(0, -20.0, -16.0)  # attachment space is cm
-    _part(pack, _sphere(), Vector3.ZERO, pack_mat, Vector3(0.345, 0.46, 0.20))
-    var pack_flap := _part(pack, _box(Vector3(0.35, 0.14, 0.22)), Vector3(0, 0.185, -0.01), flap_mat)
+    pack.position = Vector3(0, -20.0, -17.5)  # attachment space is cm
+    _part(pack, _sphere(), Vector3.ZERO, pack_mat, Vector3(0.375, 0.46, 0.21))
+    var pack_flap := _part(pack, _box(Vector3(0.38, 0.14, 0.23)), Vector3(0, 0.185, -0.01), flap_mat)
     gear["sway"].append([pack_flap, 0.65, 75.0, 0.2])
     var rear_pouch := _part(pack, _box(Vector3(0.25, 0.24, 0.08)), Vector3(0, -0.06, -0.13), pouch_mat)
     gear["sway"].append([rear_pouch, 0.9, 70.0, 1.1])
@@ -422,10 +358,10 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
         _part(pack, _box(Vector3(0.27, 0.032, 0.012)), Vector3(0, sy, -0.175), strap_mat)
     for side in [-1.0, 1.0]:
         var side_pouch := _part(pack, _box(Vector3(0.095, 0.26, 0.17)),
-            Vector3(side * 0.20, -0.08, 0), pouch_mat)
+            Vector3(side * 0.215, -0.08, 0), pouch_mat)
         gear["sway"].append([side_pouch, 0.95, 72.0, side * 2.4])
         var strap := _part(pack, _box(Vector3(0.055, 0.42, 0.025)),
-            Vector3(side * 0.12, 0.13, 0.345), strap_mat)
+            Vector3(side * 0.13, 0.13, 0.365), strap_mat)
         gear["sway"].append([strap, 0.5, 110.0, side * 0.8])
         _part(pack, _box(Vector3(0.05, 0.07, 0.03)), Vector3(side * 0.11, 0.16, -0.145),
             _mat(Color(0.30, 0.31, 0.30), 0.45, null, 1.0, 0.6))
@@ -683,8 +619,8 @@ class LifeRig:
         for spec in _eyelids:
             var lid: Node3D = spec[0]
             if is_instance_valid(lid):
-                lid.scale = Vector3(spec[2].x, lerpf(spec[2].y, 0.027, _lid_close), spec[2].z)
-                lid.position = Vector3(spec[1].x, lerpf(spec[1].y, 0.127, _lid_close), spec[1].z)
+                lid.scale = Vector3(spec[2].x, lerpf(spec[2].y, 0.023, _lid_close), spec[2].z)
+                lid.position = Vector3(spec[1].x, lerpf(spec[1].y, 0.128, _lid_close), spec[1].z)
         # ---- cloth / gear secondary motion (spring lag)
         if speed > 0.35 and alive:
             _step += delta * (3.1 + speed * 1.30)

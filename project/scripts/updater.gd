@@ -6,8 +6,8 @@ extends CanvasLayer
 # the best pure-Godot route; see PROGRESS.md.
 
 const VERSION_URL := "https://raw.githubusercontent.com/0nlyumer/tdm-arena/main/version.json"
-const LOCAL_VERSION_CODE := 5
-const LOCAL_VERSION_NAME := "0.5.0"
+const LOCAL_VERSION_CODE := 6
+const LOCAL_VERSION_NAME := "0.6.0"
 
 var _http: HTTPRequest
 var _remote := {}

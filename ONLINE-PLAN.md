@@ -83,3 +83,25 @@ gaye hain taake migration asaan ho.
    jagah lenge (LAN wala hi rule).
 4. Do phones, alag networks (mobile data + Wi-Fi) par room-code join test.
 5. 4v4 public karne se pehle Indie $7/mo; tab tak free 2v2.
+
+## v0.6.0 update — room-code UI ready, exact Omer step
+
+Code state ab: lobby mein **ONLINE ROOM (CODE)** button offline-room screen
+khulta hai jahan CREATE ONLINE ROOM + 6-letter JOIN BY CODE UI taiyaar hai
+(`lobby.gd`), interface `online.gd` mein hai (`create_room` / `join_room` /
+`leave_room`, code validation, Roman-Urdu status text). LAN side par room
+list refresh button, har room ke saath ping (ms) + players/8, in-match ping
+display, aur host drop par auto-reconnect (3 tries, roster resync) lag gaya
+hai. Host migration LAN/ENet par mumkin nahi (state host phone par hai) —
+ye GD-Sync relay ke saath aayega.
+
+**Omer ka exact step (sirf yehi baqi hai):**
+1. https://www.gd-sync.com par free account banao (card nahi chahiye).
+2. Dashboard se **API key** banao aur Muse ko bhejo.
+3. Muse phir: GD-Sync plugin AssetLib se install + enable karega, key
+   `project/scripts/online.gd` ke `API_KEY` constant mein rakhega,
+   `ONLINE_ENABLED := true` karega, aur `online.gd` ke TODO(plugin) hisse
+   (`start_multiplayer`, `lobby_create(code, "", false, 8)`,
+   `lobby_join(code, "")`) + player/match sync GD-Sync model par wire karega.
+4. Test: do phones, alag networks (mobile data + Wi-Fi), room code join.
+   Free tier = 4/lobby (2v2 test); 4v4 ke liye Indie $7/mo launch par.
