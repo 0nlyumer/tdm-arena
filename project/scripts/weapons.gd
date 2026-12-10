@@ -222,6 +222,16 @@ const LOADOUT := ["viper", "bear", "falcon", "wasp", "marksman", "longshot", "tw
 static func get_data(id: String) -> Dictionary:
     return DATA.get(id, DATA["viper"])
 
+## v1.0.0 held-gun LOD model path: level 0 = fitted original,
+## 1/2 = Blender-decimated copies in assets/models_v10/
+## (~50-60% / ~25-35% tris, same attach_* node names + materials).
+static func model_path(id: String, lod := 0) -> String:
+    var base := String(get_data(id)["model"])
+    if lod <= 0:
+        return base
+    return base.replace("models_v03/", "models_v10/") \
+        .replace(".glb", "_lod%d.glb" % lod)
+
 ## Camera kick for the shot_index-th round of a burst (0-based).
 ## Returns Vector2(yaw_kick, pitch_kick) in radians; pitch is upward.
 static func recoil_kick(id: String, shot_index: int) -> Vector2:

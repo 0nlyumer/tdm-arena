@@ -265,3 +265,12 @@ names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code
   README rewritten, in-game credits, first-launch tutorial, app icon+splash.
 - Verified import clean, sim FINAL 3-5. APK 108,281,115 v0.9.0 code 9
   sha256 e576d241...
+
+## v1.0.0 overnight round (11 Dec 2026)
+- LOD system: soldier+8 guns Blender decimate LOD1/LOD2, visibility switching
+  7m/16m, held-gun surface merge 13->6, body surfaces 4-5 (LOD2 = 1).
+  Lane 764->500 draws, prims -31.6%; overview 408 draws. APK +9.1MB LOD assets.
+- MORNING-REPORT.md (Roman Urdu) + final Ultra screenshot set v10-*.
+- Verified import clean, sim FINAL 2-5, clips 50. APK 119,697,376 v1.0.0
+  code 10 sha256 5647e0d6...
+- Raat jaari: v1.1 round map prims, LOD fade, spawn hitch measure.

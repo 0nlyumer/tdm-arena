@@ -263,9 +263,9 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Soldier_Armor": _mat(Color(0.34, 0.37, 0.30), 0.88, camo, 3.0, 0.0, cloth_n, 0.6),
         "Soldier_Flesh": _mat(Color(0.98, 0.96, 0.94), 0.60, skin_paint, 1.0, 0.0, skin_n, 0.25),
         # hands/forearms: painted tactical-glove panel of the atlas
-        "Soldier_Skin": _mat(Color(0.98, 0.98, 0.96), 0.82, skin_paint, 1.0),
-        "Soldier_Iron": _mat(Color(0.29, 0.31, 0.26), 0.80, null, 2.0, 0.12, cloth_n, 0.35),
-        "Soldier_Metal": _mat(Color(0.34, 0.35, 0.33), 0.55, null, 1.0, 0.35),
+        "Soldier_Skin": _mat(Color(0.98, 0.98, 0.96), 0.62, skin_paint, 1.0, 0.0, skin_n, 0.25),
+        "Soldier_Iron": _mat(Color(0.29, 0.31, 0.26), 0.80, null, 2.0, 0.12),
+        "Soldier_Metal": _mat(Color(0.34, 0.35, 0.33), 0.72, null, 1.0, 0.18),
         "Soldier_Elements": _mat(accent.darkened(0.2), 0.8),
         "Soldier_Shoes": _mat(Color(0.16, 0.13, 0.10), 0.85),
         "Soldier_Boots": _mat(Color(0.13, 0.11, 0.09), 0.85),
@@ -279,17 +279,17 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Soldier_Cap": _mat(_helm_tint(lk, Color(0.34, 0.38, 0.30)), 0.94, camo, 2.6, 0.0, cloth_n, 0.6),
         "Soldier_Boonie": _mat(_helm_tint(lk, Color(0.40, 0.42, 0.32)), 0.95, camo, 2.6, 0.0, cloth_n, 0.65),
         "Soldier_Jacket": _mat(Color(0.62, 0.64, 0.58), 0.95, camo, 2.2, 0.0, cloth_n, 0.85),
-        "Soldier_Tee": _mat(Color(0.23, 0.25, 0.21), 0.96, null, 2.4, 0.0, cloth_n, 0.7),
-        "Soldier_Pad": _mat(Color(0.13, 0.14, 0.12), 0.72, null, 2.0, 0.0, cloth_n, 0.35),
-        "Soldier_Glove": _mat(Color(0.16, 0.16, 0.15), 0.85, null, 2.0, 0.0, cloth_n, 0.4),
+        "Soldier_Tee": _mat(Color(0.23, 0.25, 0.21), 0.96),
+        "Soldier_Pad": _mat(Color(0.13, 0.14, 0.12), 0.72),
+        "Soldier_Glove": _mat(Color(0.16, 0.16, 0.15), 0.85),
         "Soldier_BootTop": _mat(Color(0.06, 0.05, 0.04), 0.82),
         "Soldier_Forearm": _mat(Color(0.84, 0.68, 0.55), 0.62, skin_tex, 1.4, 0.0, skin_n, 0.4),
-        "Soldier_Strap": _mat(Color(0.13, 0.14, 0.12), 0.95, null, 3.0, 0.0, cloth_n, 0.5),
+        "Soldier_Strap": _mat(Color(0.13, 0.14, 0.12), 0.95),
     }
     # equipped helmet tint on the dome (gold/steel read; default olive)
     var helm_col: Color = lk.get("helmet_color", Color(0, 0, 0, 0))
     if helm_col.a > 0.0 and String(lk.get("helmet_style", "dome")) in ["dome", "visor"]:
-        mats["Soldier_Iron"] = _mat(helm_col.darkened(0.18), 0.62, null, 2.0, 0.25, cloth_n, 0.35)
+        mats["Soldier_Iron"] = _mat(helm_col.darkened(0.18), 0.72, null, 2.0, 0.18)
     var applied: Array = []
     var baked := ["AK", "GrenadeLauncher", "Knife_1", "Knife_2", "Pistol",
         "Revolver", "Revolver_Small", "RocketLauncher", "ShortCannon",
@@ -302,6 +302,8 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
             continue
         if n is MeshInstance3D:
             var mi := n as MeshInstance3D
+            if String(mi.name).begins_with("PerfMerged"):
+                continue
             mi.visible = _variant_visible(String(mi.name), lk)
             if mi.mesh and mi.skin and mi.mesh.get_surface_count() > 5:
                 mi.mesh = _heavier(mi.mesh)
@@ -325,6 +327,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
     # Same triangles/materials (albedo tint + UV scale baked into vertex
     # colours/UVs); measured ~95 visible surfaces/player before.
     _merge_body(inst, applied)
+    _add_body_lods(inst, lk, mats, applied, variant, accent)
     var gear := _attach_gear(inst, camo, accent, backpack_color, lk)
     _merge_gear(gear)
     # idle-life + cloth-sway rig (replaced cleanly on re-apply)
@@ -371,12 +374,14 @@ static func _part(parent: Node3D, mesh: Mesh, pos: Vector3, mat: Material,
     parent.add_child(mi)
     return mi
 
-static func _sphere() -> SphereMesh:
+static func _sphere(seg := 14, rings := 10) -> SphereMesh:
+    # v1.0.0: was 24x16 (~720 tris) even for 3 cm eyeballs; eyes/lids
+    # and the pack body read identical at these counts
     var m := SphereMesh.new()
     m.radius = 0.5
     m.height = 1.0
-    m.radial_segments = 24
-    m.rings = 16
+    m.radial_segments = seg
+    m.rings = rings
     return m
 
 static func _box(size: Vector3) -> BoxMesh:
@@ -415,7 +420,7 @@ static func _helmet_dressing(head: Node3D, camo: Texture2D,
     var band := TorusMesh.new()
     band.inner_radius = 0.100
     band.outer_radius = 0.114
-    band.rings = 24
+    band.rings = 20
     band.ring_segments = 8
     _part(head, band, Vector3(0, 0.165, 0.032),
         _mat(Color(0.72, 0.74, 0.68), 0.94, camo, 3.0, 0.0, cloth_n, 0.6),
@@ -464,7 +469,7 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
             skin_shadow, Vector3(0.033, 0.011, 0.018))
         lid.set_meta("perf_keep", true)  # blinking: stays its own mesh
         lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        lid.visibility_range_end = 18.0
+        lid.visibility_range_end = 14.0
         gear["eyelids"].append([lid, lid.position, lid.scale])
         # helmet chin strap, outside the baked beard (dome/visor only)
         if helm_style in ["dome", "visor"]:
@@ -513,13 +518,14 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
         _mat(Color(0.10, 0.10, 0.10), 0.6), Vector3.ONE, Vector3(-0.05, 0, 0.07))
     antenna.set_meta("perf_keep", true)  # whip sway stays independent
     antenna.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    antenna.visibility_range_end = LOD2_BEGIN
     gear["sway"].append([antenna, 1.6, 38.0, 2.2])
     # --- belt + jacket hem panels (Spine = waist)
     var belt := _attach(skel, "mixamorig_Spine", "GearBelt")
     var belt_ring := TorusMesh.new()
     belt_ring.inner_radius = 0.197
     belt_ring.outer_radius = 0.230
-    belt_ring.rings = 28
+    belt_ring.rings = 22
     belt_ring.ring_segments = 8
     _part(belt, belt_ring, Vector3(0, 0.055, 0.005), webbing,
         Vector3(1.14, 0.55, 0.94))
@@ -576,7 +582,7 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
                     pstack.append(c)
             gear["sway"].append([pnode, 0.45, 70.0, 0.7])
             return gear
-    _part(pack, _sphere(), Vector3.ZERO, pack_mat, Vector3(0.375, 0.46, 0.21))
+    _part(pack, _sphere(20, 12), Vector3.ZERO, pack_mat, Vector3(0.375, 0.46, 0.21))
     var pack_flap := _part(pack, _box(Vector3(0.38, 0.14, 0.23)), Vector3(0, 0.185, -0.01), flap_mat)
     gear["sway"].append([pack_flap, 0.65, 75.0, 0.2])
     var rear_pouch := _part(pack, _box(Vector3(0.25, 0.24, 0.08)), Vector3(0, -0.06, -0.13), pouch_mat)
@@ -620,9 +626,12 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
 ## albedo tint is baked into vertex colours and UV scale into UVs, so
 ## e.g. all camo parts collapse to one surface regardless of tint.
 static func _bucket_key(sm: StandardMaterial3D, snap := 0.15) -> String:
-    return "%s|%s|%.2f|%.2f|%d|%.2f|%d|%d|%d" % [
+    return "%s|%s|%s|%s|%s|%.2f|%.2f|%d|%.2f|%d|%d|%d" % [
         sm.albedo_texture.resource_path if sm.albedo_texture else "",
         sm.normal_texture.resource_path if sm.normal_texture else "",
+        sm.metallic_texture.resource_path if sm.metallic_texture else "",
+        sm.roughness_texture.resource_path if sm.roughness_texture else "",
+        sm.emission_texture.resource_path if sm.emission_texture else "",
         snappedf(sm.roughness, snap), snappedf(sm.metallic, snap + 0.05),
         1 if sm.emission_enabled else 0,
         snappedf(sm.emission_energy_multiplier, 0.25) if sm.emission_enabled else 0.0,
@@ -667,11 +676,15 @@ static func _merge_parts(parts: Array, applied: Array = [], snap := 0.15) -> Mes
                 bm.vertex_color_use_as_albedo = true
                 buckets[key] = {"mat": bm, "verts": [], "normals": [],
                     "tangents": [], "uvs": [], "colors": [], "indices": [],
-                    "bones": [], "weights": []}
+                    "bones": [], "weights": [], "rough_sum": 0.0,
+                    "metal_sum": 0.0, "mat_count": 0}
                 order.append(key)
                 if not applied.is_empty():
                     applied.append(bm)
             var b: Dictionary = buckets[key]
+            b["rough_sum"] = float(b["rough_sum"]) + sm.roughness
+            b["metal_sum"] = float(b["metal_sum"]) + sm.metallic
+            b["mat_count"] = int(b["mat_count"]) + 1
             var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
             var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] \
                 if arrays[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
@@ -736,16 +749,33 @@ static func _merge_parts(parts: Array, applied: Array = [], snap := 0.15) -> Mes
             arrays[Mesh.ARRAY_BONES] = PackedInt32Array(b["bones"])
             arrays[Mesh.ARRAY_WEIGHTS] = PackedFloat32Array(b["weights"])
         mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-        mesh.surface_set_material(mesh.get_surface_count() - 1, b["mat"])
+        var bm2 := b["mat"] as StandardMaterial3D
+        if int(b["mat_count"]) > 0:
+            bm2.roughness = float(b["rough_sum"]) / float(b["mat_count"])
+            bm2.metallic = float(b["metal_sum"]) / float(b["mat_count"])
+        mesh.surface_set_material(mesh.get_surface_count() - 1, bm2)
     var out := MeshInstance3D.new()
     out.mesh = mesh
     return out
+
+## Public seam for player.gd: merge held-gun parts into material
+## buckets (same machinery as body/gear). parts = [[mi, xf], ...].
+static func merge_parts(parts: Array, snap := 0.35) -> MeshInstance3D:
+    return _merge_parts(parts, [], snap)
+
+## LOD switch distances (m, camera to player origin). LOD0 < 7,
+## LOD1 7-16, LOD2 > 16: at 16 m a soldier is ~70 px tall at 720p,
+## so the 25% body / flat-tint surfaces are not readable as a downgrade.
+const LOD1_BEGIN := 7.0
+const LOD2_BEGIN := 16.0
+static var _lod_mesh_cache := {}
 
 ## Collapse every visible skinned mesh (main body + equip variants:
 ## helmet/beard/hair/pads/...) into ONE skinned MeshInstance3D.
 ## Originals stay in the tree hidden so a re-apply (outfit change)
 ## can rebuild for the new look.
-static func _merge_body(inst: Node, applied: Array) -> void:
+static func _merge_body(inst: Node, applied: Array,
+        merged_name := "PerfMergedBody", strip_textures := false) -> MeshInstance3D:
     var skel: Skeleton3D = null
     var stack: Array = [inst]
     while not stack.is_empty():
@@ -756,11 +786,13 @@ static func _merge_body(inst: Node, applied: Array) -> void:
         for c in n.get_children():
             stack.append(c)
     if skel == null:
-        return
-    var old := skel.get_node_or_null("PerfMergedBody")
-    if old:
-        skel.remove_child(old)
-        old.free()
+        return null
+    for old_name in ["PerfMergedBody", "PerfMergedBodyLOD1",
+            "PerfMergedBodyLOD2"]:
+        var old := skel.get_node_or_null(old_name)
+        if old:
+            skel.remove_child(old)
+            old.free()
     var sources: Array = []
     var main: MeshInstance3D = null
     for c in skel.get_children():
@@ -771,7 +803,7 @@ static func _merge_body(inst: Node, applied: Array) -> void:
                 if main == null or mi.mesh.get_surface_count() > main.mesh.get_surface_count():
                     main = mi
     if main == null or sources.size() < 2:
-        return
+        return null
     var parts: Array = []
     var aabb := AABB()
     var first := true
@@ -784,19 +816,147 @@ static func _merge_body(inst: Node, applied: Array) -> void:
         aabb = a if first else aabb.merge(a)
         first = false
     if parts.size() < 2:
-        return
-    var merged := _merge_parts(parts, applied, 0.3)
+        return null
+    if strip_textures:
+        _strip_part_textures(parts)
+    # snap 0.45 + aligned material params (see mats table): camo /
+    # skin-paint / hair / plain (+ forearm skin when rolled) = 4-5
+    # surfaces, down from 7-9. LOD2 stripped = 1 flat-tint surface.
+    var merged := _merge_parts(parts, applied, 0.45)
     if merged == null:
-        return
+        return null
     for part in parts:
         (part[0] as MeshInstance3D).visible = false
-    merged.name = "PerfMergedBody"
+    merged.name = merged_name
     merged.transform = main.transform
     merged.skin = main.skin
     merged.skeleton = main.skeleton
     merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
     merged.custom_aabb = aabb.grow(aabb.size.length() * 0.15)
+    if merged_name == "PerfMergedBody":
+        merged.visibility_range_end = LOD1_BEGIN
     skel.add_child(merged)
+    return merged
+
+## LOD2 (>16 m): drop textures, bake an average-colour tint per
+## material into the vertex colours via albedo_color, so the whole
+## body merges to ONE surface. Factors approximate each texture's
+## average (camo olive, skin paint, hair strands).
+static func _strip_part_textures(parts: Array) -> void:
+    for part in parts:
+        var mi: MeshInstance3D = part[0]
+        for surf in range(mi.mesh.get_surface_count()):
+            var mat := mi.get_surface_override_material(surf)
+            if mat == null:
+                mat = mi.mesh.surface_get_material(surf)
+            if not (mat is StandardMaterial3D):
+                continue
+            var sm := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+            var avg := Color.WHITE
+            if sm.albedo_texture:
+                var tp := sm.albedo_texture.resource_path
+                if "camo" in tp:
+                    avg = Color(0.42, 0.46, 0.36)
+                elif "skin_paint" in tp:
+                    avg = Color(0.78, 0.62, 0.50)
+                elif "hair" in tp:
+                    avg = Color(0.30, 0.24, 0.19)
+                elif "skin" in tp:
+                    avg = Color(0.80, 0.64, 0.52)
+            sm.albedo_color = sm.albedo_color * avg
+            sm.albedo_texture = null
+            sm.normal_enabled = false
+            sm.normal_texture = null
+            sm.roughness = 0.9
+            sm.metallic = 0.0
+            sm.emission_enabled = true  # hit-flash still applies
+            sm.emission = Color(1.0, 0.25, 0.15)
+            sm.emission_energy_multiplier = 0.0
+            mi.set_surface_override_material(surf, sm)
+
+## v1.0.0 body LODs: Blender-decimated soldier copies
+## (assets/models_v10/soldier_realistic_lod1/2.glb, ~54%/~29% tris,
+## same node names/skin). Each is variant-toggled + material-overridden
+## exactly like LOD0, merged, then re-parented onto the live skeleton
+## (same bone names/binds) with visibility ranges. Merged meshes are
+## cached per look signature; bucket materials are duplicated per
+## player so hit-flash emission stays per-player.
+static func _add_body_lods(inst: Node, lk: Dictionary, mats: Dictionary,
+        applied: Array, variant: String, accent: Color) -> void:
+    var skel: Skeleton3D = null
+    var stack: Array = [inst]
+    while not stack.is_empty():
+        var n: Node = stack.pop_back()
+        if n is Skeleton3D:
+            skel = n
+            break
+        for c in n.get_children():
+            stack.append(c)
+    if skel == null:
+        return
+    var lod0 := skel.get_node_or_null("PerfMergedBody") as MeshInstance3D
+    if lod0 == null:
+        return
+    var sig := "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [variant,
+        accent.to_html(), String(lk.get("helmet_style", "")),
+        (lk.get("helmet_color", Color(0, 0, 0, 0)) as Color).to_html(),
+        String(lk.get("beard_style", "")), String(lk.get("jacket", "")),
+        String(lk.get("sleeves", "")), str(bool(lk.get("pads", false))),
+        str(bool(lk.get("gloves", false))), str(bool(lk.get("boots", false)))]
+    for level in [1, 2]:
+        var key := sig + "|lod" + str(level)
+        var mesh: ArrayMesh = _lod_mesh_cache.get(key, null)
+        if mesh == null:
+            var packed = load("res://assets/models_v10/soldier_realistic_lod%d.glb" % level)
+            if packed == null:
+                continue
+            var lod_inst: Node3D = packed.instantiate()
+            var lstack: Array = [lod_inst]
+            while not lstack.is_empty():
+                var ln: Node = lstack.pop_back()
+                if ln is MeshInstance3D:
+                    var lmi := ln as MeshInstance3D
+                    lmi.visible = _variant_visible(String(lmi.name), lk)
+                    if lmi.mesh:
+                        for s in range(lmi.mesh.get_surface_count()):
+                            var src := lmi.mesh.surface_get_material(s)
+                            if src is StandardMaterial3D and mats.has(src.resource_name):
+                                var dup: StandardMaterial3D = mats[src.resource_name].duplicate()
+                                dup.resource_name = src.resource_name
+                                dup.emission_enabled = true
+                                dup.emission = Color(1.0, 0.25, 0.15)
+                                dup.emission_energy_multiplier = 0.0
+                                lmi.set_surface_override_material(s, dup)
+                for c in ln.get_children():
+                    lstack.append(c)
+            var merged := _merge_body(lod_inst, [],
+                "PerfMergedBodyLOD" + str(level), level == 2)
+            if merged != null:
+                mesh = merged.mesh as ArrayMesh
+                if _lod_mesh_cache.size() > 24:
+                    _lod_mesh_cache.clear()
+                _lod_mesh_cache[key] = mesh
+            lod_inst.free()
+            if mesh == null:
+                continue
+        var mi := MeshInstance3D.new()
+        mi.name = "PerfMergedBodyLOD" + str(level)
+        mi.mesh = mesh
+        mi.transform = lod0.transform
+        mi.skin = lod0.skin
+        mi.skeleton = lod0.skeleton
+        mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+        mi.custom_aabb = lod0.custom_aabb
+        mi.visibility_range_begin = LOD1_BEGIN if level == 1 else LOD2_BEGIN
+        if level == 1:
+            mi.visibility_range_end = LOD2_BEGIN
+        for s in range(mesh.get_surface_count()):
+            var bm := mesh.surface_get_material(s)
+            if bm is StandardMaterial3D:
+                var dup := (bm as StandardMaterial3D).duplicate() as StandardMaterial3D
+                mi.set_surface_override_material(s, dup)
+                applied.append(dup)
+        skel.add_child(mi)
 
 ## Merge each gear holder's parts (head/vest/belt/backpack) into one
 ## MeshInstance3D per holder. Sway becomes one rigid sway per holder
@@ -836,11 +996,17 @@ static func _merge_gear(gear: Dictionary) -> void:
             mi.free()
         merged.name = "PerfMergedGear"
         if hname in ["vest", "belt"]:
-            # inside the body shadow silhouette already
+            # inside the body shadow silhouette already; pouches/hem
+            # are sub-pixel past LOD2 range (backpack silhouette stays)
             merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            merged.visibility_range_end = LOD2_BEGIN
         if hname == "head":
             merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-            merged.visibility_range_end = 18.0
+            merged.visibility_range_end = 14.0
+        if hname == "pack":
+            # backpack silhouette matters to ~30 m; past that the
+            # LOD2 torso carries the read (overview culls all packs)
+            merged.visibility_range_end = 32.0
         holder.add_child(merged)
         if sway_specs.has(hname):
             var sp: Array = sway_specs[hname]

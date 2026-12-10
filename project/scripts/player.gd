@@ -75,6 +75,10 @@ var _ads_blend := 0.0
 var _peek_smooth := 0.0
 var _kb_peek_active := false
 var _equip_t := 0.0
+# v1.0.0 merged held-gun LOD meshes, cached per weapon+attachment
+# selection (merge is per-vertex GDScript; AK LOD0 alone is 82k tris,
+# so it must happen once per selection, not per equip/switch).
+static var _gun_mesh_cache := {}
 var _flinch := 0.0
 var _flash_until := 0.0
 var _spotted_until := 0.0
@@ -501,30 +505,158 @@ func _equip_model() -> void:
         if c != _muzzle:
             c.queue_free()
     var data := Weapons.get_data(weapon_id)
-    var packed = load(String(data["model"]))
-    if not packed:
-        return
-    var inst: Node3D = packed.instantiate()
-    var aabb := _model_aabb(inst)
-    var scale := float(data["view_scale"])
-    var grip := aabb.position + Vector3(
-        aabb.size.x * float(data["grip_frac"]), aabb.size.y * 0.45, aabb.size.z * 0.5)
-    var offset := Node3D.new()
-    offset.position = -grip
-    offset.add_child(inst)
-    var orient := Node3D.new()
-    orient.rotation.y = float(data["view_rot_y"])
-    orient.scale = Vector3.ONE * scale
-    orient.add_child(offset)
-    _gun_kick.add_child(orient)
     _attach_fx = Weapons.attachment_effects(weapon_id,
         attach_selection(weapon_id))
-    _apply_attachment_meshes(inst, data)
+    var scale := float(data["view_scale"])
+    # v1.0.0: three LOD copies of the held gun, each surface-merged
+    # (body group + one group per visible attachment, so attachment
+    # toggles survive as rebuilds), switched by visibility range at
+    # the same distances as the body LODs. LOD0 < 7 m covers TPP/ADS.
+    var sel := attach_selection(weapon_id)
+    var cache_key := weapon_id + "|" + str(sel)
+    var cached: Dictionary = _gun_mesh_cache.get(cache_key, {})
+    var aabb: AABB = cached.get("aabb", AABB())
+    var lod_groups: Array = cached.get("lods", [])
+    if lod_groups.is_empty():
+        lod_groups = []
+        var lod0_mats := {}
+        for level in range(3):
+            var packed = load(Weapons.model_path(weapon_id, level))
+            if not packed:
+                lod_groups.append([])
+                continue
+            var inst: Node3D = packed.instantiate()
+            if level == 0:
+                aabb = _model_aabb(inst)
+            # mount first: attachment swap positioning reads globals
+            var grip0 := aabb.position + Vector3(
+                aabb.size.x * float(data["grip_frac"]),
+                aabb.size.y * 0.45, aabb.size.z * 0.5)
+            var offset0 := Node3D.new()
+            offset0.position = -grip0
+            offset0.add_child(inst)
+            var orient0 := Node3D.new()
+            orient0.rotation.y = float(data["view_rot_y"])
+            orient0.scale = Vector3.ONE * scale
+            orient0.add_child(offset0)
+            _gun_kick.add_child(orient0)
+            _apply_attachment_meshes(inst, data)
+            if level == 0:
+                lod0_mats = _gun_material_map(inst)
+            else:
+                _remap_gun_materials(inst, lod0_mats)
+            lod_groups.append(_merge_held_gun(inst))
+            _gun_kick.remove_child(orient0)
+            orient0.free()
+        if _gun_mesh_cache.size() > 16:
+            _gun_mesh_cache.clear()
+        _gun_mesh_cache[cache_key] = {"aabb": aabb, "lods": lod_groups}
+    var grip := aabb.position + Vector3(
+        aabb.size.x * float(data["grip_frac"]), aabb.size.y * 0.45, aabb.size.z * 0.5)
+    for level in range(lod_groups.size()):
+        var groups: Array = lod_groups[level]
+        if groups.is_empty():
+            continue
+        var inst := Node3D.new()
+        inst.name = "GunLOD" + str(level)
+        for g in groups:
+            var mi := MeshInstance3D.new()
+            mi.name = String(g[0])
+            mi.mesh = g[1]
+            mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            if level == 0:
+                mi.visibility_range_end = CharacterLook.LOD1_BEGIN
+            elif level == 1:
+                mi.visibility_range_begin = CharacterLook.LOD1_BEGIN
+                mi.visibility_range_end = CharacterLook.LOD2_BEGIN
+            else:
+                mi.visibility_range_begin = CharacterLook.LOD2_BEGIN
+            inst.add_child(mi)
+        var offset := Node3D.new()
+        offset.position = -grip
+        offset.add_child(inst)
+        var orient := Node3D.new()
+        orient.rotation.y = float(data["view_rot_y"])
+        orient.scale = Vector3.ONE * scale
+        orient.add_child(offset)
+        _gun_kick.add_child(orient)
     var barrel := maxf(aabb.size.x, aabb.size.z) * (1.0 - float(data["grip_frac"])) * scale
     _muzzle.position = Vector3(0.0, 0.03, -barrel)
     var gun_len := maxf(aabb.size.x, aabb.size.z) * scale
     _fore_dist = clampf(gun_len * (float(data.get("fore_frac", 0.58))
         - float(data["grip_frac"])), 0.16, 0.34)
+
+## Material name -> material for every gun surface (LOD0 reference).
+func _gun_material_map(inst: Node) -> Dictionary:
+    var map := {}
+    var stack: Array = [inst]
+    while not stack.is_empty():
+        var n: Node = stack.pop_back()
+        if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+            var mi := n as MeshInstance3D
+            for s in range(mi.mesh.get_surface_count()):
+                var mat := mi.mesh.surface_get_material(s)
+                if mat is StandardMaterial3D and mat.resource_name != "" \
+                        and not map.has(mat.resource_name):
+                    map[mat.resource_name] = mat
+        for c in n.get_children():
+            stack.append(c)
+    return map
+
+## Point LOD1/2 surfaces at the LOD0 materials (same names) so the
+## decimated GLBs' embedded texture copies are never kept in VRAM.
+func _remap_gun_materials(inst: Node, lod0_mats: Dictionary) -> void:
+    if lod0_mats.is_empty():
+        return
+    var stack: Array = [inst]
+    while not stack.is_empty():
+        var n: Node = stack.pop_back()
+        if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+            var mi := n as MeshInstance3D
+            for s in range(mi.mesh.get_surface_count()):
+                var mat := mi.mesh.surface_get_material(s)
+                if mat is StandardMaterial3D \
+                        and lod0_mats.has(mat.resource_name):
+                    mi.set_surface_override_material(s,
+                        lod0_mats[mat.resource_name])
+        for c in n.get_children():
+            stack.append(c)
+
+## Merge a held gun instance into [[group_name, ArrayMesh], ...]:
+## one group for the gun body, one per visible attach_* node (name
+## preserved). Invisible attachments are dropped (selection changes
+## rebuild the gun via refresh_attachments). Transforms are baked
+## relative to the gun instance root.
+func _merge_held_gun(inst: Node3D) -> Array:
+    var groups := {}
+    var order: Array = []
+    var stack: Array = [[inst, Transform3D.IDENTITY, "GunBody"]]
+    while not stack.is_empty():
+        var item: Array = stack.pop_back()
+        var n: Node = item[0]
+        var xf: Transform3D = item[1]
+        var group := String(item[2])
+        if n != inst and n is Node3D:
+            xf = xf * (n as Node3D).transform
+            if not (n as Node3D).visible:
+                continue  # toggled-off attachment / hidden part
+            if String(n.name).begins_with("attach_"):
+                group = String(n.name)
+        if n is MeshInstance3D and n != inst:
+            if not groups.has(group):
+                groups[group] = []
+                order.append(group)
+            groups[group].append([n, xf])
+            continue
+        for c in n.get_children():
+            stack.append([c, xf, group])
+    var out: Array = []
+    for group in order:
+        var merged := CharacterLook.merge_parts(groups[group], 0.35)
+        if merged != null and merged.mesh != null:
+            out.append([group, merged.mesh])
+            merged.free()
+    return out
 
 func _model_aabb(root: Node3D) -> AABB:
     var result := AABB()
