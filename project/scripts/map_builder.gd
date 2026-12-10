@@ -167,7 +167,8 @@ static func _label(parent: Node3D, text: String, pos: Vector3, rot_y: float,
     l.outline_size = 10
     l.outline_modulate = Color(0.05, 0.06, 0.08, 0.85)
     l.position = pos
-    l.visibility_range_end = 70.0  # v0.6.0: far labels culled, not drawn
+    l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    l.visibility_range_end = 36.0  # v0.9.0: 56 Label3Ds, cull sooner
     l.double_sided = false  # no reversed text through doorways
     if flat:
         l.rotation_degrees = Vector3(-90, 0, rad_to_deg(rot_y))
@@ -268,7 +269,9 @@ static func _mm_flush(parent: Node3D) -> void:
         var mmi := MultiMeshInstance3D.new()
         mmi.name = "MM_" + kind
         mmi.multimesh = mm
-        if kind in ["crack", "splat", "joint", "ao_strip", "streak", "dash"]:
+        # v0.9.0 shadow audit: flat/small dressing out of the shadow pass
+        if kind in ["crack", "splat", "joint", "ao_strip", "streak", "dash",
+                "sleeper", "fence_post", "cone", "cone_base", "tree_trunk"]:
             mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         parent.add_child(mmi)
     _mm.clear()
@@ -359,8 +362,9 @@ static func _apply_tint(node: Node, tint: Color) -> void:
 ## quads the map is built from, ~490 MeshInstances) into one ArrayMesh per
 ## material, UV scale baked into the UVs so texture variants collapse too.
 ## Draw calls were ~1,315 in the overview (main + shadow pass); the merged
-## map geometry is a few dozen surfaces. GLB props, labels, transparent
-## decals and MultiMesh batches are left as they are. Visuals unchanged:
+## map geometry is a few dozen surfaces. Labels, transparent decals and
+## MultiMesh batches are left as they are. v0.9.0 also merges GLB props/
+## rack guns/grass (zoned by map half). Visuals unchanged:
 ## same triangles, same materials, same transforms.
 static func _merge_static(parent: Node3D) -> void:
     var buckets := {}
@@ -379,17 +383,46 @@ static func _merge_static(parent: Node3D) -> void:
             continue
         if n is MeshInstance3D:
             var mi := n as MeshInstance3D
-            if mi.mesh is PrimitiveMesh and mi.mesh.get_surface_count() == 1:
-                var mat := mi.get_surface_override_material(0)
-                if mat == null:
-                    mat = mi.mesh.surface_get_material(0)
-                if mat is StandardMaterial3D:
-                    var sm := mat as StandardMaterial3D
-                    if sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED \
-                            and sm.billboard_mode == BaseMaterial3D.BILLBOARD_DISABLED:
-                        _merge_add(buckets, mi, xf, sm)
-                        originals.append(mi)
-                        continue
+            if mi.mesh != null and mi.skin == null and (mi.mesh is PrimitiveMesh
+                    or (mi.mesh is ArrayMesh
+                        and (mi.mesh as ArrayMesh).get_blend_shape_count() == 0)):
+                # every surface must be mergeable, else keep the node
+                var ok := true
+                var mats: Array = []
+                for surf in range(mi.mesh.get_surface_count()):
+                    var mat: Material = mi.material_override
+                    if mat == null:
+                        mat = mi.get_surface_override_material(surf)
+                    if mat == null:
+                        mat = mi.mesh.surface_get_material(surf)
+                    if mat is StandardMaterial3D:
+                        var sm := mat as StandardMaterial3D
+                        if sm.transparency in [BaseMaterial3D.TRANSPARENCY_DISABLED,
+                                BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR] \
+                                and sm.billboard_mode == BaseMaterial3D.BILLBOARD_DISABLED:
+                            mats.append(sm)
+                            continue
+                    ok = false
+                    break
+                if ok and not mats.is_empty():
+                    # v0.9.0: GLB props/rack guns/grass merge too, zoned by
+                    # map half + visibility range so frustum/range culling
+                    # still applies per half (primitives stay global).
+                    var group := "prim"
+                    if mi.mesh is ArrayMesh:
+                        # GLB props/rack guns zoned by map half +
+                        # visibility range (global merge measured +145k
+                        # prims for -14 draws - not worth it); tiny
+                        # grass/small dressing merges globally instead
+                        if mi.visibility_range_end >= 55.0:
+                            group = "glb|%.0f" % mi.visibility_range_end
+                        else:
+                            group = "glb%d|%.0f" % [0 if xf.origin.x < 0.0 else 1,
+                                mi.visibility_range_end]
+                    for surf in range(mats.size()):
+                        _merge_add(buckets, mi, xf, mats[surf], surf, group)
+                    originals.append(mi)
+                    continue
         for c in n.get_children():
             stack.append([c, xf])
     for mi in originals:
@@ -414,41 +447,57 @@ static func _merge_static(parent: Node3D) -> void:
         idx += 1
         mi.mesh = mesh
         mi.cast_shadow = b["shadow"]
+        mi.visibility_range_end = b["vis_range"]
         parent.add_child(mi)
-    print("[MAP] merged ", originals.size(), " static primitives into ",
+    print("[MAP] merged ", originals.size(), " static meshes into ",
         buckets.size(), " surfaces")
 
 static func _merge_add(buckets: Dictionary, mi: MeshInstance3D,
-        xf: Transform3D, sm: StandardMaterial3D) -> void:
+        xf: Transform3D, sm: StandardMaterial3D, surf := 0,
+        group := "prim") -> void:
     # albedo colour is baked into vertex colours, so it is NOT in the key:
     # every flat-colour box shares one bucket, textured ones share per set.
-    var key := "%s|%s|%s|%.3f|%.3f|%.2f|%s|%s|%d|%d|%d" % [
+    # v0.9.0 shadow audit: ground slabs/markings and far backdrop never
+    # cast (they were drawn into every shadow cascade for nothing).
+    var aabb: AABB = xf * mi.get_aabb()
+    var shadow := mi.cast_shadow
+    if aabb.size.y < 0.16 and aabb.position.y < 0.14:
+        shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    if Vector2(aabb.get_center().x, aabb.get_center().z).length() > 62.0:
+        shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    var key := "%s|%s|%s|%s|%.3f|%.3f|%.2f|%s|%s|%d|%d|%d|%d" % [
+        group,
         sm.albedo_texture.resource_path if sm.albedo_texture else "",
         sm.normal_texture.resource_path if sm.normal_texture else "",
         sm.roughness_texture.resource_path if sm.roughness_texture else "",
-        sm.roughness, sm.metallic, sm.normal_scale,
+        snappedf(sm.roughness, 0.15), snappedf(sm.metallic, 0.2),
+        snappedf(sm.normal_scale, 0.5),
         sm.emission if sm.emission_enabled else Color.BLACK,
         sm.emission_energy_multiplier if sm.emission_enabled else 0.0,
-        sm.cull_mode, sm.shading_mode, mi.cast_shadow]
+        sm.cull_mode, sm.shading_mode, shadow, sm.transparency]
     if not buckets.has(key):
         var mat := sm.duplicate() as StandardMaterial3D
         mat.uv1_scale = Vector3.ONE  # scale baked into UVs below
         mat.uv1_offset = Vector3.ZERO
         mat.albedo_color = Color.WHITE  # tint baked into vertex colours
         mat.vertex_color_use_as_albedo = true
-        # plain Arrays (reference types) - Packed*Arrays retrieved from a
-        # Dictionary are copies, appends would be lost (v0.6.0 first cut bug)
-        buckets[key] = {"mat": mat, "shadow": mi.cast_shadow,
+        buckets[key] = {"mat": mat, "shadow": shadow,
+            "vis_range": mi.visibility_range_end if group != "prim" else 0.0,
             "verts": [], "normals": [], "tangents": [], "uvs": [],
             "colors": [], "indices": []}
     var b: Dictionary = buckets[key]
-    var arrays := (mi.mesh as PrimitiveMesh).get_mesh_arrays()
+    var arrays: Array = (mi.mesh as PrimitiveMesh).get_mesh_arrays() \
+        if mi.mesh is PrimitiveMesh else \
+        (mi.mesh as ArrayMesh).surface_get_arrays(surf)
     var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-    var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+    var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] \
+        if arrays[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
     var tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT] \
         if arrays[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
     var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] \
         if arrays[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+    var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR] \
+        if arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
     var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] \
         if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
     var base: int = (b["verts"] as Array).size()
@@ -468,7 +517,8 @@ static func _merge_add(buckets: Dictionary, mi: MeshInstance3D,
             (b["tangents"] as Array).append_array([1, 0, 0, 1])
         (b["uvs"] as Array).append(
             uvs[i] * uv_scale + uv_off if i < uvs.size() else Vector2.ZERO)
-        (b["colors"] as Array).append(sm.albedo_color)
+        (b["colors"] as Array).append(
+            colors[i] * sm.albedo_color if i < colors.size() else sm.albedo_color)
     if indices.is_empty():
         for i in range(verts.size()):
             (b["indices"] as Array).append(base + i)
@@ -807,20 +857,16 @@ static func build(parent: Node3D) -> Dictionary:
     add_box(parent, Vector3(0, 0.045, 0), Vector3(0.35, 0.02, D - 6),
         Color(0.92, 0.72, 0.20), 0, false)
     # oil stains + puddles (low-roughness discs pick up sky reflections)
-    var stain_mat := StandardMaterial3D.new()
-    stain_mat.albedo_color = Color(0.08, 0.08, 0.09, 0.55)
-    stain_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    stain_mat.roughness = 0.35
     var puddle_mat := StandardMaterial3D.new()
     puddle_mat.albedo_color = Color(0.17, 0.20, 0.23)
     puddle_mat.metallic = 0.15
     puddle_mat.roughness = 0.06
     for p in [Vector3(-19, 0.04, -6), Vector3(23, 0.04, 6.5), Vector3(-8, 0.04, 14.5),
             Vector3(12, 0.04, -14), Vector3(31, 0.04, -12)]:
-        var stain := add_cyl(parent, p, randf_range(0.9, 1.6), 0.015, stain_mat,
-            Vector3.ZERO, false, 20)
-        stain.scale.z = 0.65
-        stain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        # v0.9.0: batched into the splat MultiMesh (was 5 alpha draws)
+        var sr := randf_range(0.9, 1.6)
+        _mm_add("splat", p, Vector3(0, randf() * TAU, 0),
+            Vector3(sr * 2.0, 1, sr * 1.3), Color(0.08, 0.08, 0.09, 0.55))
     for p in [Vector3(-14.5, 0.04, 5.5), Vector3(18, 0.04, -5.8), Vector3(-26, 0.04, 13.5)]:
         var puddle := add_cyl(parent, p, randf_range(1.1, 1.7), 0.015, puddle_mat,
             Vector3.ZERO, false, 24)
@@ -979,14 +1025,14 @@ static func build(parent: Node3D) -> Dictionary:
         var gi := 0
         for rz in [-3.5, 3.5]:
             add_tex_box(parent, Vector3(outer_x - side * 0.8, 0.9, rz),
-                Vector3(0.6, 1.8, 5.0), "corrugated", Color(0.46, 0.51, 0.56), 0, true,
-                0.4, 0.5, 0.6)
+                Vector3(0.6, 1.8, 5.0), "wood_plank", Color(0.92, 0.88, 0.80), 0, true,
+                0.4, 0.7, 0.05)  # low metallic: 0.6 read near-black indoors
             add_box(parent, Vector3(outer_x - side * 1.25, 1.86, rz), Vector3(0.5, 0.08, 5.0),
                 team_col, 0, false)
             for k in range(3):
                 add_model(parent, gun_paths[gi % gun_paths.size()],
                     Vector3(outer_x - side * 1.28, 0.62 + (k % 2) * 0.72, rz - 1.6 + k * 1.6),
-                    Vector3(1.35, 0.44, 0.22), side * PI / 2, false)
+                    Vector3(1.55, 0.50, 0.24), side * PI / 2, false)
                 gi += 1
         add_tex_box(parent, Vector3(cx, 0.5, 0), Vector3(3.0, 1.0, 1.6), "wood_plank",
             Color(0.85, 0.78, 0.70), 0, true, 0.5)
@@ -1045,7 +1091,7 @@ static func build(parent: Node3D) -> Dictionary:
     for sx in [-6.0, 0.0, 6.0]:  # skylight strips (glow softly at dusk tiers)
         var sky_box := add_box(parent, Vector3(sx, 4.98, 0), Vector3(3.4, 0.16, 10.0),
             Color(0.55, 0.68, 0.80), 0, false)
-        sky_box.material_override = _emit_mat(Color(0.45, 0.60, 0.74), 0.18)
+        sky_box.material_override = _emit_mat(Color(0.32, 0.45, 0.60), 0.05)
     for p in [Vector2(-6.5, -5), Vector2(6.5, 5), Vector2(-6.5, 5), Vector2(6.5, -5)]:
         add_cyl(parent, Vector3(p.x, 5.25, p.y), 0.34, 0.7,
             _mat(Color(0.55, 0.57, 0.59), 0.45), Vector3.ZERO, false, 14)
@@ -1411,20 +1457,29 @@ static func _clouds(parent: Node3D) -> void:
     mat.disable_fog = true
     var rng := RandomNumberGenerator.new()
     rng.seed = 777
+    # v0.9.0: 12 cloud billboards -> 1 MultiMesh draw call (per-instance
+    # billboarding; orbit drift on the root is preserved, per-cloud bob
+    # becomes a whole-layer bob - invisible at 120-190 m).
+    var quad := QuadMesh.new()
+    quad.size = Vector2.ONE
+    quad.material = mat
+    var mm := MultiMesh.new()
+    mm.transform_format = MultiMesh.TRANSFORM_3D
+    mm.mesh = quad
+    mm.instance_count = 12
     for i in range(12):
         var ang := i / 12.0 * TAU + rng.randf_range(-0.2, 0.2)
         var dist := rng.randf_range(120, 190)
-        var mi := MeshInstance3D.new()
-        var quad := QuadMesh.new()
         var w := rng.randf_range(90, 150)
-        quad.size = Vector2(w, w * 0.42)
-        quad.material = mat
-        mi.mesh = quad
-        mi.position = Vector3(cos(ang) * dist, rng.randf_range(64, 98), sin(ang) * dist)
-        mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        mi.add_to_group("gfx_cloud")
-        root.add_child(mi)
-
+        var pos := Vector3(cos(ang) * dist, rng.randf_range(64, 98), sin(ang) * dist)
+        mm.set_instance_transform(i,
+            Transform3D(Basis.from_scale(Vector3(w, w * 0.42, 1)), pos))
+    var mmi := MultiMeshInstance3D.new()
+    mmi.multimesh = mm
+    mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    mmi.add_to_group("gfx_cloud")
+    mmi.custom_aabb = AABB(Vector3(-260, 40, -260), Vector3(520, 90, 520))
+    root.add_child(mmi)
 
 static func _dust(parent: Node3D) -> void:
     # Ambient airborne dust motes drifting over the yard (atmosphere).
@@ -1456,6 +1511,7 @@ static func _dust(parent: Node3D) -> void:
     m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
     quad.material = m
     p.draw_pass_1 = quad
+    p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     p.position = Vector3(0, 3.2, 0)
     p.add_to_group("gfx_cloud")  # hidden on Smooth tier
     parent.add_child(p)

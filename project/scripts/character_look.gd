@@ -95,31 +95,57 @@ static func _default_look() -> Dictionary:
         "jacket": "closed", "sleeves": "long",
         "pads": false, "gloves": false, "boots": false}
 
-## Equipped-inventory look from the GS autoload (local player / lobby).
-static func _equipped_look() -> Dictionary:
-    var lk := _default_look()
+## LAN look sync (v0.9.0): the wire format is equipped item IDs per
+## category ({helmet, backpack, beard, outfit}); every client resolves
+## them against the same InventoryData catalog, so style + colour match
+## exactly. Unknown / wrong-category IDs are dropped (host-validated).
+const LOOK_CATEGORIES := ["helmet", "backpack", "beard", "outfit"]
+
+static func sanitize_look_items(items: Dictionary) -> Dictionary:
+    var out := {}
+    for cat in LOOK_CATEGORIES:
+        var item_id := String(items.get(cat, ""))
+        var item: Dictionary = InventoryData.get_item(item_id)
+        if not item.is_empty() and String(item.get("category", "")) == cat:
+            out[cat] = item_id
+    return out
+
+## Local equipped item IDs (what a LAN guest sends the host).
+static func equipped_items() -> Dictionary:
     var tree := Engine.get_main_loop() as SceneTree
     if tree == null or tree.root == null:
-        return lk
+        return {}
     var gs := tree.root.get_node_or_null("GS")
     if gs == null:
-        return lk
-    var helm: Dictionary = InventoryData.get_item(gs.inventory_equipped("helmet"))
+        return {}
+    var out := {}
+    for cat in LOOK_CATEGORIES:
+        out[cat] = String(gs.inventory_equipped(cat))
+    return sanitize_look_items(out)
+
+static func look_from_items(items: Dictionary) -> Dictionary:
+    var clean := sanitize_look_items(items)
+    var lk := _default_look()
+    var helm: Dictionary = InventoryData.get_item(String(clean.get("helmet", "")))
     if not helm.is_empty():
         lk["helmet_style"] = String(helm.get("style", "dome"))
         lk["helmet_color"] = helm.get("color", Color(0, 0, 0, 0))
-    var pack: Dictionary = InventoryData.get_item(gs.inventory_equipped("backpack"))
+    var pack: Dictionary = InventoryData.get_item(String(clean.get("backpack", "")))
     if not pack.is_empty():
         lk["backpack_style"] = String(pack.get("style", "box"))
         lk["backpack_color"] = pack.get("color", Color.GRAY).darkened(0.25)
-    var beard: Dictionary = InventoryData.get_item(gs.inventory_equipped("beard"))
+    var beard: Dictionary = InventoryData.get_item(String(clean.get("beard", "")))
     if not beard.is_empty():
         lk["beard_style"] = String(beard.get("style", "full"))
-    var outfit: Dictionary = InventoryData.get_item(gs.inventory_equipped("outfit"))
+    var outfit: Dictionary = InventoryData.get_item(String(clean.get("outfit", "")))
     for key in ["jacket", "sleeves", "pads", "gloves", "boots"]:
         if outfit.has(key):
             lk[key] = outfit[key]
     return lk
+
+## Equipped-inventory look from the GS autoload (local player / lobby).
+static func _equipped_look() -> Dictionary:
+    return look_from_items(equipped_items())
 
 static func _resolve_look(inst: Node, look: Dictionary) -> Dictionary:
     if not look.is_empty():
@@ -132,10 +158,16 @@ static func _resolve_look(inst: Node, look: Dictionary) -> Dictionary:
     while n != null:
         var mode = n.get("mode")
         if mode != null and String(mode) != "":
+            # LAN-synced look (guest's own helmet/beard/outfit/backpack)
+            # wins over every local guess; match.gd sets net_look_items
+            # before spawn and re-applies when a profile arrives late.
+            var synced = n.get("net_look_items")
+            if synced is Dictionary and not (synced as Dictionary).is_empty():
+                return look_from_items(synced)
             if String(mode) == "human":
                 return _equipped_look()
-            # bot / remote: deterministic variety from the name so the
-            # squad does not look cloned (remote look sync = future hook)
+            # bot / unsynced remote: deterministic variety from the name
+            # so the squad does not look cloned
             var h := absi(hash(String(n.get("pname"))))
             var lk := _default_look()
             lk["helmet_style"] = ["dome", "dome", "cap", "boonie",
@@ -288,7 +320,13 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
             _fix_proportions(n as Skeleton3D)
         for c in n.get_children():
             stack.append(c)
+    # v0.9.0 PERFORMANCE: collapse the ~34 visible skinned body surfaces
+    # and ~62 gear parts into a handful of material-bucket surfaces.
+    # Same triangles/materials (albedo tint + UV scale baked into vertex
+    # colours/UVs); measured ~95 visible surfaces/player before.
+    _merge_body(inst, applied)
     var gear := _attach_gear(inst, camo, accent, backpack_color, lk)
+    _merge_gear(gear)
     # idle-life + cloth-sway rig (replaced cleanly on re-apply)
     var old := inst.get_node_or_null("LifeRig")
     if old:
@@ -424,6 +462,9 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
             Vector3(0.004, 0.004, 0.0025))
         var lid := _part(head, _sphere(), Vector3(side * 0.037, 0.138, 0.124),
             skin_shadow, Vector3(0.033, 0.011, 0.018))
+        lid.set_meta("perf_keep", true)  # blinking: stays its own mesh
+        lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        lid.visibility_range_end = 18.0
         gear["eyelids"].append([lid, lid.position, lid.scale])
         # helmet chin strap, outside the baked beard (dome/visor only)
         if helm_style in ["dome", "visor"]:
@@ -470,6 +511,8 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
         pouch_mat, Vector3.ONE, Vector3(0, 0.5, 0))
     var antenna := _part(vest, _cyl(0.0035, 0.340, 6), Vector3(-0.218, 0.175, 0.090),
         _mat(Color(0.10, 0.10, 0.10), 0.6), Vector3.ONE, Vector3(-0.05, 0, 0.07))
+    antenna.set_meta("perf_keep", true)  # whip sway stays independent
+    antenna.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     gear["sway"].append([antenna, 1.6, 38.0, 2.2])
     # --- belt + jacket hem panels (Spine = waist)
     var belt := _attach(skel, "mixamorig_Spine", "GearBelt")
@@ -502,6 +545,7 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
     var strap_mat := _mat(Color(0.16, 0.17, 0.15), 0.92, null, 3.0, 0.0, cloth_n, 0.5)
     var roll_mat := _mat(Color(0.36, 0.40, 0.30), 0.95, camo, 2.0, 0.0, cloth_n, 0.8)
     var pack := _attach(skel, "mixamorig_Spine2", "GearBackpack")
+    gear["holders"] = {"head": head, "vest": vest, "belt": belt, "pack": pack}
     pack.position = Vector3(0, -20.0, -17.5)  # attachment space is cm
     # v0.8 Blender backpack variants (trek/carbon/assault GLBs); canvas
     # and neon keep the code-built pack below (neon adds glow strips)
@@ -570,6 +614,244 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
                 Vector3(side * 0.20, -0.02, -0.10), neon)
     return gear
 
+
+# ---------------- v0.9.0 draw-call merging ----------------
+## Bucket key: surfaces sharing textures + near-equal PBR params merge;
+## albedo tint is baked into vertex colours and UV scale into UVs, so
+## e.g. all camo parts collapse to one surface regardless of tint.
+static func _bucket_key(sm: StandardMaterial3D, snap := 0.15) -> String:
+    return "%s|%s|%.2f|%.2f|%d|%.2f|%d|%d|%d" % [
+        sm.albedo_texture.resource_path if sm.albedo_texture else "",
+        sm.normal_texture.resource_path if sm.normal_texture else "",
+        snappedf(sm.roughness, snap), snappedf(sm.metallic, snap + 0.05),
+        1 if sm.emission_enabled else 0,
+        snappedf(sm.emission_energy_multiplier, 0.25) if sm.emission_enabled else 0.0,
+        sm.transparency, sm.cull_mode, sm.shading_mode]
+
+static func _surface_arrays(mesh: Mesh, surf: int) -> Array:
+    if mesh is PrimitiveMesh:
+        return (mesh as PrimitiveMesh).get_mesh_arrays()
+    if mesh is ArrayMesh:
+        return (mesh as ArrayMesh).surface_get_arrays(surf)
+    return []
+
+## Merge [[MeshInstance3D, Transform3D-relative], ...] into one
+## MeshInstance3D with one surface per material bucket. Skin bone/weight
+## arrays pass through when present (body merge). Returns null if
+## nothing mergeable. Bucket materials appended to `applied` when given
+## (hit-flash emission list for the body).
+static func _merge_parts(parts: Array, applied: Array = [], snap := 0.15) -> MeshInstance3D:
+    var buckets := {}
+    var order: Array = []
+    for part in parts:
+        var mi: MeshInstance3D = part[0]
+        var xf: Transform3D = part[1]
+        if mi.mesh == null:
+            continue
+        for surf in range(mi.mesh.get_surface_count()):
+            var mat := mi.get_surface_override_material(surf)
+            if mat == null:
+                mat = mi.mesh.surface_get_material(surf)
+            if not (mat is StandardMaterial3D):
+                continue
+            var sm := mat as StandardMaterial3D
+            var arrays := _surface_arrays(mi.mesh, surf)
+            if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX] == null:
+                continue
+            var key := _bucket_key(sm, snap)
+            if not buckets.has(key):
+                var bm := sm.duplicate() as StandardMaterial3D
+                bm.albedo_color = Color.WHITE  # tint -> vertex colours
+                bm.uv1_scale = Vector3.ONE     # scale -> baked UVs
+                bm.uv1_offset = Vector3.ZERO
+                bm.vertex_color_use_as_albedo = true
+                buckets[key] = {"mat": bm, "verts": [], "normals": [],
+                    "tangents": [], "uvs": [], "colors": [], "indices": [],
+                    "bones": [], "weights": []}
+                order.append(key)
+                if not applied.is_empty():
+                    applied.append(bm)
+            var b: Dictionary = buckets[key]
+            var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+            var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] \
+                if arrays[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+            var tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT] \
+                if arrays[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
+            var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] \
+                if arrays[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+            var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR] \
+                if arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+            var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES] \
+                if arrays[Mesh.ARRAY_BONES] != null else PackedInt32Array()
+            var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS] \
+                if arrays[Mesh.ARRAY_WEIGHTS] != null else PackedFloat32Array()
+            var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] \
+                if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+            var base: int = (b["verts"] as Array).size()
+            var nmat := xf.basis.inverse().transposed()
+            var uv_scale := Vector2(sm.uv1_scale.x, sm.uv1_scale.y)
+            var uv_off := Vector2(sm.uv1_offset.x, sm.uv1_offset.y)
+            var identity := xf == Transform3D.IDENTITY
+            for i in range(verts.size()):
+                (b["verts"] as Array).append(verts[i] if identity else xf * verts[i])
+                (b["normals"] as Array).append(
+                    normals[i] if i < normals.size() and identity else
+                    ((nmat * normals[i]).normalized() if i < normals.size() else Vector3.UP))
+                if tangents.size() >= (i + 1) * 4:
+                    var t := Vector3(tangents[i * 4], tangents[i * 4 + 1], tangents[i * 4 + 2])
+                    if not identity:
+                        t = (xf.basis * t).normalized()
+                    (b["tangents"] as Array).append_array(
+                        [t.x, t.y, t.z, tangents[i * 4 + 3]])
+                else:
+                    (b["tangents"] as Array).append_array([1, 0, 0, 1])
+                (b["uvs"] as Array).append(
+                    uvs[i] * uv_scale + uv_off if i < uvs.size() else Vector2.ZERO)
+                (b["colors"] as Array).append(
+                    colors[i] * sm.albedo_color if i < colors.size() else sm.albedo_color)
+            if bones.size() == verts.size() * 4:
+                (b["bones"] as Array).append_array(bones)
+                (b["weights"] as Array).append_array(weights)
+            if indices.is_empty():
+                for i in range(verts.size()):
+                    (b["indices"] as Array).append(base + i)
+            else:
+                for ix in indices:
+                    (b["indices"] as Array).append(base + ix)
+    if order.is_empty():
+        return null
+    var mesh := ArrayMesh.new()
+    for key in order:
+        var b: Dictionary = buckets[key]
+        var arrays := []
+        arrays.resize(Mesh.ARRAY_MAX)
+        arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array(b["verts"])
+        arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array(b["normals"])
+        arrays[Mesh.ARRAY_TANGENT] = PackedFloat32Array(b["tangents"])
+        arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array(b["uvs"])
+        arrays[Mesh.ARRAY_COLOR] = PackedColorArray(b["colors"])
+        arrays[Mesh.ARRAY_INDEX] = PackedInt32Array(b["indices"])
+        if (b["bones"] as Array).size() == (b["verts"] as Array).size() * 4 \
+                and not (b["bones"] as Array).is_empty():
+            arrays[Mesh.ARRAY_BONES] = PackedInt32Array(b["bones"])
+            arrays[Mesh.ARRAY_WEIGHTS] = PackedFloat32Array(b["weights"])
+        mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+        mesh.surface_set_material(mesh.get_surface_count() - 1, b["mat"])
+    var out := MeshInstance3D.new()
+    out.mesh = mesh
+    return out
+
+## Collapse every visible skinned mesh (main body + equip variants:
+## helmet/beard/hair/pads/...) into ONE skinned MeshInstance3D.
+## Originals stay in the tree hidden so a re-apply (outfit change)
+## can rebuild for the new look.
+static func _merge_body(inst: Node, applied: Array) -> void:
+    var skel: Skeleton3D = null
+    var stack: Array = [inst]
+    while not stack.is_empty():
+        var n: Node = stack.pop_back()
+        if n is Skeleton3D:
+            skel = n
+            break
+        for c in n.get_children():
+            stack.append(c)
+    if skel == null:
+        return
+    var old := skel.get_node_or_null("PerfMergedBody")
+    if old:
+        skel.remove_child(old)
+        old.free()
+    var sources: Array = []
+    var main: MeshInstance3D = null
+    for c in skel.get_children():
+        if c is MeshInstance3D:
+            var mi := c as MeshInstance3D
+            if mi.skin != null and mi.visible and mi.mesh != null:
+                sources.append(mi)
+                if main == null or mi.mesh.get_surface_count() > main.mesh.get_surface_count():
+                    main = mi
+    if main == null or sources.size() < 2:
+        return
+    var parts: Array = []
+    var aabb := AABB()
+    var first := true
+    for mi in sources:
+        # only same-skin, same-transform meshes can share skinning
+        if mi.skin != main.skin or not mi.transform.is_equal_approx(main.transform):
+            continue
+        parts.append([mi, Transform3D.IDENTITY])
+        var a: AABB = mi.get_aabb()
+        aabb = a if first else aabb.merge(a)
+        first = false
+    if parts.size() < 2:
+        return
+    var merged := _merge_parts(parts, applied, 0.3)
+    if merged == null:
+        return
+    for part in parts:
+        (part[0] as MeshInstance3D).visible = false
+    merged.name = "PerfMergedBody"
+    merged.transform = main.transform
+    merged.skin = main.skin
+    merged.skeleton = main.skeleton
+    merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+    merged.custom_aabb = aabb.grow(aabb.size.length() * 0.15)
+    skel.add_child(merged)
+
+## Merge each gear holder's parts (head/vest/belt/backpack) into one
+## MeshInstance3D per holder. Sway becomes one rigid sway per holder
+## (vest/belt/pack move as attached units; eyelids + antenna keep
+## their own meshes via perf_keep). Head gear is culled past 18 m and
+## out of the shadow pass - the merged body+helmet carry the shadow.
+static func _merge_gear(gear: Dictionary) -> void:
+    if not gear.has("holders"):
+        return
+    var holders: Dictionary = gear["holders"]
+    var sway_specs := {"vest": [0.8, 95.0, 0.0], "belt": [0.9, 75.0, 0.5],
+        "pack": [0.6, 70.0, 0.7]}
+    for hname in holders:
+        var holder: Node3D = holders[hname]
+        var parts: Array = []
+        var stack: Array = [[holder, Transform3D.IDENTITY]]
+        while not stack.is_empty():
+            var item = stack.pop_back()
+            var n: Node = item[0]
+            var xf: Transform3D = item[1]
+            if n != holder and n is Node3D:
+                xf = xf * (n as Node3D).transform
+            if n is MeshInstance3D and n != holder \
+                    and not n.has_meta("perf_keep"):
+                parts.append([n, xf])
+                continue
+            for c in n.get_children():
+                stack.append([c, xf])
+        if parts.size() < 2:
+            continue
+        var merged := _merge_parts(parts, [], 0.35)
+        if merged == null:
+            continue
+        for part in parts:
+            var mi: MeshInstance3D = part[0]
+            mi.get_parent().remove_child(mi)
+            mi.free()
+        merged.name = "PerfMergedGear"
+        if hname in ["vest", "belt"]:
+            # inside the body shadow silhouette already
+            merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        if hname == "head":
+            merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            merged.visibility_range_end = 18.0
+        holder.add_child(merged)
+        if sway_specs.has(hname):
+            var sp: Array = sway_specs[hname]
+            gear["sway"].append([merged, sp[0], sp[1], sp[2]])
+    # drop sway specs whose part was merged away
+    var kept: Array = []
+    for spec in gear.get("sway", []):
+        if is_instance_valid(spec[0]):  # merged-away parts were freed
+            kept.append(spec)
+    gear["sway"] = kept
+
 # ---------------- idle life + cloth secondary motion ----------------
 class LifeRig:
     extends Node3D
@@ -612,6 +894,7 @@ class LifeRig:
     var _blink_phase := -1.0
     var _lid_close := 0.0
     var _inspect_timer := 5.0
+    var _shadow_sweep_t := 0.0
     var _inspect_phase := -1.0
     var _rng := RandomNumberGenerator.new()
 
@@ -693,6 +976,31 @@ class LifeRig:
     func _process(delta: float) -> void:
         if _skel == null or not is_instance_valid(_skel):
             return
+        # v0.9.0 shadow audit: the held gun (~13 surfaces) and nameplate
+        # are siblings of the model, rebuilt on weapon switch by
+        # player.gd - keep them out of the shadow pass (body + backpack
+        # carry the readable shadow; gun shadow is sub-pixel at
+        # Balanced shadow resolution). Sweep is cheap and infrequent.
+        _shadow_sweep_t -= delta
+        if _shadow_sweep_t <= 0.0 and not lobby:
+            _shadow_sweep_t = 0.75
+            var owner_node := get_parent()
+            if owner_node and owner_node.get_parent():
+                var root_node := owner_node.get_parent()
+                var stack: Array = [root_node]
+                while not stack.is_empty():
+                    var n: Node = stack.pop_back()
+                    if n == owner_node:
+                        continue
+                    if n is GeometryInstance3D:
+                        (n as GeometryInstance3D).cast_shadow = \
+                            GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+                        if String(n.name).begins_with("attach_"):
+                            (n as GeometryInstance3D).visibility_range_end = 25.0
+                        elif n is Label3D:
+                            (n as GeometryInstance3D).visibility_range_end = 40.0
+                    for c in n.get_children():
+                        stack.append(c)
         delta = clampf(delta, 0.0, 0.05)
         if delta <= 0.0:
             return

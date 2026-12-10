@@ -318,19 +318,25 @@ static func impact(parent: Node, pos: Vector3, normal := Vector3.UP, kind := "co
         _bullet_hole(parent, pos, n)
 
 static var _holes: Array = []
+static var _hole_quad: QuadMesh
 static func _bullet_hole(parent: Node, pos: Vector3, n: Vector3) -> void:
     # Decal node needs Forward+/Mobile; in Compatibility use a dark quad
     # hugging the surface (capped pool, fades by removal).
+    # v0.9.0: shared mesh/material, out of shadow pass, range-culled,
+    # cap 90->48 (each hole is a draw call in a firefight).
+    if _hole_quad == null:
+        _hole_quad = QuadMesh.new()
+        _hole_quad.size = Vector2(0.14, 0.14)
+        var m := StandardMaterial3D.new()
+        m.albedo_color = Color(0.05, 0.045, 0.04, 0.85)
+        m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+        m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+        m.no_depth_test = false
+        _hole_quad.material = m
     var mi := MeshInstance3D.new()
-    var quad := QuadMesh.new()
-    quad.size = Vector2(0.14, 0.14)
-    var m := StandardMaterial3D.new()
-    m.albedo_color = Color(0.05, 0.045, 0.04, 0.85)
-    m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    m.no_depth_test = false
-    quad.material = m
-    mi.mesh = quad
+    mi.mesh = _hole_quad
+    mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    mi.visibility_range_end = 35.0
     parent.add_child(mi)
     mi.global_position = pos + n * 0.015
     if absf(n.dot(Vector3.UP)) < 0.98:
@@ -339,7 +345,7 @@ static func _bullet_hole(parent: Node, pos: Vector3, n: Vector3) -> void:
         mi.rotation_degrees.x = -90.0 if n.y > 0.0 else 90.0
     mi.rotate_object_local(Vector3.FORWARD, randf() * TAU)
     _holes.append(mi)
-    if _holes.size() > 90:
+    if _holes.size() > 48:
         var old = _holes.pop_front()
         if is_instance_valid(old):
             old.queue_free()

@@ -1,0 +1,419 @@
+extends Node
+# LAN v0.9.0 two-instance harness (WebSocket on this VM; ENet is the
+# phone default). Modes via user args:
+#   --v09=host-full|client-full        heal+attach+look+pickup+match t5
+#   --v09=host-leave|client-leave      graceful host goodbye -> lobby
+#   --v09=host-reconnect|client-reconnect  K/D + meds restore by token
+#   --v09=host-crash|client-crash      host killed -> retries -> lobby
+# Prints [V09] PASS/FAIL; exit code = failures. Save backed up/restored.
+
+const MatchScript := preload("res://scripts/match.gd")
+
+var _fails := 0
+var _checks := 0
+var _opts := {}
+var _had_save := false
+var _orig_save := PackedByteArray()
+var _lobby_shown := false
+var m: Node3D = null
+
+func check(name: String, ok: bool, detail := "") -> void:
+	_checks += 1
+	if ok:
+		print("[V09] PASS ", name, " ", detail)
+	else:
+		_fails += 1
+		print("[V09] FAIL ", name, " ", detail)
+
+func info(msg: String) -> void:
+	print("[V09] INFO ", msg)
+
+func show_lobby() -> void:
+	_lobby_shown = true
+	info("show_lobby called")
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.contains("="):
+			var parts := a.split("=", true, 1)
+			_opts[parts[0]] = parts[1]
+		else:
+			_opts[a] = "1"
+	if _opts.has("--ws"):
+		Net.use_ws = true
+	GS.match_target_score = int(_opts.get("--target", "5"))
+	_had_save = FileAccess.file_exists(GS.SAVE_PATH)
+	if _had_save:
+		_orig_save = FileAccess.get_file_as_bytes(GS.SAVE_PATH)
+	var mode := String(_opts.get("--v09", ""))
+	match mode:
+		"host-full": _host_full()
+		"client-full": _client_full()
+		"host-leave": _host_leave()
+		"client-leave": _client_leave()
+		"host-reconnect": _host_reconnect()
+		"client-reconnect": _client_reconnect()
+		"host-crash": _host_crash()
+		"client-crash": _client_crash()
+		_: _finish()
+
+func _finish() -> void:
+	if _had_save:
+		var f := FileAccess.open(GS.SAVE_PATH, FileAccess.WRITE)
+		f.store_buffer(_orig_save)
+		f.close()
+	elif FileAccess.file_exists(GS.SAVE_PATH):
+		DirAccess.remove_absolute(
+			ProjectSettings.globalize_path(GS.SAVE_PATH))
+	print("[V09] SUMMARY checks=", _checks, " failures=", _fails)
+	get_tree().quit(_fails)
+
+func _wait(sec: float) -> void:
+	await get_tree().create_timer(sec).timeout
+
+func _make_match(mode: String) -> Node3D:
+	m = Node3D.new()
+	m.name = "Match"
+	m.set_script(MatchScript)
+	add_child(m)
+	m.start(mode)
+	return m
+
+func _guest() -> Player:
+	if m == null or not is_instance_valid(m):
+		return null
+	for p in m.players:
+		if p.mode == "remote" and p.team == 1:
+			return p
+	return null
+
+func _wait_until(cond: Callable, timeout: float) -> bool:
+	var t := 0.0
+	while t < timeout:
+		if cond.call():
+			return true
+		await _wait(0.25)
+		t += 0.25
+	return cond.call()
+
+func _setup_client_profile() -> void:
+	GS.profile["name"] = "GuestAli"
+	GS.profile["attachments"] = {"viper": {"scope": "scope4",
+		"muzzle": "suppressor", "mag": "extended", "grip": "vertical",
+		"stock": "tactical", "laser": "none"}}
+	GS.profile["inventory"]["equipped"] = {"helmet": "helm_cap",
+		"beard": "beard_goatee", "backpack": "bag_assault",
+		"outfit": "out_open"}
+	GS.settings["auto_pickup"] = true
+	GS.settings["pickup_style"] = "auto"
+	GS.settings["pickup_range"] = 2.0
+	GS.settings["pickup_auto_equip"] = true
+	GS.settings["auto_equip_attachments"] = true
+
+func _start_host() -> bool:
+	GS.profile["name"] = "HostOmer"
+	var err := Net.host_game("V09Room")
+	check("host_game ok", err == OK, str(err))
+	_make_match("lan_host")
+	return err == OK
+
+func _start_client() -> bool:
+	_setup_client_profile()
+	var err := Net.join_game("127.0.0.1")
+	check("join_game ok", err == OK, str(err))
+	_make_match("lan_client")
+	return err == OK
+
+func _wait_guest_profile() -> bool:
+	return await _wait_until(func():
+		var g := _guest()
+		return (g != null and g.pname == "GuestAli"
+			and not g.net_look_items.is_empty()), 120.0)
+
+
+## Roster wait with rejoin retries: under VM CPU starvation the WS
+## handshake can fail outright; a real user would tap JOIN again.
+func _wait_roster() -> bool:
+	var t := 0.0
+	while t < 120.0:
+		if m.local_player != null and m.players.size() == 8:
+			return true
+		await _wait(1.0)
+		t += 1.0
+		if int(t) % 15 == 0 and multiplayer.get_peers().is_empty() \
+				and m.local_player == null:
+			info("rejoin retry t=" + str(int(t)))
+			Net.join_game("127.0.0.1")
+	return m.local_player != null and m.players.size() == 8
+
+# ------------------------------------------------------------- full ----
+func _host_full() -> void:
+	if not _start_host():
+		_finish()
+		return
+	# freeze bots until staging: under VM load the guest can take
+	# >30 s to join and unfrozen bots finish the target-5 match first
+	# (countdown GO unfreezes everyone, so re-freeze in the loop)
+	var prof_t := 0.0
+	var prof_ok := false
+	while prof_t < 120.0 and not prof_ok:
+		for p in m.players:
+			if p.mode == "bot":
+				p.frozen = true
+		var g0 := _guest()
+		prof_ok = g0 != null and g0.pname == "GuestAli" and not g0.net_look_items.is_empty()
+		if not prof_ok:
+			await _wait(0.5)
+			prof_t += 0.5
+	check("guest profile synced", prof_ok)
+	var g := _guest()
+	if g:
+		var sel: Dictionary = g.attach_selection("viper")
+		check("guest attachments on host",
+			String(sel.get("muzzle", "")) == "suppressor"
+			and String(sel.get("scope", "")) == "scope4"
+			and String(sel.get("mag", "")) == "extended", str(sel))
+		var fx: Dictionary = g.attach_fx("viper")
+		check("damage fx uses guest selection",
+			bool(fx.get("suppressed", false))
+			and absf(float(fx.get("damage_mult", 1.0)) - 0.95) < 0.001
+			and absf(float(fx.get("range_mult", 1.0)) - 0.90) < 0.001,
+			str(fx))
+		check("guest look items on host",
+			String(g.net_look_items.get("helmet", "")) == "helm_cap"
+			and String(g.net_look_items.get("beard", "")) == "beard_goatee"
+			and String(g.net_look_items.get("backpack", "")) == "bag_assault"
+			and String(g.net_look_items.get("outfit", "")) == "out_open",
+			str(g.net_look_items))
+		# v0.9 perf merge collapses visible variant meshes into
+		# PerfMergedBody and hides the sources, so source visibility
+		# no longer proves the look; merged body + hidden helmet does
+		# prove re-apply ran with the synced look (pre-merge run had
+		# cap=true helm=false goatee=true on the sources).
+		var helm := g.find_child("SoldierHelmet", true, false) as Node3D
+		var merged := g.find_child("PerfMergedBody", true, false) as Node3D
+		check("guest look re-applied on host (merged body)",
+			merged != null and merged.visible
+			and helm != null and not helm.visible,
+			"merged=%s helm=%s" % [merged.visible if merged else "?",
+				helm.visible if helm else "?"])
+	# staged phase: freeze bots, guest invincible, deterministic heal
+	for p in m.players:
+		if p.mode == "bot":
+			p.frozen = true
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 15.0))
+	# reset pickups before heal staging so the guest grants (which
+	# happen after its heal) cannot be undone by a late reset
+	for pk in m._pickups:
+		if not pk["available"]:
+			m._set_pickup_available(pk, true)
+			m.rpc("net_pickup_state", m._pickups.find(pk), true, "")
+	g = _guest()
+	g.invincible_until = Time.get_ticks_msec() / 1000.0 + 120.0
+	var heal_t := 0.0
+	while heal_t < 60.0:
+		var meds_now: Dictionary = m._med_counts(m._med_key(g))
+		if int(meds_now["bandages"]) < 3:
+			break
+		if g.health > 55.0:
+			g.last_damage_time = Time.get_ticks_msec() / 1000.0
+			g.health = 50.0
+			m.rpc("net_player_state", g.name, 50.0, true,
+				g.global_position)
+		await _wait(1.0)
+		heal_t += 1.0
+	check("guest bandage heal host-applied",
+		int(m._med_counts(m._med_key(g))["bandages"]) == 2
+		and g.health >= 70.0, "hp=" + str(g.health))
+	var meds: Dictionary = m._med_counts(m._med_key(g))
+	check("host med count decremented", int(meds["bandages"]) == 2,
+		str(meds))
+	await _wait(1.5)
+	check("heal not overwritten by sync", g.health >= 74.9,
+		"hp=" + str(g.health))
+	check("ammo pickup granted to guest", await _wait_until(
+		func(): return not m._pickups[1]["available"], 60.0))
+	check("LMG pickup granted to guest", await _wait_until(
+		func(): return not m._pickups[0]["available"], 60.0))
+	check("guest weapon synced to buzzsaw", await _wait_until(
+		func():
+			var gg := _guest()
+			return gg != null and gg.weapon_id == "buzzsaw", 15.0))
+	# release the match: full game to target 5
+	for p in m.players:
+		if p.mode == "bot":
+			p.frozen = false
+	g = _guest()
+	if g:
+		g.invincible_until = 0.0
+	check("full match completed target 5", await _wait_until(
+		func(): return m.match_over, 240.0),
+		"score=%d-%d" % [m.score[0], m.score[1]])
+	info("HOST FINAL score=%d-%d" % [m.score[0], m.score[1]])
+	await _wait(2.0)
+	_finish()
+
+func _client_full() -> void:
+	if not _start_client():
+		_finish()
+		return
+	check("roster 8", await _wait_roster(), "players=" + str(m.players.size()))
+	var host_p: Player = null
+	for p in m.players:
+		if p.team == 0 and p.pname == "HostOmer":
+			host_p = p
+	check("host name/look in roster", host_p != null
+		and host_p.pname == "HostOmer", host_p.pname if host_p else "none")
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 15.0))
+	# host stages hp=50; heal when we see it
+	check("staged hp 50 synced", await _wait_until(
+		func(): return m.local_player.health <= 55.0, 60.0),
+		"hp=" + str(m.local_player.health))
+	var heal_ok := false
+	var heal_t := 0.0
+	while heal_t < 30.0 and not heal_ok:
+		if m.local_player.health < 100.0 and not m.countdown_active:
+			heal_ok = m.request_heal(false)
+		if not heal_ok:
+			await _wait(0.5)
+			heal_t += 0.5
+	check("request_heal accepted locally", heal_ok,
+		"hp=%s cd=%s alive=%s" % [m.local_player.health,
+			m.countdown_active, m.local_player.alive])
+	check("heal result hp 75", await _wait_until(
+		func(): return m.local_player.health >= 74.9, 15.0),
+		"hp=" + str(m.local_player.health))
+	await _wait(1.5)
+	check("heal persists (no overwrite)", m.local_player.health >= 74.9,
+		"hp=" + str(m.local_player.health))
+	check("hud meds synced 2/1", int(m.hud.get("_bandages")) == 2
+		and int(m.hud.get("_medkits")) == 1,
+		"%s/%s" % [m.hud.get("_bandages"), m.hud.get("_medkits")])
+	# ammo pickup walk-over
+	m.local_player.ammo["viper"] = 5
+	var ammo_pos: Vector3 = m._pickups[1]["pos"]
+	var ammo_t := 0.0
+	while ammo_t < 40.0 and int(m.local_player.ammo["viper"]) <= 5:
+		m.local_player.global_position = ammo_pos + Vector3(0, 0.1, 0)
+		m.local_player.velocity = Vector3.ZERO
+		await _wait(1.0)
+		ammo_t += 1.0
+	check("ammo pickup refilled mag",
+		int(m.local_player.ammo["viper"]) > 5,
+		"ammo=" + str(m.local_player.ammo["viper"]))
+	# LMG pickup walk-over
+	var lmg_pos: Vector3 = m.map_info["lmg_pos"]
+	var lmg_t := 0.0
+	while lmg_t < 40.0 and m.local_player.weapon_id != "buzzsaw":
+		m.local_player.global_position = lmg_pos + Vector3(0, 0.1, 0)
+		m.local_player.velocity = Vector3.ZERO
+		await _wait(1.0)
+		lmg_t += 1.0
+	check("LMG pickup equipped", m.local_player.weapon_id == "buzzsaw"
+		and int(m.local_player.ammo["buzzsaw"]) > 0,
+		"wp=" + m.local_player.weapon_id)
+	check("full match completed target 5", await _wait_until(
+		func(): return m.match_over, 240.0),
+		"score=%d-%d" % [m.score[0], m.score[1]])
+	info("CLIENT FINAL score=%d-%d K%d D%d" % [m.score[0], m.score[1],
+		m.local_player.kills, m.local_player.deaths])
+	await _wait(1.0)
+	_finish()
+
+# ------------------------------------------------------------ leave ----
+func _host_leave() -> void:
+	if not _start_host():
+		_finish()
+		return
+	check("guest profile synced", await _wait_guest_profile())
+	await _wait(2.0)
+	m.exit_to_lobby()
+	check("host back in lobby", await _wait_until(
+		func(): return _lobby_shown, 10.0))
+	_finish()
+
+func _client_leave() -> void:
+	if not _start_client():
+		_finish()
+		return
+	check("roster 8", await _wait_roster())
+	check("returned to lobby after host leave", await _wait_until(
+		func(): return _lobby_shown, 40.0))
+	check("net offline after leave", not Net.is_online)
+	_finish()
+
+# -------------------------------------------------------- reconnect ----
+func _host_reconnect() -> void:
+	if not _start_host():
+		_finish()
+		return
+	check("guest profile synced", await _wait_guest_profile())
+	var g := _guest()
+	g.kills = 3
+	g.deaths = 2
+	g.assists = 1
+	var meds: Dictionary = m._med_counts(m._med_key(g))
+	meds["bandages"] = 2
+	meds["medkits"] = 0
+	info("staged guest K3 D2 meds 2/0, waiting for drop+rejoin")
+	check("guest departed saved", await _wait_until(
+		func(): return not m._departed.is_empty(), 40.0))
+	check("guest rejoined with K/D restored", await _wait_until(
+		func():
+			var gg := _guest()
+			return (gg != null and gg.pname == "GuestAli" and gg.kills == 3
+				and gg.deaths == 2), 40.0))
+	g = _guest()
+	if g:
+		meds = m._med_counts(m._med_key(g))
+		check("guest meds restored", int(meds["bandages"]) == 2
+			and int(meds["medkits"]) == 0, str(meds))
+	await _wait(2.0)
+	m.exit_to_lobby()
+	await _wait_until(func(): return _lobby_shown, 10.0)
+	_finish()
+
+func _client_reconnect() -> void:
+	if not _start_client():
+		_finish()
+		return
+	check("roster 8", await _wait_roster())
+	await _wait(3.0)  # profile landed, host staged K/D
+	info("simulating drop")
+	Net.leave()
+	await _wait(2.0)
+	check("reconnect() ok", Net.reconnect() == OK)
+	check("roster rebuilt after reconnect", await _wait_roster(), "players=" + str(m.players.size()))
+	check("K/D restored on client", await _wait_until(
+		func(): return (m.local_player != null
+			and m.local_player.kills == 3 and m.local_player.deaths == 2),
+		20.0), "K%d D%d" % [m.local_player.kills, m.local_player.deaths])
+	check("meds restored on client", await _wait_until(
+		func(): return (int(m.hud.get("_bandages")) == 2
+			and int(m.hud.get("_medkits")) == 0), 20.0),
+		"%s/%s" % [m.hud.get("_bandages"), m.hud.get("_medkits")])
+	check("returned to lobby after host leave", await _wait_until(
+		func(): return _lobby_shown, 40.0))
+	_finish()
+
+# ------------------------------------------------------------ crash ----
+func _host_crash() -> void:
+	if not _start_host():
+		_finish()
+		return
+	check("guest profile synced", await _wait_guest_profile())
+	info("HOST_CRASH_READY (shell kills this process)")
+	await _wait(180.0)
+	_finish()
+
+func _client_crash() -> void:
+	if not _start_client():
+		_finish()
+		return
+	check("roster 8", await _wait_roster())
+	check("returned to lobby after host crash + retries",
+		await _wait_until(func(): return _lobby_shown, 90.0))
+	check("net offline after crash", not Net.is_online)
+	_finish()

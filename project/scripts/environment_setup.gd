@@ -149,16 +149,20 @@ func apply_settings() -> void:
 
     var vp := get_viewport()
     # tier: [render_scale, shadow_atlas, shadow_distance, glow, fog_density,
-    #        sky_radiance, ambient_energy, sun_energy]
+    #        sky_radiance, ambient_energy, sun_energy, shadow_blur, split_1]
+    # v0.9.0: Balanced glow off (bloom mip passes; HD+ keep it),
+    # shadow distance 58->45 m (far-spawn casters culled
+    # from the shadow pass; warehouse/containers still shadowed from
+    # either spawn) and split_1 widened so cascade 1 is not a 7 m sliver.
     # v0.6.0: fog raised on every tier - PUBG-style aerial perspective so
     # the backdrop skyline/hills sit in haze instead of reading as flat
     # cut-outs; far end of the 72 m arena gets only a light veil.
     var cfg: Array = [
-        [0.65, 1024, 40.0, false, 0.0030, Sky.RADIANCE_SIZE_64, 0.27, 1.20, 1.2],
-        [0.85, 2048, 58.0, true, 0.0021, Sky.RADIANCE_SIZE_128, 0.30, 1.28, 1.9],
-        [1.00, 4096, 80.0, true, 0.0017, Sky.RADIANCE_SIZE_256, 0.32, 1.36, 2.3],
-        [1.00, 4096, 100.0, true, 0.0014, Sky.RADIANCE_SIZE_512, 0.34, 1.43, 2.7],
-        [1.00, 8192, 120.0, true, 0.0012, Sky.RADIANCE_SIZE_512, 0.35, 1.49, 3.1],
+        [0.65, 1024, 40.0, false, 0.0030, Sky.RADIANCE_SIZE_64, 0.27, 1.20, 1.2, 0.25],
+        [0.85, 2048, 45.0, false, 0.0021, Sky.RADIANCE_SIZE_128, 0.30, 1.28, 1.9, 0.22],
+        [1.00, 4096, 80.0, true, 0.0017, Sky.RADIANCE_SIZE_256, 0.32, 1.36, 2.3, 0.15],
+        [1.00, 4096, 100.0, true, 0.0014, Sky.RADIANCE_SIZE_512, 0.34, 1.43, 2.7, 0.12],
+        [1.00, 8192, 120.0, true, 0.0012, Sky.RADIANCE_SIZE_512, 0.35, 1.49, 3.1, 0.12],
     ][ti]
 
     if vp:
@@ -201,9 +205,15 @@ func apply_settings() -> void:
     # Shadows: Smooth forces them off (biggest single mobile saving);
     # the explicit shadows toggle can also turn them off on any tier.
     sun.shadow_enabled = ti > 0 and bool(s.get("shadows", true))
+    # v0.9.0: Balanced single orthogonal cascade - casters drawn once
+    # (2-split redraws everything crossing the split boundary)
     sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if ti >= 3 \
-        else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+        else (DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if ti >= 2
+            else DirectionalLight3D.SHADOW_ORTHOGONAL)
+    # v0.9.0: blended splits redraw casters in the overlap band
+    sun.directional_shadow_blend_splits = ti >= 2
     sun.directional_shadow_max_distance = cfg[2]
+    sun.directional_shadow_split_1 = cfg[9]
     sun.light_energy = cfg[7]
     sun.shadow_blur = cfg[8]
     RenderingServer.directional_shadow_atlas_set_size(int(cfg[1]), false)

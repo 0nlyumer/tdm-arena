@@ -15,6 +15,8 @@ var _score_b: Label
 var _compass: Control
 var _team_rows: VBoxContainer
 var _team_row_data := []
+var _team_panel_sb: StyleBoxFlat
+var _team_bar_bg_sb: StyleBoxFlat
 var _team_refresh_t := 0.0
 var _grenade_badge: Label
 var _last_shot_seen := {}
@@ -41,8 +43,9 @@ var _bag_label: Label
 var _fire_held := false
 var _peek_fire_held := false
 var _last_buzz_ammo := 0  # pick-up auto-equip edge detect
-# HUD-side backpack state (meds). HOOK: proper server-validated healing in
-# LAN needs a match.gd RPC; offline/host this writes player.health directly.
+# HUD-side backpack counts (display only). Healing itself is match.gd
+# request_heal(): host-validated in LAN (v0.9.0), so health is never
+# written here and the host sync cannot overwrite a guest heal.
 var _bandages := 3
 var _medkits := 1
 var _heal_cooldown := 0.0
@@ -91,12 +94,220 @@ func _label(text: String, ax: float, ay: float, font := 20, color := Color.WHITE
 	l.horizontal_alignment = align
 	l.add_theme_font_size_override("font_size", font)
 	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
-	l.add_theme_constant_override("shadow_offset_x", 1)
-	l.add_theme_constant_override("shadow_offset_y", 1)
+	# v0.9.0: no font shadow by default (each shadow is a canvas draw);
+	# key readouts re-add it explicitly in build()
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(l)
 	return l
+
+
+
+# v0.9.0: compass strip pre-rendered once (ticks/cardinals/degrees for
+# 360 deg) and scrolled as one texture region; only bg + strip +
+# gunfire markers + caret draw per frame (~5 draws vs ~20). Heading /
+# marker behaviour identical to UiKit.CompassStrip.
+class FastCompass:
+	extends Control
+	var heading := 0.0
+	var target_heading := 0.0
+	var _markers: Array = []
+	const SPAN := 130.0
+	const CARDINALS := {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SW", 270: "W", 315: "NW"}
+	static var _strip_tex: Texture2D
+	static var _strip_ppd := 0.0
+
+	func _ready() -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+		if _strip_tex == null:
+			_render_strip()
+
+	func _render_strip() -> void:
+		# 5 px/degree, 44 px tall, rendered in a SubViewport once
+		_strip_ppd = 5.0
+		var vp := SubViewport.new()
+		vp.size = Vector2i(1800, 44)
+		vp.transparent_bg = true
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(vp)
+		var painter := StripPainter.new()
+		painter.size = Vector2(1800, 44)
+		vp.add_child(painter)
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		if is_instance_valid(vp):
+			_strip_tex = ImageTexture.create_from_image(vp.get_texture().get_image())
+			vp.queue_free()
+			queue_redraw()
+
+	class StripPainter:
+		extends Control
+		func _draw() -> void:
+			var font := get_theme_default_font()
+			for deg in range(0, 360, 5):
+				var x := float(deg) * 5.0
+				var tick_h := 6.0
+				if deg % 45 == 0:
+					tick_h = 13.0
+				elif deg % 15 == 0:
+					tick_h = 10.0
+				draw_line(Vector2(x, 44), Vector2(x, 44 - tick_h), Color(1, 1, 1, 0.75), 1.5)
+				if CARDINALS.has(deg):
+					var txt: String = CARDINALS[deg]
+					var fs := 21 if txt.length() == 1 else 15
+					var col := Color(1.0, 0.42, 0.28) if deg == 0 else Color(1, 1, 1, 0.95)
+					var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+					draw_string(font, Vector2(x - tw / 2.0, 21.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+				elif deg % 15 == 0:
+					var txt := str(deg)
+					var tw2 := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+					draw_string(font, Vector2(x - tw2 / 2.0, 17.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, 0.70))
+
+	func add_gunfire(bearing: float) -> void:
+		for m in _markers:
+			if absf(wrapf(bearing - float(m["bearing"]), -180.0, 180.0)) < 7.0:
+				m["bearing"] = bearing
+				m["age"] = 0.0
+				queue_redraw()
+				return
+		_markers.append({"bearing": fposmod(bearing, 360.0), "age": 0.0})
+		while _markers.size() > 8:
+			_markers.pop_front()
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		var diff := wrapf(target_heading - heading, -180.0, 180.0)
+		var dirty := absf(diff) > 0.02
+		if dirty:
+			heading = fposmod(heading + diff * minf(1.0, delta * 16.0), 360.0)
+		for i in range(_markers.size() - 1, -1, -1):
+			_markers[i]["age"] = float(_markers[i]["age"]) + delta
+			dirty = true
+			if float(_markers[i]["age"]) > 1.4:
+				_markers.remove_at(i)
+		if dirty:
+			queue_redraw()
+
+	func _draw() -> void:
+		if size.x < 40.0:
+			return
+		var cx := size.x / 2.0
+		var ppd := size.x / SPAN
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.05, 0.07, 0.38))
+		if _strip_tex:
+			# source region: heading-SPAN/2 .. heading+SPAN/2 (wrap in 2 draws)
+			var src_w := SPAN * _strip_ppd
+			var src_x := fposmod((heading - SPAN / 2.0) * _strip_ppd, 1800.0)
+			var first_w := minf(src_w, 1800.0 - src_x)
+			var dst_first_w := first_w / _strip_ppd * ppd
+			draw_texture_rect_region(_strip_tex,
+				Rect2(0, 0, dst_first_w, size.y),
+				Rect2(src_x, 0, first_w, 44))
+			if first_w < src_w:
+				draw_texture_rect_region(_strip_tex,
+					Rect2(dst_first_w, 0, size.x - dst_first_w, size.y),
+					Rect2(0, 0, src_w - first_w, 44))
+		draw_line(Vector2(0, size.y - 1), Vector2(size.x, size.y - 1), Color(1, 1, 1, 0.28), 1.0)
+		for m in _markers:
+			var age := float(m["age"])
+			var alpha := clampf(1.0 - age / 1.4, 0.0, 1.0)
+			var d2 := wrapf(float(m["bearing"]) - heading, -180.0, 180.0)
+			var clamped := clampf(d2, -SPAN / 2.0 + 3.0, SPAN / 2.0 - 3.0)
+			if absf(d2) > SPAN / 2.0:
+				alpha *= 0.45
+			var mx := cx + clamped * ppd
+			var mc := Color(1.0, 0.45, 0.15, alpha)
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(mx - 7, 0), Vector2(mx + 7, 0), Vector2(mx, 12)]), mc)
+			draw_line(Vector2(mx, 12), Vector2(mx, size.y - 4), mc, 2.0)
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(cx - 6, 0), Vector2(cx + 6, 0), Vector2(cx, 9)]), Color(0.98, 0.55, 0.15, 0.95))
+		draw_line(Vector2(cx, 9), Vector2(cx, size.y), Color(0.98, 0.55, 0.15, 0.55), 1.0)
+
+# v0.9.0 canvas draw calls: HudIcon controls draw 3-9 primitives each
+# (~17 buttons + 7 weapon slots = ~50 canvas draws). Rasterize each
+# icon id once into a cached texture and swap the vector control for a
+# TextureRect (1 draw); pressed-state amber becomes a modulate.
+static var _icon_tex_cache := {}
+
+func _rasterize_icons() -> void:
+	var targets: Array = []  # [icon_control, button]
+	var roots: Array = []
+	for id in _elements:
+		roots.append(_elements[id])
+	for wid in _weapon_buttons:
+		roots.append(_weapon_buttons[wid])
+	for r in roots:
+		for c in (r as Node).get_children():
+			if c is Control and c.get("icon_id") != null:
+				targets.append([c, r if r is Button else null])
+	if targets.is_empty():
+		return
+	# render missing icon ids
+	var missing := {}
+	for t in targets:
+		var iid := String((t[0] as Control).get("icon_id"))
+		if not _icon_tex_cache.has(iid):
+			missing[iid] = true
+	if not missing.is_empty():
+		# one atlas render (4 cols x 192px tiles), sliced per icon id
+		var ids: Array = missing.keys()
+		var cols := 4
+		var rows := int(ceil(ids.size() / float(cols)))
+		var vp := SubViewport.new()
+		vp.size = Vector2i(cols * 192, rows * 192)
+		vp.transparent_bg = true
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(vp)  # root is busy during match setup; hud works
+		for i in range(ids.size()):
+			var ic := UiKit.make_icon(ids[i])
+			ic.size = Vector2(192, 192)
+			ic.position = Vector2((i % cols) * 192, int(i / cols) * 192)
+			vp.add_child(ic)
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		if not is_instance_valid(vp):
+			return
+		var atlas := ImageTexture.create_from_image(vp.get_texture().get_image())
+		for i in range(ids.size()):
+			var at := AtlasTexture.new()
+			at.atlas = atlas
+			at.region = Rect2((i % cols) * 192, int(i / cols) * 192, 192, 192)
+			_icon_tex_cache[ids[i]] = at
+		vp.queue_free()
+		if not is_inside_tree():
+			return
+	for t in targets:
+		var icon: Control = t[0]
+		if not is_instance_valid(icon) or not icon.is_inside_tree():
+			continue
+		var iid := String(icon.get("icon_id"))
+		if not _icon_tex_cache.has(iid):
+			continue
+		var tr := TextureRect.new()
+		tr.texture = _icon_tex_cache[iid]
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		# weapon-slot icons sit in a short wide rect, not full button
+		if icon.anchor_right == 1.0 and icon.offset_bottom <= 26.0 and icon.offset_top == 0.0:
+			tr.anchor_right = 1.0
+			tr.offset_left = icon.offset_left
+			tr.offset_right = icon.offset_right
+			tr.offset_top = icon.offset_top
+			tr.offset_bottom = icon.offset_bottom
+		icon.get_parent().add_child(tr)
+		icon.visible = false
+		var b: Button = t[1]
+		if b:
+			var set_col := func() -> void:
+				if is_instance_valid(tr) and is_instance_valid(b):
+					var active := b.is_pressed() or b.button_pressed \
+						or bool(b.get_meta("hud_active", false))
+					tr.modulate = Color(1.0, 0.82, 0.45) if active else Color.WHITE
+			b.button_down.connect(set_col)
+			b.button_up.connect(set_col)
+			b.toggled.connect(func(_on): set_col.call())
 
 # Position/size/opacity every registered element from the saved layout.
 func _apply_layout() -> void:
@@ -191,7 +402,7 @@ func build(p_match: Node) -> void:
 		_scope.add_child(c)
 
 	# top centre: compass strip (degrees/cardinals/ticks/gunfire) + score
-	_compass = UiKit.CompassStrip.new()
+	_compass = FastCompass.new()  # v0.9.0 pre-rendered strip
 	_compass.anchor_left = 0.5
 	_compass.anchor_right = 0.5
 	_compass.offset_left = -300
@@ -347,8 +558,12 @@ func build(p_match: Node) -> void:
 	health_group.add_child(_health_label)
 
 	# weapon name/ammo (fixed) + slot row group (layout element)
-	_weapon_label = _label("", 0.5, 0.925, 19, Color(1, 0.9, 0.5))
-	_ammo_label = _label("", 0.625, 0.925, 26, Color.WHITE)
+	_weapon_label = _label("", 0.47, 0.900, 19, Color(1, 0.9, 0.5))
+	_ammo_label = _label("", 0.615, 0.898, 26, Color.WHITE)
+	for kl in [_weapon_label, _ammo_label]:
+		kl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+		kl.add_theme_constant_override("shadow_offset_x", 1)
+		kl.add_theme_constant_override("shadow_offset_y", 1)
 	var weapons_group := Control.new()
 	add_child(weapons_group)
 	_elements["weapons"] = weapons_group
@@ -479,6 +694,7 @@ func build(p_match: Node) -> void:
 	UiKit.button(vb, "BACK TO LOBBY", 24, UiKit.ACCENT).pressed.connect(func(): match_ref.exit_to_lobby())
 
 	_apply_layout()
+	_rasterize_icons()
 	_built = true
 	set_health(100)
 	set_weapon()
@@ -534,14 +750,18 @@ func _refresh_team_list() -> void:
 	for pl in match_ref.players:
 		if pl.team == match_ref.local_team:
 			mates.append(pl)
+	if _team_panel_sb == null:
+		_team_panel_sb = UiKit.style(Color(0.04, 0.06, 0.08, 0.45), 5, Color(1, 1, 1, 0.18), 1)
+		_team_panel_sb.content_margin_left = 8
+		_team_panel_sb.content_margin_right = 8
+		_team_panel_sb.content_margin_top = 3
+		_team_panel_sb.content_margin_bottom = 3
+		_team_bar_bg_sb = StyleBoxFlat.new()
+		_team_bar_bg_sb.bg_color = Color(0, 0, 0, 0.6)
+		_team_bar_bg_sb.set_corner_radius_all(4)
 	while _team_row_data.size() < mates.size():
 		var panel := PanelContainer.new()
-		var psb := UiKit.style(Color(0.04, 0.06, 0.08, 0.45), 5, Color(1, 1, 1, 0.18), 1)
-		psb.content_margin_left = 8
-		psb.content_margin_right = 8
-		psb.content_margin_top = 3
-		psb.content_margin_bottom = 3
-		panel.add_theme_stylebox_override("panel", psb)
+		panel.add_theme_stylebox_override("panel", _team_panel_sb)
 		panel.custom_minimum_size = Vector2(252, 30)
 		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_team_rows.add_child(panel)
@@ -565,13 +785,10 @@ func _refresh_team_list() -> void:
 		bar.show_percentage = false
 		bar.custom_minimum_size = Vector2(74, 9)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var bbg := StyleBoxFlat.new()
-		bbg.bg_color = Color(0, 0, 0, 0.6)
-		bbg.set_corner_radius_all(4)
 		var bfill := StyleBoxFlat.new()
 		bfill.bg_color = Color(0.45, 0.95, 0.55)
 		bfill.set_corner_radius_all(4)
-		bar.add_theme_stylebox_override("background", bbg)
+		bar.add_theme_stylebox_override("background", _team_bar_bg_sb)
 		bar.add_theme_stylebox_override("fill", bfill)
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(bar)
@@ -699,19 +916,34 @@ func _use_med(full: bool) -> void:
 	var p: Player = match_ref.local_player
 	if not p.alive or _heal_cooldown > 0.0 or p.health >= 100.0:
 		return
+	if (full and _medkits <= 0) or (not full and _bandages <= 0):
+		return
+	# match/host validates + applies; LAN guest is optimistic here and
+	# refunded via refund_med() if the host rejects (count/cooldown).
+	if match_ref.has_method("request_heal") and not match_ref.request_heal(full):
+		return
 	if full:
-		if _medkits <= 0:
-			return
 		_medkits -= 1
-		p.health = 100.0
 	else:
-		if _bandages <= 0:
-			return
 		_bandages -= 1
-		p.health = minf(100.0, p.health + 25.0)
 	_heal_cooldown = 1.0
 	set_health(p.health)
 	_refresh_bag()
+
+## Host med-count sync (join/reconnect restore + heal results).
+func set_meds(bandages: int, medkits: int) -> void:
+	_bandages = maxi(0, bandages)
+	_medkits = maxi(0, medkits)
+	if _bag_panel and _bag_panel.visible:
+		_refresh_bag()
+
+func refund_med(full: bool) -> void:
+	if full:
+		_medkits += 1
+	else:
+		_bandages += 1
+	if _bag_panel and _bag_panel.visible:
+		_refresh_bag()
 
 # -------------------------------------------------------------- process ----
 func _process(delta: float) -> void:

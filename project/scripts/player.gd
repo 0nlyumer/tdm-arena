@@ -56,6 +56,15 @@ var _last_shot_at := -99.0  # AUDIBLE shot stamp: minimap/compass gunfire
 var _last_trigger_at := -99.0  # every trigger pull (burst/anim logic)
 var _attach_fx := {}  # cached Weapons.attachment_effects for weapon_id
 var _match_attach := {}  # wid -> selection override (LMG pickup fitted set)
+# LAN sync (v0.9.0): a guest's own choices, host-validated by match.gd.
+# net_attach = wid -> {slot: option}; net_look_items = category -> item
+# id (CharacterLook); net_token = hashed device/profile id (reconnect).
+var net_attach := {}
+var net_look_items := {}
+var net_token := ""
+var _model_inst: Node3D = null
+var _look_variant := "woodland"
+var _look_accent := Color(0.35, 0.4, 0.3)
 var _bloom := 0.0
 var _trigger_was_down := false
 var _kick_visual := 0.0
@@ -313,6 +322,9 @@ func _prepare_model(inst: Node3D) -> void:
     # a muted accent on pads/band so soldiers read military, not cartoon)
     var variant := "woodland" if team == 0 else "desert"
     var accent := Color(0.30, 0.38, 0.45) if team == 0 else Color(0.45, 0.32, 0.24)
+    _model_inst = inst
+    _look_variant = variant
+    _look_accent = accent
     _flash_mats.clear()
     for m in CharacterLook.apply(inst, variant, accent):
         _flash_mats.append(m)
@@ -362,17 +374,44 @@ func _find_anim(n: Node) -> AnimationPlayer:
 
 # ---------------- attachments (v0.8.0 in-match) ----------------
 ## Equipped selection for a gun: match override (picked-up LMG fitted
-## set) wins, else the local human's armory profile; bots/remote
-## puppets run the fitted-optic default (no profile on this device).
+## set) wins; the local human reads its own armory profile; a LAN
+## remote uses the selection its owner synced (net_attach, validated
+## by the host) so host damage/range/sound use the GUEST's choices —
+## never the host's profile. Bots run the fitted-optic default.
 func attach_selection(wid: String) -> Dictionary:
     if _match_attach.has(wid):
         return (_match_attach[wid] as Dictionary).duplicate()
-    if mode != "human":
-        return {}
-    var sel := {}
-    for slot in ["scope", "grip", "mag", "muzzle", "stock", "laser"]:
-        sel[slot] = GS.get_attachment(wid, slot)
-    return sel
+    if mode == "human":
+        var sel := {}
+        for slot in ["scope", "grip", "mag", "muzzle", "stock", "laser"]:
+            sel[slot] = GS.get_attachment(wid, slot)
+        return sel
+    if net_attach.has(wid):
+        return (net_attach[wid] as Dictionary).duplicate()
+    return {}
+
+## Apply a LAN guest's synced attachment selections (already sanitized
+## by match.gd) and rebuild the held gun so meshes match too.
+func set_net_attachments(attach: Dictionary) -> void:
+    net_attach = attach.duplicate(true)
+    refresh_attachments()
+
+## Apply a LAN guest's synced look items; re-runs CharacterLook.apply
+## on the existing model (gear holders/LifeRig are replaced cleanly).
+func set_net_look(items: Dictionary) -> void:
+    net_look_items = CharacterLook.sanitize_look_items(items)
+    if _model_inst and is_inside_tree():
+        _flash_mats.clear()
+        for m in CharacterLook.apply(_model_inst, _look_variant,
+                _look_accent, Color(0, 0, 0, 0), false,
+                CharacterLook.look_from_items(net_look_items)):
+            _flash_mats.append(m)
+        _life_rig = _model_inst.get_meta("life_rig", null)
+
+func set_pname(p_name: String) -> void:
+    pname = p_name
+    if _label:
+        _label.text = pname
 
 func attach_fx(wid := "") -> Dictionary:
     if wid == "" or wid == weapon_id:

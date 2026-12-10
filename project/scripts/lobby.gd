@@ -68,6 +68,7 @@ var _searching: Control
 var _searching_label: Label
 var _search_cancelled := false
 var _starting := false
+var _tutorial: Control
 
 const UiKit := preload("res://scripts/ui_kit.gd")
 const HudEditorScript := preload("res://scripts/hud_editor.gd")
@@ -135,7 +136,12 @@ func build(p_main: Node) -> void:
 	_build_login()
 	_build_loading()
 	_build_searching()
+	_build_credits()
+	_build_tutorial()
 	show_screen("lobby")
+	# First launch only: controls basics overlay (skip = seen, persisted).
+	if not bool(GS.settings.get("tutorial_seen", false)):
+		_tutorial.visible = true
 	_wire_clicks(self)
 	Sfx.start_lobby_music()
 
@@ -175,6 +181,8 @@ func show_screen(sname: String) -> void:
 		Net.stop_discovery()
 	match sname:
 		"lobby":
+			if _preview:
+				_preview.rotation.y = -0.6  # front 3/4 to lobby camera
 			_refresh_lobby_header()
 			_refresh_swatches()
 			if _preview:
@@ -184,6 +192,8 @@ func show_screen(sname: String) -> void:
 		"friends":
 			_refresh_friends()
 		"inventory":
+			if _inv_preview:
+				_inv_preview.rotation.y = -0.6
 			_refresh_inventory()
 			if _inv_preview:
 				_inv_preview.apply_equipment()
@@ -345,6 +355,12 @@ func _build_lobby() -> void:
 	var online_b := _mk_button(s, "ONLINE ROOM (CODE)", 18, Color(0.10, 0.28, 0.42, 0.92))
 	_place(online_b, 0.145, 0.732, 336, 44)
 	online_b.pressed.connect(func(): show_screen("offline"))
+	var howto_b := _mk_button(s, "HOW TO PLAY", 17, Color(0.05, 0.07, 0.10, 0.72))
+	_place(howto_b, 0.145, 0.812, 336, 42)
+	howto_b.pressed.connect(func(): _tutorial.visible = true)
+	var credits_b := _mk_button(s, "CREDITS", 16, Color(0.05, 0.07, 0.10, 0.72))
+	_place(credits_b, 0.888, 0.762, 170, 42)
+	credits_b.pressed.connect(func(): show_screen("credits"))
 
 	# ---- right column: friends panel + emote
 	var friends_panel := PanelContainer.new()
@@ -676,7 +692,9 @@ func _refresh_lobby_header() -> void:
 			var fn := _mk_label(row, String(fr.get("name", "")), 17)
 			fn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			fn.clip_text = true
-			_mk_label(row, "LAN", 13, Color(1, 1, 1, 0.5))
+			var lan_tag := _mk_label(row, "LAN", 13, Color(1, 1, 1, 0.5))
+			lan_tag.custom_minimum_size.x = 36
+			lan_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 func _refresh_mode_card() -> void:
 	var mode: Dictionary = MODES[_mode_idx]
@@ -1383,7 +1401,7 @@ func _build_armory() -> void:
 	# 3D gun preview
 	var container := SubViewportContainer.new()
 	container.stretch = true
-	container.custom_minimum_size = Vector2(0, 240)
+	container.custom_minimum_size = Vector2(0, 205)
 	right.add_child(container)
 	var vp := SubViewport.new()
 	vp.size = Vector2i(640, 240)
@@ -1421,6 +1439,8 @@ func _build_armory() -> void:
 
 func _select_armory(wid: String) -> void:
 	_armory_selected = wid
+	if _armory_gun_root:
+		_armory_gun_root.rotation.y = 0.0  # start at side profile
 	if _armory_detail == null:
 		return
 	for c in _armory_detail.get_children():
@@ -1433,7 +1453,7 @@ func _select_armory(wid: String) -> void:
 	if packed:
 		var inst: Node3D = packed.instantiate()
 		var aabb := _local_aabb(inst)
-		var s := 3.4 / maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z)) if aabb.size.length() > 0.01 else 0.3
+		var s := 4.4 / maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z)) if aabb.size.length() > 0.01 else 0.3
 		var offset := Node3D.new()
 		offset.position = -aabb.get_center()
 		offset.add_child(inst)
@@ -1965,7 +1985,7 @@ func _process(delta: float) -> void:
 	if _inv_preview and _screens.get("inventory") and _screens["inventory"].visible and idle:
 		_inv_preview.rotation.y += delta * 0.4
 	if _armory_gun_root and _screens.get("armory") and _screens["armory"].visible:
-		_armory_gun_root.rotation.y += delta * 0.8
+		_armory_gun_root.rotation.y += delta * 0.45
 	if _screens.get("offline") and _screens["offline"].visible:
 		_refresh_t -= delta
 		if _refresh_t <= 0.0:
@@ -1989,3 +2009,87 @@ func _process(delta: float) -> void:
 					var room_ip: String = ip
 					b.pressed.connect(func(): _join(room_ip))
 				_wire_clicks(self)
+
+
+# ------------------------------------------------- credits / tutorial ----
+# CC-BY attributions (full detail: project/CREDITS.md + asset MANIFESTs).
+const CREDITS_LINES := [
+	["TDM ARENA", "Original 4v4 team-deathmatch game. All code, map layout,\nnames, UI art, icon and sounds are original for this project.\nNot affiliated with PUBG / Krafton."],
+	["ENGINE", "Godot Engine 4.3 — MIT License (godotengine.org)"],
+	["SOLDIER MODEL — CC-BY 4.0", "BAMEN — \"FREE [Military Soldier] RIGGED\" (body + rig)"],
+	["MOTION CAPTURE — CC-BY 4.0", "Ian Mason / Sebastian Starke / Taku Komura — 100STYLE\nmocap clips used in the soldier animation set"],
+	["TACTICAL SUIT — CC-BY 4.0", "DanlyVostok — \"Military tactical suit\""],
+	["FIRST-PERSON ARMS / GUNS — CC-BY 4.0", "bumstrum (DJMaesen) FPS arms · Firewarden M4A1 ·\nRotuma MP5 · erhanmatur AWM · tris09 / ccransh Remington 870"],
+	["SHOTGUN — CC-BY", "Harry_L — shotgun world model"],
+	["SCAR-L — CC-BY 3.0", "AdamKokrito — SCAR-L world model"],
+	["CC0 ASSETS (no attribution required)", "Poly Haven + ambientCG PBR textures & props · Quaternius\nguns / characters · Kenney props · 3DAssets.dev props"],
+	["PROCEDURAL / ORIGINAL", "Camo, skin, map textures, all 73 sound effects, weapon\nattachments, character variants, icon & splash — generated\nfor this project (project/tools_src/)."],
+	["LICENSES", "CC-BY 4.0: creativecommons.org/licenses/by/4.0\nCC-BY 3.0: creativecommons.org/licenses/by/3.0\nFull list: CREDITS.md in the project repository."],
+]
+
+func _build_credits() -> void:
+	var vb := _panel_screen("credits", "CREDITS", 900, 640)
+	var body := _scroll(vb)
+	for entry in CREDITS_LINES:
+		_mk_label(body, String(entry[0]), 19, TEAL)
+		var l := _mk_label(body, String(entry[1]), 17, Color(1, 1, 1, 0.85))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+const TUTORIAL_ROWS := [
+	["MOVE", "Left joystick — push fully forward to sprint"],
+	["LOOK / AIM", "Drag right side of screen (gyro optional in Settings)"],
+	["FIRE", "Big bullet button, right side (left fire optional)"],
+	["ADS / SCOPE", "Scope button — tap or hold (Settings → Basic)"],
+	["PEEK", "Q / E buttons — lean around corners"],
+	["JUMP · CROUCH · PRONE", "Pose stack, right side"],
+	["RELOAD · GRENADE", "Buttons near fire — hold grenade to cook / aim arc"],
+	["WEAPONS", "Weapon slots bottom-right — pick your gun at the\nspawn rack; centre of the map holds the LMG-249"],
+	["GOAL", "First team to 40 kills wins. Respawn 2.5 s,\nspawn protection until you leave the hut / fire"],
+	["PC KEYS", "WASD move · mouse look · Shift sprint · Space jump\nC crouch · Z prone · Q/E peek · R reload · G grenade · 1-7 guns"],
+]
+
+func _build_tutorial() -> void:
+	_tutorial = Control.new()
+	_tutorial.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tutorial.visible = false
+	_tutorial.z_index = 80
+	add_child(_tutorial)
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.03, 0.05, 0.78)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tutorial.add_child(dim)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UiKit.style(PANEL, 16, TEAL))
+	_place(panel, 0.5, 0.5, 880, 620)
+	_tutorial.add_child(panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	panel.add_child(vb)
+	var t := _mk_label(vb, "HOW TO PLAY", 32, TEAL)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var body := _scroll(vb)
+	for row in TUTORIAL_ROWS:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 18)
+		body.add_child(h)
+		var a := _mk_label(h, String(row[0]), 18, ACCENT)
+		a.custom_minimum_size.x = 250
+		var b := _mk_label(h, String(row[1]), 18, Color.WHITE)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var btns := HBoxContainer.new()
+	btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	btns.add_theme_constant_override("separation", 16)
+	vb.add_child(btns)
+	var skip := _mk_button(btns, "SKIP", 20)
+	skip.custom_minimum_size = Vector2(200, 54)
+	skip.pressed.connect(_close_tutorial)
+	var go := _mk_button(btns, "GOT IT — PLAY", 20, ACCENT)
+	go.custom_minimum_size = Vector2(260, 54)
+	go.pressed.connect(_close_tutorial)
+
+func _close_tutorial() -> void:
+	_tutorial.visible = false
+	if not bool(GS.settings.get("tutorial_seen", false)):
+		GS.settings["tutorial_seen"] = true
+		GS.save()

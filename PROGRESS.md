@@ -249,3 +249,19 @@ names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code
   LAN meds heal RPC missing.
 - Verified import clean, sim FINAL 5-2. APK 107,684,413 v0.8.0 code 8
   sha256 3725d774...
+
+## v0.9.0 overnight round (11 Dec 2026)
+- Perf: discrepancy resolved (v0.6 map-only vs QA full match; characters
+  were 95 surfaces/player). Skinned/gear merge, GLB static merge, shadow
+  audit, HUD icon atlas + compass strip texture. Draws Balanced: overview
+  2222->833, lane 1374->606, spawn 1450->634, TPP 2209->770. Target <600
+  not fully met; prims still high — gun/body LOD next. Phone FPS unmeasured.
+- LAN completeness: meds heal RPC host-validated, guest attachments+look
+  sync (host damage with guest selection), held-weapon sync, host-leave
+  graceful, reconnect restores K/D+meds, GD-Sync code-ready behind key.
+  Tests host 14/14 client 12/12, full match 5-4 sync. ENet phone test pending.
+- Polish: 26 comparison screenshots Balanced+Ultra, visual bugs fixed
+  (spawn floor blue, rack dark, armory gun, back-facing preview, HUD overlap),
+  README rewritten, in-game credits, first-launch tutorial, app icon+splash.
+- Verified import clean, sim FINAL 3-5. APK 108,281,115 v0.9.0 code 9
+  sha256 e576d241...

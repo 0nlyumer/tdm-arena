@@ -1,6 +1,6 @@
 {
-  "versionCode": 8,
-  "versionName": "0.8.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v0.8.0/TDM-Arena.apk",
-  "notes": "v0.8.0: attachments in-match effects, walk-over pickups, profile accumulation, character variants (helmet/beard/outfit/backpack), QA audit 12 bugs fixed."
+  "versionCode": 9,
+  "versionName": "0.9.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v0.9.0/TDM-Arena.apk",
+  "notes": "v0.9.0: performance draw calls 2222->833 overview, LAN meds/attachments/look sync + reconnect, tutorial, credits, app icon/splash, README, visual bug fixes."
 }

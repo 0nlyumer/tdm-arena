@@ -35,6 +35,29 @@ var _go_hide_at := 0.0
 var _ping_t := 0.0           # LAN ping probe timer (WebSocket transport)
 var _gyro_smooth := Vector3.ZERO
 var _glint_t := 0.0  # scope-glint scan throttle (v0.7.0)
+# LAN completeness (v0.9.0): host-owned med counts per guest token,
+# departed-guest stats for reconnect restore, host-leave flow state.
+var _med_state := {}      # token -> {bandages, medkits, last_heal}
+var _departed := {}       # token -> {kills, deaths, ..., meds, at}
+var _host_left := false
+var _exiting := false
+var _net_msg: CanvasLayer = null
+var _net_weapon_sent := {}  # node name -> weapon last broadcast (host)
+var _local_weapon_sent := ""
+const MED_BANDAGE_HEAL := 25.0
+const MED_START_BANDAGES := 3
+const MED_START_MEDKITS := 1
+const HEAL_COOLDOWN := 0.9
+const DEPARTED_TTL := 600.0  # reconnect K/D restore window (seconds)
+const ATTACH_SLOTS := ["scope", "grip", "mag", "muzzle", "stock", "laser"]
+const ATTACH_OPTIONS := {
+    "scope": ["none", "scope2", "scope4", "scope8"],
+    "grip": ["none", "vertical", "angled", "foregrip"],
+    "mag": ["standard", "extended", "quickdraw", "ext_mag"],
+    "muzzle": ["none", "compensator", "suppressor"],
+    "stock": ["none", "tactical"],
+    "laser": ["none", "laser"],
+}
 var _glint_cd := {}  # enemy instance id -> next glint time
 var glint_count := 0  # QA/debug: glints fired this match
 
@@ -136,6 +159,10 @@ func start(p_mode: String) -> void:
     elif mode == "lan_client":
         local_team = 1
         # HUD built when roster arrives (needs local_player)
+        Net.host_lost.connect(_on_host_lost)
+        Net.reconnecting.connect(_on_reconnecting)
+        Net.reconnected.connect(_on_reconnected)
+        Net.reconnect_failed.connect(_on_reconnect_failed)
         print("[NETTEST] CLIENT_WAITING_ROSTER")
     if mode != "sim":
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -162,10 +189,22 @@ func _fill_bots(all_bots := false) -> void:
             bot.bot_init_route(_make_route(team, lanes[i]), randf_range(0.85, 1.15),
                 lanes[i], role)
 
-func _spawn_player(team: int, pname: String, pmode: String, peer: int, node_name: String) -> Player:
+func _spawn_player(team: int, pname: String, pmode: String, peer: int,
+        node_name: String, look_items := {}, attach := {},
+        token := "") -> Player:
     var p := CharacterBody3D.new()
     p.set_script(PlayerScript)
     p.name = node_name
+    # LAN identity before setup/_ready: look resolves correctly on first
+    # build and ext-mag ammo sizes use the guest's own attachments.
+    p.net_look_items = CharacterLook.sanitize_look_items(look_items)
+    p.net_attach = sanitize_attachments(attach)
+    p.net_token = token
+    if pmode == "human" and peer == multiplayer.get_unique_id():
+        if p.net_look_items.is_empty():
+            p.net_look_items = CharacterLook.equipped_items()
+        if p.net_token == "":
+            p.net_token = _local_token()
     p.setup(team, pname, pmode, peer, self)
     _players_node.add_child(p)
     p.global_position = _pick_spawn(team)
@@ -174,21 +213,41 @@ func _spawn_player(team: int, pname: String, pmode: String, peer: int, node_name
     p.invincible_until = Time.get_ticks_msec() / 1000.0 + 5.0
     players.append(p)
     if Net.is_online:
-        _add_synchronizer(p, peer if pmode == "human" else 1)
+        # position authority = owning peer (guest remote on the host
+        # included; bots/host are peer 1). Passing 1 for remotes made
+        # the host fight the guest's own movement replication.
+        _add_synchronizer(p, peer)
     return p
 
+## Two synchronizers (v0.9.0): position/rotation belong to the owning
+## peer (guest movement), health belongs to the HOST alone — damage,
+## regen and med heals are host-written, so no guest-side health write
+## can fight/overwrite the host copy (the old single owner-authority
+## synchronizer let the 0.5 s host state RPC clobber guest med heals).
 func _add_synchronizer(p: Player, authority: int) -> void:
-    var sync := MultiplayerSynchronizer.new()
-    var cfg := SceneReplicationConfig.new()
-    for prop in ["position", "rotation", "health"]:
+    var pos_sync := MultiplayerSynchronizer.new()
+    pos_sync.name = "SyncPos"
+    var pos_cfg := SceneReplicationConfig.new()
+    for prop in ["position", "rotation"]:
         var path := NodePath(".:" + prop)
-        cfg.add_property(path)
-        cfg.property_set_replication_mode(path, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
-        cfg.property_set_spawn(path, true)
-    sync.replication_config = cfg
-    sync.replication_interval = 0.05
-    p.add_child(sync)
-    sync.set_multiplayer_authority(authority)
+        pos_cfg.add_property(path)
+        pos_cfg.property_set_replication_mode(path, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
+        pos_cfg.property_set_spawn(path, true)
+    pos_sync.replication_config = pos_cfg
+    pos_sync.replication_interval = 0.05
+    p.add_child(pos_sync)
+    pos_sync.set_multiplayer_authority(authority)
+    var hp_sync := MultiplayerSynchronizer.new()
+    hp_sync.name = "SyncHealth"
+    var hp_cfg := SceneReplicationConfig.new()
+    var hp_path := NodePath(".:health")
+    hp_cfg.add_property(hp_path)
+    hp_cfg.property_set_replication_mode(hp_path, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
+    hp_cfg.property_set_spawn(hp_path, true)
+    hp_sync.replication_config = hp_cfg
+    hp_sync.replication_interval = 0.05
+    p.add_child(hp_sync)
+    hp_sync.set_multiplayer_authority(1)  # host owns health, always
 
 ## Spawn point with nobody standing on it (spawn-overlap prevention):
 ## prefer a point >1.4 m from every alive player, else the farthest point.
@@ -519,7 +578,7 @@ func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) 
     hud.set_score(score[0], score[1])
     print("[MATCH] kill ", feed, " | score ", score[0], "-", score[1])
     if Net.is_online:
-        rpc("net_kill", attacker.pname, victim.pname, wname, headshot, attacker.team, score[0], score[1])
+        rpc("net_kill", attacker.pname, victim.pname, wname, headshot, attacker.team, score[0], score[1], attacker.name, victim.name)
         rpc("net_player_state", victim.name, 0.0, false, victim.global_position)
     if victim == local_player:
         hud.show_respawn("ELIMINATED by " + attacker.pname + " — respawning…")
@@ -976,6 +1035,11 @@ func _grant_pickup(p: Player, pk: Dictionary) -> bool:
     print("[MATCH] pickup ", kind, " by ", p.pname)
     if Net.is_online and Net.is_host:
         rpc("net_pickup_state", _pickups.find(pk), false, p.pname)
+        if kind == "lmg" and p.mode == "remote":
+            var att: Dictionary = p.net_attach.duplicate(true)
+            att["buzzsaw"] = p.attach_selection("buzzsaw")
+            rpc("net_player_profile", p.name, p.pname,
+                p.net_look_items, att)
         if p.peer_id > 1 and p.mode == "remote":
             rpc_id(p.peer_id, "net_pickup_grant", kind,
                 int(p.ammo.get("buzzsaw", 0)), p.grenades)
@@ -1131,12 +1195,19 @@ func _process(delta: float) -> void:
                 var bounds: AABB = map_info["hut_bounds"][p.team]
                 if not bounds.has_point(p.global_position):
                     p.invincible_until = 0.0
+    if Net.is_online and not Net.is_host and local_player \
+            and local_player.weapon_id != _local_weapon_sent:
+        _local_weapon_sent = local_player.weapon_id
+        rpc_id(1, "net_weapon_request", _local_weapon_sent)
     _team_list_t -= delta
     if _team_list_t <= 0.0 and hud:
         _team_list_t = 0.5
         if Net.is_online and Net.is_host:
             for p in players:
                 rpc("net_player_state", p.name, p.health, p.alive, p.global_position)
+                if String(_net_weapon_sent.get(p.name, "")) != p.weapon_id:
+                    _net_weapon_sent[p.name] = p.weapon_id
+                    rpc("net_player_weapon", p.name, p.weapon_id)
         var text := ""
         for p in players:
             if p.team == local_team:
@@ -1160,12 +1231,211 @@ func on_hud_health() -> void:
 func on_hud_weapon() -> void:
     hud.set_weapon()
 
+# ---------------- LAN identity / profile / meds (v0.9.0) ----------------
+## Hashed device+profile token: stable across reconnects on the same
+## phone, reveals nothing usable to the host. Keys med counts and the
+## departed-stats restore.
+func _local_token() -> String:
+    var raw := "tdm|" + OS.get_unique_id() + "|" \
+        + String(GS.profile.get("id", "")) + "|" \
+        + String(GS.profile.get("name", ""))
+    return raw.sha256_text().substr(0, 24)
+
+static func sanitize_attachments(attach: Dictionary) -> Dictionary:
+    var out := {}
+    for wid in attach:
+        if not Weapons.DATA.has(String(wid)):
+            continue
+        var sel_in: Dictionary = attach[wid] if attach[wid] is Dictionary else {}
+        var sel := {}
+        for slot in ATTACH_SLOTS:
+            var opt := String(sel_in.get(slot, ""))
+            if opt in ATTACH_OPTIONS[slot]:
+                sel[slot] = opt
+        if not sel.is_empty():
+            out[String(wid)] = sel
+    return out
+
+## What this device sends the host after joining: display name, look
+## items, per-gun attachment selections, reconnect token.
+func local_profile_payload() -> Dictionary:
+    var attach := {}
+    if local_player:
+        for wid in Weapons.DATA:
+            attach[wid] = local_player.attach_selection(wid)
+    return {"name": String(GS.profile.get("name", "Player")),
+        "token": _local_token(),
+        "look": CharacterLook.equipped_items(), "attach": attach}
+
+## Roster/spawn profile for an existing player (host human + remotes
+## carry their synced choices; bots send empty = deterministic look).
+func _profile_of(p: Player) -> Dictionary:
+    if p == local_player and p.mode == "human":
+        var payload := local_profile_payload()
+        return {"look": payload["look"], "attach": payload["attach"]}
+    return {"look": p.net_look_items, "attach": p.net_attach}
+
+func _med_key(p: Player) -> String:
+    return p.net_token if p.net_token != "" else "peer_" + str(p.peer_id)
+
+func _med_counts(key: String) -> Dictionary:
+    if not _med_state.has(key):
+        _med_state[key] = {"bandages": MED_START_BANDAGES,
+            "medkits": MED_START_MEDKITS, "last_heal": -99.0}
+    return _med_state[key]
+
+## HUD med button entry point. Offline/host: validated + applied here.
+## LAN guest: request goes to the host (optimistic count in HUD,
+## refunded on reject) — health itself is only ever host-written, so
+## the host health sync can no longer overwrite a guest heal.
+func request_heal(full: bool) -> bool:
+    if local_player == null or not local_player.alive or match_over \
+            or countdown_active or local_player.health >= 100.0:
+        return false
+    if is_authority():
+        return _apply_heal(local_player, full)
+    if Net.is_online:
+        rpc_id(1, "net_heal_request", full)
+        return true
+    return false
+
+## Authority heal validation: alive, hurt, med in stock (host-tracked
+## count), 0.9 s between heals. Returns false = nothing consumed.
+func _apply_heal(p: Player, full: bool) -> bool:
+    if not is_authority() or match_over or countdown_active \
+            or not p.alive or p.health >= 100.0:
+        return false
+    var meds := _med_counts(_med_key(p))
+    var now := Time.get_ticks_msec() / 1000.0
+    if now - float(meds["last_heal"]) < HEAL_COOLDOWN:
+        return false
+    if full and int(meds["medkits"]) <= 0:
+        return false
+    if not full and int(meds["bandages"]) <= 0:
+        return false
+    if full:
+        meds["medkits"] = int(meds["medkits"]) - 1
+        p.health = 100.0
+    else:
+        meds["bandages"] = int(meds["bandages"]) - 1
+        p.health = minf(100.0, p.health + MED_BANDAGE_HEAL)
+    meds["last_heal"] = now
+    print("[MATCH] heal ", p.pname, " ", "medkit" if full else "bandage",
+        " hp=", int(p.health), " left b=", meds["bandages"],
+        " m=", meds["medkits"])
+    Sfx.play("heal", -8.0) if p == local_player else \
+        Sfx.play_at("heal", p.global_position, -6.0)
+    if p == local_player:
+        hud.set_health(p.health)
+        feedback.set_health_frac(p.health / 100.0)
+    if Net.is_online and Net.is_host:
+        rpc("net_player_state", p.name, p.health, p.alive,
+            p.global_position)
+    return true
+
+@rpc("any_peer", "call_remote", "reliable")
+func net_heal_request(full: bool) -> void:
+    if not Net.is_host:
+        return
+    var sender := multiplayer.get_remote_sender_id()
+    for p in players:
+        if p.peer_id == sender and p.mode == "remote":
+            var ok := _apply_heal(p, full)
+            var meds := _med_counts(_med_key(p))
+            rpc_id(sender, "net_heal_result", full, ok, p.health,
+                int(meds["bandages"]), int(meds["medkits"]))
+            print("[NETTEST] HEAL_REQ peer=", sender, " full=", full,
+                " ok=", ok, " hp=", int(p.health))
+            return
+
+@rpc("authority", "call_remote", "reliable")
+func net_heal_result(full: bool, ok: bool, hp: float,
+        bandages: int, medkits: int) -> void:
+    if local_player:
+        local_player.health = hp
+        hud.set_health(maxf(0.0, hp))
+        feedback.set_health_frac(maxf(0.0, hp) / 100.0)
+    if hud.has_method("set_meds"):
+        hud.set_meds(bandages, medkits)  # host count wins (also refund)
+    print("[NETTEST] HEAL_RESULT full=", full, " ok=", ok, " hp=", int(hp),
+        " meds=", bandages, "/", medkits)
+
 func exit_to_lobby() -> void:
+    if _exiting:
+        return
+    _exiting = true
     Sfx.stop_ambient()
+    if Net.is_online and Net.is_host:
+        # graceful goodbye so clients show a message + return to lobby
+        # instead of auto-reconnecting to a room that is gone (v0.9.0)
+        rpc("net_host_leaving")
+        print("[NETTEST] HOST_LEAVING announced")
+        await get_tree().create_timer(0.35).timeout
     Net.leave()
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     get_parent().show_lobby()
     queue_free()
+
+## Centre-screen net status (host left / reconnecting); independent of
+## the HUD, which may not be built yet when the host drops.
+func _show_net_message(text: String) -> void:
+    if _net_msg == null:
+        _net_msg = CanvasLayer.new()
+        _net_msg.layer = 90
+        var label := Label.new()
+        label.name = "NetMsgLabel"
+        label.set_anchors_preset(Control.PRESET_CENTER)
+        label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        label.add_theme_font_size_override("font_size", 30)
+        label.add_theme_color_override("font_color", Color(1, 0.9, 0.6))
+        label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+        label.add_theme_constant_override("shadow_offset_x", 2)
+        label.add_theme_constant_override("shadow_offset_y", 2)
+        _net_msg.add_child(label)
+        add_child(_net_msg)
+    var lbl := _net_msg.get_node("NetMsgLabel") as Label
+    lbl.text = text
+    lbl.reset_size()
+    lbl.position = (get_viewport().get_visible_rect().size - lbl.size) / 2.0
+    if hud and hud.get("_built") == true:
+        hud.add_killfeed(text, Color(1, 0.9, 0.5))
+    print("[NETTEST] NET_MSG ", text)
+
+@rpc("authority", "call_remote", "reliable")
+func net_host_leaving() -> void:
+    _on_host_gone(true)
+
+func _on_host_lost() -> void:
+    if _host_left or _exiting:
+        return
+    _show_net_message("Host se connection toot gaya — dobara connect try kar rahe hain…")
+
+func _on_reconnecting(attempt: int) -> void:
+    if _host_left or _exiting:
+        return
+    _show_net_message("Dobara connect ho raha hai… (" + str(attempt) + "/3)")
+
+func _on_reconnected() -> void:
+    _show_net_message("Dobara connect ho gaya — match wapas sync ho raha hai…")
+
+func _on_reconnect_failed() -> void:
+    _on_host_gone(false)
+
+## Host gone for good (graceful goodbye or reconnect exhausted):
+## message, brief pause, back to lobby. No profile record — the match
+## never finished, so nothing is counted.
+func _on_host_gone(graceful: bool) -> void:
+    if _host_left or _exiting:
+        return
+    _host_left = true
+    Net.expect_host_leave()
+    _show_net_message("Host ne room chhor diya — lobby wapas ja rahe hain…" \
+        if graceful else
+        "Host wapas nahi aaya — lobby wapas ja rahe hain…")
+    print("[NETTEST] HOST_LEFT graceful=", graceful)
+    await get_tree().create_timer(2.5).timeout
+    if is_inside_tree() and not _exiting:
+        exit_to_lobby()
 
 # ---------------- input: look ----------------
 func _look_sensitivity() -> float:
@@ -1297,39 +1567,67 @@ func _on_peer_joined(peer_id: int) -> void:
     for p in players:
         if p == replaced:
             continue
-        roster.append({"node": p.name, "pname": p.pname, "team": p.team, "peer": p.peer_id,
-            "pos": p.global_position, "yaw": p.yaw, "weapon": p.weapon_id})
-    roster.append({"node": "P_" + str(peer_id), "pname": "Guest-" + str(peer_id % 1000), "team": 1,
-        "peer": peer_id, "pos": map_info["spawns"][1][0], "yaw": PI / 2.0, "weapon": "viper"})
+        var prof := _profile_of(p)
+        roster.append({"node": p.name, "pname": p.pname, "team": p.team,
+            "peer": p.peer_id, "pos": p.global_position, "yaw": p.yaw,
+            "weapon": p.weapon_id, "look": prof["look"],
+            "attach": prof["attach"], "kills": p.kills,
+            "deaths": p.deaths, "assists": p.assists,
+            "health": p.health, "alive": p.alive})
+    roster.append({"node": "P_" + str(peer_id),
+        "pname": "Guest-" + str(peer_id % 1000), "team": 1,
+        "peer": peer_id, "pos": map_info["spawns"][1][0],
+        "yaw": PI / 2.0, "weapon": "viper", "look": {}, "attach": {},
+        "kills": 0, "deaths": 0, "assists": 0, "health": 100.0,
+        "alive": true})
     if replaced:
         players.erase(replaced)
         rpc("net_remove_player", replaced.name)
         replaced.queue_free()
-    var guest := _spawn_player(1, "Guest-" + str(peer_id % 1000), "remote", peer_id, "P_" + str(peer_id))
+    var guest := _spawn_player(1, "Guest-" + str(peer_id % 1000),
+        "remote", peer_id, "P_" + str(peer_id))
     guest.global_position = map_info["spawns"][1][0]
     guest.frozen = countdown_active
+    # med counts: fresh guest starts full; a reconnecting guest's real
+    # counts arrive with its profile token (net_meds_sync corrects)
     rpc_id(peer_id, "net_roster", roster, score[0], score[1], target_score,
-        _countdown_left if countdown_active else 0.0)
+        _countdown_left if countdown_active else 0.0,
+        MED_START_BANDAGES, MED_START_MEDKITS)
     for other in multiplayer.get_peers():
         if other != peer_id:
-            rpc_id(other, "net_spawn_player", "P_" + str(peer_id), guest.pname, 1, peer_id, guest.global_position)
+            rpc_id(other, "net_spawn_player", "P_" + str(peer_id),
+                guest.pname, 1, peer_id, guest.global_position, {}, {})
     _announce(guest.pname + " joined the room")
 
 func _on_peer_left(peer_id: int) -> void:
     print("[NETTEST] PEER_LEFT id=", peer_id)
     for p in players.duplicate():
         if p.peer_id == peer_id and p.mode == "remote":
+            # remember stats + meds by token so a reconnect within
+            # DEPARTED_TTL restores K/D instead of starting at zero
+            if p.net_token != "":
+                _departed[p.net_token] = {"kills": p.kills,
+                    "deaths": p.deaths, "assists": p.assists,
+                    "headshots": p.headshots,
+                    "damage_dealt": p.damage_dealt,
+                    "shots_fired": p.shots_fired, "shots_hit": p.shots_hit,
+                    "meds": _med_counts(_med_key(p)).duplicate(),
+                    "at": Time.get_ticks_msec() / 1000.0}
+                print("[NETTEST] DEPARTED_SAVED ", p.pname, " K", p.kills,
+                    " D", p.deaths)
             players.erase(p)
             rpc("net_remove_player", p.name)
             p.queue_free()
             var bot := _spawn_player(1, BOT_NAMES[1][randi() % 4], "bot", 1, "B_1_" + str(randi() % 10000))
             bot.bot_difficulty = bot_difficulty
             bot_new_route(bot)
-            rpc("net_spawn_player", bot.name, bot.pname, 1, 1, bot.global_position)
+            rpc("net_spawn_player", bot.name, bot.pname, 1, 1,
+                bot.global_position, {}, {})
 
 @rpc("authority", "call_remote", "reliable")
 func net_roster(roster: Array, s0: int, s1: int, target: int,
-        countdown_left := 0.0) -> void:
+        countdown_left := 0.0, bandages := MED_START_BANDAGES,
+        medkits := MED_START_MEDKITS) -> void:
     score = [s0, s1]
     target_score = target
     match_over = false
@@ -1341,11 +1639,21 @@ func net_roster(roster: Array, s0: int, s1: int, target: int,
     for entry in roster:
         var is_me: bool = int(entry["peer"]) == multiplayer.get_unique_id()
         var p := _spawn_player(int(entry["team"]), String(entry["pname"]),
-            "human" if is_me else "remote", int(entry["peer"]), String(entry["node"]))
+            "human" if is_me else "remote", int(entry["peer"]),
+            String(entry["node"]), entry.get("look", {}),
+            entry.get("attach", {}))
         p.global_position = entry["pos"]
         p.yaw = float(entry["yaw"])
         p.rotation.y = p.yaw
         p.switch_weapon(String(entry["weapon"]))
+        p.kills = int(entry.get("kills", 0))
+        p.deaths = int(entry.get("deaths", 0))
+        p.assists = int(entry.get("assists", 0))
+        p.health = float(entry.get("health", 100.0))
+        p.alive = bool(entry.get("alive", true))
+        if not p.alive:
+            p.visible = false
+            p.set_deferred("collision_layer", 0)
         if is_me:
             local_player = p
             local_team = p.team
@@ -1357,16 +1665,129 @@ func net_roster(roster: Array, s0: int, s1: int, target: int,
         add_child(hud)
     hud.build(self)
     hud.set_score(score[0], score[1])
+    if hud.has_method("set_meds"):
+        hud.set_meds(bandages, medkits)
+    if local_player:
+        hud.set_health(maxf(0.0, local_player.health))
     if countdown_left > 0.05:
         _begin_countdown(countdown_left)
     _announce("Connected — match in progress")
     print("[NETTEST] CLIENT_ROSTER players=", players.size(), " me=", local_player.pname if local_player else "none")
+    # send our identity: name + look + attachments + reconnect token.
+    # The host validates, applies, broadcasts to other clients, and
+    # restores K/D + meds if this token departed earlier (v0.9.0).
+    if Net.is_online and not Net.is_host:
+        rpc_id(1, "net_profile", local_profile_payload())
+
+## Guest identity sync (host-validated): name/look/attachments/token.
+@rpc("any_peer", "call_remote", "reliable")
+func net_profile(payload: Dictionary) -> void:
+    if not Net.is_host:
+        return
+    var sender := multiplayer.get_remote_sender_id()
+    for p in players:
+        if p.peer_id != sender or p.mode != "remote":
+            continue
+        var clean_name := String(payload.get("name", "")).strip_edges() \
+            .substr(0, 16)
+        if clean_name != "":
+            p.set_pname(clean_name)
+        var token := String(payload.get("token", "")).substr(0, 64)
+        p.net_token = token
+        p.set_net_look(payload.get("look", {}))
+        p.set_net_attachments(sanitize_attachments(
+            payload.get("attach", {})))
+        var restored := false
+        if token != "" and _departed.has(token):
+            var d: Dictionary = _departed[token]
+            if Time.get_ticks_msec() / 1000.0 - float(d["at"]) \
+                    <= DEPARTED_TTL:
+                p.kills = int(d["kills"])
+                p.deaths = int(d["deaths"])
+                p.assists = int(d["assists"])
+                p.headshots = int(d["headshots"])
+                p.damage_dealt = float(d["damage_dealt"])
+                p.shots_fired = int(d["shots_fired"])
+                p.shots_hit = int(d["shots_hit"])
+                _med_state[token] = (d["meds"] as Dictionary).duplicate()
+                restored = true
+            _departed.erase(token)
+        var meds := _med_counts(_med_key(p))
+        rpc("net_player_profile", p.name, p.pname, p.net_look_items,
+            p.net_attach)
+        rpc_id(sender, "net_player_stats", p.name, p.kills, p.deaths,
+            p.assists)
+        rpc_id(sender, "net_meds_sync", int(meds["bandages"]),
+            int(meds["medkits"]))
+        var fx: Dictionary = p.attach_fx(p.weapon_id)
+        print("[NETTEST] PROFILE peer=", sender, " name=", p.pname,
+            " look=", p.net_look_items, " attach_viper=",
+            p.net_attach.get("viper", {}), " suppressed=",
+            bool(fx.get("suppressed", false)), " dmg_mult=",
+            float(fx.get("damage_mult", 1.0)), " restored=", restored,
+            " K", p.kills, " D", p.deaths)
+        return
 
 @rpc("authority", "call_remote", "reliable")
-func net_spawn_player(node_name: String, pname: String, team: int, peer: int, pos: Vector3) -> void:
+func net_player_profile(node_name: String, pname: String,
+        look: Dictionary, attach: Dictionary) -> void:
+    for p in players:
+        if p.name == node_name:
+            if p == local_player:
+                return  # our own echo; local choices already applied
+            p.set_pname(pname)
+            p.set_net_look(look)
+            p.set_net_attachments(sanitize_attachments(attach))
+            print("[NETTEST] PROFILE_APPLIED ", node_name, " ", pname,
+                " look=", p.net_look_items)
+            return
+
+@rpc("authority", "call_remote", "reliable")
+func net_player_stats(node_name: String, kills: int, deaths: int,
+        assists: int) -> void:
+    for p in players:
+        if p.name == node_name:
+            p.kills = kills
+            p.deaths = deaths
+            p.assists = assists
+            print("[NETTEST] STATS ", node_name, " K", kills, " D", deaths)
+            return
+
+@rpc("authority", "call_remote", "reliable")
+func net_meds_sync(bandages: int, medkits: int) -> void:
+    if hud and hud.has_method("set_meds"):
+        hud.set_meds(bandages, medkits)
+    print("[NETTEST] MEDS_SYNC ", bandages, "/", medkits)
+
+## Held-weapon sync so attachment meshes on remotes match the gun the
+## owner actually has out (damage already used the net_shoot weapon).
+@rpc("any_peer", "call_remote", "reliable")
+func net_weapon_request(weapon_id: String) -> void:
+    if not Net.is_host or not Weapons.DATA.has(weapon_id):
+        return
+    var sender := multiplayer.get_remote_sender_id()
+    for p in players:
+        if p.peer_id == sender and p.mode == "remote":
+            p.switch_weapon(weapon_id)
+            rpc("net_player_weapon", p.name, weapon_id)
+            return
+
+@rpc("authority", "call_remote", "reliable")
+func net_player_weapon(node_name: String, weapon_id: String) -> void:
+    if not Weapons.DATA.has(weapon_id):
+        return
+    for p in players:
+        if p.name == node_name and p != local_player:
+            p.switch_weapon(weapon_id)
+            return
+
+@rpc("authority", "call_remote", "reliable")
+func net_spawn_player(node_name: String, pname: String, team: int,
+        peer: int, pos: Vector3, look := {}, attach := {}) -> void:
     if _players_node.has_node(node_name):
         return
-    var p := _spawn_player(team, pname, "remote", peer, node_name)
+    var p := _spawn_player(team, pname, "remote", peer, node_name,
+        look, attach)
     p.global_position = pos
 
 @rpc("authority", "call_remote", "reliable")
@@ -1415,8 +1836,13 @@ func net_player_state(node_name: String, hp: float, is_alive: bool, pos: Vector3
             return
 
 @rpc("authority", "call_remote", "reliable")
-func net_kill(killer: String, victim: String, wname: String, headshot: bool, team: int, s0: int, s1: int) -> void:
+func net_kill(killer: String, victim: String, wname: String, headshot: bool, team: int, s0: int, s1: int, killer_node := "", victim_node := "") -> void:
     score = [s0, s1]
+    for p in players:
+        if p.name == killer_node and killer != victim:
+            p.kills += 1
+        if p.name == victim_node:
+            p.deaths += 1
     hud.set_score(s0, s1)
     hud.add_killfeed(killer + "  [" + wname + (" ☠HS" if headshot else "") + "]  " + victim,
         Player.TEAM_COLORS[team].lightened(0.35))

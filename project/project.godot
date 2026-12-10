@@ -8,6 +8,11 @@ config_version=5
 config/name="TDM Arena"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
+config/icon="res://assets/icon/icon_192.png"
+boot_splash/bg_color=Color(0.027, 0.055, 0.086, 1)
+boot_splash/image="res://assets/icon/splash.png"
+boot_splash/fullsize=true
+boot_splash/use_filter=true
 
 [autoload]
 

@@ -105,3 +105,52 @@ ye GD-Sync relay ke saath aayega.
    `lobby_join(code, "")`) + player/match sync GD-Sync model par wire karega.
 4. Test: do phones, alag networks (mobile data + Wi-Fi), room code join.
    Free tier = 4/lobby (2v2 test); 4v4 ke liye Indie $7/mo launch par.
+
+## v0.9.0 update — GD-Sync code-ready stub, exact install steps
+
+Code state ab (`project/scripts/online.gd`): plugin absent hai
+(`project/addons/` maujood nahi — verified) aur `API_KEY := ""` +
+`ONLINE_ENABLED := false`, is liye har online entry point
+`ERR_UNAVAILABLE` deta hai aur LAN bilkul unaffected hai. Interface
+code-ready hai: `create_room()` / `join_room(code)` / `leave_room()`,
+signals `online_ready/online_failed/room_created/room_joined/room_left/
+peer_joined/peer_left/host_changed`, aur sync-adapter seam
+`call_all()` / `call_peer()`. Plugin se baat sirf dynamic
+`call()/has_method()/has_signal()` se hoti hai — plugin na ho ya API
+rename ho jaye to crash nahi, `online_failed` aata hai. Planned plugin
+calls code mein likhi hain (`start_multiplayer`,
+`lobby_create(code, "", false, 8)`, `lobby_join(code, "")`,
+`lobby_leave`, `call_func/call_func_on`) lekin **installed plugin
+version ke docs se exact signatures verify kiye baghair
+`ONLINE_ENABLED` true nahi karna** — ye abhi real plugin par test nahi
+huin.
+
+**Exact install steps (key milne ke baad, Muse karega):**
+1. Omer: gd-sync.com free account → dashboard → API key bana kar do.
+2. Godot editor mein AssetLib tab → "GD-Sync" search → Download →
+   Install (plugin `project/addons/` ke andar aayega). AssetLib na
+   chale to gd-sync.com se plugin zip le kar `project/addons/` mein
+   unzip karo — folder ka naam plugin ke apne docs wala rakho.
+3. Project → Project Settings → Plugins → GD-Sync **Enable** karo.
+   Enable hote hi `GDSync` autoload singleton register hona chahiye;
+   na ho to plugin docs ke mutabiq Autoload tab mein add karo.
+4. API key `project/scripts/online.gd` ke `API_KEY` constant mein
+   rakho (agar plugin version key Project Settings mein maangta hai
+   to wahan bhi wahi key — docs verify karo), phir
+   `ONLINE_ENABLED := true`.
+5. Plugin docs se ye verify karo: `start_multiplayer` key leta hai ya
+   nahi, `lobby_create/join` ke argument order, signal naam
+   (`connected/lobby_created/lobby_joined/client_joined/host_changed`),
+   aur `call_func` ka exact naam/signature. Farq ho to sirf
+   `online.gd` ke `_plugin_call` naam/args badlo — lobby UI nahi.
+6. Gameplay sync wire karo: `match.gd` ke host-authoritative RPCs
+   (`net_shoot`, `net_heal_request`, `net_profile`,
+   `net_pickup_request`, `net_grenade`, score/kill/end) host client par
+   `call_func_*` se; position/rotation/health PropertySynchronizer se
+   (health host-authority, LAN wala hi split — guest heal overwrite
+   nahi hoga); bots host-local, humans bots ki jagah (LAN rule).
+   Host migration GD-Sync lobby se milegi — LAN wala
+   host-leave-ends-match online par migration se badlega.
+7. Test: pehle free tier par 2v2 (4/lobby cap), do phones alag
+   networks (mobile data + Wi-Fi) par room-code join; phir 4v4 launch
+   se pehle Indie $7/mo (8/lobby). LAN har haal mein chalta rahega.

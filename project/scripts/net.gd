@@ -8,6 +8,7 @@ signal connection_failed
 signal host_lost          # server disconnected (host phone died/left)
 signal reconnecting(attempt: int)
 signal reconnected
+signal reconnect_failed   # 3 auto-reconnect tries exhausted (v0.9.0)
 
 const PORT := 7777
 const DISCOVERY_PORT := 7778
@@ -27,12 +28,18 @@ var _reconnect_t := 0.0
 var _ping_probe_t := 0.0
 var _ping_sent := {}     # ip -> msec sent (discovery ping/pong)
 var _host_listen: PacketPeerUDP  # host answers discovery pings here
+var _ever_connected := false       # auto-reconnect only after a real join
+var _intentional_leave := false    # we left on purpose: never reconnect
+var _host_leaving := false         # host said goodbye (graceful): no retry
+var _reconnecting_active := false
 
 func _ready() -> void:
     multiplayer.peer_connected.connect(func(id): peer_joined.emit(id))
     multiplayer.peer_disconnected.connect(func(id): peer_left.emit(id))
     multiplayer.connected_to_server.connect(func():
-        if _reconnect_left > 0:
+        _ever_connected = true
+        if _reconnecting_active:
+            _reconnecting_active = false
             _reconnect_left = 0
             print("[NET] reconnected to ", last_join_ip)
             reconnected.emit()
@@ -61,6 +68,10 @@ func host_game(p_room_name: String) -> int:
     is_online = true
     room_name = p_room_name
     _reconnect_left = 0
+    _ever_connected = false
+    _intentional_leave = false
+    _host_leaving = false
+    _reconnecting_active = false
     # answer room-list ping probes so joiners see a real RTT
     _host_listen = PacketPeerUDP.new()
     if _host_listen.bind(DISCOVERY_PORT) != OK:
@@ -71,7 +82,7 @@ func host_game(p_room_name: String) -> int:
     print("[NET] Hosting room '", room_name, "' on port ", PORT, " local IPs: ", get_local_ips())
     return OK
 
-func join_game(ip: String) -> int:
+func join_game(ip: String, is_reconnect := false) -> int:
     var peer: MultiplayerPeer
     var err: int
     if use_ws:
@@ -87,23 +98,56 @@ func join_game(ip: String) -> int:
     is_online = true
     last_join_ip = ip
     ping_ms = -1
-    print("[NET] Joining ", ip, ":", PORT)
+    if not is_reconnect:
+        _ever_connected = false
+        _intentional_leave = false
+        _host_leaving = false
+        _reconnecting_active = false
+        _reconnect_left = 0
+        _reconnect_t = 0.0
+    print("[NET] Joining ", ip, ":", PORT,
+        " (reconnect)" if is_reconnect else "")
     return OK
 
-## Reconnect to the last host (same IP). Auto-retries 3x with backoff
-## when the host drops; the host re-sends the roster on rejoin, so the
-## match resyncs (personal K/D resets — host-authoritative state).
+## Reconnect to the last host (same IP). Also armed automatically when
+## an established connection drops unexpectedly (v0.9.0): 3 tries, 2 s
+## apart; the host re-sends the roster on rejoin and restores the
+## guest's K/D + meds by token (match.gd). A graceful host goodbye
+## (expect_host_leave) or our own leave() disarms it, and exhausting
+## the tries emits reconnect_failed so the match can return to lobby.
 ## NOTE host migration: not possible on ENet host-authoritative; if the
 ## host phone is gone for good the match ends. GD-Sync online relay
 ## provides real host migration (see ONLINE-PLAN.md).
 func reconnect() -> int:
     if last_join_ip == "":
         return ERR_UNAVAILABLE
+    _intentional_leave = false
+    _host_leaving = false
+    _ever_connected = true
+    _reconnecting_active = true
     _reconnect_left = 3
-    return join_game(last_join_ip)
+    return join_game(last_join_ip, true)
+
+## Host announced it is leaving (match net_host_leaving RPC): the
+## coming disconnect is expected — do not auto-reconnect.
+func expect_host_leave() -> void:
+    _host_leaving = true
+    _reconnect_left = 0
+    _reconnect_t = 0.0
+    _reconnecting_active = false
 
 func _maybe_reconnect() -> void:
-    if is_host or last_join_ip == "" or _reconnect_left <= 0:
+    if is_host or last_join_ip == "" or not _ever_connected \
+            or _intentional_leave or _host_leaving:
+        return
+    if not _reconnecting_active:
+        _reconnecting_active = true
+        _reconnect_left = 3
+    if _reconnect_left <= 0:
+        _reconnecting_active = false
+        is_online = false
+        print("[NET] reconnect failed after 3 tries")
+        reconnect_failed.emit()
         return
     _reconnect_left -= 1
     _reconnect_t = 2.0
@@ -136,6 +180,11 @@ func leave() -> void:
         _host_listen.close()
         _host_listen = null
     _reconnect_left = 0
+    _reconnect_t = 0.0
+    _reconnecting_active = false
+    _ever_connected = false
+    _intentional_leave = true
+    _host_leaving = false
     ping_ms = -1
     multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
     is_host = false
@@ -167,7 +216,7 @@ func _process(delta: float) -> void:
     if _reconnect_t > 0.0:
         _reconnect_t -= delta
         if _reconnect_t <= 0.0 and not is_host and last_join_ip != "":
-            join_game(last_join_ip)
+            join_game(last_join_ip, true)
     # host: answer discovery ping probes (room-list RTT)
     if is_host and _host_listen:
         while _host_listen.get_available_packet_count() > 0:

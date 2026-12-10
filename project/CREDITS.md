@@ -21,3 +21,7 @@
   AdamKokrito SCAR-L (CC-BY 3.0). Rest CC0 (Poly Haven, Quaternius, 3DAssets.dev).
 - Camo/skin textures assets/textures/camo_*.jpg, skin.jpg: original procedural
   (tools_src/gen_camo.py).
+- App icon (assets/icon/icon_*.png, adaptive_*.png) + boot splash
+  (assets/icon/splash.png): original procedural drawing for this project
+  (helmet/target motif, tools_src/gen_icon.py) — no third-party licence.
+- In-game CREDITS screen (lobby.gd) lists the CC-BY attributions above.
