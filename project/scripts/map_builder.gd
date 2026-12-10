@@ -253,6 +253,11 @@ static func _mm_flush(parent: Node3D) -> void:
     crown2.height = 3.0; crown2.radial_segments = 7
     crown2.material = _mm_mat(_mat(Color(0.27, 0.42, 0.24)))
     defs["tree_crown2"] = crown2
+    # v1.2 scrub bush: flattened lumpy sphere, instanced outside the walls
+    var bush := SphereMesh.new(); bush.radius = 0.5; bush.height = 1.0
+    bush.radial_segments = 9; bush.rings = 6
+    bush.material = _mm_mat(_mat(Color(0.30, 0.38, 0.22), 1.0))
+    defs["bush"] = bush
 
     for kind in _mm:
         var items: Array = _mm[kind]
@@ -271,7 +276,7 @@ static func _mm_flush(parent: Node3D) -> void:
         mmi.multimesh = mm
         # v0.9.0 shadow audit: flat/small dressing out of the shadow pass
         if kind in ["crack", "splat", "joint", "ao_strip", "streak", "dash",
-                "sleeper", "fence_post", "cone", "cone_base", "tree_trunk"]:
+                "sleeper", "fence_post", "cone", "cone_base", "tree_trunk", "bush"]:
             mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         parent.add_child(mmi)
     _mm.clear()
@@ -929,7 +934,7 @@ static func _hanging_lamp(parent: Node3D, pos: Vector3, with_light: bool, min_ti
 static func build(parent: Node3D) -> Dictionary:
     _mm.clear()
     _mat_cache.clear()
-    var concrete_tint := Color(0.72, 0.70, 0.66)  # v1.1 was pale blue-white in sun
+    var concrete_tint := Color(0.86, 0.80, 0.69)  # v1.2 warm sun-baked concrete (blue-grey cast fix)
 
     # ---- sky / sun / fog / tiers ----------------------------------------
     EnvironmentSetup.install(parent)
@@ -937,13 +942,20 @@ static func build(parent: Node3D) -> Dictionary:
     # ---- ground ----------------------------------------------------------
     # outer dirt apron + distant ground, then the concrete yard slab
     add_tex_box(parent, Vector3(0, -0.55, 0), Vector3(900, 0.5, 900), "dirt",
-        Color(0.66, 0.66, 0.62), 0, false, 0.1, 1.0, 0, Vector3(90, 90, 1))
+        Color(0.80, 0.74, 0.64), 0, false, 0.1, 1.0, 0, Vector3(90, 90, 1))  # v1.2 warm dust apron
+    # v1.2 gravel shoulder ring just outside the walls: overview no longer
+    # jumps from yard slab to blank beige dirt
+    for gs in [-1, 1]:
+        add_tex_box(parent, Vector3(0, -0.28, gs * (D / 2 + 5.5)), Vector3(W + 22, 0.5, 11),
+            "gravel", Color(0.84, 0.77, 0.65), 0, false, 0.2, 0.98, 0, Vector3(24, 3, 1))
+        add_tex_box(parent, Vector3(gs * (W / 2 + 5.5), -0.28, 0), Vector3(11, 0.5, D + 22),
+            "gravel", Color(0.84, 0.77, 0.65), 0, false, 0.2, 0.98, 0, Vector3(3, 18, 1))
     add_tex_box(parent, Vector3(0, -0.25, 0), Vector3(W + 8, 0.5, D + 8), "concrete",
         concrete_tint, 0, true, 0.2, 0.92, 0, Vector3(15, 10, 1))
     # asphalt driving lanes
     for z in [-14.0, 0.0, 14.0]:
         add_tex_box(parent, Vector3(0, 0.015, z), Vector3(W - 4, 0.03, 4.6), "asphalt",
-            Color(0.74, 0.74, 0.75), 0, false, 0.25, 0.97, 0, Vector3(20, 1.4, 1))
+            Color(0.84, 0.79, 0.72), 0, false, 0.25, 0.97, 0, Vector3(20, 1.4, 1))  # v1.2 warm-worn asphalt
         # dashed centre line + solid edge lines
         for i in range(16):
             var x := -33.75 + i * 4.5
@@ -953,13 +965,13 @@ static func build(parent: Node3D) -> Dictionary:
                 Color(0.78, 0.64, 0.24) if z == 0.0 else Color(0.72, 0.72, 0.70))
         for ez in [-2.05, 2.05]:
             add_box(parent, Vector3(0, 0.04, z + ez), Vector3(W - 6, 0.02, 0.16),
-                Color(0.68, 0.68, 0.66), 0, false)
+                Color(0.74, 0.70, 0.62), 0, false)
     # centre line across the yard + centre circle
     add_box(parent, Vector3(0, 0.045, 0), Vector3(0.35, 0.02, D - 6),
         Color(0.92, 0.72, 0.20), 0, false)
     # oil stains + puddles (low-roughness discs pick up sky reflections)
     var puddle_mat := StandardMaterial3D.new()
-    puddle_mat.albedo_color = Color(0.17, 0.20, 0.23)
+    puddle_mat.albedo_color = Color(0.23, 0.24, 0.24)  # v1.2 less sky-blue
     puddle_mat.metallic = 0.15
     puddle_mat.roughness = 0.06
     for p in [Vector3(-19, 0.04, -6), Vector3(23, 0.04, 6.5), Vector3(-8, 0.04, 14.5),
@@ -979,7 +991,7 @@ static func build(parent: Node3D) -> Dictionary:
     for i in range(9):  # concrete expansion joints every 8 m
         var jx := -32.0 + i * 8.0
         _mm_add("joint", Vector3(jx, 0.012, 0), Vector3(0, PI / 2, 0),
-            Vector3(D - 2, 1, 1), Color(0.32, 0.32, 0.31))
+            Vector3(D - 2, 1, 1), Color(0.36, 0.33, 0.29))
     for i in range(6):
         var jz := -20.0 + i * 8.0
         _mm_add("joint", Vector3(0, 0.012, jz), Vector3.ZERO,
@@ -1182,7 +1194,7 @@ static func build(parent: Node3D) -> Dictionary:
 
     # ---- central warehouse 16 x 14, FOUR entrances (researched) ---------------------------------------
     var cont_colours := [Color(0.62, 0.36, 0.28), Color(0.36, 0.47, 0.60), Color(0.42, 0.53, 0.41), Color(0.68, 0.57, 0.38)]
-    var ware_tint := Color(0.86, 0.89, 0.93)
+    var ware_tint := Color(0.92, 0.89, 0.82)  # v1.2 warm-neutral cladding
     _wall_with_gaps(parent, Vector3(-8, 0, -7), Vector3(-8, 0, 7), 4.6,
         [[7.0, 2.4]], "warehouse_wall", ware_tint, 0.22, 0.6, 0.35)
     _wall_with_gaps(parent, Vector3(8, 0, -7), Vector3(8, 0, 7), 4.6,
@@ -1518,14 +1530,15 @@ static func _backdrop(parent: Node3D) -> void:
         var p := Vector3(cos(ang) * dist, 0, sin(ang) * dist * 0.78)
         var w := rng.randf_range(18, 34)
         var h := rng.randf_range(8, 20)
-        var b := add_tex_box(parent, Vector3(p.x, h / 2 - 0.3, p.z), Vector3(w, h, 14),
+        var dep := rng.randf_range(12, 19)  # v1.2 depth variety
+        var b := add_tex_box(parent, Vector3(p.x, h / 2 - 0.3, p.z), Vector3(w, h, dep),
             "warehouse_wall", muted[i % 4], -ang + PI / 2, false, 0.12, 0.8, 0.2)
         b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        var roof := add_tex_box(parent, Vector3(p.x, h + 0.4, p.z), Vector3(w + 1, 1.2, 15),
+        var roof := add_tex_box(parent, Vector3(p.x, h + 0.4, p.z), Vector3(w + 1, 1.2, dep + 1),
             "roof_metal", muted[(i + 1) % 4].darkened(0.42), -ang + PI / 2, false, 0.12, 0.78, 0.10)
         roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         var band := add_tex_box(parent, Vector3(p.x, h * 0.68, p.z) \
-                + Vector3(-cos(ang), 0, -sin(ang)) * 7.1,
+                + Vector3(-cos(ang), 0, -sin(ang)) * (dep / 2 + 0.1),
             Vector3(w * 0.82, 1.6, 0.15), "window", Color(0.85, 0.90, 0.95),
             -ang + PI / 2, false, 0.5, 0.3, 0.3, Vector3(10, 1, 1))
         band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1533,16 +1546,16 @@ static func _backdrop(parent: Node3D) -> void:
         # rooftop plant so the skyline is buildings, not blank slabs
         var face := Vector3(-cos(ang), 0, -sin(ang))
         var side_v := Vector3(-sin(ang), 0, cos(ang))
-        var band2 := add_tex_box(parent, Vector3(p.x, h * 0.38, p.z) + face * 7.1,
+        var band2 := add_tex_box(parent, Vector3(p.x, h * 0.38, p.z) + face * (dep / 2 + 0.1),
             Vector3(w * 0.82, 1.3, 0.15), "window", Color(0.55, 0.62, 0.68),
             -ang + PI / 2, false, 0.5, 0.3, 0.3, Vector3(10, 1, 1))
         band2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         for k in range(-2, 3):
             var pil := add_box(parent,
-                Vector3(p.x, h * 0.5 - 0.3, p.z) + face * 7.15 + side_v * (float(k) * w * 0.19),
+                Vector3(p.x, h * 0.5 - 0.3, p.z) + face * (dep / 2 + 0.15) + side_v * (float(k) * w * 0.19),
                 Vector3(0.55, h, 0.3), muted[i % 4].darkened(0.28), -ang + PI / 2, false)
             pil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        var par := add_box(parent, Vector3(p.x, h + 1.05, p.z) + face * 7.3,
+        var par := add_box(parent, Vector3(p.x, h + 1.05, p.z) + face * (dep / 2 + 0.3),
             Vector3(w + 1, 0.5, 0.4), muted[i % 4].darkened(0.35), -ang + PI / 2, false)
         par.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         for k in range(2):
@@ -1551,8 +1564,27 @@ static func _backdrop(parent: Node3D) -> void:
                 Vector3(3.2, 1.6, 2.6), "corrugated", muted[(i + 2) % 4].darkened(0.2),
                 -ang + PI / 2, false, 0.3, 0.7, 0.15)
             plant.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        # v1.2 loading doors + annex + roof vents (overview reads as a
+        # working industrial estate, not a ring of slabs)
+        for k in range(3):
+            var door := add_box(parent,
+                Vector3(p.x, 2.1, p.z) + face * (dep / 2 + 0.12)
+                    + side_v * (float(k) - 1.0) * w * 0.27,
+                Vector3(3.6, 4.2, 0.24), Color(0.24, 0.26, 0.28), -ang + PI / 2, false)
+            door.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        if i % 2 == 0:
+            var annex := add_tex_box(parent,
+                Vector3(p.x, h * 0.26, p.z) + side_v * (w / 2 + 3.4),
+                Vector3(6.8, h * 0.52, dep * 0.8), "corrugated",
+                muted[(i + 3) % 4].darkened(0.12), -ang + PI / 2, false, 0.3, 0.75, 0.15)
+            annex.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        for k in range(2):
+            var vent := add_cyl(parent,
+                Vector3(p.x, h + 1.7, p.z) + side_v * (float(k) - 0.5) * w * 0.6,
+                0.55, 1.8, _mat(Color(0.45, 0.46, 0.47), 0.55), Vector3.ZERO, false, 10)
+            vent.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         if i % 3 == 0:  # a few lit windows
-            var lw := add_box(parent, Vector3(p.x, h * 0.68, p.z) + face * 7.22
+            var lw := add_box(parent, Vector3(p.x, h * 0.68, p.z) + face * (dep / 2 + 0.22)
                 + side_v * w * 0.22, Vector3(1.6, 1.2, 0.1),
                 Color(1.0, 0.82, 0.52), -ang + PI / 2, false)
             lw.material_override = _emit_mat(Color(0.82, 0.52, 0.24), 0.14)
@@ -1582,7 +1614,7 @@ static func _backdrop(parent: Node3D) -> void:
         var ang := i / 7.0 * TAU + 0.35
         var hill := add_cyl(parent,
             Vector3(cos(ang) * 215, 0, sin(ang) * 180), randf_range(55, 85),
-            randf_range(20, 34), _mat(Color(0.30, 0.38, 0.31), 1.0),
+            randf_range(20, 34), _mat(Color(0.40, 0.44, 0.34), 1.0),  # v1.2 dusty olive hills
             Vector3.ZERO, false, 12, 4.0)
         hill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     # tree line just outside the walls (v1.1.0: 46 -> 40, cone
@@ -1598,14 +1630,95 @@ static func _backdrop(parent: Node3D) -> void:
             3: p = Vector3(46 + rng.randf_range(0, 7), 0, t * 28)
         var s := rng.randf_range(0.8, 1.45)
         var shade := rng.randf_range(0.8, 1.15)
+        # v1.2 non-uniform scale + offset third crown: no two cones alike
+        var sq := Vector3(s * rng.randf_range(0.85, 1.2), s * rng.randf_range(0.9, 1.15),
+            s * rng.randf_range(0.85, 1.2))
         _mm_add("tree_trunk", p + Vector3(0, 0.8 * s, 0), Vector3.ZERO,
             Vector3.ONE * s, Color(0.36 * shade, 0.27 * shade, 0.19 * shade))
         _mm_add("tree_crown", p + Vector3(0, (1.6 + 2.3) * s, 0),
-            Vector3(0, rng.randf() * TAU, 0), Vector3.ONE * s,
-            Color(0.15 * shade, 0.30 * shade, 0.16 * shade))
+            Vector3(rng.randf_range(-0.04, 0.04), rng.randf() * TAU, rng.randf_range(-0.04, 0.04)), sq,
+            Color(0.17 * shade, 0.31 * shade, 0.15 * shade))
         _mm_add("tree_crown2", p + Vector3(0.35 * s, (1.6 + 3.4) * s, 0.2 * s),
-            Vector3(0, rng.randf() * TAU, 0), Vector3.ONE * s,
-            Color(0.18 * shade, 0.34 * shade, 0.19 * shade))
+            Vector3(0, rng.randf() * TAU, 0), sq,
+            Color(0.20 * shade, 0.35 * shade, 0.17 * shade))
+        _mm_add("tree_crown2", p + Vector3(-0.55 * s, (1.6 + 1.7) * s, -0.3 * s),
+            Vector3(0, rng.randf() * TAU, 0), sq * 0.8,
+            Color(0.15 * shade, 0.28 * shade, 0.14 * shade))
+    # v1.2 scrub bushes scattered on the apron + outer service road ring,
+    # floodlight masts, power poles and outside container stacks: the
+    # overview / high views get a lived-in depot surround.
+    for i in range(80):
+        var bang := rng.randf() * TAU
+        var bdist := rng.randf_range(30, 78)
+        var bp := Vector3(cos(bang) * bdist, 0, sin(bang) * bdist * 0.72)
+        if absf(bp.x) < W / 2 + 3 and absf(bp.z) < D / 2 + 3:
+            continue  # never inside the arena
+        var bs := rng.randf_range(0.7, 2.0)
+        _mm_add("bush", bp + Vector3(0, bs * 0.26, 0),
+            Vector3(0, rng.randf() * TAU, 0),
+            Vector3(bs * rng.randf_range(1.1, 1.7), bs * 0.55, bs),
+            Color(rng.randf_range(0.75, 1.1), rng.randf_range(0.85, 1.1),
+                rng.randf_range(0.6, 0.9)))
+    for rs in [-1, 1]:  # service roads N/S + E/W outside the gravel ring
+        var road := add_tex_box(parent, Vector3(0, -0.24, rs * (D / 2 + 14.5)),
+            Vector3(W + 44, 0.5, 6.5), "asphalt", Color(0.80, 0.73, 0.63),
+            0, false, 0.2, 0.97, 0, Vector3(30, 2, 1))
+        road.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        var road2 := add_tex_box(parent, Vector3(rs * (W / 2 + 14.5), -0.24, 0),
+            Vector3(6.5, 0.5, D + 44), "asphalt", Color(0.80, 0.73, 0.63),
+            0, false, 0.2, 0.97, 0, Vector3(2, 24, 1))
+        road2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    var stack_cols := [Color(0.58, 0.34, 0.26), Color(0.34, 0.45, 0.58),
+        Color(0.40, 0.51, 0.39), Color(0.64, 0.54, 0.36)]
+    for i in range(10):  # outside container stacks along the roads
+        var sx2 := -52.0 + float(i) * 11.5 + rng.randf_range(-2, 2)
+        var sz2 := (D / 2 + 21.5) * (1 if i % 2 == 0 else -1)
+        var levels := 1 + (1 if i % 3 == 0 else 0) + (1 if i % 4 == 1 else 0)
+        for lv in range(levels):
+            var cont := add_tex_box(parent,
+                Vector3(sx2, 1.3 + float(lv) * 2.6, sz2), Vector3(6.06, 2.6, 2.44),
+                "container_side", stack_cols[(i + lv) % 4],
+                rng.randf_range(-0.06, 0.06), false, 0.34, 0.62, 0.35)
+            cont.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    for mx in [-1, 1]:  # floodlight masts at the four outer corners
+        for mz in [-1, 1]:
+            var mp := Vector3(mx * (W / 2 + 9), 0, mz * (D / 2 + 9))
+            add_cyl(parent, mp + Vector3(0, 5.5, 0), 0.14, 11,
+                _mat(Color(0.42, 0.43, 0.44), 0.5), Vector3.ZERO, false, 8)
+            var head := add_box(parent, mp + Vector3(-mx * 0.7, 11.1, -mz * 0.7),
+                Vector3(1.7, 0.5, 0.35), Color(0.20, 0.21, 0.22),
+                atan2(float(mx), float(mz)), false)
+            head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            for lx in [-0.5, 0.0, 0.5]:
+                var lamp := add_box(parent,
+                    mp + Vector3(-mx * 0.95, 11.05, -mz * 0.95)
+                        + Vector3(mz * lx, 0, -mx * lx),
+                    Vector3(0.34, 0.3, 0.1), Color(1, 0.9, 0.7),
+                    atan2(float(mx), float(mz)), false)
+                lamp.material_override = _emit_mat(Color(0.95, 0.82, 0.55), 0.35)
+                lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    for ps in [-1, 1]:  # power poles + sagging spans along N/S roads
+        var prev_top := Vector3.INF
+        for i in range(7):
+            var pp := Vector3(-54.0 + float(i) * 18.0, 0, ps * (D / 2 + 18.5))
+            add_cyl(parent, pp + Vector3(0, 4.0, 0), 0.13, 8.0,
+                _mat(Color(0.34, 0.27, 0.20), 0.9), Vector3.ZERO, false, 8)
+            add_box(parent, pp + Vector3(0, 7.6, 0), Vector3(0.14, 0.14, 2.4),
+                Color(0.30, 0.24, 0.18), 0, false)
+            var top := pp + Vector3(0, 7.75, 0)
+            if prev_top != Vector3.INF:
+                for zo in [-1.05, 1.05]:
+                    var a := prev_top + Vector3(0, 0, zo)
+                    var b2 := top + Vector3(0, 0, zo)
+                    var mid := (a + b2) / 2.0 - Vector3(0, 0.55, 0)
+                    for seg in [[a, mid], [mid, b2]]:
+                        var d: Vector3 = seg[1] - seg[0]
+                        var wire := add_cyl(parent, (seg[0] + seg[1]) / 2.0,
+                            0.022, d.length(), _mat(Color(0.12, 0.12, 0.13), 0.7),
+                            Vector3(0, 0, PI / 2.0 + atan2(d.y, absf(d.x))),
+                            false, 5)
+                        wire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            prev_top = top
 
 static func _clouds(parent: Node3D) -> void:
     var root := Node3D.new()

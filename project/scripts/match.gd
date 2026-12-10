@@ -60,8 +60,27 @@ const ATTACH_OPTIONS := {
 }
 var _glint_cd := {}  # enemy instance id -> next glint time
 var glint_count := 0  # QA/debug: glints fired this match
+# v1.2 killcam: after local death, camera cuts to the killer with a
+# pulsing highlight ring/beam + name banner until respawn.
+var _killcam_cam: Camera3D
+var _killcam_killer: Player = null
+var _killcam_until := 0.0
+var _killcam_started_at := 0.0
+var _killcam_from := Vector3.ZERO  # victim death position (look target)
+var _killcam_ring: MeshInstance3D
+var _killcam_beam: MeshInstance3D
+var _killcam_label: Label3D
+var killcam_count := 0  # QA/debug
+# v1.2 bot radio barks: per-bot + global cooldowns, transition polling
+var _bark_cd := {}        # instance id -> next bark time
+var _bark_global_cd := 0.0
+var _bark_prev := {}      # instance id -> {target, grenades, reloading}
+var _bark_poll_t := 0.0
+var bark_count := 0       # QA/debug
 
-const BOT_NAMES := {0: ["Falcon", "Raptor", "Jawan", "Sher"], 1: ["Viper", "Cobra", "Shaheen", "Baaz"]}
+# Roster single-sourced in CharacterLook (bot looks are deterministic
+# per name; loading prewarm builds exactly these looks).
+const BOT_NAMES := CharacterLook.BOT_NAMES
 
 func is_authority() -> bool:
     return not Net.is_online or Net.is_host
@@ -205,8 +224,11 @@ func _spawn_player(team: int, pname: String, pmode: String, peer: int,
             p.net_look_items = CharacterLook.equipped_items()
         if p.net_token == "":
             p.net_token = _local_token()
+    var spawn_t0 := Time.get_ticks_usec()
     p.setup(team, pname, pmode, peer, self)
-    _players_node.add_child(p)
+    _players_node.add_child(p)  # _ready builds the model (look apply)
+    print("[MATCH] spawn ", pname, " ms=",
+        snappedf((Time.get_ticks_usec() - spawn_t0) / 1000.0, 0.1))
     p.global_position = _pick_spawn(team)
     p.yaw = -PI / 2.0 if team == 0 else PI / 2.0  # face centre
     p.rotation.y = p.yaw
@@ -321,6 +343,8 @@ func bot_new_route(bot: Player) -> void:
         if counts[i] < counts[lane]:
             lane = i
     bot.bot_init_route(_make_route(bot.team, lane), bot._bot_skill, lane, bot.bot_role)
+    if bot.team == local_team and bot.alive and not countdown_active:
+        _bot_bark(bot, "bark_push", "Pushing " + ["top", "mid", "bottom"][lane] + "!")
 
 ## Cover points around the known hard cover (container stacks, warehouse
 ## doors/pillars, flank sheds, crouch crates). Returns the nearest point
@@ -583,6 +607,16 @@ func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) 
     if victim == local_player:
         hud.show_respawn("ELIMINATED by " + attacker.pname + " — respawning…")
         Sfx.play("eliminated", -7.0)
+        if not suicide:
+            _start_killcam(attacker, wname, headshot)
+    # v1.2 barks: killer bot calls it, victim's bot teammates react
+    if attacker.mode == "bot" and not suicide:
+        _bot_bark(attacker, "bark_down", "Down!")
+    elif victim.mode == "bot" and victim.team == local_team and not suicide:
+        for p in players:
+            if p.mode == "bot" and p.team == local_team and p.alive:
+                _bot_bark(p, "bark_contact", "Contact!")
+                break
     if attacker == local_player and headshot:
         GS.profile["headshots"] = int(GS.profile["headshots"]) + 1
     if score[0] >= target_score or score[1] >= target_score:
@@ -613,6 +647,7 @@ func _respawn(p: Player) -> void:
     if p.mode == "bot":
         bot_new_route(p)
     if p == local_player:
+        _end_killcam()
         hud.set_health(100)
         hud.set_weapon()
         hud.show_respawn("")
@@ -894,6 +929,178 @@ func _update_scope_glints(delta: float) -> void:
 
 func _spawn_impact(pos: Vector3, normal := Vector3.UP, kind := "concrete") -> void:
     FxEffects.impact(self, pos, normal, kind)  # FX-HOOK (graphics pass)
+
+# ------------------------------------------------------- v1.2 killcam --
+## Simple killcam: 0.55 s of death-fall on the victim camera, then cut
+## to a shoulder camera tracking the killer (highlight ring + beam +
+## banner) until respawn restores the local camera. No replay buffer -
+## it shows where the killer is NOW, which is the useful part in TDM.
+func _start_killcam(killer: Player, wname: String, headshot: bool) -> void:
+    if killer == null or killer == local_player or match_over:
+        return
+    _killcam_killer = killer
+    _killcam_from = local_player.global_position
+    _killcam_until = Time.get_ticks_msec() / 1000.0 + 2.45
+    _killcam_started_at = Time.get_ticks_msec() / 1000.0
+    killcam_count += 1
+    if _killcam_cam == null:
+        _killcam_cam = Camera3D.new()
+        _killcam_cam.name = "KillcamCam"
+        _killcam_cam.fov = 55.0
+        _killcam_cam.near = 0.1
+        _killcam_cam.far = 300.0
+        add_child(_killcam_cam)
+        var ring := TorusMesh.new()
+        ring.inner_radius = 0.52
+        ring.outer_radius = 0.66
+        ring.rings = 28
+        ring.ring_segments = 8
+        _killcam_ring = MeshInstance3D.new()
+        _killcam_ring.mesh = ring
+        _killcam_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        add_child(_killcam_ring)
+        var beam := CylinderMesh.new()
+        beam.top_radius = 0.30
+        beam.bottom_radius = 0.42
+        beam.height = 3.4
+        beam.radial_segments = 14
+        _killcam_beam = MeshInstance3D.new()
+        _killcam_beam.mesh = beam
+        _killcam_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        add_child(_killcam_beam)
+        var mat := StandardMaterial3D.new()
+        mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+        mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+        mat.albedo_color = Color(1.0, 0.30, 0.22, 0.85)
+        mat.no_depth_test = true
+        _killcam_ring.material_override = mat
+        var bmat := mat.duplicate() as StandardMaterial3D
+        bmat.albedo_color = Color(1.0, 0.30, 0.22, 0.16)
+        _killcam_beam.material_override = bmat
+        _killcam_label = Label3D.new()
+        _killcam_label.font_size = 64
+        _killcam_label.pixel_size = 0.005
+        _killcam_label.modulate = Color(1.0, 0.45, 0.35)
+        _killcam_label.outline_size = 14
+        _killcam_label.outline_modulate = Color(0, 0, 0, 0.9)
+        _killcam_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+        _killcam_label.no_depth_test = true
+        add_child(_killcam_label)
+    _killcam_label.text = "▼ " + killer.pname
+    hud.show_respawn("KILLCAM — " + killer.pname + "  [" + wname
+        + (" ☠HS" if headshot else "") + "]  •  respawning…")
+    print("[MATCH] killcam on ", killer.pname, " [", wname, "]")
+
+func _end_killcam() -> void:
+    _killcam_killer = null
+    _killcam_until = 0.0
+    if _killcam_ring: _killcam_ring.visible = false
+    if _killcam_beam: _killcam_beam.visible = false
+    if _killcam_label: _killcam_label.visible = false
+    if local_player and local_player.get_camera():
+        local_player.get_camera().current = true
+
+func _update_killcam(delta: float) -> void:
+    if _killcam_killer == null:
+        return
+    var now := Time.get_ticks_msec() / 1000.0
+    if match_over or not is_instance_valid(_killcam_killer) \
+            or (local_player and local_player.alive):
+        _end_killcam()
+        return
+    if now >= _killcam_until:
+        # low-FPS safety: if the cut never got a frame before expiry
+        # (respawn is frame-delayed too), hold the killcam briefly so
+        # the highlight actually shows; respawn still ends it above
+        if _killcam_cam and not _killcam_cam.current:
+            _killcam_until = now + 1.4
+        else:
+            _end_killcam()
+            return
+    var k := _killcam_killer
+    var kp := k.global_position
+    # highlight follows the killer, pulsing
+    var pulse := 1.0 + 0.13 * sin(now * 9.0)
+    _killcam_ring.visible = true
+    _killcam_ring.global_position = kp + Vector3(0, 0.06, 0)
+    _killcam_ring.scale = Vector3(pulse, 1.0, pulse)
+    _killcam_beam.visible = true
+    _killcam_beam.global_position = kp + Vector3(0, 1.7, 0)
+    _killcam_label.visible = true
+    _killcam_label.global_position = kp + Vector3(0, 2.45, 0)
+    # camera: cut in after the death fall, then shoulder-track with a
+    # slow push-in; look from killer toward where the victim fell
+    if now - _killcam_started_at < 0.55:
+        return  # first ~0.55 s stays on the victim's falling camera
+    if not _killcam_cam.current:
+        var to_victim := (_killcam_from - kp)
+        to_victim.y = 0
+        var back := to_victim.normalized() if to_victim.length() > 0.5 else Vector3.BACK
+        var side := Vector3(-back.z, 0, back.x)
+        _killcam_cam.global_position = kp - back * 4.6 + side * 1.6 + Vector3(0, 2.3, 0)
+        _killcam_cam.current = true
+        print("[MATCH] killcam cut to ", k.pname, " cam_current=",
+            _killcam_cam.current)
+    var focus := kp + Vector3(0, 1.35, 0)
+    var desired := focus + (_killcam_cam.global_position - focus).normalized() \
+        * lerpf(5.2, 3.9, clampf((now - _killcam_started_at - 0.55) / 1.9, 0.0, 1.0)) \
+        + Vector3(0, 0.55, 0)
+    _killcam_cam.global_position = _killcam_cam.global_position.lerp(
+        desired, clampf(delta * 3.2, 0.0, 1.0))
+    _killcam_cam.look_at(focus, Vector3.UP)
+
+# --------------------------------------------------------- v1.2 barks --
+## Original radio barks (squelch + formant-buzz calls, no speech):
+## contact on first sighting, push on lane change, frag on throw,
+## reload on reload start, down on kill. Teammates come over the radio
+## (2D + feed line); enemies are positional so direction still matters.
+func _bot_bark(bot: Player, sound: String, text: String) -> void:
+    if bot == null or not bot.alive or countdown_active or match_over or hud == null:
+        return
+    var now := Time.get_ticks_msec() / 1000.0
+    var key: int = bot.get_instance_id()
+    if now < float(_bark_cd.get(key, 0.0)) or now < _bark_global_cd:
+        return
+    if local_player == null:
+        return
+    var dist := bot.global_position.distance_to(local_player.global_position)
+    var pitch := 0.90 + float(absi(hash(bot.pname)) % 23) / 100.0
+    if bot.team == local_team:
+        Sfx.play(sound, -15.0, pitch)  # radio in the ear
+        hud.add_killfeed("[radio] " + bot.pname + ": " + text,
+            Color(0.65, 0.85, 1.0))
+    else:
+        if dist > 58.0:
+            return  # too far to hear, and no free intel
+        Sfx.play_at(sound, bot.global_position + Vector3(0, 1.5, 0),
+            -6.0, pitch)
+    _bark_cd[key] = now + randf_range(8.0, 13.0)
+    _bark_global_cd = now + 2.4
+    bark_count += 1
+    print("[MATCH] bark ", bot.pname, " ", sound)
+
+func _update_barks(delta: float) -> void:
+    _bark_poll_t -= delta
+    if _bark_poll_t > 0.0 or countdown_active or match_over:
+        return
+    _bark_poll_t = 0.25
+    for p in players:
+        if p.mode != "bot" or not p.alive:
+            continue
+        var key: int = p.get_instance_id()
+        var prev: Dictionary = _bark_prev.get(key, {})
+        var has_target: bool = p._bot_target != null \
+            and is_instance_valid(p._bot_target) and p._bot_target.alive
+        if not prev.is_empty():
+            if has_target and not bool(prev["target"]):
+                _bot_bark(p, "bark_contact", "Contact!")
+            elif int(p.grenades) < int(prev["grenades"]):
+                _bot_bark(p, "bark_frag", "Frag out!")
+            elif p.is_reloading() and not bool(prev["reloading"]) \
+                    and randf() < 0.4:
+                _bot_bark(p, "bark_reload", "Reloading!")
+        _bark_prev[key] = {"target": has_target, "grenades": p.grenades,
+            "reloading": p.is_reloading()}
 
 func _announce(text: String) -> void:
     hud.add_killfeed(text, Color(1, 0.9, 0.5))
@@ -1183,6 +1390,8 @@ func _process(delta: float) -> void:
     _update_grenades(delta)
     _update_scope_glints(delta)
     _update_damage_numbers(delta)
+    _update_killcam(delta)
+    _update_barks(delta)
     _apply_gyro(delta)
     _apply_aim_assist(delta)
     if local_player and feedback:
@@ -1823,6 +2032,7 @@ func net_player_state(node_name: String, hp: float, is_alive: bool, pos: Vector3
                 p.global_position = pos
                 p.on_respawn()
                 if p == local_player:
+                    _end_killcam()
                     hud.set_health(100)
                     hud.show_respawn("")
             elif not is_alive and p.alive:
@@ -1846,6 +2056,12 @@ func net_kill(killer: String, victim: String, wname: String, headshot: bool, tea
     hud.set_score(s0, s1)
     hud.add_killfeed(killer + "  [" + wname + (" ☠HS" if headshot else "") + "]  " + victim,
         Player.TEAM_COLORS[team].lightened(0.35))
+    # v1.2 LAN-client killcam: killer node is in the roster payload
+    if local_player and victim_node == local_player.name and killer != victim:
+        for p in players:
+            if p.name == killer_node:
+                _start_killcam(p, wname, headshot)
+                break
 
 @rpc("authority", "call_remote", "reliable")
 func net_lmg(available: bool, who: String) -> void:

@@ -286,3 +286,15 @@ names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code
   warehouse glass/mullions, ground wear, HUD band translucent.
 - Verified import clean, sim FINAL 5-3. APK 112,090,115 v1.1.0 code 11
   sha256 b51005c1...
+
+## v1.2.0 overnight round (11 Dec 2026)
+- Body/gear merge prewarm in loading: match start 4340->2232ms, per-spawn
+  344-793 -> 25-44ms bots. PUBG-style loading screen (map preview, tips,
+  real progress).
+- Comparison round 3: ground blue-grey cast fixed warm, backpack soft sag,
+  curved goggles, backdrop detail (road ring, container stacks, masts, poles).
+- Bot personality/tricks (juke, jump-peek, crouch-drop, wide swing), radio
+  barks (5 clips), killcam killer highlight, ambience layers + indoor reverb
+  warehouse zone. Sounds 73->80.
+- Verified import clean, sim FINAL 5-1, SFX 80/80. APK 114,463,770 v1.2.0
+  code 12 sha256 d562205f...

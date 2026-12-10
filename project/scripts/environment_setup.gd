@@ -47,7 +47,7 @@ func build() -> void:
     sun = DirectionalLight3D.new()
     sun.name = "Sun"
     sun.rotation_degrees = Vector3(-49.0, -38.0, 0.0)  # warm late afternoon
-    sun.light_color = Color(1.0, 0.93, 0.81)
+    sun.light_color = Color(1.0, 0.90, 0.76)  # v1.2 warm late-afternoon key
     sun.light_energy = 1.35
     sun.shadow_enabled = true
     sun.shadow_blur = 1.9  # v0.6.0 softer PCF edge (per-tier below)
@@ -66,13 +66,13 @@ func build() -> void:
     # ---- Sky -------------------------------------------------------------
     _sky_mat = ProceduralSkyMaterial.new()
     _sky_mat.sky_top_color = Color(0.16, 0.36, 0.66)
-    _sky_mat.sky_horizon_color = Color(0.72, 0.78, 0.84)
+    _sky_mat.sky_horizon_color = Color(0.78, 0.78, 0.74)  # v1.2 dusty warm horizon
     _sky_mat.sky_curve = 0.13
     _sky_mat.sky_energy_multiplier = 1.0
-    _sky_mat.ground_bottom_color = Color(0.66, 0.64, 0.58)
-    _sky_mat.ground_horizon_color = Color(0.76, 0.76, 0.72)
+    _sky_mat.ground_bottom_color = Color(0.70, 0.63, 0.52)
+    _sky_mat.ground_horizon_color = Color(0.82, 0.76, 0.66)  # warm bounce, not blue
     _sky_mat.ground_curve = 0.06
-    _sky_mat.ground_energy_multiplier = 0.7
+    _sky_mat.ground_energy_multiplier = 0.85
     _sky_mat.sun_angle_max = 24.0
     _sky_mat.sun_curve = 0.08
     var sky := Sky.new()
@@ -87,13 +87,13 @@ func build() -> void:
     env.background_energy_multiplier = 1.0
     # Hemisphere-style ambient from the sky itself (blue above, warm ground).
     env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-    env.ambient_light_sky_contribution = 0.52  # v1.1: 0.70 washed ground blue
-    env.ambient_light_color = Color(0.62, 0.68, 0.78)
+    env.ambient_light_sky_contribution = 0.34  # v1.2: 0.52 still blue-cast the yard; warm fill below carries it
+    env.ambient_light_color = Color(0.80, 0.74, 0.64)  # v1.2 warm dusty fill (was blue-grey)
     env.ambient_light_energy = 0.30
     env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
     # Aerial-perspective fog matched to the horizon colour.
     env.fog_enabled = true
-    env.fog_light_color = Color(0.72, 0.79, 0.87)
+    env.fog_light_color = Color(0.80, 0.79, 0.74)
     env.fog_light_energy = 1.0
     env.fog_sun_scatter = 0.5
     env.fog_density = 0.0011
@@ -243,20 +243,20 @@ func apply_settings() -> void:
             env.adjustment_saturation = 0.94
             env.adjustment_contrast = 1.0
             _sky_mat.sky_top_color = Color(0.20, 0.38, 0.66)
-            _sky_mat.sky_horizon_color = Color(0.74, 0.80, 0.87)
+            _sky_mat.sky_horizon_color = Color(0.80, 0.80, 0.75)
         "Colorful":
             env.adjustment_saturation = 1.10
             env.adjustment_contrast = 1.03
             _sky_mat.sky_top_color = Color(0.23, 0.46, 0.76)
-            _sky_mat.sky_horizon_color = Color(0.78, 0.85, 0.92)
+            _sky_mat.sky_horizon_color = Color(0.82, 0.84, 0.80)
         "Realistic":
             env.adjustment_saturation = 0.90
             env.adjustment_contrast = 1.09
             _sky_mat.sky_top_color = Color(0.16, 0.36, 0.66)
-            _sky_mat.sky_horizon_color = Color(0.72, 0.78, 0.84)
+            _sky_mat.sky_horizon_color = Color(0.78, 0.78, 0.73)
         "Movie":
             env.adjustment_saturation = 0.74
             env.adjustment_contrast = 1.13
             _sky_mat.sky_top_color = Color(0.16, 0.30, 0.48)
             _sky_mat.sky_horizon_color = Color(0.82, 0.76, 0.68)  # warm haze
-    env.fog_light_color = _sky_mat.sky_horizon_color
+    env.fog_light_color = _sky_mat.sky_horizon_color.lerp(Color(0.86, 0.78, 0.64), 0.45)  # v1.2 warm haze

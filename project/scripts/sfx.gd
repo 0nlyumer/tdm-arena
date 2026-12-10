@@ -27,6 +27,14 @@ extends Node
 #   exactly -14 dB / pitch 0.80-0.95 for bounces; play_at() recognises
 #   that signature and swaps in grenade_bounce. (Cleaner: match.gd calls
 #   Sfx.play_at("grenade_bounce", ...) directly next round.)
+# v1.2.0 sound pass:
+# - Ambience layers over the wind bed: distant-battle loop (muffled far
+#   bursts/thumps) whose level rides recent gunfire intensity, plus a
+#   quiet industrial-yard loop (hum/hiss/clanks). Both duck indoors.
+# - Indoor zone (warehouse footprint): SFX reroutes to an "Indoor" bus
+#   (reverb + lowpass EQ) with the wet/cutoff crossfaded by zone mix,
+#   so shots/footsteps bloom inside and dry out at the doors. UI/Music
+#   buses are never rerouted.
 # - Balance: legacy quiet clips re-normalised to a common peak ceiling in
 #   the generator; a master-bus limiter guards against stacked-gunfire
 #   clipping; identical clips are gated to one voice per 25 ms.
@@ -51,6 +59,8 @@ const NAMES := [
     "countdown_tick", "countdown_go", "score_milestone", "match_point",
     "match_start", "match_end_win", "match_end_lose",
     "ambient_wind", "lobby_music",
+    "bark_contact", "bark_push", "bark_frag", "bark_down", "bark_reload",
+    "amb_battle_far", "amb_industrial",
 ]
 const DISTANT_SWAP_M := 34.0
 const DISTANT_MAP := {
@@ -69,6 +79,14 @@ var _pool_2d: Array[AudioStreamPlayer] = []
 var _pool_3d: Array[AudioStreamPlayer3D] = []
 var _ambient: AudioStreamPlayer
 var _music: AudioStreamPlayer
+var _amb_battle: AudioStreamPlayer   # v1.2 distant-battle layer
+var _amb_industrial: AudioStreamPlayer
+var indoor_mix := 0.0                # 0 outdoor .. 1 warehouse (debug/QA)
+var amb_battle_db := -60.0           # current battle-layer level (debug/QA)
+var _indoor_target := 0.0
+var _reverb: AudioEffectReverb
+var _indoor_lp: AudioEffectLowPassFilter
+var _shot_heat := 0.0                # recent-gunfire intensity 0..1
 var _headless := false
 var _pool_2d_age: Array[float] = []
 var _pool_3d_age: Array[float] = []
@@ -103,7 +121,8 @@ func _ready() -> void:
         var path: String = DIR + n + ".wav"
         if ResourceLoader.exists(path):
             var s := load(path) as AudioStreamWAV
-            if s and n in ["ambient_wind", "lobby_music"]:
+            if s and n in ["ambient_wind", "lobby_music",
+                    "amb_battle_far", "amb_industrial"]:
                 s.loop_mode = AudioStreamWAV.LOOP_FORWARD
                 s.loop_begin = 0
                 s.loop_end = int(s.get_length() * s.mix_rate)
@@ -131,6 +150,14 @@ func _ready() -> void:
     _music.bus = "Music"
     _music.volume_db = -17.0
     add_child(_music)
+    _amb_battle = AudioStreamPlayer.new()
+    _amb_battle.bus = "SFX"
+    _amb_battle.volume_db = -60.0
+    add_child(_amb_battle)
+    _amb_industrial = AudioStreamPlayer.new()
+    _amb_industrial.bus = "SFX"
+    _amb_industrial.volume_db = -60.0
+    add_child(_amb_industrial)
     print("[SFX] loaded ", _streams.size(), "/", NAMES.size(), " clips")
     if _want_music:
         start_lobby_music()
@@ -141,10 +168,25 @@ func _ready() -> void:
 # works (and sliders apply) even if a sound fires before GS is ready.
 # A gentle master limiter keeps stacked automatic fire from clipping.
 func _ensure_buses() -> void:
-    for bus_name in ["Music", "SFX", "UI"]:
+    for bus_name in ["Music", "SFX", "UI", "Indoor"]:
         if AudioServer.get_bus_index(bus_name) == -1:
             AudioServer.add_bus()
             AudioServer.set_bus_name(AudioServer.bus_count - 1, bus_name)
+    var indoor := AudioServer.get_bus_index("Indoor")
+    AudioServer.set_bus_send(indoor, "SFX")
+    if AudioServer.get_bus_effect_count(indoor) == 0:
+        # warehouse bloom: short hard-surface reverb + top-end rolloff
+        # (the EQ half); wet/cutoff are crossfaded by zone in _process
+        _indoor_lp = AudioEffectLowPassFilter.new()
+        _indoor_lp.cutoff_hz = 16000.0
+        AudioServer.add_bus_effect(indoor, _indoor_lp)
+        _reverb = AudioEffectReverb.new()
+        _reverb.room_size = 0.72
+        _reverb.damping = 0.45
+        _reverb.spread = 0.85
+        _reverb.dry = 0.88
+        _reverb.wet = 0.0
+        AudioServer.add_bus_effect(indoor, _reverb)
     if AudioServer.get_bus_effect_count(0) == 0:
         var lim := AudioEffectLimiter.new()
         lim.threshold_db = -4.0
@@ -181,6 +223,8 @@ func _play_2d(sound: String, volume_db: float, pitch: float, bus: String) -> voi
     p.stream = stream
     p.volume_db = volume_db
     p.pitch_scale = pitch
+    if bus == "SFX" and indoor_mix > 0.25:
+        bus = "Indoor"  # v1.2 warehouse zone
     p.bus = bus if AudioServer.get_bus_index(bus) >= 0 else "Master"
     p.play()
 
@@ -234,6 +278,7 @@ func _play_3d(sound: String, pos: Vector3, volume_db: float, pitch: float) -> vo
     p.pitch_scale = pitch
     p.unit_size = unit
     p.max_distance = maxd
+    p.bus = "Indoor" if indoor_mix > 0.25 else "SFX"
     p.play()
 
 static func start_ambient() -> void:
@@ -243,16 +288,29 @@ static func start_ambient() -> void:
     if s == null or s._headless or not s.is_inside_tree() or s._ambient == null:
         return
     stop_lobby_music()
-    if s._ambient.playing:
+    if s._ambient.playing and s._amb_battle and s._amb_battle.playing:
         return
     s._ambient.stream = s._streams.get("ambient_wind")
     if s._ambient.stream:
         s._ambient.play()
+    for layer in [[s._amb_battle, "amb_battle_far"],
+            [s._amb_industrial, "amb_industrial"]]:
+        var lp: AudioStreamPlayer = layer[0]
+        if lp and not lp.playing:
+            lp.stream = s._streams.get(layer[1])
+            if lp.stream:
+                lp.play()
 
 static func stop_ambient() -> void:
     _want_ambient = false
-    if _inst and is_instance_valid(_inst) and _inst._ambient:
-        _inst._ambient.stop()
+    if _inst and is_instance_valid(_inst):
+        if _inst._ambient:
+            _inst._ambient.stop()
+        if _inst._amb_battle:
+            _inst._amb_battle.stop()
+        if _inst._amb_industrial:
+            _inst._amb_industrial.stop()
+        _inst._indoor_target = 0.0
 
 static func start_lobby_music() -> void:
     _want_music = true
@@ -290,6 +348,7 @@ static func lobby_music_playing() -> bool:
 func _process(delta: float) -> void:
     if _headless:
         return
+    _update_zone_audio(delta)
     var now := Time.get_ticks_msec() / 1000.0
     for ev in _pending.duplicate():
         if now >= float(ev["at"]):
@@ -321,6 +380,29 @@ func _process(delta: float) -> void:
             return
     _watch(now, delta)
 
+## v1.2 zone audio: warehouse footprint (|x|<8, |z|<7, under the roof)
+## crossfades the Indoor bus; ambience layers ride gunfire heat and
+## duck indoors. Runs per frame but only lerps numbers.
+func _update_zone_audio(delta: float) -> void:
+    indoor_mix = move_toward(indoor_mix, _indoor_target, delta * 1.6)
+    if _reverb:
+        _reverb.wet = 0.34 * indoor_mix
+        _reverb.dry = lerpf(1.0, 0.86, indoor_mix)
+    if _indoor_lp:
+        _indoor_lp.cutoff_hz = lerpf(16000.0, 4600.0, indoor_mix)
+    _shot_heat = maxf(0.0, _shot_heat - delta * 0.055)
+    var duck := lerpf(0.0, -11.0, indoor_mix)
+    if _amb_battle and _amb_battle.playing:
+        amb_battle_db = lerpf(-37.0, -25.0, clampf(_shot_heat, 0.0, 1.0)) + duck
+        _amb_battle.volume_db = move_toward(_amb_battle.volume_db,
+            amb_battle_db, delta * 6.0)
+    if _amb_industrial and _amb_industrial.playing:
+        _amb_industrial.volume_db = move_toward(_amb_industrial.volume_db,
+            -36.0 + duck * 0.7, delta * 6.0)
+    if _ambient and _ambient.playing:
+        _ambient.volume_db = move_toward(_ambient.volume_db,
+            -24.0 + duck * 0.8, delta * 6.0)
+
 func _find_match(node: Node) -> Node:
     if node.name == "Match" and node.get("players") != null \
             and node.get("local_player") != null:
@@ -340,6 +422,10 @@ func _watch(now: float, _delta: float) -> void:
     var local: Node = _match_ref.get("local_player")
     if local == null or not is_instance_valid(local):
         return
+    # v1.2 indoor zone: warehouse footprint, alive or killcam-watching
+    var lp: Vector3 = local.global_position
+    _indoor_target = 1.0 if (absf(lp.x) < 8.0 and absf(lp.z) < 7.0
+        and lp.y < 5.0) else 0.0
     # ---- score milestones / match point ----
     var score: Array = _match_ref.get("score")
     var target := int(_match_ref.get("target_score"))
@@ -374,6 +460,8 @@ func _watch(now: float, _delta: float) -> void:
                 else:
                     _schedule(0.12, "pickup_lmg", p.global_position, -7.0)
             var shot_at := float(p.get("_last_shot_at"))
+            if shot_at > float(prev["shot_at"]):
+                _shot_heat = minf(1.0, _shot_heat + 0.10)  # v1.2 battle layer
             if shot_at > float(prev["shot_at"]) and p != local and alive \
                     and int(p.get("team")) != local_team and bool(local.get("alive")):
                 _maybe_whiz(p, local)

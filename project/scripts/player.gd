@@ -164,6 +164,16 @@ var _bot_hide_until := 0.0  # tucked-in window between peeks
 var _bot_last_known := Vector3.INF  # last seen enemy position (grenades)
 var _bot_last_known_at := -99.0
 var _bot_shots_at_spot := 0  # sniper relocates after a few shots
+# v1.2 bot feel: per-bot personality + trick moves (juke / jump-peek /
+# crouch-drop / wide swing / back-step) so gunfights stop reading as
+# metronome strafing. Seeded once in bot_init_route from the name.
+var _bot_tempo := 1.0       # strafe flip rate multiplier
+var _bot_jumpiness := 0.14  # jump chance on a strafe flip
+var _bot_peek_side := 1.0   # preferred peek side at cover
+var _bot_trick := ""        # active trick move, "" = plain strafe
+var _bot_trick_until := 0.0
+var _bot_trick_cd := 0.0
+var trick_count := 0        # QA/debug: tricks performed this match
 var _cook_started_at := -1.0  # >=0 while a frag is cooking in hand
 
 const MODEL_YAW := PI  # glb faces +Z; rotate to face -Z (verified by screenshot)
@@ -338,8 +348,8 @@ func _prepare_model(inst: Node3D) -> void:
                 _clips[k] = alias[k]
     # hide baked-in weapons; realistic camo uniform (team colour only as
     # a muted accent on pads/band so soldiers read military, not cartoon)
-    var variant := "woodland" if team == 0 else "desert"
-    var accent := Color(0.30, 0.38, 0.45) if team == 0 else Color(0.45, 0.32, 0.24)
+    var variant: String = CharacterLook.TEAM_VARIANT[team]
+    var accent: Color = CharacterLook.TEAM_ACCENT[team]
     _model_inst = inst
     _look_variant = variant
     _look_accent = accent
@@ -747,7 +757,16 @@ static func prewarm_caches(host: Node3D) -> int:
         prewarm_one(host, job[0], job[1])
     MapBuilder.prewarm_materials()
     CharacterLook.prewarm_resources()
-    return jobs.size()
+    # v1.2.0: body/gear/LOD merges for every look that will spawn
+    # (lobby runs these chunked; here all at once for tests/fallback)
+    var body_jobs := CharacterLook.prewarm_look_jobs()
+    for job in body_jobs:
+        var t0 := Time.get_ticks_usec()
+        CharacterLook.prewarm_look_one(host, job)
+        print("[PREWARM] body ", job["label"], " ms=",
+            snappedf((Time.get_ticks_usec() - t0) / 1000.0, 0.1))
+    print("[PREWARM] caches ", CharacterLook.prewarm_cache_stats())
+    return jobs.size() + body_jobs.size()
 
 # ---------------- LOD pop mitigation (v1.1.0) ----------------
 func _lod_collect_body() -> void:
@@ -1911,6 +1930,17 @@ func bot_init_route(route: Array, skill: float, lane := -1, role := "") -> void:
         bot_role = role
     _bot_cover_pos = Vector3.INF
     _bot_shots_at_spot = 0
+    # v1.2 personality: same bot plays the same way all match, bots differ
+    var h := absi(hash(pname + "|" + bot_role))
+    _bot_tempo = 0.75 + float(h % 70) / 100.0        # 0.75..1.44
+    _bot_jumpiness = 0.05 + float((h / 7) % 22) / 100.0  # 0.05..0.26
+    _bot_peek_side = 1.0 if h % 2 == 0 else -1.0
+    if bot_role == "anchor":
+        _bot_tempo *= 0.8
+        _bot_jumpiness *= 0.4
+    elif bot_role == "rusher":
+        _bot_tempo *= 1.15
+        _bot_jumpiness *= 1.5
 
 func _bot_is_sniper() -> bool:
     return weapon_id in ["marksman", "longshot"]
@@ -1941,10 +1971,27 @@ func _bot_move(delta: float) -> void:
         yaw = atan2(-to_t.x, -to_t.z)
         _bot_strafe_t -= delta
         if _bot_strafe_t <= 0.0:
-            _bot_strafe_t = randf_range(0.7, 1.6)
-            _bot_strafe = 1.0 if randf() < 0.5 else -1.0
-            if randf() < 0.14 and is_on_floor() and not _bot_want_cover(now):
-                velocity.y = 5.0
+            _bot_strafe_t = randf_range(0.7, 1.6) / (_bot_tempo * bot_difficulty)
+            # biased flips: bots favour their peek side, not coin-flip
+            _bot_strafe = _bot_peek_side if randf() < 0.62 else -_bot_peek_side
+            if randf() < _bot_jumpiness * bot_difficulty and is_on_floor() \
+                    and not _bot_want_cover(now) and dist > 5.0:
+                velocity.y = randf_range(4.6, 5.4)  # jump-strafe
+            # v1.2 trick move roll (not for snipers holding a lane)
+            if now >= _bot_trick_cd and not _bot_is_sniper() and dist > 5.0 \
+                    and randf() < 0.34 * bot_difficulty:
+                _bot_trick = ["juke", "jump_peek", "crouch_drop",
+                    "wide_swing", "back_step"][randi() % 5]
+                _bot_trick_until = now + randf_range(0.45, 0.85)
+                _bot_trick_cd = now + randf_range(2.2, 4.5) / bot_difficulty
+                trick_count += 1
+                if _bot_trick == "juke":
+                    _bot_strafe = -_bot_strafe  # fake one way...
+                    _bot_strafe_t = 0.22        # ...snap back fast
+                elif _bot_trick == "jump_peek" and is_on_floor():
+                    velocity.y = 5.2
+        if now >= _bot_trick_until:
+            _bot_trick = ""
         var fwd := to_t.normalized()
         var side := Vector3(-fwd.z, 0, fwd.x) * _bot_strafe
         # --- cover + peek cycle -------------------------------------------
@@ -1971,10 +2018,17 @@ func _bot_move(delta: float) -> void:
                             _bot_peek_until = now + randf_range(0.7, 1.3)
                             _bot_burst_left = maxi(_bot_burst_left, randi_range(2, 5))
                     peeking = now < _bot_peek_until and not is_reloading()
-                    stance = "prone" if (_bot_is_sniper() and dist > 18.0) else "crouch"
-                    peek = _bot_strafe * (0.85 if peeking else 0.25)
-                    move_dir = side * (0.55 if peeking else 0.0)
-                    speed = 1.6
+                    # v1.2 peek variety: mostly crouch-peek, sometimes a
+                    # standing wide peek, rarely a jump-peek over the top
+                    var peek_stand := peeking and _bot_trick in ["wide_swing", "jump_peek"]
+                    stance = "prone" if (_bot_is_sniper() and dist > 18.0) \
+                        else ("stand" if peek_stand else "crouch")
+                    if peeking and _bot_trick == "jump_peek" and is_on_floor() \
+                            and randf() < delta * 6.0:
+                        velocity.y = 5.0
+                    peek = _bot_peek_side * (0.95 if peeking else 0.25)
+                    move_dir = side * (0.85 if peek_stand else (0.55 if peeking else 0.0))
+                    speed = 2.3 if peek_stand else 1.6
             else:
                 # no cover point nearby: old sidestep + crouch fallback
                 stance = "prone" if (_bot_is_sniper() and dist > 20.0
@@ -2010,7 +2064,24 @@ func _bot_move(delta: float) -> void:
                     move_dir = (-fwd * 0.7 + side * 0.6).normalized()
                 else:
                     move_dir = side
-                    speed = 3.4
+                    speed = 3.4 * _bot_tempo
+                # v1.2 trick overlays on the open-fight movement
+                match _bot_trick:
+                    "crouch_drop":
+                        stance = "crouch"
+                        speed *= 0.55
+                    "wide_swing":
+                        move_dir = (side * 1.3 + fwd * 0.55).normalized()
+                        speed = 4.6
+                        peek = _bot_strafe * 0.5
+                    "back_step":
+                        move_dir = (-fwd * 0.9 + side * 0.45).normalized()
+                        speed = 4.2
+                    "jump_peek":
+                        move_dir = (side * 1.2 + fwd * 0.3).normalized()
+                        speed = 4.4
+                    "juke":
+                        speed = 4.8  # fast snap after the fake
         if at_cover:
             ads = peeking and dist > 12.0
         _apply_stance()

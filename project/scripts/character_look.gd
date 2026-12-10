@@ -87,6 +87,101 @@ static func prewarm_resources() -> void:
     _tex("res://assets/textures/skin_normal.png")
     _tex("res://assets/textures/hair_strands.jpg")
 
+## Bot roster lives here because bot looks are deterministic per name
+## (see bot_look): match.gd aliases BOT_NAMES to this, so the loading
+## prewarm and the spawner can never disagree about who will spawn.
+const BOT_NAMES := {0: ["Falcon", "Raptor", "Jawan", "Sher"],
+    1: ["Viper", "Cobra", "Shaheen", "Baaz"]}
+## Team camo variant + accent (player.gd spawn + prewarm share these).
+const TEAM_VARIANT := ["woodland", "desert"]
+const TEAM_ACCENT := [Color(0.30, 0.38, 0.45), Color(0.45, 0.32, 0.24)]
+
+## Deterministic bot look from the name (single source: _resolve_look
+## and the loading prewarm both call this).
+static func bot_look(pname: String) -> Dictionary:
+    var h := absi(hash(pname))
+    var lk := _default_look()
+    lk["helmet_style"] = ["dome", "dome", "cap", "boonie",
+        "bare", "visor"][h % 6]
+    lk["beard_style"] = ["full", "short", "goatee",
+        "clean"][int(h / 6) % 4]
+    lk["backpack_style"] = ["box", "trek", "assault",
+        "carbon"][int(h / 24) % 4]
+    lk["jacket"] = "open" if int(h / 96) % 3 == 0 else "closed"
+    lk["sleeves"] = "rolled" if int(h / 288) % 3 == 0 else "long"
+    lk["pads"] = int(h / 864) % 2 == 0
+    lk["gloves"] = int(h / 1728) % 2 == 0
+    lk["boots"] = int(h / 3456) % 2 == 0
+    return lk
+
+## Everything the merged body/gear meshes depend on. backpack_color
+## is the effective colour apply() resolved (param > look > none).
+static func look_signature(variant: String, accent: Color,
+        lk: Dictionary, backpack_color: Color) -> String:
+    return "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [variant,
+        accent.to_html(), String(lk.get("helmet_style", "")),
+        (lk.get("helmet_color", Color(0, 0, 0, 0)) as Color).to_html(),
+        String(lk.get("beard_style", "")),
+        String(lk.get("backpack_style", "")), backpack_color.to_html(),
+        String(lk.get("jacket", "")), String(lk.get("sleeves", "")),
+        str(bool(lk.get("pads", false))),
+        str(bool(lk.get("gloves", false))),
+        str(bool(lk.get("boots", false)))]
+
+static func _job_signature(variant: String, accent: Color,
+        look: Dictionary) -> String:
+    var lk := _default_look()
+    for k in look:
+        lk[k] = look[k]
+    var bp: Color = lk.get("backpack_color", Color(0, 0, 0, 0))
+    return look_signature(variant, accent, lk, bp)
+
+## v1.2.0 body-merge prewarm: one job per distinct look that will
+## spawn (local equipped on team 0 + every bot name on its team;
+## Falcon included so sim/all-bot rosters are covered too). Jobs
+## whose merges are already cached are dropped, so re-entering a
+## match only pays for looks that changed (e.g. new equipped gear).
+static func prewarm_look_jobs() -> Array:
+    var jobs: Array = []
+    var seen := {}
+    var roster: Array = [[0, "local", _equipped_look()]]
+    for team in [0, 1]:
+        for bname in BOT_NAMES[team]:
+            roster.append([team, bname, bot_look(bname)])
+    for entry in roster:
+        var team: int = entry[0]
+        var variant: String = TEAM_VARIANT[team]
+        var accent: Color = TEAM_ACCENT[team]
+        var sig := _job_signature(variant, accent, entry[2])
+        if seen.has(sig) or _body_mesh_cache.has(sig):
+            continue
+        seen[sig] = true
+        jobs.append({"label": entry[1], "variant": variant,
+            "accent": accent, "look": entry[2], "sig": sig})
+    return jobs
+
+## Build one look's body + LOD1/2 + gear merges on a throwaway dummy
+## so spawn only reuses cached meshes. host must be inside the tree.
+## Returns false when the job was already cached.
+static func prewarm_look_one(host: Node3D, job: Dictionary) -> bool:
+    if _body_mesh_cache.has(String(job["sig"])):
+        return false
+    var packed = load("res://assets/models_v03/soldier_realistic.glb")
+    if packed == null:
+        return false
+    var inst: Node3D = packed.instantiate()
+    inst.visible = false
+    host.add_child(inst)
+    apply(inst, String(job["variant"]), job["accent"],
+        Color(0, 0, 0, 0), false, job["look"])
+    host.remove_child(inst)
+    inst.free()
+    return true
+
+static func prewarm_cache_stats() -> Dictionary:
+    return {"body": _body_mesh_cache.size(),
+        "gear": _gear_mesh_cache.size(), "lod": _lod_mesh_cache.size()}
+
 static func _mat(albedo: Color, rough: float, tex: Texture2D = null,
         uv_scale := 2.2, metallic := 0.0, normal_tex: Texture2D = null,
         normal_scale := 0.7) -> StandardMaterial3D:
@@ -184,20 +279,7 @@ static func _resolve_look(inst: Node, look: Dictionary) -> Dictionary:
                 return _equipped_look()
             # bot / unsynced remote: deterministic variety from the name
             # so the squad does not look cloned
-            var h := absi(hash(String(n.get("pname"))))
-            var lk := _default_look()
-            lk["helmet_style"] = ["dome", "dome", "cap", "boonie",
-                "bare", "visor"][h % 6]
-            lk["beard_style"] = ["full", "short", "goatee",
-                "clean"][int(h / 6) % 4]
-            lk["backpack_style"] = ["box", "trek", "assault",
-                "carbon"][int(h / 24) % 4]
-            lk["jacket"] = "open" if int(h / 96) % 3 == 0 else "closed"
-            lk["sleeves"] = "rolled" if int(h / 288) % 3 == 0 else "long"
-            lk["pads"] = int(h / 864) % 2 == 0
-            lk["gloves"] = int(h / 1728) % 2 == 0
-            lk["boots"] = int(h / 3456) % 2 == 0
-            return lk
+            return bot_look(String(n.get("pname")))
         n = n.get_parent()
     return _default_look()
 
@@ -342,10 +424,14 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
     # and ~62 gear parts into a handful of material-bucket surfaces.
     # Same triangles/materials (albedo tint + UV scale baked into vertex
     # colours/UVs); measured ~95 visible surfaces/player before.
-    _merge_body(inst, applied)
+    # v1.2.0: merged body/gear meshes cached per look signature and
+    # prewarmed during loading; spawn reuses them (bucket materials
+    # duplicated per player for hit-flash, meshes shared).
+    var sig := look_signature(variant, accent, lk, backpack_color)
+    _merge_body(inst, applied, "PerfMergedBody", false, sig)
     _add_body_lods(inst, lk, mats, applied, variant, accent)
     var gear := _attach_gear(inst, camo, accent, backpack_color, lk)
-    _merge_gear(gear)
+    _merge_gear(gear, sig)
     # idle-life + cloth-sway rig (replaced cleanly on re-apply)
     var old := inst.get_node_or_null("LifeRig")
     if old:
@@ -524,30 +610,50 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
     if helm_style in ["dome", "visor"]:
         _helmet_dressing(head, camo, cloth_n)
     if helm_style == "visor":
-        # v1.1: was one pale-blue slab = VR headset. Now ballistic
-        # goggles: smoked amber-grey wrap lens in two angled panels,
-        # dark rubber frame rails, nose bridge notch, side straps
-        # running back to the helmet rails.
-        var lens_mat := _mat(Color(0.13, 0.12, 0.10, 0.88), 0.08)
+        # v1.2 curved lens: five smoked panels stepped around the face
+        # arc (centre proud, wings wrapping back to the temples) with
+        # frame rails following the same arc, a soft nose notch and
+        # straps running back to the helmet rails. v1.1's two flat
+        # panels read as a hinged slab from every 3/4 angle.
+        var lens_mat := _mat(Color(0.16, 0.13, 0.09, 0.90), 0.06)
         lens_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-        lens_mat.metallic = 0.15
+        lens_mat.metallic = 0.25
         var frame_mat := _mat(Color(0.10, 0.11, 0.10), 0.85, null, 2.0, 0.0, cloth_n, 0.5)
+        var arc_r := 0.118  # lens arc radius around the eye line
+        for i in range(-2, 3):
+            var ang := float(i) * 0.42  # -0.84..0.84 rad of wrap
+            var lx := sin(ang) * arc_r
+            var lz := 0.038 + cos(ang) * arc_r
+            var seg_w := 0.052 if i == 0 else 0.047
+            _part(head, _box(Vector3(seg_w, 0.054, 0.010)),
+                Vector3(lx, 0.130, lz), lens_mat, Vector3.ONE,
+                Vector3(0.12, -ang, 0))
+            _part(head, _box(Vector3(seg_w + 0.006, 0.015, 0.018)),
+                Vector3(lx, 0.161, lz - 0.002), frame_mat, Vector3.ONE,
+                Vector3(0.12, -ang, 0))
+            if i != 0:  # lower rail leaves a nose notch at centre
+                _part(head, _box(Vector3(seg_w, 0.013, 0.016)),
+                    Vector3(lx, 0.100, lz - 0.002), frame_mat, Vector3.ONE,
+                    Vector3(0.12, -ang, float(i) * 0.05))
+        # amber glint strip along the lens top edge (catches the sun)
+        var glint := _mat(Color(0.85, 0.55, 0.22), 0.15)
+        glint.metallic = 0.4
+        for i in range(-1, 2):
+            var gang := float(i) * 0.42
+            _part(head, _box(Vector3(0.046, 0.006, 0.012)),
+                Vector3(sin(gang) * arc_r, 0.152, 0.040 + cos(gang) * arc_r),
+                glint, Vector3.ONE, Vector3(0.12, -gang, 0))
         for side in [-1.0, 1.0]:
-            _part(head, _box(Vector3(0.082, 0.052, 0.014)),
-                Vector3(side * 0.046, 0.130, 0.146), lens_mat, Vector3.ONE,
-                Vector3(0.14, side * -0.38, 0))
-            _part(head, _box(Vector3(0.090, 0.016, 0.020)),
-                Vector3(side * 0.047, 0.160, 0.142), frame_mat, Vector3.ONE,
-                Vector3(0.14, side * -0.38, 0))
-            _part(head, _box(Vector3(0.078, 0.013, 0.018)),
-                Vector3(side * 0.050, 0.101, 0.140), frame_mat, Vector3.ONE,
-                Vector3(0.14, side * -0.38, side * 0.10))
-            # strap from frame corner back along the helmet side
-            _part(head, _box(Vector3(0.016, 0.034, 0.170)),
-                Vector3(side * 0.104, 0.140, 0.055), frame_mat, Vector3.ONE,
-                Vector3(0, side * 0.10, 0))
-        _part(head, _box(Vector3(0.026, 0.018, 0.018)),
-            Vector3(0, 0.152, 0.152), frame_mat, Vector3.ONE, Vector3(0.14, 0, 0))
+            # strap from the wing corner back along the helmet side,
+            # in two segments so it hugs the shell curve
+            _part(head, _box(Vector3(0.015, 0.036, 0.085)),
+                Vector3(side * 0.099, 0.138, 0.082), frame_mat, Vector3.ONE,
+                Vector3(0, side * 0.32, 0))
+            _part(head, _box(Vector3(0.015, 0.034, 0.110)),
+                Vector3(side * 0.106, 0.142, 0.008), frame_mat, Vector3.ONE,
+                Vector3(0, side * 0.06, 0))
+        _part(head, _box(Vector3(0.024, 0.016, 0.016)),
+            Vector3(0, 0.158, 0.154), frame_mat, Vector3.ONE, Vector3(0.12, 0, 0))
     # --- vest front: mag pouches, admin pouch, radio + antenna (Spine2)
     var pack_base := backpack_color if backpack_color.a > 0.0 else accent
     var pouch_mat := _mat(Color(0.37, 0.41, 0.33).lerp(_muted(pack_base), 0.25), 0.94, camo, 3.2, 0.0, cloth_n, 0.7)
@@ -674,14 +780,36 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
                 _part(pack, _box(Vector3(0.110, 0.065, 0.016)),
                     Vector3(0, rcy + rear.size.y * 0.36, rz),
                     _mat(_muted(pack_base, 0.85, 1.0), 0.9, camo, 3.0, 0.0, cloth_n, 0.6))
+                # v1.2 soft sag over the hard GLB shell: drooped bottom
+                # bulge, slumped rear pouch and a rolled flap edge, so
+                # the pack hangs like loaded cloth instead of a crate.
+                var sag := _part(pack, _sphere(16, 10),
+                    Vector3(0, rear.position.y + rear.size.y * 0.16, rz + 0.045),
+                    pack_mat, Vector3(rw * 0.88, rear.size.y * 0.42, 0.20))
+                gear["sway"].append([sag, 0.8, 58.0, 1.9])
+                var slump := _part(pack, _sphere(14, 10),
+                    Vector3(0, rcy - rear.size.y * 0.08, rz - 0.020),
+                    pouch_mat, Vector3(rw * 0.62, rear.size.y * 0.52, 0.13),
+                    Vector3(0.10, 0, 0.03))
+                gear["sway"].append([slump, 0.95, 62.0, 2.4])
+                _part(pack, _cyl(0.032, rw * 0.80, 10),
+                    Vector3(0, rear.position.y + rear.size.y * 0.97, rz + 0.05),
+                    flap_mat, Vector3.ONE, Vector3(0, 0, PI / 2.0))
             gear["sway"].append([pnode, 0.45, 70.0, 0.7])
             return gear
-    # v1.1 tapered body: wide low volume + narrower shoulders, so the
-    # rear silhouette is a rucksack, not a slab
-    _part(pack, _sphere(20, 12), Vector3(0, -0.07, 0), pack_mat, Vector3(0.39, 0.40, 0.22))
-    _part(pack, _sphere(18, 12), Vector3(0, 0.13, 0.01), pack_mat, Vector3(0.33, 0.30, 0.19))
-    var pack_flap := _part(pack, _box(Vector3(0.36, 0.13, 0.22)), Vector3(0, 0.20, -0.02),
-        flap_mat, Vector3.ONE, Vector3(-0.18, 0, 0))
+    # v1.2 soft sag: weight sits LOW - a drooped bottom bulge hanging
+    # past the belt line, narrower slumped shoulders, flap rolled over
+    # the top with its edge curling down the rear face.
+    var sag_low := _part(pack, _sphere(20, 12), Vector3(0, -0.13, -0.015),
+        pack_mat, Vector3(0.41, 0.40, 0.24), Vector3(0.06, 0, 0.02))
+    gear["sway"].append([sag_low, 0.55, 55.0, 0.5])
+    _part(pack, _sphere(18, 12), Vector3(0, 0.10, 0.015), pack_mat, Vector3(0.32, 0.30, 0.185))
+    _part(pack, _sphere(14, 10), Vector3(0.02, -0.30, -0.03), pack_mat,
+        Vector3(0.34, 0.20, 0.20))  # bottom droop below the main volume
+    var pack_flap := _part(pack, _sphere(16, 10), Vector3(0, 0.215, -0.03),
+        flap_mat, Vector3(0.37, 0.15, 0.23), Vector3(-0.22, 0, 0.02))
+    _part(pack, _cyl(0.030, 0.32, 10), Vector3(0, 0.155, -0.135),
+        flap_mat, Vector3.ONE, Vector3(0, 0, PI / 2.0))  # rolled flap edge
     # grab handle + MOLLE rows + morale patch on the rear face
     _part(pack, _box(Vector3(0.13, 0.025, 0.035)), Vector3(0, 0.295, -0.03), strap_mat)
     for i in range(3):
@@ -690,16 +818,19 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
     _part(pack, _box(Vector3(0.105, 0.062, 0.016)), Vector3(0, 0.11, -0.178),
         _mat(_muted(pack_base, 0.85, 1.0), 0.9, camo, 3.0, 0.0, cloth_n, 0.6))
     gear["sway"].append([pack_flap, 0.65, 75.0, 0.2])
-    var rear_pouch := _part(pack, _box(Vector3(0.25, 0.24, 0.08)), Vector3(0, -0.06, -0.13), pouch_mat)
-    gear["sway"].append([rear_pouch, 0.9, 70.0, 1.1])
-    var top_pouch := _part(pack, _box(Vector3(0.18, 0.09, 0.05)), Vector3(0, 0.11, -0.145), pouch_mat)
+    var rear_pouch := _part(pack, _sphere(16, 11), Vector3(0, -0.09, -0.125),
+        pouch_mat, Vector3(0.27, 0.28, 0.11), Vector3(0.09, 0, -0.03))
+    gear["sway"].append([rear_pouch, 0.9, 62.0, 1.1])
+    var top_pouch := _part(pack, _sphere(14, 9), Vector3(0, 0.085, -0.14),
+        pouch_mat, Vector3(0.19, 0.11, 0.07), Vector3(0.12, 0, 0.04))
     gear["sway"].append([top_pouch, 1.0, 78.0, 1.6])
     # compression straps across the rear pouch
     for sy in [-0.14, 0.02]:
         _part(pack, _box(Vector3(0.27, 0.032, 0.012)), Vector3(0, sy, -0.175), strap_mat)
     for side in [-1.0, 1.0]:
-        var side_pouch := _part(pack, _box(Vector3(0.095, 0.26, 0.17)),
-            Vector3(side * 0.215, -0.08, 0), pouch_mat)
+        var side_pouch := _part(pack, _sphere(14, 10),
+            Vector3(side * 0.21, -0.11, -0.01), pouch_mat,
+            Vector3(0.11, 0.29, 0.18), Vector3(0.05, 0, side * 0.07))
         gear["sway"].append([side_pouch, 0.95, 72.0, side * 2.4])
         var strap := _part(pack, _box(Vector3(0.055, 0.42, 0.025)),
             Vector3(side * 0.13, 0.13, 0.365), strap_mat)
@@ -880,13 +1011,23 @@ const LOD2_BEGIN := 16.0
 const LOD_HYSTERESIS := 0.7
 const LOD_FADE_TIME := 0.22
 static var _lod_mesh_cache := {}
+# v1.2.0: LOD0 body + per-holder gear merged meshes per look sig.
+static var _body_mesh_cache := {}
+static var _gear_mesh_cache := {}
+
+static func _cache_put(cache: Dictionary, key: String,
+        mesh: ArrayMesh, cap := 32) -> void:
+    while cache.size() >= cap:
+        cache.erase(cache.keys()[0])
+    cache[key] = mesh
 
 ## Collapse every visible skinned mesh (main body + equip variants:
 ## helmet/beard/hair/pads/...) into ONE skinned MeshInstance3D.
 ## Originals stay in the tree hidden so a re-apply (outfit change)
 ## can rebuild for the new look.
 static func _merge_body(inst: Node, applied: Array,
-        merged_name := "PerfMergedBody", strip_textures := false) -> MeshInstance3D:
+        merged_name := "PerfMergedBody", strip_textures := false,
+        cache_key := "") -> MeshInstance3D:
     var skel: Skeleton3D = null
     var stack: Array = [inst]
     while not stack.is_empty():
@@ -928,14 +1069,33 @@ static func _merge_body(inst: Node, applied: Array,
         first = false
     if parts.size() < 2:
         return null
-    if strip_textures:
-        _strip_part_textures(parts)
-    # snap 0.45 + aligned material params (see mats table): camo /
-    # skin-paint / hair / plain (+ forearm skin when rolled) = 4-5
-    # surfaces, down from 7-9. LOD2 stripped = 1 flat-tint surface.
-    var merged := _merge_parts(parts, applied, 0.45)
+    var merged: MeshInstance3D = null
+    if cache_key != "" and _body_mesh_cache.has(cache_key):
+        merged = MeshInstance3D.new()
+        merged.mesh = _body_mesh_cache[cache_key]
+    else:
+        if strip_textures:
+            _strip_part_textures(parts)
+        # snap 0.45 + aligned material params (see mats table): camo /
+        # skin-paint / hair / plain (+ forearm skin when rolled) = 4-5
+        # surfaces, down from 7-9. LOD2 stripped = 1 flat-tint surface.
+        # Cached path passes no `applied`: bucket mats stay pristine in
+        # the cache and each player gets duplicates below (hit-flash).
+        merged = _merge_parts(parts,
+            [] if cache_key != "" else applied, 0.45)
+        if merged != null and cache_key != "":
+            _cache_put(_body_mesh_cache, cache_key,
+                merged.mesh as ArrayMesh)
     if merged == null:
         return null
+    if cache_key != "":
+        for surf in range(merged.mesh.get_surface_count()):
+            var bm := merged.mesh.surface_get_material(surf)
+            if bm is StandardMaterial3D:
+                var dup := (bm as StandardMaterial3D).duplicate() \
+                    as StandardMaterial3D
+                merged.set_surface_override_material(surf, dup)
+                applied.append(dup)
     for part in parts:
         (part[0] as MeshInstance3D).visible = false
     merged.name = merged_name
@@ -1074,7 +1234,7 @@ static func _add_body_lods(inst: Node, lk: Dictionary, mats: Dictionary,
 ## (vest/belt/pack move as attached units; eyelids + antenna keep
 ## their own meshes via perf_keep). Head gear is culled past 18 m and
 ## out of the shadow pass - the merged body+helmet carry the shadow.
-static func _merge_gear(gear: Dictionary) -> void:
+static func _merge_gear(gear: Dictionary, cache_key := "") -> void:
     if not gear.has("holders"):
         return
     var holders: Dictionary = gear["holders"]
@@ -1098,7 +1258,19 @@ static func _merge_gear(gear: Dictionary) -> void:
                 stack.append([c, xf])
         if parts.size() < 2:
             continue
-        var merged := _merge_parts(parts, [], 0.35)
+        var gkey: String = cache_key + "|" + hname if cache_key != "" else ""
+        var merged: MeshInstance3D = null
+        if gkey != "" and _gear_mesh_cache.has(gkey):
+            # merge skipped; parts below are still built by
+            # _attach_gear and freed here (primitive construction is
+            # the remaining per-spawn gear cost, see v1.2.0 report)
+            merged = MeshInstance3D.new()
+            merged.mesh = _gear_mesh_cache[gkey]
+        else:
+            merged = _merge_parts(parts, [], 0.35)
+            if merged != null and gkey != "":
+                _cache_put(_gear_mesh_cache, gkey,
+                    merged.mesh as ArrayMesh, 128)
         if merged == null:
             continue
         for part in parts:

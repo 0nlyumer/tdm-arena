@@ -1,6 +1,6 @@
 {
-  "versionCode": 11,
-  "versionName": "1.1.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v1.1.0/TDM-Arena.apk",
-  "notes": "v1.1.0: map tris -48%, prims -31..44%, LOD crossfade, spawn prewarm, APK -7.7MB, goggles/backpack/camera-clip/HUD band fixes."
+  "versionCode": 12,
+  "versionName": "1.2.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v1.2.0/TDM-Arena.apk",
+  "notes": "v1.2.0: loading prewarm match-start halved, PUBG-style loading screen, warm ground fix, backpack sag, curved goggles, bot tricks + radio barks, killcam, indoor reverb, ambience layers (80 sounds)."
 }

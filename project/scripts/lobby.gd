@@ -64,6 +64,7 @@ var _loading: Control
 var _loading_bar: ProgressBar
 var _loading_status: Label
 var _loading_tip: Label
+var _loading_mode: Label
 var _searching: Control
 var _searching_label: Label
 var _search_cancelled := false
@@ -85,12 +86,16 @@ const MODES := [
 	{"id": "lan", "title": "OFFLINE ROOM — LAN", "sub": "Doston ke saath · same Wi-Fi / hotspot", "target": 40},
 ]
 const TIPS := [
-	"Tip: Peek & Fire on karke corner se bina poora nikle fire karo.",
-	"Tip: Map ke centre mein LMG-249 Buzzsaw hai — contest karo, magar cover rakho.",
-	"Tip: Settings → Controls → Customize HUD se har button apni jagah rakho.",
-	"Tip: Crouch karne se spread kam hota hai, prone se aur bhi kam.",
-	"Tip: Headshot par 2.4x damage lagta hai — nishana sar par rakho.",
-	"Tip: Spawn hut se nikalte hi protection khatam ho jati hai.",
+	"Peek & Fire on karke corner se bina poora nikle fire karo.",
+	"Map ke centre mein LMG-249 Buzzsaw hai — contest karo, magar cover rakho.",
+	"Settings → Controls → Customize HUD se har button apni jagah rakho.",
+	"Crouch karne se spread kam hota hai, prone se aur bhi kam.",
+	"Headshot par 2.4x damage lagta hai — nishana sar par rakho.",
+	"Spawn hut se nikalte hi protection khatam ho jati hai.",
+	"Warehouse ke andar grenade pehle, entry baad mein.",
+	"Sprint karte hue nishana bikharta hai — fire se pehle ruko ya ADS karo.",
+	"Reload cover ke peeche karo, khule mein magazine badalna khatarnak hai.",
+	"Team ke saath lane pakdo — akela rush aksar pehli elimination banta hai.",
 ]
 
 func _mk_button(parent: Node, text: String, font := 22, bg := PANEL) -> Button:
@@ -750,34 +755,73 @@ func _on_start() -> void:
 
 # ------------------------------------------------------- loading/search ----
 func _build_loading() -> void:
+	# PUBG-style: full-bleed map preview, title top-left, tip panel
+	# bottom-left, progress bar + status along the bottom edge.
 	_loading = Control.new()
 	_loading.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_loading.visible = false
-	_loading.z_index = 80
+	_loading.z_index = 90  # above tutorial/searching overlays
 	add_child(_loading)
-	var bg := ColorRect.new()
-	bg.color = Color(0.07, 0.11, 0.16, 0.98)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_loading.add_child(bg)
-	var title := _mk_label(_loading, "DEPOT YARD", 44, TEAL)
-	_place(title, 0.5, 0.34, 700, 60)
+	var preview := TextureRect.new()
+	preview.texture = load("res://assets/map_preview.jpg")
+	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	preview.set_anchors_preset(Control.PRESET_FULL_RECT)
+	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_loading.add_child(preview)
+	# darken toward the bottom so bar/tip text stays readable
+	var shade := TextureRect.new()
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.45, 0.78, 1.0])
+	grad.colors = PackedColorArray([Color(0.02, 0.04, 0.07, 0.35),
+		Color(0.02, 0.04, 0.07, 0.05), Color(0.02, 0.04, 0.07, 0.55),
+		Color(0.02, 0.04, 0.07, 0.92)])
+	var gtex := GradientTexture2D.new()
+	gtex.gradient = grad
+	gtex.fill_from = Vector2(0.5, 0.0)
+	gtex.fill_to = Vector2(0.5, 1.0)
+	shade.texture = gtex
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_loading.add_child(shade)
+	var title := _mk_label(_loading, "DEPOT YARD", 54, Color.WHITE)
+	_place(title, 0.5, 0.10, 900, 70)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_loading_status = _mk_label(_loading, "Loading…", 22, Color.WHITE)
-	_place(_loading_status, 0.5, 0.52, 700, 36)
+	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	title.add_theme_constant_override("shadow_offset_x", 2)
+	title.add_theme_constant_override("shadow_offset_y", 2)
+	_loading_mode = _mk_label(_loading, "TDM 4v4", 22, TEAL)
+	_place(_loading_mode, 0.5, 0.165, 900, 34)
+	_loading_mode.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# tip panel, bottom-left above the bar
+	var tip_panel := PanelContainer.new()
+	tip_panel.add_theme_stylebox_override("panel",
+		UiKit.style(Color(0.03, 0.06, 0.09, 0.78), 10, TEAL, 1))
+	_place(tip_panel, 0.315, 0.845, 760, 74)
+	_loading.add_child(tip_panel)
+	var tip_row := HBoxContainer.new()
+	tip_row.add_theme_constant_override("separation", 14)
+	tip_panel.add_child(tip_row)
+	var chip := _mk_label(tip_row, "TIP", 20, ACCENT)
+	chip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_loading_tip = _mk_label(tip_row, "", 19, Color(1, 1, 1, 0.92))
+	_loading_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_loading_tip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_loading_tip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_loading_status = _mk_label(_loading, "Loading…", 20, Color.WHITE)
+	_place(_loading_status, 0.5, 0.925, 1000, 32)
 	_loading_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_loading_bar = ProgressBar.new()
 	_loading_bar.min_value = 0
 	_loading_bar.max_value = 100
 	_loading_bar.show_percentage = true
-	_place(_loading_bar, 0.5, 0.60, 720, 34)
-	var bar_bg := UiKit.style(Color(0, 0, 0, 0.6), 8)
-	var bar_fill := UiKit.style(ACCENT, 8)
+	_place(_loading_bar, 0.5, 0.968, 1180, 26)
+	var bar_bg := UiKit.style(Color(0, 0, 0, 0.65), 6)
+	var bar_fill := UiKit.style(ACCENT, 6)
 	_loading_bar.add_theme_stylebox_override("background", bar_bg)
 	_loading_bar.add_theme_stylebox_override("fill", bar_fill)
 	_loading.add_child(_loading_bar)
-	_loading_tip = _mk_label(_loading, "", 18, Color(1, 1, 1, 0.7))
-	_place(_loading_tip, 0.5, 0.72, 900, 40)
-	_loading_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _start_with_loading(mode: String, target: int) -> void:
 	if _starting:
@@ -787,34 +831,53 @@ func _start_with_loading(mode: String, target: int) -> void:
 	GS.match_target_score = target
 	_loading.visible = true
 	_loading_bar.value = 0
-	_loading_tip.text = TIPS[randi() % TIPS.size()]
-	var stages := ["Map load ho raha hai…", "Weapons taiyaar…", "Bots position le rahe hain…", "Match shuru!"]
-	_loading_status.text = stages[0]
-	# v1.1.0 spawn-hitch fix (loading hook only): pre-merge every
-	# weapon+selection gun cache here, chunked one gun per frame so
-	# the bar keeps moving, instead of inside the match-start frame.
+	_loading_mode.text = "TDM 4v4 · First to %d" % target
+	var tip_idx := randi() % TIPS.size()
+	_loading_tip.text = TIPS[tip_idx]
+	# v1.2.0: every merge that used to land in the match-start frame
+	# runs here, one job per frame so the bar/tips keep moving:
+	# weapon caches (v1.1.0) + per-look body/gear/LOD merges for the
+	# local equipped look and every deterministic bot look.
 	var host := Node3D.new()
 	add_child(host)
-	var jobs := Player.prewarm_jobs()
-	var per_stage := int(ceil(float(jobs.size()) / stages.size()))
-	for i in range(stages.size()):
-		_loading_status.text = stages[i]
-		Sfx.play_ui("countdown_tick", -11.0)
-		if i == 0:
-			MapBuilder.prewarm_materials()
-			CharacterLook.prewarm_resources()
-		for j in range(per_stage):
-			var idx := i * per_stage + j
-			if idx < jobs.size():
-				Player.prewarm_one(host, jobs[idx][0], jobs[idx][1])
-				await get_tree().process_frame
-		var tw := create_tween()
-		tw.tween_property(_loading_bar, "value", float(i + 1) * 25.0, 0.38)
-		await tw.finished
+	var gun_jobs := Player.prewarm_jobs()
+	var body_jobs := CharacterLook.prewarm_look_jobs()
+	var total := maxi(gun_jobs.size() + body_jobs.size() + 1, 1)
+	var done := 0
+	_loading_status.text = "Map load ho raha hai…"
+	MapBuilder.prewarm_materials()
+	CharacterLook.prewarm_resources()
+	done += 1
+	await _loading_step(done, total)
+	_loading_status.text = "Weapons taiyaar…"
+	for job in gun_jobs:
+		Player.prewarm_one(host, job[0], job[1])
+		done += 1
+		if done % 6 == 0:
+			tip_idx = (tip_idx + 1) % TIPS.size()
+			_loading_tip.text = TIPS[tip_idx]
+		await _loading_step(done, total)
+	_loading_status.text = "Soldiers taiyaar…"
+	for job in body_jobs:
+		CharacterLook.prewarm_look_one(host, job)
+		done += 1
+		tip_idx = (tip_idx + 1) % TIPS.size()
+		_loading_tip.text = TIPS[tip_idx]
+		await _loading_step(done, total)
 	host.queue_free()
+	_loading_status.text = "Match shuru!"
+	var tw := create_tween()
+	tw.tween_property(_loading_bar, "value", 100.0, 0.25)
+	await tw.finished
 	Sfx.play_ui("countdown_go", -8.0)
 	_starting = false
 	main_ref.start_match(mode)
+
+## Bar tracks real work (done/total, capped at 96 until the final
+## tween); one frame per job keeps the loading screen alive.
+func _loading_step(done: int, total: int) -> void:
+	_loading_bar.value = minf(96.0, 96.0 * float(done) / float(total))
+	await get_tree().process_frame
 
 func _build_searching() -> void:
 	_searching = Control.new()
