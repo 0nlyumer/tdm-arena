@@ -260,12 +260,14 @@ func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float) ->
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	container.add_child(vp)
 	var cam := Camera3D.new()
-	cam.position = Vector3(0, 1.35, 3.4)
+	cam.position = Vector3(0.35, 1.45, 2.75)
 	cam.look_at(Vector3(0, 0.95, 0))
 	vp.add_child(cam)
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-40, -30, 0)
-	light.light_energy = 1.3
+	light.light_energy = 1.55
+	light.light_color = Color(1.0, 0.95, 0.87)
+	light.shadow_enabled = true
 	vp.add_child(light)
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
@@ -273,7 +275,11 @@ func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float) ->
 	env.background_color = Color(0, 0, 0, 0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.7, 0.75, 0.85)
-	env.ambient_light_energy = 0.8
+	env.ambient_light_energy = 0.55
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 0.92
+	env.adjustment_contrast = 1.07
 	we.environment = env
 	vp.add_child(we)
 	var preview := Node3D.new()

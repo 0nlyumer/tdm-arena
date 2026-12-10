@@ -1,0 +1,37 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://bnc2q6fps8kcx"
+path="res://.godot/imported/prop_tyre_old_tyre_diff.webp-3a97f5ff4f180a3e5640a139addf8079.ctex"
+metadata={
+"vram_texture": false
+}
+generator_parameters={
+"md5": "b25a4418cd38a3b9dfeab85a41a41041"
+}
+
+[deps]
+
+source_file="res://assets/models_v03/prop_tyre_old_tyre_diff.webp"
+dest_files=["res://.godot/imported/prop_tyre_old_tyre_diff.webp-3a97f5ff4f180a3e5640a139addf8079.ctex"]
+
+[params]
+
+compress/mode=0
+compress/high_quality=false
+compress/lossy_quality=0.7
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=0
+roughness/src_normal=""
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=1

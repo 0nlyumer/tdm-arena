@@ -466,7 +466,7 @@ static func _hanging_lamp(parent: Node3D, pos: Vector3, with_light: bool, min_ti
         var omni := OmniLight3D.new()
         omni.position = pos + Vector3(0, -0.25, 0)
         omni.light_color = Color(1.0, 0.87, 0.68)
-        omni.light_energy = 1.15
+        omni.light_energy = 1.7
         omni.omni_range = 11.0
         omni.omni_attenuation = 1.25
         omni.shadow_enabled = false
@@ -584,6 +584,8 @@ static func build(parent: Node3D) -> Dictionary:
 
     _backdrop(parent)
     _clouds(parent)
+    _dust(parent)
+    _realistic_props(parent)
 
     # ---- spawn huts --------------------------------------------------------
     var spawns := {0: [], 1: []}
@@ -627,9 +629,12 @@ static func build(parent: Node3D) -> Dictionary:
         _label(parent, ("ALPHA SPAWN" if team == 0 else "BRAVO SPAWN"),
             Vector3(inner_x - side * 0.28, 2.72, 0), -side * PI / 2, 0.52, Color.WHITE)
         # loadout racks with displayed rifles + centre table
-        var gun_paths := ["res://assets/rifle_ar.glb", "res://assets/rifle_ak.glb",
-            "res://assets/uzi.glb", "res://assets/sniper.glb", "res://assets/shotgun.glb",
-            "res://assets/rifle_sc.glb"]
+        var gun_paths := ["res://assets/models_v03/gun_m4a1_world.glb",
+            "res://assets/models_v03/gun_ak47_world.glb",
+            "res://assets/models_v03/gun_mp5_world.glb",
+            "res://assets/models_v03/gun_bolt_rifle_ph.glb",
+            "res://assets/models_v03/gun_shotgun_world.glb",
+            "res://assets/models_v03/gun_scarl_world.glb"]
         var gi := 0
         for rz in [-3.5, 3.5]:
             add_tex_box(parent, Vector3(outer_x - side * 0.8, 0.9, rz),
@@ -663,7 +668,7 @@ static func build(parent: Node3D) -> Dictionary:
         poster.mesh = pq
         poster.position = Vector3(cx, 1.75, -6.78)
         parent.add_child(poster)
-        _hanging_lamp(parent, Vector3(cx, 2.85, 0), true, 2)
+        _hanging_lamp(parent, Vector3(cx, 2.85, 0), true, 0)
         # sandbags flanking the exits (clear of the exit corridors)
         _sandbag_wall(parent, Vector3(inner_x - side * 1.5, 0, -2.6), 2.3, PI / 2)
         _sandbag_wall(parent, Vector3(inner_x - side * 1.5, 0, 2.6), 2.3, PI / 2)
@@ -1014,3 +1019,89 @@ static func _clouds(parent: Node3D) -> void:
         mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         mi.add_to_group("gfx_cloud")
         root.add_child(mi)
+
+
+static func _dust(parent: Node3D) -> void:
+    # Ambient airborne dust motes drifting over the yard (atmosphere).
+    var p := GPUParticles3D.new()
+    p.name = "AmbientDust"
+    p.amount = 260
+    p.lifetime = 9.0
+    p.preprocess = 9.0
+    p.visibility_aabb = AABB(Vector3(-48, 0, -32), Vector3(96, 14, 64))
+    var pm := ParticleProcessMaterial.new()
+    pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+    pm.emission_box_extents = Vector3(44, 5, 28)
+    pm.direction = Vector3(1, 0.12, 0.35)
+    pm.spread = 24.0
+    pm.initial_velocity_min = 0.25
+    pm.initial_velocity_max = 0.8
+    pm.gravity = Vector3.ZERO
+    pm.scale_min = 0.5
+    pm.scale_max = 1.3
+    pm.color = Color(0.92, 0.88, 0.78, 0.16)
+    p.process_material = pm
+    var quad := QuadMesh.new()
+    quad.size = Vector2(0.045, 0.045)
+    var m := StandardMaterial3D.new()
+    m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    m.albedo_texture = load(TEX + "fx_soft.png")
+    m.albedo_color = Color(0.92, 0.88, 0.78, 0.16)
+    m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+    quad.material = m
+    p.draw_pass_1 = quad
+    p.position = Vector3(0, 3.2, 0)
+    p.add_to_group("gfx_cloud")  # hidden on Smooth tier
+    parent.add_child(p)
+
+
+static func _prop(parent: Node3D, path: String, pos: Vector3, rot_y := 0.0,
+        scale_f := 1.0) -> void:
+    var ps = load(path)
+    if not ps:
+        return
+    var n: Node3D = ps.instantiate()
+    n.position = pos
+    n.rotation.y = rot_y
+    n.scale = Vector3.ONE * scale_f
+    parent.add_child(n)
+
+static func _realistic_props(parent: Node3D) -> void:
+    # CC0 Poly Haven PBR props dressing existing cover (placement unchanged).
+    var M := "res://assets/models_v03/"
+    for sx in [-1, 1]:
+        for sz in [-1, 1]:
+            _prop(parent, M + "prop_military_crate.glb", Vector3(sx * 13.5, 0, sz * 8.5), sx * 0.3)
+            _prop(parent, M + "prop_barrel_rusty.glb", Vector3(sx * 18.6, 0, sz * 3.4))
+            _prop(parent, M + "prop_barrel_03.glb", Vector3(sx * 19.4, 0, sz * 4.2))
+            _prop(parent, M + "prop_ammo_box.glb", Vector3(sx * 12.6, 0.72, sz * 8.5), 0.4)
+            _prop(parent, M + "prop_jerrycan_green.glb", Vector3(sx * 20.5, 0, sz * 13.8), sx)
+            _prop(parent, M + "prop_wooden_crate.glb", Vector3(sx * 24, 0, sz * 20), sz * 0.2)
+            _prop(parent, M + "prop_tyre.glb", Vector3(sx * 27, 0.30, sz * 6))
+            _prop(parent, M + "prop_tyre.glb", Vector3(sx * 27, 0.88, sz * 6))
+            _prop(parent, M + "prop_sandbag_wall.glb", Vector3(sx * 8, 0, sz * 19.5), 0.0)
+            _prop(parent, M + "prop_concrete_barrier.glb", Vector3(sx * 30, 0, sz * 10), PI / 2)
+    _prop(parent, M + "prop_forklift.glb", Vector3(-13, 0, -19), 0.7)
+    _prop(parent, M + "prop_forklift.glb", Vector3(13, 0, 19), -2.4)
+    _prop(parent, M + "prop_generator.glb", Vector3(-11.5, 0, 15.5), 0.3)
+    _prop(parent, M + "prop_generator.glb", Vector3(11.5, 0, -15.5), -2.8)
+    _prop(parent, M + "prop_pallet.glb", Vector3(-6, 0, -20.5), 0.2)
+    _prop(parent, M + "prop_pallet.glb", Vector3(6, 0, 20.5), -0.3)
+    _prop(parent, M + "prop_propane_tank.glb", Vector3(-20, 0, 21.5))
+    _prop(parent, M + "prop_propane_tank.glb", Vector3(20, 0, -21.5))
+    _prop(parent, M + "prop_traffic_cone.glb", Vector3(-3, 0, 12))
+    _prop(parent, M + "prop_traffic_cone.glb", Vector3(3, 0, -12))
+    # grass tufts along walls + realistic pines outside
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 777
+    for i in range(36):
+        var gx := rng.randf_range(-40, 40)
+        var gz := (23.8 if i % 2 == 0 else -23.8) + rng.randf_range(-0.6, 0.6)
+        _prop(parent, M + "prop_grass_tuft.glb", Vector3(gx, 0, gz),
+            rng.randf() * TAU, rng.randf_range(0.22, 0.4))
+    for i in range(14):
+        var ang := i / 14.0 * TAU + 0.2
+        _prop(parent, M + "prop_pine_scots.glb",
+            Vector3(cos(ang) * rng.randf_range(58, 72), 0, sin(ang) * rng.randf_range(42, 54)),
+            rng.randf() * TAU, rng.randf_range(0.30, 0.45))

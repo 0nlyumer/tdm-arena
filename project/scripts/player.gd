@@ -132,11 +132,11 @@ func _ready() -> void:
 
     _model = Node3D.new()
     add_child(_model)
-    var packed = load("res://assets/soldier.glb")
+    var packed = load("res://assets/models_v03/soldier_realistic.glb")
     if packed:
         var inst: Node3D = packed.instantiate()
         inst.rotation.y = MODEL_YAW
-        inst.scale = Vector3(0.90, 1.02, 0.90)  # taller, realistic proportions
+        inst.scale = Vector3.ONE * 0.92  # 1.95m raw -> 1.8m
         _model.add_child(inst)
         _prepare_model(inst)
     else:
@@ -239,10 +239,21 @@ func _prepare_model(inst: Node3D) -> void:
         for clip in _anim.get_animation_list():
             _clips[clip] = clip
             var a := _anim.get_animation(clip)
-            if clip in ["Death", "HitReact", "Jump", "Jump_Land"]:
+            if clip in ["Death", "HitReact", "Jump", "Jump_Land",
+                    "death", "hit", "jump_start", "jump_land"]:
                 a.loop_mode = Animation.LOOP_NONE
             else:
                 a.loop_mode = Animation.LOOP_LINEAR
+        # realistic soldier clip aliases (50-clip Mixamo set)
+        var alias := {"Idle": "ready_idle", "Idle_Shoot": "aim_idle",
+            "Walk": "ready_walk", "Walk_Shoot": "aim_walk",
+            "Run_Gun": "ready_run", "Run_Shoot": "aim_run",
+            "Death": "death", "Duck": "crouch_idle", "Jump": "jump_start",
+            "Jump_Idle": "jump_loop", "Jump_Land": "jump_land",
+            "HitReact": "hit"}
+        for k in alias:
+            if _anim.has_animation(alias[k]):
+                _clips[k] = alias[k]
     # hide baked-in weapons; realistic camo uniform (team colour only as
     # a muted accent on pads/band so soldiers read military, not cartoon)
     var variant := "woodland" if team == 0 else "desert"
@@ -511,8 +522,9 @@ func _update_nameplate(delta: float) -> void:
 func _play_clip(clip: String, blend := 0.14) -> void:
     if _anim == null or not _clips.has(clip):
         return
-    if _anim.current_animation != clip:
-        _anim.play(clip, blend)
+    var actual: String = _clips[clip]
+    if _anim.current_animation != actual:
+        _anim.play(actual, blend)
 
 func _animate(delta: float, speed: float) -> void:
     if _flash_t > 0.0:
@@ -529,9 +541,8 @@ func _animate(delta: float, speed: float) -> void:
         _play_clip("Jump" if velocity.y > 1.0 else "Jump_Idle", 0.10)
     elif stance == "crouch" and speed <= 0.6:
         # hold the Duck clip mid-crouch
-        if _anim and _clips.has("Duck") and _anim.current_animation != "Duck":
-            _anim.play("Duck", 0.12)
-            _anim.seek(0.85, true)
+        if _anim and _clips.has("Duck") and _anim.current_animation != _clips["Duck"]:
+            _anim.play(_clips["Duck"], 0.12)
             _anim.speed_scale = 0.0
     elif firing or ads:
         if speed > 3.4:

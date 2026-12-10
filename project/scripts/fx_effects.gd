@@ -152,6 +152,36 @@ static func impact(parent: Node, pos: Vector3, normal := Vector3.UP, kind := "co
             _puff(root, n, 9, Color(0.72, 0.68, 0.60, 0.60), 1.9, 0.55, 0.15)
             _sparks(root, Vector3.ZERO, n, 4, Color(0.95, 0.80, 0.55), 2.6, 0.3, 0.03)
     _free_after(parent, root, 1.1)
+    if kind != "player":
+        _bullet_hole(parent, pos, n)
+
+static var _holes: Array = []
+static func _bullet_hole(parent: Node, pos: Vector3, n: Vector3) -> void:
+    # Decal node needs Forward+/Mobile; in Compatibility use a dark quad
+    # hugging the surface (capped pool, fades by removal).
+    var mi := MeshInstance3D.new()
+    var quad := QuadMesh.new()
+    quad.size = Vector2(0.14, 0.14)
+    var m := StandardMaterial3D.new()
+    m.albedo_color = Color(0.05, 0.045, 0.04, 0.85)
+    m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    m.no_depth_test = false
+    quad.material = m
+    mi.mesh = quad
+    parent.add_child(mi)
+    mi.global_position = pos + n * 0.015
+    if absf(n.dot(Vector3.UP)) < 0.98:
+        mi.look_at(pos + n, Vector3.UP)
+    else:
+        mi.rotation_degrees.x = -90.0 if n.y > 0.0 else 90.0
+    mi.rotate_object_local(Vector3.FORWARD, randf() * TAU)
+    _holes.append(mi)
+    if _holes.size() > 90:
+        var old = _holes.pop_front()
+        if is_instance_valid(old):
+            old.queue_free()
+    _free_after(parent, mi, 25.0)
 
 # ---------------------------------------------------------------- blast
 static func blast(parent: Node, pos: Vector3, radius := 3.2) -> void:

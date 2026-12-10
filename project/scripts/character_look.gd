@@ -51,6 +51,18 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
 		"Wood": _mat(Color(0.30, 0.22, 0.15), 0.8),
 		"DarkWood": _mat(Color(0.20, 0.15, 0.10), 0.82),
 		"Red": _mat(accent.darkened(0.35), 0.8),
+		# realistic soldier (CC-BY BAMEN) material names
+		"Soldier_Clothes": _mat(Color(0.95, 0.95, 0.90), 0.92, camo),
+		"Soldier_Fabric": _mat(Color(0.80, 0.80, 0.76), 0.94, camo),
+		"Soldier_Armor": _mat(Color(0.30, 0.33, 0.27), 0.85, camo, 3.0),
+		"Soldier_Flesh": _mat(Color(1.05, 0.98, 0.92), 0.60, skin_tex, 1.0),
+		"Soldier_Skin": _mat(Color(0.16, 0.17, 0.16), 0.7),
+		"Soldier_Iron": _mat(Color(0.22, 0.24, 0.23), 0.45, null, 1.0, 0.6),
+		"Soldier_Metal": _mat(Color(0.35, 0.37, 0.36), 0.38, null, 1.0, 0.7),
+		"Soldier_Elements": _mat(accent.darkened(0.2), 0.8),
+		"Soldier_Shoes": _mat(Color(0.16, 0.13, 0.10), 0.85),
+		"Soldier_Boots": _mat(Color(0.13, 0.11, 0.09), 0.85),
+		"Soldier_Glass": _mat(Color(0.10, 0.16, 0.18), 0.15, null, 1.0, 0.4),
 	}
 	var applied: Array = []
 	var baked := ["AK", "GrenadeLauncher", "Knife_1", "Knife_2", "Pistol",
@@ -87,7 +99,7 @@ static func _fix_proportions(skel: Skeleton3D) -> void:
 	# pose scale persists while playing.
 	for bone_name in skel.get_bone_count():
 		var nm := skel.get_bone_name(bone_name)
-		if nm == "Head":
+		if nm == "Head":  # toon model only; realistic head is mixamorig:Head
 			skel.set_bone_pose_scale(bone_name, Vector3.ONE * 0.72)
 		elif nm.begins_with("Index") or nm.begins_with("Middle") \
 				or nm.begins_with("Pinky") or nm.begins_with("Thumb"):

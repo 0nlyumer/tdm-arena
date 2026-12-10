@@ -16,20 +16,25 @@ var _emote_tween: Tween
 func _ready() -> void:
 	_soldier = Node3D.new()
 	add_child(_soldier)
-	var packed = load("res://assets/soldier.glb")
+	var packed = load("res://assets/models_v03/soldier_realistic.glb")
 	if packed:
 		var inst: Node3D = packed.instantiate()
-		inst.scale = Vector3(0.90, 1.02, 0.90)  # taller, realistic proportions
+		inst.scale = Vector3.ONE * 0.92
 		_soldier.add_child(inst)
+		var anim := _find_anim(inst)
+		if anim and anim.has_animation("ready_idle"):
+			anim.get_animation("ready_idle").loop_mode = Animation.LOOP_LINEAR
+			anim.play("ready_idle")
 	_gun = Node3D.new()
 	add_child(_gun)
-	var gun_packed = load("res://assets/rifle_ar.glb")
+	var gun_packed = load("res://assets/models_v03/gun_m4a1_world.glb")
 	if gun_packed:
 		var gun: Node3D = gun_packed.instantiate()
-		gun.scale = Vector3.ONE * 0.26
-		gun.position = Vector3(0.30, 1.02, 0.34)
-		gun.rotation = Vector3(0.2, 0.5, 0)
+		gun.scale = Vector3.ONE * 0.42
+		gun.position = Vector3(0.02, 1.20, 0.34)
+		gun.rotation = Vector3(0.02, -1.15, 0.05)
 		_gun.add_child(gun)
+	_build_stage()
 	_helmet = Node3D.new()
 	add_child(_helmet)
 	_backpack = Node3D.new()
@@ -91,14 +96,15 @@ func _clear(node: Node3D) -> void:
 
 func _build_helmet(item: Dictionary) -> void:
 	_clear(_helmet)
-	if item.is_empty():
+	# realistic soldier already wears a helmet; primitive dome looked cartoon
+	if item.is_empty() or String(item.get("style", "dome")) != "visor":
 		return
 	var color: Color = item.get("color", Color.GRAY)
 	var style := String(item.get("style", "dome"))
 	var dome := SphereMesh.new()
-	dome.radius = 0.175
-	dome.height = 0.30
-	_part(_helmet, dome, Vector3(0, 1.68, 0.01), color)
+	dome.radius = 0.135
+	dome.height = 0.24
+	_part(_helmet, dome, Vector3(0, 1.70, 0.01), color)
 	if style == "cap":
 		var brim := CylinderMesh.new()
 		brim.top_radius = 0.16
@@ -129,20 +135,16 @@ func _build_backpack(item: Dictionary) -> void:
 	_clear(_backpack)
 	if item.is_empty():
 		return
-	var color: Color = item.get("color", Color.GRAY)
+	var color: Color = item.get("color", Color.GRAY).darkened(0.35)
 	var main := BoxMesh.new()
-	main.size = Vector3(0.40, 0.52, 0.24)
-	_part(_backpack, main, Vector3(0, 1.18, -0.30), color)
+	main.size = Vector3(0.34, 0.46, 0.20)
+	_part(_backpack, main, Vector3(0, 1.20, -0.27), color)
 	var flap := BoxMesh.new()
 	flap.size = Vector3(0.42, 0.16, 0.26)
 	_part(_backpack, flap, Vector3(0, 1.42, -0.30), color.darkened(0.18))
 	var pouch := BoxMesh.new()
 	pouch.size = Vector3(0.26, 0.24, 0.08)
 	_part(_backpack, pouch, Vector3(0, 1.08, -0.45), color.lightened(0.15))
-	var strap := BoxMesh.new()
-	strap.size = Vector3(0.07, 0.44, 0.03)
-	_part(_backpack, strap, Vector3(-0.14, 1.22, 0.20), color.darkened(0.25), 1.0, Vector3(0, 0, 0.10))
-	_part(_backpack, strap, Vector3(0.14, 1.22, 0.20), color.darkened(0.25), 1.0, Vector3(0, 0, -0.10))
 
 func play_emote(style: String) -> void:
 	if _emote_tween and _emote_tween.is_valid():
@@ -167,3 +169,39 @@ func play_emote(style: String) -> void:
 				_emote_tween.tween_property(self, "rotation:z", 0.16, 0.16)
 				_emote_tween.tween_property(self, "rotation:z", -0.16, 0.16)
 			_emote_tween.tween_property(self, "rotation:z", 0.0, 0.16)
+
+func _find_anim(n: Node) -> AnimationPlayer:
+	if n is AnimationPlayer:
+		return n
+	for c in n.get_children():
+		var r := _find_anim(c)
+		if r:
+			return r
+	return null
+
+func _build_stage() -> void:
+	# Realistic lobby stage: concrete platform, military crate + barrel.
+	var disc := CylinderMesh.new()
+	disc.top_radius = 1.05
+	disc.bottom_radius = 1.12
+	disc.height = 0.09
+	var dm := StandardMaterial3D.new()
+	dm.albedo_texture = load("res://assets/pbr/concrete_albedo.jpg")
+	dm.normal_enabled = true
+	dm.normal_texture = load("res://assets/pbr/concrete_normal.jpg")
+	dm.roughness_texture = load("res://assets/pbr/concrete_rough.jpg")
+	dm.uv1_scale = Vector3(2, 2, 2)
+	disc.material = dm
+	var mi := MeshInstance3D.new()
+	mi.mesh = disc
+	mi.position.y = -0.045
+	add_child(mi)
+	for spec in [["res://assets/models_v03/prop_military_crate.glb", Vector3(-0.85, 0, -0.55), 0.5],
+			["res://assets/models_v03/prop_barrel_rusty.glb", Vector3(0.92, 0, -0.62), 0.0],
+			["res://assets/models_v03/prop_ammo_box.glb", Vector3(0.72, 0, 0.42), -0.4]]:
+		var ps = load(spec[0])
+		if ps:
+			var n: Node3D = ps.instantiate()
+			n.position = spec[1]
+			n.rotation.y = spec[2]
+			add_child(n)
