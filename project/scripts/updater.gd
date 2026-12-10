@@ -6,8 +6,8 @@ extends CanvasLayer
 # the best pure-Godot route; see PROGRESS.md.
 
 const VERSION_URL := "https://raw.githubusercontent.com/0nlyumer/tdm-arena/main/version.json"
-const LOCAL_VERSION_CODE := 7
-const LOCAL_VERSION_NAME := "0.7.0"
+const LOCAL_VERSION_CODE := 8
+const LOCAL_VERSION_NAME := "0.8.0"
 
 var _http: HTTPRequest
 var _remote := {}
@@ -83,7 +83,12 @@ func _show_popup() -> void:
     update.text = "Update"
     update.custom_minimum_size = Vector2(180, 56)
     update.add_theme_font_size_override("font_size", 22)
-    update.pressed.connect(func(): _download_apk(panel))
+    # QA v0.8: double-tap spawned parallel APK downloads; lock both buttons
+    update.pressed.connect(func():
+        update.disabled = true
+        update.text = "Downloading…"
+        later.disabled = true
+        _download_apk(panel))
     row.add_child(update)
 
 func _download_apk(panel: PanelContainer) -> void:

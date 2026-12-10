@@ -101,6 +101,122 @@ static func attachments(id: String) -> Array:
 const ATTACHMENT_TYPES := ["red_dot", "scope_2x", "scope_4x", "scope_8x",
     "suppressor", "ext_mag", "foregrip", "laser"]
 
+# ---------------- in-match attachments (v0.8.0) ----------------
+# Selection = profile.attachments[weapon_id] (armory, inventory_data.gd):
+#   scope  none|scope2|scope4        (scope8/red_dot accepted for future UI)
+#   grip   none|vertical|angled      (vertical = foregrip mesh)
+#   mag    standard|extended|quickdraw
+#   muzzle none|compensator|suppressor
+#   stock  none|tactical
+#   laser  laser|none  (no armory slot yet; GS defaults it ON where the
+#                       gun has a fitted laser mesh — see game_state.gd)
+# attachment_effects() is pure: player.gd caches it per equipped gun,
+# match.gd reads the shooter's copy for damage/range/sound. Scope "none"
+# keeps the gun's fitted optic (red dot / 2x / 4x / 8x as built), so a
+# default profile never strips a sniper of its zoom; an explicit scope
+# choice sets that zoom level + sensitivity bucket instead.
+const SCOPE_ZOOM_FOV := {"reddot": 50.0, "2x": 36.0, "4x": 22.0, "8x": 14.0}
+const SCOPE_OPTION_BUCKET := {"scope2": "2x", "scope_2x": "2x", "2x": "2x",
+    "scope4": "4x", "scope_4x": "4x", "4x": "4x",
+    "scope8": "8x", "scope_8x": "8x", "8x": "8x",
+    "red_dot": "reddot", "reddot": "reddot"}
+const BUCKET_OPTIC_TYPE := {"reddot": "red_dot", "2x": "scope_2x",
+    "4x": "scope_4x", "8x": "scope_8x"}
+
+## Extended-mag bonus rounds by gun class (PUBG-like: AR/SMG +10,
+## bolt/shotgun +2, LMG belt box +25).
+static func ext_mag_bonus(id: String) -> int:
+    match String(get_data(id)["kind"]):
+        "Sniper", "Shotgun":
+            return 2
+        "LMG":
+            return 25
+        _:
+            return 10
+
+static func has_fitted(id: String, type: String) -> bool:
+    for a in attachments(id):
+        if String(a.get("type", "")) == type:
+            return true
+    return false
+
+## Gameplay effects of a selection. Keys (all neutral by default):
+## mag_bonus, reload_delta (s), recoil_mult, hip_spread_mult,
+## ads_time_mult, damage_mult, range_mult, suppressed, sound_db_delta,
+## zoom_fov (0 = fitted optic), scope_bucket ("" = fitted), laser,
+## optic_type (mesh type to show; "" = fitted optic).
+static func attachment_effects(id: String, sel: Dictionary) -> Dictionary:
+    var fx := {"mag_bonus": 0, "reload_delta": 0.0, "recoil_mult": 1.0,
+        "hip_spread_mult": 1.0, "ads_time_mult": 1.0, "damage_mult": 1.0,
+        "range_mult": 1.0, "suppressed": false, "sound_db_delta": 0.0,
+        "zoom_fov": 0.0, "scope_bucket": "", "laser": false,
+        "optic_type": ""}
+    var bucket := String(SCOPE_OPTION_BUCKET.get(
+        String(sel.get("scope", "none")), ""))
+    if bucket != "":
+        fx["scope_bucket"] = bucket
+        fx["zoom_fov"] = float(SCOPE_ZOOM_FOV[bucket])
+        fx["optic_type"] = String(BUCKET_OPTIC_TYPE[bucket])
+    match String(sel.get("grip", "none")):
+        "vertical", "foregrip":
+            fx["recoil_mult"] *= 0.82  # foregrip: recoil control
+        "angled":
+            fx["recoil_mult"] *= 0.92
+            fx["ads_time_mult"] *= 0.85  # faster ADS
+    match String(sel.get("mag", "standard")):
+        "extended", "ext_mag":
+            fx["mag_bonus"] = ext_mag_bonus(id)
+            fx["reload_delta"] += 0.3  # bigger mag, slower swap
+        "quickdraw":
+            fx["reload_delta"] -= 0.5
+    match String(sel.get("muzzle", "none")):
+        "suppressor":
+            # quieter + no minimap/compass dot (player.gd withholds the
+            # audible-shot stamp), traded for damage + effective range
+            fx["suppressed"] = true
+            fx["damage_mult"] *= 0.95
+            fx["range_mult"] *= 0.90
+            fx["sound_db_delta"] -= 9.0
+            fx["recoil_mult"] *= 0.96
+        "compensator":
+            fx["recoil_mult"] *= 0.88
+    if String(sel.get("stock", "none")) == "tactical":
+        fx["recoil_mult"] *= 0.92
+        fx["hip_spread_mult"] *= 0.95
+    if String(sel.get("laser", "none")) in ["laser", "on", "equipped"] \
+            and has_fitted(id, "laser"):
+        fx["laser"] = true
+        fx["hip_spread_mult"] *= 0.72  # laser: hip-fire accuracy
+    return fx
+
+## Magazine size with the selection's mag attachment.
+static func mag_size(id: String, sel: Dictionary) -> int:
+    return int(get_data(id)["mag"]) \
+        + int(attachment_effects(id, sel)["mag_bonus"])
+
+## Reload seconds with the selection's mag attachment (never < 0.6 s).
+static func reload_time(id: String, sel: Dictionary) -> float:
+    return maxf(0.6, float(get_data(id)["reload"])
+        + float(attachment_effects(id, sel)["reload_delta"]))
+
+## ADS zoom FOV for the selection (fitted optic when scope is "none").
+static func zoom_fov(id: String, sel: Dictionary) -> float:
+    var z := float(attachment_effects(id, sel)["zoom_fov"])
+    return z if z > 0.0 else float(get_data(id)["zoom_fov"])
+
+## Sensitivity bucket for the selection (fitted optic when "none").
+static func scope_bucket(id: String, sel: Dictionary) -> String:
+    var b := String(attachment_effects(id, sel)["scope_bucket"])
+    return b if b != "" else String(get_data(id)["scope"])
+
+## Damage with attachment multipliers: suppressor damage cut plus its
+## range tradeoff (falloff band pulled in by range_mult).
+static func damage_for_fx(id: String, zone: String, dist: float,
+        fx: Dictionary) -> float:
+    var range_mult := float(fx.get("range_mult", 1.0))
+    var eff_dist := dist / maxf(0.1, range_mult)
+    return damage_for(id, zone, eff_dist) * float(fx.get("damage_mult", 1.0))
+
 const LOADOUT := ["viper", "bear", "falcon", "wasp", "marksman", "longshot", "twin"]
 
 static func get_data(id: String) -> Dictionary:

@@ -19,6 +19,7 @@ var alive := true
 var kills := 0
 var deaths := 0
 var assists := 0
+var headshots := 0  # headshot kills this match (profile accumulation)
 var damage_dealt := 0.0
 var shots_fired := 0
 var shots_hit := 0
@@ -50,7 +51,11 @@ var _shoot_cooldown := 0.0
 var _reload_until := 0.0
 var _reload_started := 0.0
 var _burst_index := 0
-var _last_shot_at := -99.0
+var _last_shot_at := -99.0  # AUDIBLE shot stamp: minimap/compass gunfire
+                            # dots poll this; suppressed shots never set it
+var _last_trigger_at := -99.0  # every trigger pull (burst/anim logic)
+var _attach_fx := {}  # cached Weapons.attachment_effects for weapon_id
+var _match_attach := {}  # wid -> selection override (LMG pickup fitted set)
 var _bloom := 0.0
 var _trigger_was_down := false
 var _kick_visual := 0.0
@@ -150,7 +155,9 @@ func setup(p_team: int, p_name: String, p_mode: String, p_peer: int, p_match: No
     peer_id = p_peer
     match_ref = p_match
     for id in Weapons.DATA:
-        ammo[id] = int(Weapons.DATA[id]["mag"])
+        # ext-mag attachment included; LMG starts empty until picked up
+        # at centre (full spawn ammo also tripped hud auto-equip)
+        ammo[id] = 0 if id == "buzzsaw" else mag_size(id)
 
 func _ready() -> void:
     collision_layer = 2
@@ -353,6 +360,103 @@ func _find_anim(n: Node) -> AnimationPlayer:
             return r
     return null
 
+# ---------------- attachments (v0.8.0 in-match) ----------------
+## Equipped selection for a gun: match override (picked-up LMG fitted
+## set) wins, else the local human's armory profile; bots/remote
+## puppets run the fitted-optic default (no profile on this device).
+func attach_selection(wid: String) -> Dictionary:
+    if _match_attach.has(wid):
+        return (_match_attach[wid] as Dictionary).duplicate()
+    if mode != "human":
+        return {}
+    var sel := {}
+    for slot in ["scope", "grip", "mag", "muzzle", "stock", "laser"]:
+        sel[slot] = GS.get_attachment(wid, slot)
+    return sel
+
+func attach_fx(wid := "") -> Dictionary:
+    if wid == "" or wid == weapon_id:
+        if _attach_fx.is_empty():
+            _attach_fx = Weapons.attachment_effects(weapon_id,
+                attach_selection(weapon_id))
+        return _attach_fx
+    return Weapons.attachment_effects(wid, attach_selection(wid))
+
+func mag_size(wid: String) -> int:
+    return Weapons.mag_size(wid, attach_selection(wid))
+
+## Match-local attachment override (e.g. LMG pickup with
+## auto_equip_attachments on). Does not rewrite the armory profile.
+func set_match_attachments(wid: String, sel: Dictionary) -> void:
+    _match_attach[wid] = sel.duplicate()
+    if wid == weapon_id:
+        refresh_attachments()
+
+## Re-read the profile selection and rebuild the gun (meshes + fx).
+func refresh_attachments() -> void:
+    _attach_fx = Weapons.attachment_effects(weapon_id,
+        attach_selection(weapon_id))
+    if _gun_kick:
+        _equip_model()
+
+## Toggle the fitted attach_* meshes to match the selection; a swapped
+## optic that is not fitted spawns its standalone GLB at the fitted
+## optic's mount (metre-scale model, scaled into gun-model units).
+func _apply_attachment_meshes(inst: Node3D, data: Dictionary) -> void:
+    var sel := attach_selection(weapon_id)
+    var fx := attach_fx()
+    var fitted_optic := ""
+    var fitted_optic_node: Node3D = null
+    for a in Weapons.attachments(weapon_id):
+        if String(a.get("slot", "")) == "optic":
+            fitted_optic = String(a.get("type", ""))
+            if String(a.get("mesh", "")) != "":
+                fitted_optic_node = inst.find_child(
+                    String(a["mesh"]), true, false) as Node3D
+    var desired_optic := String(fx.get("optic_type", ""))
+    if desired_optic == "":
+        desired_optic = fitted_optic
+    for a in Weapons.attachments(weapon_id):
+        var mesh_name := String(a.get("mesh", ""))
+        if mesh_name == "":
+            continue  # fitted_in_body (longshot 8x): cannot toggle
+        var node := inst.find_child(mesh_name, true, false) as Node3D
+        if node == null:
+            continue
+        var show := false
+        match String(a.get("slot", "")):
+            "optic":
+                show = String(a.get("type", "")) == desired_optic
+            "muzzle":
+                show = String(sel.get("muzzle", "none")) == "suppressor"
+            "mag":
+                show = String(sel.get("mag", "standard")) in ["extended", "ext_mag"]
+            "grip":
+                show = String(sel.get("grip", "none")) in ["vertical", "foregrip"]
+            "laser":
+                show = bool(fx.get("laser", false))
+        node.visible = show
+    if desired_optic != "" and desired_optic != fitted_optic:
+        var packed = load("res://assets/models_v07/attach_"
+            + desired_optic + ".glb")
+        if packed:
+            var scope_inst: Node3D = packed.instantiate()
+            scope_inst.name = "attach_" + desired_optic + "_swap"
+            var view_scale := float(data["view_scale"])
+            scope_inst.scale = Vector3.ONE / view_scale
+            if fitted_optic_node:
+                # mount origin (rail) sits a little below the fitted
+                # optic's mesh centre
+                var rel: Transform3D = inst.global_transform.affine_inverse() \
+                    * fitted_optic_node.global_transform
+                scope_inst.position = rel.origin \
+                    - Vector3(0.0, 0.035 / view_scale, 0.0)
+            else:
+                var ab := _model_aabb(inst)
+                scope_inst.position = ab.position + Vector3(
+                    ab.size.x * 0.45, ab.size.y * 0.88, ab.size.z * 0.5)
+            inst.add_child(scope_inst)
+
 func _equip_model() -> void:
     for c in _gun_kick.get_children():
         if c != _muzzle:
@@ -374,6 +478,9 @@ func _equip_model() -> void:
     orient.scale = Vector3.ONE * scale
     orient.add_child(offset)
     _gun_kick.add_child(orient)
+    _attach_fx = Weapons.attachment_effects(weapon_id,
+        attach_selection(weapon_id))
+    _apply_attachment_meshes(inst, data)
     var barrel := maxf(aabb.size.x, aabb.size.z) * (1.0 - float(data["grip_frac"])) * scale
     _muzzle.position = Vector3(0.0, 0.03, -barrel)
     var gun_len := maxf(aabb.size.x, aabb.size.z) * scale
@@ -406,6 +513,8 @@ func switch_weapon(id: String) -> void:
         return
     weapon_id = id
     _reload_until = 0.0
+    if is_cooking():
+        cancel_cook()  # QA v0.8: switching guns puts the frag away safely
     if _upper and _upper.active_clip() == String(_clips.get("Reload", "reload")):
         _upper.stop()
     _burst_index = 0
@@ -450,7 +559,7 @@ func aim_dir() -> Vector3:
 func is_scoped() -> bool:
     if not alive or frozen:
         return false
-    if not String(Weapons.get_data(weapon_id)["scope"]) in ["4x", "8x"]:
+    if not Weapons.scope_bucket(weapon_id, attach_selection(weapon_id)) in ["4x", "8x"]:
         return false
     if mode == "remote":
         return _remote_speed < 1.2
@@ -543,11 +652,11 @@ func _physics_process(delta: float) -> void:
     _kick_visual = lerpf(_kick_visual, 0.0, delta * 9.0)
     _flinch = lerpf(_flinch, 0.0, delta * 7.0)
     _bloom = maxf(0.0, _bloom - delta * 2.6)
-    if now - _last_shot_at > 0.38:
+    if now - _last_trigger_at > 0.38:
         _burst_index = 0
     # reload completion (refill even if the trigger is never touched again)
     if _reload_until > 0.0 and now >= _reload_until:
-        ammo[weapon_id] = int(Weapons.get_data(weapon_id)["mag"])
+        ammo[weapon_id] = mag_size(weapon_id)
         _reload_until = 0.0
         if mode == "human" and match_ref:
             match_ref.on_hud_weapon()
@@ -606,6 +715,8 @@ func _update_spread(h_speed: float) -> void:
         m *= 0.8
     elif stance == "prone":
         m *= 0.65
+    if not ads:
+        m *= float(attach_fx().get("hip_spread_mult", 1.0))  # laser/stock
     spread_mult = m
 
 func _surface_at() -> String:
@@ -716,7 +827,7 @@ func _animate(delta: float, speed: float) -> void:
     if _model == null:
         return
     var now := Time.get_ticks_msec() / 1000.0
-    var firing := now - _last_shot_at < 0.20
+    var firing := now - _last_trigger_at < 0.20
     var reloading := is_reloading()
     var throwing := now < _throw_until
     # locomotion hysteresis: walk/run/sprint thresholds differ entering vs
@@ -853,7 +964,7 @@ func _animate(delta: float, speed: float) -> void:
         _model.rotation.x = lerpf(_model.rotation.x,
             -_flinch * 0.08 - pitch_lean, delta * 6.0)
     var data := Weapons.get_data(weapon_id)
-    var ads_rate := 1.0 / maxf(0.05, float(data["ads_time"]))
+    var ads_rate := 1.0 / maxf(0.05, float(data["ads_time"]) * float(attach_fx().get("ads_time_mult", 1.0)))
     _ads_blend = move_toward(_ads_blend, 1.0 if ads else 0.0, delta * ads_rate)
     _equip_t = maxf(0.0, _equip_t - delta)
     var fpp := bool(GS.settings.get("fpp", false)) and mode == "human"
@@ -959,6 +1070,10 @@ func _update_camera(delta: float) -> void:
     var target_h := 1.62
     if stance == "crouch": target_h = 1.12
     elif stance == "prone": target_h = 0.55
+    # Camera height setting (v0.8.0 proper hook; was a hud.gd offset):
+    # raises/lowers the rig itself, stance heights stay relative.
+    target_h = maxf(0.35, target_h + clampf(
+        float(GS.settings.get("camera_height", 0.0)), -0.3, 0.5))
     _land_dip = lerpf(_land_dip, 0.0, delta * 7.0)
     _shake = lerpf(_shake, 0.0, delta * 6.0)
     var bob_y := absf(cos(_bob_phase)) * 0.035 * clampf(
@@ -975,7 +1090,7 @@ func _update_camera(delta: float) -> void:
     _spring.spring_length = lerpf(hip_len, ads_len, _ads_blend)
     var base_fov := float(GS.settings.get("fov", 72.0))
     var hip_fov := base_fov + (6.0 if sprinting and not ads else 0.0)  # sprint FOV kick
-    _camera.fov = lerpf(_camera.fov, lerpf(hip_fov, float(data["zoom_fov"]), _ads_blend),
+    _camera.fov = lerpf(_camera.fov, lerpf(hip_fov, Weapons.zoom_fov(weapon_id, attach_selection(weapon_id)), _ads_blend),
         delta * 10.0)
     _camera.position.x = lerpf(_camera.position.x,
         (0.0 if fpp else 0.55) + _peek_smooth * 0.55, delta * 10.0)
@@ -1258,7 +1373,9 @@ func throw_grenade(pin_pulled := false, fuse_remaining := -1.0) -> void:
     # during the wind-up, so a cooked throw bursts sooner after release
     var fuse := Weapons.GRENADE_FUSE if fuse_remaining < 0.0 else fuse_remaining
     await get_tree().create_timer(0.26).timeout
-    if alive and match_ref:
+    # QA v0.8: dying mid-wind-up used to eat the frag (consumed, never
+    # spawned). The pin is out — it drops/spawns anyway (dead-man's frag).
+    if match_ref and is_instance_valid(match_ref):
         match_ref.spawn_grenade(self, eye_pos(), _grenade_dir(),
             maxf(0.08, fuse - 0.26))
 
@@ -1268,17 +1385,19 @@ func set_stance(s: String) -> void:
 
 func start_reload() -> void:
     var data := Weapons.get_data(weapon_id)
-    if int(ammo[weapon_id]) >= int(data["mag"]):
+    if int(ammo[weapon_id]) >= mag_size(weapon_id):
         return
     var now := Time.get_ticks_msec() / 1000.0
     if now < _reload_until:
         return
+    var reload_secs := Weapons.reload_time(weapon_id,
+        attach_selection(weapon_id))
     _reload_started = now
-    _reload_until = now + float(data["reload"])
+    _reload_until = now + reload_secs
     if _upper and (stance != "stand"
             or Vector2(velocity.x, velocity.z).length() > 0.6):
         _upper.play(String(_clips.get("Reload", "reload")),
-            float(data["reload"]), 0.0, _upper_spine_weight())
+            reload_secs, 0.0, _upper_spine_weight())
     var rsound := String(data.get("reload_sound", "reload"))
     var rpitch := 1.0
     if weapon_id == "wasp": rpitch = 1.12
@@ -1291,18 +1410,26 @@ func start_reload() -> void:
     if mode == "human" and match_ref:
         match_ref.on_hud_weapon()
     var started := _reload_started
-    await get_tree().create_timer(maxf(0.1, float(data["reload"]) - 0.22)).timeout
+    await get_tree().create_timer(maxf(0.1, reload_secs - 0.22)).timeout
     if alive and _reload_started == started and is_reloading():
         if mode == "human":
             Sfx.play("weapon_switch", -13.0, 1.15)
         else:
             Sfx.play_at("weapon_switch", global_position, -10.0, 1.15)
 
+## Ammo pickup: instant full mag, cancels any reload in progress.
+func refill_current_mag() -> void:
+    ammo[weapon_id] = mag_size(weapon_id)
+    _reload_until = 0.0
+    if mode == "human" and match_ref:
+        match_ref.on_hud_weapon()
+
 func is_reloading() -> bool:
     return Time.get_ticks_msec() / 1000.0 < _reload_until
 
 func try_shoot() -> void:
-    if not alive or frozen or _shoot_cooldown > 0.0:
+    # QA v0.8: frag cooking in hand = gun is down, cannot fire
+    if not alive or frozen or _shoot_cooldown > 0.0 or is_cooking():
         return
     var now := Time.get_ticks_msec() / 1000.0
     if now < _reload_until:
@@ -1319,10 +1446,13 @@ func try_shoot() -> void:
     _bot_shots_at_spot += 1
     invincible_until = 0.0  # attacking ends spawn protection
     _shoot_cooldown = float(data["interval"])
-    _last_shot_at = now
+    _last_trigger_at = now
+    if not bool(attach_fx().get("suppressed", false)):
+        _last_shot_at = now  # suppressed: no minimap/compass gunfire dot
     _bloom = minf(0.85, _bloom + 0.09)
     # recoil pattern: climb mostly stays (pull down to control), part is visual
-    var kick := Weapons.recoil_kick(weapon_id, _burst_index)
+    var kick := Weapons.recoil_kick(weapon_id, _burst_index) \
+        * float(attach_fx().get("recoil_mult", 1.0))  # grip/stock/muzzle
     _burst_index += 1
     if mode == "human":
         var control := 0.72 if ads else 0.55
@@ -1336,7 +1466,8 @@ func try_shoot() -> void:
     if _muzzle_flash:
         _muzzle_flash.visible = true
         _muzzle_flash.rotation.z = randf() * TAU
-        _muzzle_flash.scale = Vector3.ONE * randf_range(0.85, 1.3) * Vector3(1, 1, 2.2)
+        var flash_scale := 0.35 if bool(attach_fx().get("suppressed", false)) else 1.0
+        _muzzle_flash.scale = Vector3.ONE * randf_range(0.85, 1.3) * Vector3(1, 1, 2.2) * flash_scale
         _flash_t = 0.045
     var origin: Vector3
     var dir: Vector3

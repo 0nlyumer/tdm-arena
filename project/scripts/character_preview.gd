@@ -121,7 +121,22 @@ func apply_equipment() -> void:
 	var pack_color := Color(0, 0, 0, 0)
 	if not pack_item.is_empty():
 		pack_color = pack_item.get("color", Color.GRAY).darkened(0.25)
-	CharacterLook.apply(_soldier, variant, GS.outfit_color(), pack_color, true)
+	# v0.8: full equipped look (helmet/backpack/beard/outfit variant
+	# geometry) — same resolution character_look uses for the human in
+	# match, so lobby preview == in-match appearance
+	var helm_item := InventoryData.get_item(GS.inventory_equipped("helmet"))
+	var beard_item := InventoryData.get_item(GS.inventory_equipped("beard"))
+	var outfit_item := InventoryData.get_item(GS.inventory_equipped("outfit"))
+	var look := {
+		"helmet_style": String(helm_item.get("style", "dome")),
+		"helmet_color": helm_item.get("color", Color(0, 0, 0, 0)),
+		"backpack_style": String(pack_item.get("style", "box")),
+		"beard_style": String(beard_item.get("style", "full")),
+	}
+	for key in ["jacket", "sleeves", "pads", "gloves", "boots"]:
+		if outfit_item.has(key):
+			look[key] = outfit_item[key]
+	CharacterLook.apply(_soldier, variant, GS.outfit_color(), pack_color, true, look)
 	var skin := InventoryData.get_item(GS.inventory_equipped("gun_skin"))
 	_tint(_gun, skin.get("color", Color.WHITE))
 	_build_helmet(InventoryData.get_item(GS.inventory_equipped("helmet")))
@@ -169,16 +184,10 @@ func _clear(node: Node3D) -> void:
 	for c in node.get_children():
 		c.queue_free()
 
-func _build_helmet(item: Dictionary) -> void:
+func _build_helmet(_item: Dictionary) -> void:
+	# v0.8: helmet variants (dome/cap/boonie/bare/visor plate) are real
+	# geometry toggled by CharacterLook.apply via the look dict above
 	_clear(_helmet)
-	# realistic soldier already wears a helmet + face/beard (CharacterLook);
-	# only an equipped visor adds a translucent eye plate, nothing else
-	if item.is_empty() or String(item.get("style", "dome")) != "visor":
-		return
-	var visor := BoxMesh.new()
-	visor.size = Vector3(0.19, 0.075, 0.025)
-	_part(_helmet, visor, Vector3(0, 1.79, 0.145), Color(0.55, 0.9, 1.0), 0.40,
-		Vector3(0.18, 0, 0))
 
 func _build_backpack(_item: Dictionary) -> void:
 	# v0.4.0: backpack is bone-attached in CharacterLook (always on the

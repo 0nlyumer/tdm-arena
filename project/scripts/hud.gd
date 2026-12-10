@@ -25,6 +25,7 @@ var _team_list: Label
 var _hitmarker: Label
 var _scope: Control
 var _respawn_label: Label
+var _pickup_prompt: Button
 var _end_panel: PanelContainer
 var _end_label: Label
 var _joystick: Control
@@ -392,6 +393,38 @@ func build(p_match: Node) -> void:
 	_respawn_label = _label("", 0.5, 0.42, 34, Color(1, 0.45, 0.35))
 	_respawn_label.visible = false
 
+	# manual pick-up prompt (tap style / auto pick-up off): tappable,
+	# F key also works (match.gd try_manual_pickup)
+	_pickup_prompt = Button.new()
+	_pickup_prompt.anchor_left = 0.5
+	_pickup_prompt.anchor_right = 0.5
+	_pickup_prompt.anchor_top = 0.62
+	_pickup_prompt.anchor_bottom = 0.62
+	_pickup_prompt.offset_left = -190
+	_pickup_prompt.offset_right = 190
+	_pickup_prompt.offset_top = -30
+	_pickup_prompt.offset_bottom = 30
+	_pickup_prompt.add_theme_font_size_override("font_size", 24)
+	_pickup_prompt.add_theme_color_override("font_color", Color(1, 0.9, 0.55))
+	var psb := StyleBoxFlat.new()
+	psb.bg_color = Color(0.04, 0.06, 0.08, 0.72)
+	psb.border_color = Color(1.0, 0.80, 0.25, 0.9)
+	psb.set_border_width_all(2)
+	psb.set_corner_radius_all(10)
+	_pickup_prompt.add_theme_stylebox_override("normal", psb)
+	var psb2 := psb.duplicate() as StyleBoxFlat
+	psb2.bg_color = Color(0.98, 0.55, 0.15, 0.45)
+	_pickup_prompt.add_theme_stylebox_override("pressed", psb2)
+	_pickup_prompt.add_theme_stylebox_override("hover", psb)
+	_pickup_prompt.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_pickup_prompt.focus_mode = Control.FOCUS_NONE
+	_pickup_prompt.visible = false
+	_pickup_prompt.z_index = 60
+	add_child(_pickup_prompt)
+	_pickup_prompt.pressed.connect(func():
+		if match_ref and match_ref.has_method("try_manual_pickup"):
+			match_ref.try_manual_pickup())
+
 	# match-start countdown (3-2-1-GO), big centre, PUBG style
 	_countdown_label = _label("", 0.5, 0.30, 130, Color(1.0, 0.85, 0.30))
 	_countdown_label.z_index = 65
@@ -639,7 +672,7 @@ func _build_bag() -> void:
 	vb.add_child(row)
 	UiKit.button(row, "USE BANDAGE (+25)", 19, Color(0.12, 0.40, 0.22, 0.95)).pressed.connect(func(): _use_med(false))
 	UiKit.button(row, "USE MEDKIT (FULL)", 19, Color(0.45, 0.16, 0.14, 0.95)).pressed.connect(func(): _use_med(true))
-	UiKit.label(vb, "Attachments: scope / grip / extended mag — system jald aa raha hai.", 15, Color(1, 1, 1, 0.55))
+	UiKit.label(vb, "Attachments armory se set karo — match mein lagte hain.", 15, Color(1, 1, 1, 0.55))
 	UiKit.button(vb, "CLOSE", 20, UiKit.ACCENT).pressed.connect(func(): _toggle_bag(false))
 
 func _toggle_bag(on: bool) -> void:
@@ -704,12 +737,7 @@ func _process(delta: float) -> void:
 		(_elements["fire_left"] as Control).visible = \
 			bool(GS.settings.get("left_fire", false)) \
 			and (bool(GS.settings.get("left_fire_always", true)) or not p.ads)
-	# Camera height (Settings): player assigns camera y absolutely each
-	# physics frame, so this idle-frame offset renders without accumulating.
-	# HOOK: proper home is player.gd _update_camera target_h.
-	var cam_h := clampf(float(GS.settings.get("camera_height", 0.0)), -0.3, 0.5)
-	if cam_h != 0.0 and p.has_method("get_camera") and p.get_camera():
-		p.get_camera().position.y += cam_h
+	# Camera height lives in player.gd _update_camera (v0.8.0).
 	# Pick-Up auto-equip: LMG ammo appearing = pickup happened (match.gd
 	# walk-over); equip it immediately if the setting is on.
 	var buzz_ammo := int(p.ammo.get("buzzsaw", 0))
@@ -837,6 +865,13 @@ func add_killfeed(text: String, color: Color) -> void:
 func show_hitmarker(kill: bool) -> void:
 	_hitmarker.modulate = Color(1, 0.25, 0.15, 1) if kill else Color(1, 1, 1, 1)
 
+func show_pickup_prompt(text: String) -> void:
+	if _pickup_prompt == null:
+		return
+	if _pickup_prompt.text != text:
+		_pickup_prompt.text = text
+	_pickup_prompt.visible = text != ""
+
 func show_respawn(text: String) -> void:
 	_respawn_label.text = text
 	_respawn_label.visible = text != ""
@@ -857,6 +892,13 @@ func show_countdown(text: String, sub := "") -> void:
 	_countdown_sub.visible = sub != ""
 
 func show_end(text: String) -> void:
+	# QA v0.8: show_results() frees _end_label with the other rows;
+	# calling show_end afterwards dereferenced a freed label
+	if not is_instance_valid(_end_label):
+		_end_label = Label.new()
+		_end_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_end_label.add_theme_font_size_override("font_size", 24)
+		_results_box.add_child(_end_label)
 	_end_label.text = text
 	_end_panel.visible = true
 	_pause_panel.visible = false
@@ -865,7 +907,10 @@ func show_end(text: String) -> void:
 ## PUBG-style results: VICTORY/DEFEAT banner, score, MVP line, then a
 ## table per team — Player | K | D | A | Damage | Accuracy.
 func show_results(data: Dictionary) -> void:
+	# QA v0.8: detach immediately — queue_free alone left the old rows
+	# in the box for a frame, so a same-frame re-show duplicated them
 	for c in _results_box.get_children():
+		_results_box.remove_child(c)
 		c.queue_free()
 	var winner := int(data.get("winner", 0))
 	var sc: Array = data.get("score", [0, 0])

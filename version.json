@@ -1,6 +1,6 @@
 {
-  "versionCode": 7,
-  "versionName": "0.7.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v0.7.0/TDM-Arena.apk",
-  "notes": "v0.7.0: gun attachments (scopes/suppressor/ext mag/grip/laser), skin paint, settings 7 tabs EN/Urdu, profile/armory depth, scope glint, impact surface kinds, upper-body reload anim, foot IK, APK trim."
+  "versionCode": 8,
+  "versionName": "0.8.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v0.8.0/TDM-Arena.apk",
+  "notes": "v0.8.0: attachments in-match effects, walk-over pickups, profile accumulation, character variants (helmet/beard/outfit/backpack), QA audit 12 bugs fixed."
 }

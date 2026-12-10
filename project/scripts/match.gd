@@ -18,6 +18,9 @@ var _players_node: Node3D
 var _lmg_node: Node3D
 var _lmg_available := true
 var _lmg_respawn_at := 0.0
+var _pickups: Array = []  # {kind,pos,node,available,respawn_at,label}
+var _profile_recorded := false  # profile accumulation happens once
+var _pickup_req_at := 0.0  # LAN client pickup-request throttle
 var _team_list_t := 0.0
 var _started_at := 0.0
 var _grenades: Array = []  # {node, vel, fuse, thrower}
@@ -100,7 +103,7 @@ func start(p_mode: String) -> void:
     _players_node = Node3D.new()
     _players_node.name = "Players"
     add_child(_players_node)
-    _build_lmg_pickup()
+    _build_pickups()
     Sfx.start_ambient()
     feedback = CanvasLayer.new()
     feedback.set_script(FeedbackScript)
@@ -126,8 +129,8 @@ func start(p_mode: String) -> void:
         _begin_countdown(3.0)
         var cam := Camera3D.new()
         cam.position = Vector3(0, 34, 38)
+        add_child(cam)  # QA v0.8: look_at before add_child errored, cam unrotated
         cam.look_at(Vector3.ZERO)
-        add_child(cam)
         cam.current = true
         print("[SIM] bots match started, target=", target_score)
     elif mode == "lan_client":
@@ -302,9 +305,12 @@ func has_los(a: Vector3, b: Vector3, exclude: Player) -> bool:
 func resolve_shot(shooter: Player, origin: Vector3, dir: Vector3, weapon_id: String) -> void:
     if countdown_active or shooter.frozen:
         return
+    var fx: Dictionary = shooter.attach_fx(weapon_id)
     if Net.is_online and not Net.is_host:
         # client: local tracer + sound, ask host to resolve
-        Sfx.play(String(Weapons.get_data(weapon_id)["sound"]), -4.0, randf_range(0.97, 1.04))
+        Sfx.play(String(Weapons.get_data(weapon_id)["sound"]),
+            -4.0 + float(fx.get("sound_db_delta", 0.0)),
+            randf_range(0.97, 1.04) * (0.82 if bool(fx.get("suppressed", false)) else 1.0))
         var end := origin + dir * 120.0
         var hit := _raycast(origin, dir, Weapons.get_data(weapon_id)["range"], shooter)
         if not hit.is_empty():
@@ -318,11 +324,16 @@ func resolve_shot(shooter: Player, origin: Vector3, dir: Vector3, weapon_id: Str
     if not is_authority():
         return
     var data := Weapons.get_data(weapon_id)
+    # suppressor: quieter + lower pitch (and no gunfire dot — player.gd
+    # withholds the audible-shot stamp the minimap/compass poll)
+    var snd_db := float(fx.get("sound_db_delta", 0.0))
+    var snd_pitch := 0.82 if bool(fx.get("suppressed", false)) else 1.0
     if shooter == local_player:
-        Sfx.play(String(data["sound"]), -4.0, randf_range(0.97, 1.04))
+        Sfx.play(String(data["sound"]), -4.0 + snd_db,
+            randf_range(0.97, 1.04) * snd_pitch)
     else:
         Sfx.play_at(String(data["sound"]), shooter.global_position + Vector3(0, 1.3, 0),
-            -2.0, randf_range(0.94, 1.05))
+            -2.0 + snd_db, randf_range(0.94, 1.05) * snd_pitch)
     if shooter.mode == "human" and bool(GS.settings.get("aim_assist", true)):
         var best: Player = null
         var best_angle := 0.055
@@ -345,7 +356,8 @@ func resolve_shot(shooter: Player, origin: Vector3, dir: Vector3, weapon_id: Str
     if shooter.mode == "human" and origin.distance_to(shooter.eye_pos()) > 0.4 \
             and not has_los(shooter.eye_pos(), origin, shooter):
         origin = shooter.eye_pos()
-    _spawn_muzzle(shooter, dir)  # FX-HOOK (graphics pass)
+    if not bool(fx.get("suppressed", false)):
+        _spawn_muzzle(shooter, dir)  # FX-HOOK; suppressor hides flash
     # spread cone in the shot's own frame (world-axis rotation skewed
     # the cone whenever the shooter pitched up/down)
     var right := dir.cross(Vector3.UP)
@@ -362,8 +374,9 @@ func resolve_shot(shooter: Player, origin: Vector3, dir: Vector3, weapon_id: Str
             d = d.normalized()
         # hitscan, first hit only: walls/containers/teammates block bullets,
         # there is NO penetration (PUBG TDM behaviour for these surfaces)
-        var hit := _raycast(origin, d, float(data["range"]), shooter)
-        var end := origin + d * float(data["range"])
+        var eff_range := float(data["range"]) * float(fx.get("range_mult", 1.0))
+        var hit := _raycast(origin, d, eff_range, shooter)
+        var end := origin + d * eff_range
         if not hit.is_empty():
             end = hit["position"]
             var collider = hit["collider"]
@@ -371,8 +384,8 @@ func resolve_shot(shooter: Player, origin: Vector3, dir: Vector3, weapon_id: Str
                 var hit_h: float = hit["position"].y - collider.global_position.y
                 var zone := Weapons.zone_for_height(hit_h,
                     collider.head_height(), collider.stance_top())
-                var dmg := Weapons.damage_for(weapon_id, zone,
-                    shooter.global_position.distance_to(hit["position"]))
+                var dmg := Weapons.damage_for_fx(weapon_id, zone,
+                    shooter.global_position.distance_to(hit["position"]), fx)
                 _spawn_impact(hit["position"], hit["normal"], "player")  # FX-HOOK
                 shooter.shots_hit += 1
                 _apply_damage(collider, dmg, shooter, weapon_id, zone == "head", zone)
@@ -484,6 +497,8 @@ func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) 
         score[1 - victim.team] += 1  # own-team kill points the other team
     else:
         attacker.kills += 1
+        if headshot:
+            attacker.headshots += 1
         score[attacker.team] += 1
     # assists: anyone else who dealt >=20 dmg in the last 6 s
     if not suicide:
@@ -530,7 +545,9 @@ func _respawn(p: Player) -> void:
     p.collision_layer = 2
     p.invincible_until = Time.get_ticks_msec() / 1000.0 + 5.0
     for id in Weapons.DATA:
-        p.ammo[id] = int(Weapons.DATA[id]["mag"])
+        p.ammo[id] = 0 if id == "buzzsaw" else p.mag_size(id)
+    if p.weapon_id == "buzzsaw":
+        p.switch_weapon("viper")  # LMG is lost on death; contest centre again
     p.grenades = Weapons.GRENADE_COUNT
     p.on_respawn()
     p.recent_damagers.clear()
@@ -554,8 +571,10 @@ func results_data(winning_team: int) -> Dictionary:
             mvp = p
     var rows: Array = []
     for p in players:
-        rows.append({"name": p.pname, "team": p.team, "kills": p.kills,
-            "deaths": p.deaths, "assists": p.assists,
+        rows.append({"name": p.pname, "team": p.team, "peer": p.peer_id,
+            "kills": p.kills, "deaths": p.deaths, "assists": p.assists,
+            "headshots": p.headshots, "shots_fired": p.shots_fired,
+            "shots_hit": p.shots_hit,
             "damage": int(roundf(p.damage_dealt)),
             "accuracy": int(roundf(100.0 * float(p.shots_hit)
                 / maxf(1.0, float(p.shots_fired)))),
@@ -570,26 +589,18 @@ func results_data(winning_team: int) -> Dictionary:
         "mvp": mvp.pname, "rows": rows}
 
 func _end_match(winning_team: int) -> void:
+    if match_over:
+        return  # QA v0.8: simultaneous final kills must not re-end/re-RPC
     match_over = true
     var data := results_data(winning_team)
     var mvp_name := String(data["mvp"])
     print("[MATCH] END winner_team=", winning_team, " score=", score, " mvp=", mvp_name)
     if mode != "sim" and local_player and local_player.mode == "human":
-        GS.profile["matches"] = int(GS.profile["matches"]) + 1
-        if winning_team == local_team:
-            GS.profile["wins"] = int(GS.profile["wins"]) + 1
-        GS.profile["kills"] = int(GS.profile["kills"]) + local_player.kills
-        GS.profile["deaths"] = int(GS.profile["deaths"]) + local_player.deaths
-        var history: Array = GS.profile.get("history", [])
-        history.push_front({"result": "WIN" if winning_team == local_team else "LOSS",
-            "score": str(score[0]) + "-" + str(score[1]),
-            "kills": local_player.kills, "deaths": local_player.deaths})
-        GS.profile["history"] = history.slice(0, 10)
-        GS.save()
-        var acc = get_node_or_null("/root/Account")
-        if acc and acc.has_method("record_match_result"):
-            acc.record_match_result({"won": winning_team == local_team,
-                "kills": local_player.kills, "deaths": local_player.deaths})
+        # GS headshots were already counted live in _kill on this device
+        _record_local_result(winning_team == local_team, local_player.kills,
+            local_player.deaths, local_player.headshots, local_player.assists,
+            int(roundf(local_player.damage_dealt)), local_player.shots_fired,
+            local_player.shots_hit, false)
     if hud.has_method("show_results"):
         hud.show_results(data)
     else:
@@ -600,6 +611,46 @@ func _end_match(winning_team: int) -> void:
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     if Net.is_online and Net.is_host:
         rpc("net_match_end", winning_team, score[0], score[1], mvp_name, data["rows"])
+
+## v0.8.0 profile accumulation: assists/damage/shots join kills/deaths
+## in GS.profile + history + Account.record_match_result, so profile
+## accuracy and avg damage show real numbers. Runs once per match
+## (host/bots path from _end_match, LAN client from net_match_end).
+func _record_local_result(won: bool, kills: int, deaths: int,
+        headshots: int, assists: int, damage: int, shots_fired: int,
+        shots_hit: int, count_headshots_in_gs: bool) -> void:
+    if _profile_recorded or mode == "sim":
+        return
+    _profile_recorded = true
+    GS.profile["matches"] = int(GS.profile["matches"]) + 1
+    if won:
+        GS.profile["wins"] = int(GS.profile["wins"]) + 1
+    GS.profile["kills"] = int(GS.profile["kills"]) + kills
+    GS.profile["deaths"] = int(GS.profile["deaths"]) + deaths
+    if count_headshots_in_gs:
+        GS.profile["headshots"] = int(GS.profile["headshots"]) + headshots
+    GS.profile["assists"] = int(GS.profile.get("assists", 0)) + assists
+    GS.profile["damage_total"] = int(GS.profile.get("damage_total", 0)) + damage
+    GS.profile["shots_fired"] = int(GS.profile.get("shots_fired", 0)) + shots_fired
+    GS.profile["shots_hit"] = int(GS.profile.get("shots_hit", 0)) + shots_hit
+    var history: Array = GS.profile.get("history", [])
+    history.push_front({"result": "WIN" if won else "LOSS",
+        "score": str(score[0]) + "-" + str(score[1]),
+        "kills": kills, "deaths": deaths, "assists": assists,
+        "damage": damage, "shots_fired": shots_fired,
+        "shots_hit": shots_hit,
+        "accuracy": int(roundf(100.0 * float(shots_hit)
+            / maxf(1.0, float(shots_fired))))})
+    GS.profile["history"] = history.slice(0, 10)
+    GS.save()
+    var acc = get_node_or_null("/root/Account")
+    if acc and acc.has_method("record_match_result"):
+        acc.record_match_result({"won": won, "kills": kills,
+            "deaths": deaths, "headshots": headshots, "assists": assists,
+            "damage_total": damage, "shots_fired": shots_fired,
+            "shots_hit": shots_hit})
+    print("[MATCH] profile recorded K", kills, " D", deaths, " A", assists,
+        " dmg=", damage, " shots=", shots_hit, "/", shots_fired)
 
 func spawn_grenade(thrower: Player, origin: Vector3, dir: Vector3,
         fuse := Weapons.GRENADE_FUSE) -> void:
@@ -788,25 +839,279 @@ func _spawn_impact(pos: Vector3, normal := Vector3.UP, kind := "concrete") -> vo
 func _announce(text: String) -> void:
     hud.add_killfeed(text, Color(1, 0.9, 0.5))
 
-func _build_lmg_pickup() -> void:
-    _lmg_node = Node3D.new()
-    _lmg_node.position = map_info["lmg_pos"] + Vector3(0, 0.7, 0)
-    add_child(_lmg_node)
-    var packed = load("res://assets/rifle_ak.glb")
-    if packed:
-        var inst: Node3D = packed.instantiate()
-        inst.scale = Vector3.ONE * 0.55
-        _lmg_node.add_child(inst)
-    var label := Label3D.new()
-    label.text = "LMG-249 Buzzsaw"
-    label.font_size = 72
-    label.pixel_size = 0.005
-    label.modulate = Color(1, 0.8, 0.25)
-    label.outline_size = 14
-    label.position.y = 0.8
-    label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-    label.no_depth_test = true
-    _lmg_node.add_child(label)
+# ---------------- walk-over pickups (v0.8.0) ----------------
+# Centre LMG + ammo boxes + frag grenades on the flank lanes. Local
+# human honours Pick-Up settings: auto_pickup + pickup_style
+# (auto = walk-over, tap = prompt button / F key), pickup_range,
+# pickup_auto_equip (switch to LMG), auto_equip_attachments (LMG comes
+# with its fitted set equipped for this match). Bots always walk-over
+# at 2 m. LAN: host grants + syncs availability; a client detects
+# walk-over/prompt locally (its own settings) and requests the grant.
+const PICKUP_DEFS := [
+    {"kind": "lmg", "pos": Vector3.ZERO, "label": "LMG-249 Buzzsaw",
+        "respawn": 30.0},  # pos filled from map_info lmg_pos
+    {"kind": "ammo", "pos": Vector3(-12, 0.35, -14), "label": "Ammo",
+        "respawn": 20.0},
+    {"kind": "ammo", "pos": Vector3(12, 0.35, 14), "label": "Ammo",
+        "respawn": 20.0},
+    {"kind": "grenade", "pos": Vector3(-12, 0.35, 14), "label": "Frag Grenade +1",
+        "respawn": 20.0},
+    {"kind": "grenade", "pos": Vector3(12, 0.35, -14), "label": "Frag Grenade +1",
+        "respawn": 20.0},
+]
+const GRENADE_CAP := 4
+
+func _build_pickups() -> void:
+    _pickups.clear()
+    for def in PICKUP_DEFS:
+        var kind := String(def["kind"])
+        var pos: Vector3 = map_info["lmg_pos"] if kind == "lmg" else def["pos"]
+        var node := Node3D.new()
+        node.position = pos + Vector3(0, 0.35, 0)
+        add_child(node)
+        if kind == "lmg":
+            var packed = load(String(Weapons.get_data("buzzsaw")["model"]))
+            if packed:
+                var inst: Node3D = packed.instantiate()
+                inst.scale = Vector3.ONE * float(
+                    Weapons.get_data("buzzsaw")["view_scale"])
+                inst.rotation.y = PI / 2.0
+                node.add_child(inst)
+            _lmg_node = node
+        elif kind == "ammo":
+            var mi := MeshInstance3D.new()
+            var box := BoxMesh.new()
+            box.size = Vector3(0.55, 0.32, 0.38)
+            box.material = MapBuilder._mat(Color(0.32, 0.38, 0.22))
+            mi.mesh = box
+            node.add_child(mi)
+            var lid := MeshInstance3D.new()
+            var lid_box := BoxMesh.new()
+            lid_box.size = Vector3(0.58, 0.07, 0.41)
+            lid_box.material = MapBuilder._mat(Color(0.85, 0.62, 0.18))
+            lid.mesh = lid_box
+            lid.position.y = 0.19
+            node.add_child(lid)
+        else:  # grenade
+            var mi := MeshInstance3D.new()
+            var sphere := SphereMesh.new()
+            sphere.radius = 0.17
+            sphere.height = 0.40
+            sphere.material = MapBuilder._mat(Color(0.22, 0.30, 0.20))
+            mi.mesh = sphere
+            node.add_child(mi)
+            var pin := MeshInstance3D.new()
+            var pin_box := BoxMesh.new()
+            pin_box.size = Vector3(0.08, 0.14, 0.08)
+            pin_box.material = MapBuilder._mat(Color(0.75, 0.75, 0.78))
+            pin.mesh = pin_box
+            pin.position.y = 0.26
+            node.add_child(pin)
+        var label := Label3D.new()
+        label.text = String(def["label"])
+        label.font_size = 72
+        label.pixel_size = 0.005
+        label.modulate = Color(1, 0.8, 0.25) if kind == "lmg" \
+            else Color(0.75, 1.0, 0.7)
+        label.outline_size = 14
+        label.position.y = 0.75
+        label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+        label.no_depth_test = true
+        node.add_child(label)
+        _pickups.append({"kind": kind, "pos": pos, "node": node,
+            "available": true, "respawn_at": 0.0,
+            "respawn": float(def["respawn"]), "label": String(def["label"]),
+            "base_y": node.position.y})
+
+func _set_pickup_available(pk: Dictionary, available: bool) -> void:
+    pk["available"] = available
+    (pk["node"] as Node3D).visible = available
+    if String(pk["kind"]) == "lmg":
+        _lmg_available = available
+        _lmg_node.visible = available
+
+func _pickup_useful(p: Player, pk: Dictionary) -> bool:
+    match String(pk["kind"]):
+        "ammo":
+            return int(p.ammo[p.weapon_id]) < p.mag_size(p.weapon_id) \
+                or p.is_reloading()
+        "grenade":
+            return p.grenades < GRENADE_CAP
+        _:  # LMG: re-grabbing at full belt just wastes the respawn
+            return p.weapon_id != "buzzsaw" \
+                or int(p.ammo.get("buzzsaw", 0)) < p.mag_size("buzzsaw")
+
+## Grant a pickup (authority). Returns false when it would be wasted
+## (full mag / grenade cap) so it stays on the ground.
+func _grant_pickup(p: Player, pk: Dictionary) -> bool:
+    if not pk["available"] or not p.alive or not _pickup_useful(p, pk):
+        return false
+    var kind := String(pk["kind"])
+    var is_local_human: bool = p == local_player and p.mode == "human"
+    match kind:
+        "lmg":
+            # auto-equip attachments: LMG arrives with its fitted set
+            # (2x + ext belt box + foregrip + laser) for this match
+            if p.mode == "bot" or (is_local_human and bool(
+                    GS.settings.get("auto_equip_attachments", true))):
+                p.set_match_attachments("buzzsaw", {"scope": "scope2",
+                    "grip": "vertical", "mag": "extended",
+                    "muzzle": "none", "stock": "tactical", "laser": "laser"})
+            p.ammo["buzzsaw"] = p.mag_size("buzzsaw")
+            if p.mode == "bot" or (is_local_human and bool(
+                    GS.settings.get("pickup_auto_equip", true))):
+                p.switch_weapon("buzzsaw")
+            _announce(p.pname + " picked up LMG-249 Buzzsaw!")
+        "ammo":
+            p.refill_current_mag()
+        "grenade":
+            p.grenades = mini(GRENADE_CAP, p.grenades + 1)
+    _set_pickup_available(pk, false)
+    pk["respawn_at"] = Time.get_ticks_msec() / 1000.0 + float(pk["respawn"])
+    if is_local_human:
+        Sfx.play("pickup_lmg" if kind == "lmg" else "pickup", -6.0)
+        hud.set_weapon()
+    else:
+        Sfx.play_at("pickup", p.global_position, -4.0)
+    print("[MATCH] pickup ", kind, " by ", p.pname)
+    if Net.is_online and Net.is_host:
+        rpc("net_pickup_state", _pickups.find(pk), false, p.pname)
+        if p.peer_id > 1 and p.mode == "remote":
+            rpc_id(p.peer_id, "net_pickup_grant", kind,
+                int(p.ammo.get("buzzsaw", 0)), p.grenades)
+    return true
+
+func _pickup_range_for(p: Player) -> float:
+    if p == local_player and p.mode == "human":
+        return clampf(float(GS.settings.get("pickup_range", 2.0)), 1.0, 4.0)
+    return 2.0
+
+func _pickup_is_auto(p: Player) -> bool:
+    if p == local_player and p.mode == "human":
+        return bool(GS.settings.get("auto_pickup", true)) \
+            and String(GS.settings.get("pickup_style", "auto")) == "auto"
+    return true  # bots / remote puppets (their client requests instead)
+
+## Nearest available, useful pickup within the local human's range.
+func _nearest_local_pickup() -> Dictionary:
+    if local_player == null or not local_player.alive or match_over:
+        return {}
+    var best: Dictionary = {}
+    var best_d := _pickup_range_for(local_player)
+    for pk in _pickups:
+        if not pk["available"] or not _pickup_useful(local_player, pk):
+            continue
+        var d: float = local_player.global_position.distance_to(pk["pos"])
+        if d <= best_d:
+            best_d = d
+            best = pk
+    return best
+
+## Manual pickup (F key / HUD prompt tap).
+func try_manual_pickup() -> void:
+    var pk := _nearest_local_pickup()
+    if pk.is_empty():
+        return
+    if is_authority():
+        _grant_pickup(local_player, pk)
+    elif Net.is_online:
+        rpc_id(1, "net_pickup_request", _pickups.find(pk))
+
+func _update_pickups() -> void:
+    var now := Time.get_ticks_msec() / 1000.0
+    for pk in _pickups:
+        var node := pk["node"] as Node3D
+        if pk["available"]:
+            node.rotation.y += get_process_delta_time() * 1.2
+            node.position.y = float(pk["base_y"]) \
+                + sin(Time.get_ticks_msec() / 400.0) * 0.10
+    if match_over or countdown_active:
+        if hud and hud.has_method("show_pickup_prompt"):
+            hud.show_pickup_prompt("")
+        return
+    if is_authority():
+        for pk in _pickups:
+            if not pk["available"]:
+                if now >= float(pk["respawn_at"]):
+                    _set_pickup_available(pk, true)
+                    if Net.is_online:
+                        rpc("net_pickup_state", _pickups.find(pk), true, "")
+                continue
+            # QA v0.8: contested pickup goes to the NEAREST player, not
+            # the first in roster order (team 0 always won ties before)
+            var best_p: Player = null
+            var best_d := INF
+            for p in players:
+                if not p.alive or p.mode == "remote":
+                    continue  # remote: their client requests (own settings)
+                if not _pickup_is_auto(p):
+                    continue
+                var d: float = p.global_position.distance_to(pk["pos"])
+                if d <= _pickup_range_for(p) and d < best_d:
+                    best_d = d
+                    best_p = p
+            if best_p:
+                _grant_pickup(best_p, pk)
+    elif Net.is_online and local_player and local_player.alive \
+            and _pickup_is_auto(local_player):
+        # LAN client walk-over: detect locally, host validates + grants
+        var pk := _nearest_local_pickup()
+        if not pk.is_empty() and now >= _pickup_req_at:
+            _pickup_req_at = now + 0.6
+            rpc_id(1, "net_pickup_request", _pickups.find(pk))
+    # manual prompt for the local human (tap style / auto off)
+    if hud and hud.has_method("show_pickup_prompt"):
+        var prompt := ""
+        if local_player and local_player.mode == "human" \
+                and not _pickup_is_auto(local_player):
+            var pk := _nearest_local_pickup()
+            if not pk.is_empty():
+                prompt = "F / Tap — Pick up " + String(pk["label"])
+        hud.show_pickup_prompt(prompt)
+
+@rpc("any_peer", "call_remote", "reliable")
+func net_pickup_request(idx: int) -> void:
+    if not Net.is_host or idx < 0 or idx >= _pickups.size():
+        return
+    var sender := multiplayer.get_remote_sender_id()
+    for p in players:
+        if p.peer_id == sender and p.alive:
+            var pk: Dictionary = _pickups[idx]
+            # generous slack: client range setting up to 4 m + lag
+            if p.global_position.distance_to(pk["pos"]) <= 5.0:
+                _grant_pickup(p, pk)
+            return
+
+@rpc("authority", "call_remote", "reliable")
+func net_pickup_state(idx: int, available: bool, who: String) -> void:
+    if idx < 0 or idx >= _pickups.size():
+        return
+    var pk: Dictionary = _pickups[idx]
+    _set_pickup_available(pk, available)
+    if not available and who != "" and String(pk["kind"]) == "lmg":
+        _announce(who + " picked up LMG-249 Buzzsaw!")
+
+@rpc("authority", "call_remote", "reliable")
+func net_pickup_grant(kind: String, buzz_ammo: int, grenades: int) -> void:
+    if local_player == null:
+        return
+    match kind:
+        "lmg":
+            if bool(GS.settings.get("auto_equip_attachments", true)):
+                local_player.set_match_attachments("buzzsaw",
+                    {"scope": "scope2", "grip": "vertical",
+                    "mag": "extended", "muzzle": "none",
+                    "stock": "tactical", "laser": "laser"})
+            local_player.ammo["buzzsaw"] = maxi(buzz_ammo,
+                local_player.mag_size("buzzsaw"))
+            if bool(GS.settings.get("pickup_auto_equip", true)):
+                local_player.switch_weapon("buzzsaw")
+        "ammo":
+            local_player.refill_current_mag()
+        "grenade":
+            local_player.grenades = grenades
+    Sfx.play("pickup_lmg" if kind == "lmg" else "pickup", -6.0)
+    hud.set_weapon()
 
 func _process(delta: float) -> void:
     _update_countdown(delta)
@@ -818,40 +1123,14 @@ func _process(delta: float) -> void:
     _apply_aim_assist(delta)
     if local_player and feedback:
         feedback.set_health_frac(maxf(0.0, local_player.health) / 100.0)
-    if _lmg_node and _lmg_available:
-        _lmg_node.rotation.y += delta * 1.2
-        _lmg_node.position.y = map_info["lmg_pos"].y + 0.7 + sin(Time.get_ticks_msec() / 400.0) * 0.12
+    _update_pickups()
     if is_authority() and not match_over:
-        var now := Time.get_ticks_msec() / 1000.0
         # spawn protection ends on leaving hut
         for p in players:
             if p.alive and p.is_invincible():
                 var bounds: AABB = map_info["hut_bounds"][p.team]
                 if not bounds.has_point(p.global_position):
                     p.invincible_until = 0.0
-        # LMG pickup
-        if _lmg_available:
-            for p in players:
-                if p.alive and p.global_position.distance_to(map_info["lmg_pos"]) < 2.0:
-                    _lmg_available = false
-                    _lmg_node.visible = false
-                    _lmg_respawn_at = now + 30.0
-                    p.ammo["buzzsaw"] = int(Weapons.get_data("buzzsaw")["mag"])
-                    p.switch_weapon("buzzsaw")
-                    _announce(p.pname + " picked up LMG-249 Buzzsaw!")
-                    if p == local_player:
-                        Sfx.play("pickup", -6.0)
-                    else:
-                        Sfx.play_at("pickup", p.global_position, -4.0)
-                    print("[MATCH] LMG pickup by ", p.pname)
-                    if Net.is_online:
-                        rpc("net_lmg", false, p.pname)
-                    break
-        elif now >= _lmg_respawn_at:
-            _lmg_available = true
-            _lmg_node.visible = true
-            if Net.is_online:
-                rpc("net_lmg", true, "")
     _team_list_t -= delta
     if _team_list_t <= 0.0 and hud:
         _team_list_t = 0.5
@@ -893,7 +1172,7 @@ func _look_sensitivity() -> float:
     # ADS sensitivity comes from the equipped weapon's scope bucket, exactly
     # as set in Settings (sens_reddot / sens_2x / sens_4x / sens_8x).
     if local_player.ads:
-        return float(GS.settings.get(Weapons.sens_key(local_player.weapon_id), 0.55))
+        return float(GS.settings.get("sens_" + Weapons.scope_bucket(local_player.weapon_id, local_player.attach_selection(local_player.weapon_id)), 0.55))
     return float(GS.settings.get("sens_tpp", 1.25))
 
 func _aim_assist_target() -> Player:
@@ -941,6 +1220,9 @@ func _apply_aim_assist(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
     if local_player == null or local_player.mode != "human" or match_over:
         return
+    if event.is_action_pressed("interact"):
+        try_manual_pickup()
+        return
     var sens := _look_sensitivity()
     # Aim-assist slowdown: look speed eases off while the crosshair is on/near
     # a visible enemy, so tracking does not overshoot.
@@ -975,7 +1257,7 @@ func _apply_gyro(delta: float) -> void:
     _gyro_smooth = _gyro_smooth.lerp(raw, clampf(delta * 14.0, 0.0, 1.0))
     var gs := float(GS.settings.get("gyro_sens", 3.0)) * 0.14
     if local_player.ads:
-        var scope := String(Weapons.get_data(local_player.weapon_id)["scope"])
+        var scope := Weapons.scope_bucket(local_player.weapon_id, local_player.attach_selection(local_player.weapon_id))
         gs *= {"reddot": 0.75, "2x": 0.6, "4x": 0.42, "8x": 0.3}.get(scope, 0.7)
     local_player.yaw -= _gyro_smooth.y * delta * gs
     local_player.pitch = clampf(local_player.pitch - _gyro_smooth.x * delta * gs, -1.25, 1.25)
@@ -1141,16 +1423,21 @@ func net_kill(killer: String, victim: String, wname: String, headshot: bool, tea
 
 @rpc("authority", "call_remote", "reliable")
 func net_lmg(available: bool, who: String) -> void:
-    _lmg_available = available
-    _lmg_node.visible = available
-    if not available and who != "":
-        _announce(who + " picked up LMG-249 Buzzsaw!")
+    net_pickup_state(0, available, who)  # legacy alias; LMG is pickup 0
 
 @rpc("authority", "call_remote", "reliable")
 func net_match_end(winning_team: int, s0: int, s1: int, mvp_name: String,
         rows: Array = []) -> void:
     score = [s0, s1]
     match_over = true
+    for row in rows:
+        if int(row.get("peer", -1)) == multiplayer.get_unique_id():
+            _record_local_result(winning_team == local_team,
+                int(row.get("kills", 0)), int(row.get("deaths", 0)),
+                int(row.get("headshots", 0)), int(row.get("assists", 0)),
+                int(row.get("damage", 0)), int(row.get("shots_fired", 0)),
+                int(row.get("shots_hit", 0)), true)
+            break
     if hud.has_method("show_results") and not rows.is_empty():
         hud.show_results({"winner": winning_team, "score": [s0, s1],
             "mvp": mvp_name, "rows": rows})

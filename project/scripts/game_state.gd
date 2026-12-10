@@ -52,15 +52,17 @@ var settings := {
 	"bot_difficulty": "normal",  # easy | normal | hard (match.gd)
 	"left_fire_always": true,  # false = left fire hides while ADS (hud.gd)
 	"peek_mode": "hold",       # hold | tap toggle (hud.gd)
-	"camera_height": 0.0,      # -0.3..0.5 m offset (hud.gd applies live)
+	"camera_height": 0.0,      # -0.3..0.5 m offset (player.gd _update_camera)
 	"sprint_sensitivity": 1.0, # joystick forward scale -> sprint (hud.gd)
 	"joystick_deadzone": 0.12, # hud.gd remap over joystick.gd base 0.12
 	"render_scale": "Auto",    # Auto (tier) | 70% | 85% | 100%
 	"music_mute": false,
 	"sfx_mute": false,
 	"ui_mute": false,
-	# Pick-Up tab: auto_equip is live in hud.gd; the rest are persisted and
-	# labelled in UI — match.gd walk-over pickup hook is next round.
+	# Pick-Up tab (v0.8.0 live in match.gd): auto_pickup + pickup_style
+	# (auto = walk-over, tap = prompt/F) + pickup_range gate the local
+	# human; pickup_auto_equip switches to a picked LMG;
+	# auto_equip_attachments equips the LMG's fitted set on pickup.
 	"auto_pickup": true,
 	"pickup_auto_equip": true,
 	"pickup_style": "auto",    # auto | tap
@@ -76,14 +78,13 @@ var profile := {
 	"kills": 0,
 	"deaths": 0,
 	"headshots": 0,
-	# v0.7.0 career depth. NOTE: match.gd does not accumulate these yet
-	# (hook: _end_match add local_player.assists/damage_dealt/shots_*);
-	# profile UI shows them and derives from history entries when present.
+	# v0.7.0 career depth; v0.8.0 match.gd _end_match accumulates these
+	# (assists/damage/shots) so profile accuracy/avg damage are real.
 	"assists": 0,
 	"damage_total": 0,
 	"shots_fired": 0,
 	"shots_hit": 0,
-	"attachments": {},  # {weapon_id: {slot: option_id}} armory preview
+	"attachments": {},  # {weapon_id: {slot: option_id}} armory; live in-match v0.8.0
 	"coins": 12500,
 	"gems": 340,
 	"outfit": "teal",
@@ -342,12 +343,19 @@ func buy_item(item_id: String) -> String:
 	return ""
 
 # ---------------------------------------------------------- attachments ----
-# Armory attachment choices per gun (preview + stat deltas in lobby.gd).
-# HOOK (next round, weapons/player): read these in Weapons.get_data callers
-# to apply scope zoom / mag size / recoil in-match.
+# Armory attachment choices per gun. v0.8.0 LIVE in-match: player.gd
+# builds the selection per equipped gun and Weapons.attachment_effects()
+# turns it into mag size / scope zoom / recoil / suppressor / laser
+# behaviour + attach_* mesh visibility.
 func get_attachment(weapon_id: String, slot: String) -> String:
 	var per_gun: Dictionary = profile.get("attachments", {}).get(weapon_id, {})
-	return String(per_gun.get(slot, InventoryData.default_attachment(slot)))
+	if per_gun.has(slot):
+		return String(per_gun[slot])
+	if slot == "laser":
+		# No armory laser slot yet; the laser is fitted equipment on the
+		# v0.7.0 gun models, so it defaults ON (profile can set "none").
+		return "laser"
+	return InventoryData.default_attachment(slot)
 
 func set_attachment(weapon_id: String, slot: String, option_id: String) -> void:
 	if not (profile.get("attachments") is Dictionary):

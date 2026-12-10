@@ -232,3 +232,20 @@ names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code
   prone gun partly buried; foot IK no pelvis drop.
 - Verified import clean, sim FINAL 3-5, SFX 73/73, UI 14/14, account PASS.
   APK 106,700,353 v0.7.0 code 7 sha256 c5e2a826...
+
+## v0.8.0 overnight round (11 Dec 2026)
+- Attachments in-match effects (ext mag, suppressor stealth, scope zoom,
+  grip recoil, laser hip), walk-over pickups (LMG/ammo/frag, settings honoured,
+  LAN host-validated), profile accumulation real, camera-height hook.
+- Character variants: helmet dome/cap/boonie/bare/visor, beard full/short/
+  goatee/clean, outfit geometry (open jacket, rolled sleeves, pads), backpack
+  variants; bots deterministic variety, lobby==match equipped look.
+- SAM 3D verdict: cannot run here (32GB GPU, gated weights) + SAM license
+  prohibits weapons/military use — Blender route continues. Omer unlock step
+  documented in round report.
+- QA audit (QA-REPORT.md): UI 32/32, settings all persist, edge 33/33, LAN WS
+  full match 4-5 sync, 12 bugs fixed. Remaining: perf draw calls measured
+  1473-2336/view in QA views (vs v0.6 ~300 overview claim — investigate),
+  LAN meds heal RPC missing.
+- Verified import clean, sim FINAL 5-2. APK 107,684,413 v0.8.0 code 8
+  sha256 3725d774...

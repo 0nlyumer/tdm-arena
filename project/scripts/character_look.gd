@@ -44,6 +44,20 @@ extends RefCounted
 # geometry weighted to the Head bone (Soldier_Beard/Soldier_Hair mats).
 # Code keeps only eyes/blinking lids, chin strap, helmet band/NVG and
 # vest/belt/backpack gear, refit outward for the stockier torso.
+#
+# v0.8.0 character round 3 (tools/character_v06/blender_variants_v08.py +
+# blender_backpacks_v08.py): equip-variant geometry as separate skinned
+# objects in the GLB, toggled here per look — helmet dome split out of the
+# main mesh (cap / boonie / bare hair now possible), beard full/short/
+# goatee/clean, open jacket + tee, rolled sleeves + bare forearms, knee/
+# elbow pads, glove knuckles, tall boot tops, face refinement (cheek
+# hollow, jaw angle, sockets). Backpack variants trek/carbon/assault are
+# Blender GLBs in assets/models_v08; canvas/neon stay code-built.
+# Look resolution: explicit `look` (lobby preview) > local human in match
+# (equipped inventory via GS autoload — player.gd needs no change) >
+# bots/remotes get deterministic per-name variety.
+
+const InventoryData := preload("res://scripts/inventory_data.gd")
 
 const CAMO := {
     "woodland": "res://assets/textures/camo_woodland.jpg",
@@ -75,11 +89,118 @@ static func _mat(albedo: Color, rough: float, tex: Texture2D = null,
     m.metallic = metallic
     return m
 
+static func _default_look() -> Dictionary:
+    return {"helmet_style": "dome", "helmet_color": Color(0, 0, 0, 0),
+        "backpack_style": "box", "beard_style": "full",
+        "jacket": "closed", "sleeves": "long",
+        "pads": false, "gloves": false, "boots": false}
+
+## Equipped-inventory look from the GS autoload (local player / lobby).
+static func _equipped_look() -> Dictionary:
+    var lk := _default_look()
+    var tree := Engine.get_main_loop() as SceneTree
+    if tree == null or tree.root == null:
+        return lk
+    var gs := tree.root.get_node_or_null("GS")
+    if gs == null:
+        return lk
+    var helm: Dictionary = InventoryData.get_item(gs.inventory_equipped("helmet"))
+    if not helm.is_empty():
+        lk["helmet_style"] = String(helm.get("style", "dome"))
+        lk["helmet_color"] = helm.get("color", Color(0, 0, 0, 0))
+    var pack: Dictionary = InventoryData.get_item(gs.inventory_equipped("backpack"))
+    if not pack.is_empty():
+        lk["backpack_style"] = String(pack.get("style", "box"))
+        lk["backpack_color"] = pack.get("color", Color.GRAY).darkened(0.25)
+    var beard: Dictionary = InventoryData.get_item(gs.inventory_equipped("beard"))
+    if not beard.is_empty():
+        lk["beard_style"] = String(beard.get("style", "full"))
+    var outfit: Dictionary = InventoryData.get_item(gs.inventory_equipped("outfit"))
+    for key in ["jacket", "sleeves", "pads", "gloves", "boots"]:
+        if outfit.has(key):
+            lk[key] = outfit[key]
+    return lk
+
+static func _resolve_look(inst: Node, look: Dictionary) -> Dictionary:
+    if not look.is_empty():
+        var lk := _default_look()
+        for k in look:
+            lk[k] = look[k]
+        return lk
+    # match: find the owning player node (mode/pname set by match.gd)
+    var n: Node = inst
+    while n != null:
+        var mode = n.get("mode")
+        if mode != null and String(mode) != "":
+            if String(mode) == "human":
+                return _equipped_look()
+            # bot / remote: deterministic variety from the name so the
+            # squad does not look cloned (remote look sync = future hook)
+            var h := absi(hash(String(n.get("pname"))))
+            var lk := _default_look()
+            lk["helmet_style"] = ["dome", "dome", "cap", "boonie",
+                "bare", "visor"][h % 6]
+            lk["beard_style"] = ["full", "short", "goatee",
+                "clean"][int(h / 6) % 4]
+            lk["backpack_style"] = ["box", "trek", "assault",
+                "carbon"][int(h / 24) % 4]
+            lk["jacket"] = "open" if int(h / 96) % 3 == 0 else "closed"
+            lk["sleeves"] = "rolled" if int(h / 288) % 3 == 0 else "long"
+            lk["pads"] = int(h / 864) % 2 == 0
+            lk["gloves"] = int(h / 1728) % 2 == 0
+            lk["boots"] = int(h / 3456) % 2 == 0
+            return lk
+        n = n.get_parent()
+    return _default_look()
+
+## v0.8 variant objects in the GLB -> visible for this look?
+static func _variant_visible(node_name: String, lk: Dictionary) -> bool:
+    var helm := String(lk.get("helmet_style", "dome"))
+    var beard := String(lk.get("beard_style", "full"))
+    match node_name:
+        "SoldierHelmet":
+            return helm in ["dome", "visor"]
+        "SoldierCap":
+            return helm == "cap"
+        "SoldierBoonie":
+            return helm == "boonie"
+        "SoldierHairTop", "SoldierHeadShell":
+            return helm in ["cap", "boonie", "bare"]
+        "SoldierBeard":
+            return beard == "full"
+        "SoldierBeardShort":
+            return beard == "short"
+        "SoldierBeardGoatee":
+            return beard == "goatee"
+        "SoldierMoustacheL", "SoldierMoustacheR":
+            return beard != "clean"
+        "JacketOpenL", "JacketOpenR", "TeePanel":
+            return String(lk.get("jacket", "closed")) == "open"
+        "RolledCuffL", "RolledCuffR", "ForearmSkinL", "ForearmSkinR":
+            return String(lk.get("sleeves", "long")) == "rolled"
+        "ElbowPadL", "ElbowPadR", "KneePadL", "KneePadR":
+            return bool(lk.get("pads", false))
+        "GloveDetailL", "GloveDetailR":
+            return bool(lk.get("gloves", false))
+        "BootTopL", "BootTopR":
+            return bool(lk.get("boots", false))
+    return true
+
+static func _helm_tint(lk: Dictionary, fallback: Color) -> Color:
+    var c: Color = lk.get("helmet_color", Color(0, 0, 0, 0))
+    return c if c.a > 0.0 else fallback
+
 ## variant: woodland | desert | dark. accent: muted team/outfit colour used
 ## only on small parts (shoulder pads / helmet band), never the whole uniform.
 ## lobby: bigger idle life + gun-inspect sway (character_preview).
+## look: equip-variant dict (helmet_style/color, backpack_style, beard_style,
+## jacket, sleeves, pads, gloves, boots); empty = auto-resolve (see header).
 static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 0.3),
-        backpack_color := Color(0, 0, 0, 0), lobby := false) -> Array:
+        backpack_color := Color(0, 0, 0, 0), lobby := false,
+        look := {}) -> Array:
+    var lk := _resolve_look(inst, look)
+    if backpack_color.a <= 0.0 and lk.has("backpack_color"):
+        backpack_color = lk["backpack_color"]
     var camo := _tex(CAMO.get(variant, CAMO["woodland"]))
     var skin_tex := _tex("res://assets/textures/skin.jpg")
     # v0.7.0 painted skin atlas (stubble/lips/nostrils/ears/neck shadow +
@@ -118,10 +239,25 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Soldier_Boots": _mat(Color(0.13, 0.11, 0.09), 0.85),
         # visor surface is the face itself -> skin, beard/eyes added below
         "Soldier_Glass": _mat(Color(0.98, 0.96, 0.94), 0.58, skin_paint, 1.0, 0.0, skin_n, 0.25),
-        # baked Blender beard/hair geometry: strand texture, near-black brown
-        "Soldier_Beard": _mat(Color(0.92, 0.84, 0.76), 0.96, _tex("res://assets/textures/hair_strands.jpg"), 3.0),
-        "Soldier_Hair": _mat(Color(0.72, 0.64, 0.57), 0.96, _tex("res://assets/textures/hair_strands.jpg"), 3.5),
+        # baked Blender beard/hair geometry: strand texture, dark brown
+        # (v0.8 darkened — v0.7 read light ginger in close-ups)
+        "Soldier_Beard": _mat(Color(0.55, 0.44, 0.36), 0.96, _tex("res://assets/textures/hair_strands.jpg"), 3.0),
+        "Soldier_Hair": _mat(Color(0.42, 0.35, 0.29), 0.96, _tex("res://assets/textures/hair_strands.jpg"), 3.5),
+        # v0.8 equip-variant geometry (cap/boonie take the equipped tint)
+        "Soldier_Cap": _mat(_helm_tint(lk, Color(0.34, 0.38, 0.30)), 0.94, camo, 2.6, 0.0, cloth_n, 0.6),
+        "Soldier_Boonie": _mat(_helm_tint(lk, Color(0.40, 0.42, 0.32)), 0.95, camo, 2.6, 0.0, cloth_n, 0.65),
+        "Soldier_Jacket": _mat(Color(0.62, 0.64, 0.58), 0.95, camo, 2.2, 0.0, cloth_n, 0.85),
+        "Soldier_Tee": _mat(Color(0.23, 0.25, 0.21), 0.96, null, 2.4, 0.0, cloth_n, 0.7),
+        "Soldier_Pad": _mat(Color(0.13, 0.14, 0.12), 0.72, null, 2.0, 0.0, cloth_n, 0.35),
+        "Soldier_Glove": _mat(Color(0.16, 0.16, 0.15), 0.85, null, 2.0, 0.0, cloth_n, 0.4),
+        "Soldier_BootTop": _mat(Color(0.06, 0.05, 0.04), 0.82),
+        "Soldier_Forearm": _mat(Color(0.84, 0.68, 0.55), 0.62, skin_tex, 1.4, 0.0, skin_n, 0.4),
+        "Soldier_Strap": _mat(Color(0.13, 0.14, 0.12), 0.95, null, 3.0, 0.0, cloth_n, 0.5),
     }
+    # equipped helmet tint on the dome (gold/steel read; default olive)
+    var helm_col: Color = lk.get("helmet_color", Color(0, 0, 0, 0))
+    if helm_col.a > 0.0 and String(lk.get("helmet_style", "dome")) in ["dome", "visor"]:
+        mats["Soldier_Iron"] = _mat(helm_col.darkened(0.18), 0.62, null, 2.0, 0.25, cloth_n, 0.35)
     var applied: Array = []
     var baked := ["AK", "GrenadeLauncher", "Knife_1", "Knife_2", "Pistol",
         "Revolver", "Revolver_Small", "RocketLauncher", "ShortCannon",
@@ -134,6 +270,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
             continue
         if n is MeshInstance3D:
             var mi := n as MeshInstance3D
+            mi.visible = _variant_visible(String(mi.name), lk)
             if mi.mesh and mi.skin and mi.mesh.get_surface_count() > 5:
                 mi.mesh = _heavier(mi.mesh)
             if mi.mesh:
@@ -151,7 +288,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
             _fix_proportions(n as Skeleton3D)
         for c in n.get_children():
             stack.append(c)
-    var gear := _attach_gear(inst, camo, accent, backpack_color)
+    var gear := _attach_gear(inst, camo, accent, backpack_color, lk)
     # idle-life + cloth-sway rig (replaced cleanly on re-apply)
     var old := inst.get_node_or_null("LifeRig")
     if old:
@@ -234,8 +371,24 @@ static func _attach(skel: Skeleton3D, bone: String, gear_name: String) -> Node3D
 static func _muted(c: Color, sat := 0.45, val := 0.72) -> Color:
     return Color.from_hsv(c.h, c.s * sat, clampf(c.v * val, 0.05, 0.85))
 
+
+static func _helmet_dressing(head: Node3D, camo: Texture2D,
+        cloth_n: Texture2D) -> void:
+    var band := TorusMesh.new()
+    band.inner_radius = 0.100
+    band.outer_radius = 0.114
+    band.rings = 24
+    band.ring_segments = 8
+    _part(head, band, Vector3(0, 0.165, 0.032),
+        _mat(Color(0.72, 0.74, 0.68), 0.94, camo, 3.0, 0.0, cloth_n, 0.6),
+        Vector3(1.0, 0.62, 1.10))
+    _part(head, _box(Vector3(0.046, 0.036, 0.030)), Vector3(0, 0.194, 0.114),
+        _mat(Color(0.20, 0.21, 0.20), 0.45, null, 1.0, 0.55),
+        Vector3.ONE, Vector3(0.35, 0, 0))
+
 static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
-        backpack_color: Color) -> Dictionary:
+        backpack_color: Color, lk := {}) -> Dictionary:
+    var helm_style := String(lk.get("helmet_style", "dome"))
     var skel: Skeleton3D = null
     var stack: Array = [inst]
     while not stack.is_empty():
@@ -257,37 +410,37 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
     var head := _attach(skel, "mixamorig_Head", "GearBeard")
     for side in [-1.0, 1.0]:
         # eye: smaller + inset into the sculpted socket (was googly in v0.5)
-        _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.123),
-            _mat(Color(0.92, 0.89, 0.85), 0.28), Vector3(0.034, 0.025, 0.019))
-        _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.1335),
-            _mat(Color(0.28, 0.16, 0.08), 0.16), Vector3(0.0165, 0.0165, 0.009))
-        _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.1385),
+        _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.1215),
+            _mat(Color(0.92, 0.89, 0.85), 0.28), Vector3(0.032, 0.024, 0.018))
+        _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.1315),
+            _mat(Color(0.28, 0.16, 0.08), 0.16), Vector3(0.0155, 0.0155, 0.009))
+        _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.1365),
             _mat(Color(0.02, 0.015, 0.015), 0.12), Vector3(0.008, 0.008, 0.005))
         var hl := _mat(Color(1, 1, 1), 0.1)
         hl.emission_enabled = true
         hl.emission = Color(1, 1, 1)
         hl.emission_energy_multiplier = 0.85
-        _part(head, _sphere(), Vector3(side * 0.033, 0.133, 0.141), hl,
+        _part(head, _sphere(), Vector3(side * 0.033, 0.133, 0.139), hl,
             Vector3(0.004, 0.004, 0.0025))
         var lid := _part(head, _sphere(), Vector3(side * 0.037, 0.138, 0.124),
             skin_shadow, Vector3(0.033, 0.011, 0.018))
         gear["eyelids"].append([lid, lid.position, lid.scale])
-        # helmet chin strap, outside the baked beard
-        _part(head, _box(Vector3(0.014, 0.125, 0.030)),
-            Vector3(side * 0.105, 0.058, 0.060),
-            _mat(Color(0.14, 0.15, 0.13), 0.9, null, 2.0, 0.0, cloth_n, 0.4),
-            Vector3.ONE, Vector3(0.10, 0, side * 0.05))
-    # helmet dressing: camo band + NVG mount (dome refit lower in Blender)
-    var band := TorusMesh.new()
-    band.inner_radius = 0.100
-    band.outer_radius = 0.114
-    band.rings = 24
-    band.ring_segments = 8
-    _part(head, band, Vector3(0, 0.165, 0.032),
-        _mat(Color(0.72, 0.74, 0.68), 0.94, camo, 3.0, 0.0, cloth_n, 0.6),
-        Vector3(1.0, 0.62, 1.10))
-    _part(head, _box(Vector3(0.046, 0.036, 0.030)), Vector3(0, 0.194, 0.114),
-        _mat(Color(0.20, 0.21, 0.20), 0.45, null, 1.0, 0.55), Vector3.ONE, Vector3(0.35, 0, 0))
+        # helmet chin strap, outside the baked beard (dome/visor only)
+        if helm_style in ["dome", "visor"]:
+            _part(head, _box(Vector3(0.014, 0.125, 0.030)),
+                Vector3(side * 0.105, 0.058, 0.060),
+                _mat(Color(0.14, 0.15, 0.13), 0.9, null, 2.0, 0.0, cloth_n, 0.4),
+                Vector3.ONE, Vector3(0.10, 0, side * 0.05))
+    # helmet dressing: camo band + NVG mount (dome/visor only, v0.8)
+    if helm_style in ["dome", "visor"]:
+        _helmet_dressing(head, camo, cloth_n)
+    if helm_style == "visor":
+        var visor_mat := _mat(Color(0.35, 0.70, 0.85, 0.55), 0.15)
+        visor_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+        visor_mat.metallic = 0.35
+        _part(head, _box(Vector3(0.185, 0.072, 0.022)),
+            Vector3(0, 0.128, 0.148), visor_mat, Vector3.ONE,
+            Vector3(0.16, 0, 0))
     # --- vest front: mag pouches, admin pouch, radio + antenna (Spine2)
     var pack_base := backpack_color if backpack_color.a > 0.0 else accent
     var pouch_mat := _mat(Color(0.37, 0.41, 0.33).lerp(_muted(pack_base), 0.25), 0.94, camo, 3.2, 0.0, cloth_n, 0.7)
@@ -350,6 +503,35 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
     var roll_mat := _mat(Color(0.36, 0.40, 0.30), 0.95, camo, 2.0, 0.0, cloth_n, 0.8)
     var pack := _attach(skel, "mixamorig_Spine2", "GearBackpack")
     pack.position = Vector3(0, -20.0, -17.5)  # attachment space is cm
+    # v0.8 Blender backpack variants (trek/carbon/assault GLBs); canvas
+    # and neon keep the code-built pack below (neon adds glow strips)
+    var pack_style := String(lk.get("backpack_style", "box"))
+    if pack_style in ["trek", "carbon", "assault"]:
+        var packed = load("res://assets/models_v08/backpack_%s.glb" % pack_style)
+        if packed:
+            var pnode: Node3D = packed.instantiate()
+            pnode.position = Vector3(0, -0.01, -0.015)
+            pack.add_child(pnode)
+            var accent_mat := _mat(_muted(pack_base, 0.7, 0.95), 0.5, null, 1.0, 0.3)
+            var main_mat := pack_mat
+            if pack_style == "carbon":
+                main_mat = _mat(Color(0.14, 0.15, 0.17).lerp(_muted(pack_base), 0.25), 0.55, null, 2.0, 0.2, cloth_n, 0.3)
+            var pack_mats := {"PackMain": main_mat, "PackFlap": flap_mat,
+                "PackStrap": strap_mat, "PackAccent": accent_mat}
+            var pstack: Array = [pnode]
+            while not pstack.is_empty():
+                var pn: Node = pstack.pop_back()
+                if pn is MeshInstance3D and (pn as MeshInstance3D).mesh:
+                    var pmi := pn as MeshInstance3D
+                    for si in range(pmi.mesh.get_surface_count()):
+                        var src := pmi.mesh.surface_get_material(si)
+                        if src is StandardMaterial3D and pack_mats.has(src.resource_name):
+                            pmi.set_surface_override_material(si,
+                                pack_mats[src.resource_name])
+                for c in pn.get_children():
+                    pstack.append(c)
+            gear["sway"].append([pnode, 0.45, 70.0, 0.7])
+            return gear
     _part(pack, _sphere(), Vector3.ZERO, pack_mat, Vector3(0.375, 0.46, 0.21))
     var pack_flap := _part(pack, _box(Vector3(0.38, 0.14, 0.23)), Vector3(0, 0.185, -0.01), flap_mat)
     gear["sway"].append([pack_flap, 0.65, 75.0, 0.2])
@@ -375,6 +557,17 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
     # bedroll straps
     for sx in [-0.11, 0.11]:
         _part(pack, _box(Vector3(0.035, 0.175, 0.175)), Vector3(sx, 0.27, -0.035), strap_mat)
+    if pack_style == "neon":
+        var neon := _mat(Color(0.25, 0.95, 0.55), 0.35)
+        neon.emission_enabled = true
+        neon.emission = Color(0.25, 0.95, 0.55)
+        neon.emission_energy_multiplier = 1.6
+        for ny in [-0.16, 0.02, 0.20]:
+            _part(pack, _box(Vector3(0.30, 0.018, 0.014)),
+                Vector3(0, ny, -0.185), neon)
+        for side in [-1.0, 1.0]:
+            _part(pack, _box(Vector3(0.014, 0.34, 0.014)),
+                Vector3(side * 0.20, -0.02, -0.10), neon)
     return gear
 
 # ---------------- idle life + cloth secondary motion ----------------

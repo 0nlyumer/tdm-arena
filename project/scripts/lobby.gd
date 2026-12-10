@@ -645,12 +645,16 @@ func _tex_box(parent: Node3D, pos: Vector3, size: Vector3, tex: String, tint: Co
 func _refresh_lobby_header() -> void:
 	if _profile_btn == null:
 		return
-	_profile_name.text = String(GS.profile["name"])
+	# QA v0.8: empty name (cleared in Settings) left header/plate blank
+	var display_name := String(GS.profile["name"]).strip_edges()
+	if display_name == "":
+		display_name = "Player"
+	_profile_name.text = display_name
 	_profile_sub.text = "Lv." + str(GS.profile["level"]) + "   ·   ID " + String(GS.profile["id"])
 	_xp_bar.value = float((int(GS.profile["wins"]) * 37 + int(GS.profile["kills"]) * 3) % 100)
 	_coins_label.text = "⬢ " + str(GS.profile["coins"]) + "  +"
 	_gems_label.text = "◆ " + str(GS.profile["gems"]) + "  +"
-	_name_plate.text = String(GS.profile["name"])
+	_name_plate.text = display_name
 	if _rank_label:
 		var kd := float(GS.profile["kills"]) / maxf(1.0, float(GS.profile["deaths"]))
 		_rank_label.text = "Lv." + str(GS.profile["level"]) + "  ·  TDM 4v4  ·  K/D %.2f" % kd
@@ -879,8 +883,8 @@ func _refresh_profile() -> void:
 	var deaths := int(p["deaths"])
 	var matches := int(p["matches"])
 	var kd := float(kills) / float(maxi(deaths, 1))
-	var win_pct := 100.0 * float(int(p["wins"])) / float(maxi(matches, 1))
-	var hs_pct := 100.0 * float(int(p["headshots"])) / float(maxi(kills, 1))
+	var win_pct := minf(100.0, 100.0 * float(int(p["wins"])) / float(maxi(matches, 1)))  # QA: clamp, inconsistent saves showed 800%
+	var hs_pct := minf(100.0, 100.0 * float(int(p["headshots"])) / float(maxi(kills, 1)))
 	var history: Array = p.get("history", [])
 	# Career depth: totals from profile, falling back to history entries
 	# (match.gd hook for assists/damage/shots accumulation is next round).
@@ -907,7 +911,7 @@ func _refresh_profile() -> void:
 				streak += 1
 			else:
 				streak_open = false
-	var accuracy := 100.0 * float(shots_hit) / float(maxi(shots_fired, 1))
+	var accuracy := minf(100.0, 100.0 * float(shots_hit) / float(maxi(shots_fired, 1)))
 	var avg_damage := float(damage_total) / float(maxi(matches, 1))
 	var tier := "Bronze"
 	if int(p["wins"]) >= 25:
@@ -1047,6 +1051,7 @@ func _build_settings() -> void:
 	var basic: VBoxContainer = pages["Basic"]
 	_note(basic, "Player name|Khiladi ka naam")
 	var name_edit := LineEdit.new()
+	name_edit.max_length = 16  # QA v0.8: unbounded names overflowed header/plate
 	name_edit.text = String(GS.profile["name"])
 	name_edit.add_theme_font_size_override("font_size", 22)
 	name_edit.text_changed.connect(func(t):
@@ -1185,7 +1190,7 @@ func _build_settings() -> void:
 		["auto", "tap"], Callable(), ["Auto", "Tap button"])
 	_add_check(pick, "Auto-equip better attachments|Behtar attachment khud lagao", "auto_equip_attachments")
 	_add_slider(pick, "Pick-up range (m)|Uthane ki doori (m)", "pickup_range", 1.0, 4.0)
-	_note(pick, "Auto-equip works now. Auto pick-up/style/range/attachments save here — match hook next update.|Auto-equip abhi chalta hai. Baaki yahan save hote hain — match hook agle update mein.")
+	_note(pick, "All pick-up settings apply in-match (LMG + ammo + frag pickups).|Saari pick-up settings match mein lagti hain (LMG + ammo + frag).")
 
 func _refresh_slot_label() -> void:
 	if _slot_label:
@@ -1475,7 +1480,7 @@ func _select_armory(wid: String) -> void:
 	if wid == "buzzsaw":
 		_mk_label(_armory_detail, "LMG-249 Buzzsaw map ke centre mein spawn hota hai — contest karo!", 16, Color(1, 0.85, 0.45))
 	# --- attachments: tap slot to cycle options (saved per gun) ---
-	_mk_label(_armory_detail, "ATTACHMENTS (preview — match mein agle update se)", 16, TEAL)
+	_mk_label(_armory_detail, "ATTACHMENTS (match mein lagte hain)", 16, TEAL)
 	var att_row := HBoxContainer.new()
 	att_row.add_theme_constant_override("separation", 6)
 	_armory_detail.add_child(att_row)
@@ -1608,8 +1613,10 @@ func _build_inventory() -> void:
 	tabs.add_theme_constant_override("separation", 8)
 	right.add_child(tabs)
 	for cat in InventoryData.CATEGORIES:
-		var b := _mk_button(tabs, String(cat["label"]), 17)
-		b.custom_minimum_size = Vector2(148, 46)
+		# QA v0.8: 6th category (BEARD) pushed tabs + equip row off the
+		# 1280px screen at 148px/tab; 124px fits the right column
+		var b := _mk_button(tabs, String(cat["label"]), 15)
+		b.custom_minimum_size = Vector2(124, 46)
 		_inv_tabs[String(cat["id"])] = b
 		var cid: String = cat["id"]
 		b.set_meta("no_click", true)
@@ -1792,7 +1799,10 @@ func _refresh_inv_detail() -> void:
 
 # --------------------------------------------------------------- offline ----
 func _build_offline() -> void:
-	var vb := _panel_screen("offline", "OFFLINE ROOM — LAN / HOTSPOT")
+	# QA v0.8: LAN + online-code sections together are taller than the
+	# 620px panel — without a scroll the online row rendered below the
+	# 720px screen bottom (unreachable). Scroll the whole body.
+	var vb := _scroll(_panel_screen("offline", "OFFLINE ROOM — LAN / HOTSPOT"))
 	_mk_label(vb, "Same Wi-Fi ya aik phone ka hotspot. Internet nahi chahiye.", 17, Color(1, 1, 1, 0.7))
 	var host_b := _mk_button(vb, "CREATE ROOM (HOST)", 24, ACCENT)
 	host_b.pressed.connect(func():

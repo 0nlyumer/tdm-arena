@@ -1,6 +1,9 @@
 extends RefCounted
 # Inventory catalog — all names/designs original (no PUBG items).
-# Categories: outfit | helmet | backpack | gun_skin | emote
+# Categories: outfit | helmet | backpack | beard | gun_skin | emote
+# v0.8: outfit items may carry look fields (jacket/sleeves/pads/gloves/
+# boots) and helmet/backpack/beard style keys drive real variant geometry
+# in character_look.gd (lobby + match).
 # Rarity tiers (own names): aam (common) < khas (rare) < shahi (epic) < legend
 # Item fields: id, name, category, rarity, price (coins; 0 = default owned),
 #   color (preview tint), outfit (outfit items: key into GS.OUTFITS),
@@ -18,6 +21,7 @@ const CATEGORIES := [
 	{"id": "outfit", "label": "OUTFITS"},
 	{"id": "helmet", "label": "HELMET"},
 	{"id": "backpack", "label": "BACKPACK"},
+	{"id": "beard", "label": "BEARD"},
 	{"id": "gun_skin", "label": "GUN SKINS"},
 	{"id": "emote", "label": "EMOTES"},
 ]
@@ -25,21 +29,31 @@ const CATEGORIES := [
 const ITEMS := [
 	# --- outfits (colour tint on the character) ---
 	{"id": "out_teal", "name": "Neeli Jhalak", "category": "outfit", "rarity": "aam", "price": 0, "outfit": "teal", "color": Color(0.38, 0.44, 0.32), "display": Color(0.10, 0.62, 0.66), "icon": "◆", "desc": "Neeli uniform — depot ki pehchan"},
-	{"id": "out_sand", "name": "Registaan", "category": "outfit", "rarity": "aam", "price": 0, "outfit": "sand", "color": Color(0.62, 0.55, 0.40), "display": Color(0.85, 0.68, 0.38), "icon": "◆", "desc": "Registaan rang, garmi mein halki"},
-	{"id": "out_orange", "name": "Aag Jacket", "category": "outfit", "rarity": "khas", "price": 1500, "outfit": "orange", "color": Color(0.55, 0.42, 0.28), "display": Color(0.98, 0.48, 0.10), "icon": "◆", "desc": "Aag jaisi jacket, door se nazar aaye"},
-	{"id": "out_crimson", "name": "Laal Sher", "category": "outfit", "rarity": "shahi", "price": 4500, "outfit": "crimson", "color": Color(0.48, 0.30, 0.26), "display": Color(0.82, 0.12, 0.18), "icon": "◆", "desc": "Laal sher — maidan ka raja"},
-	{"id": "out_violet", "name": "Baingani Raat", "category": "outfit", "rarity": "shahi", "price": 4500, "outfit": "violet", "color": Color(0.36, 0.38, 0.42), "display": Color(0.52, 0.28, 0.92), "icon": "◆", "desc": "Baingani raat, khamosh shikari"},
-	{"id": "out_charcoal", "name": "Kaala Saaya", "category": "outfit", "rarity": "legend", "price": 9000, "outfit": "charcoal", "color": Color(0.28, 0.30, 0.32), "display": Color(0.16, 0.17, 0.20), "icon": "◆", "desc": "Kaala saaya — legend andhera"},
+	{"id": "out_sand", "name": "Registaan", "category": "outfit", "rarity": "aam", "price": 0, "outfit": "sand", "sleeves": "rolled", "color": Color(0.62, 0.55, 0.40), "display": Color(0.85, 0.68, 0.38), "icon": "◆", "desc": "Registaan rang, garmi mein halki"},
+	{"id": "out_orange", "name": "Aag Jacket", "category": "outfit", "rarity": "khas", "price": 1500, "outfit": "orange", "jacket": "open", "gloves": true, "color": Color(0.55, 0.42, 0.28), "display": Color(0.98, 0.48, 0.10), "icon": "◆", "desc": "Aag jaisi jacket, door se nazar aaye"},
+	{"id": "out_crimson", "name": "Laal Sher", "category": "outfit", "rarity": "shahi", "price": 4500, "outfit": "crimson", "pads": true, "gloves": true, "color": Color(0.48, 0.30, 0.26), "display": Color(0.82, 0.12, 0.18), "icon": "◆", "desc": "Laal sher — maidan ka raja"},
+	{"id": "out_violet", "name": "Baingani Raat", "category": "outfit", "rarity": "shahi", "price": 4500, "outfit": "violet", "jacket": "open", "sleeves": "rolled", "color": Color(0.36, 0.38, 0.42), "display": Color(0.52, 0.28, 0.92), "icon": "◆", "desc": "Baingani raat, khamosh shikari"},
+	{"id": "out_charcoal", "name": "Kaala Saaya", "category": "outfit", "rarity": "legend", "price": 9000, "outfit": "charcoal", "jacket": "open", "pads": true, "gloves": true, "boots": true, "color": Color(0.28, 0.30, 0.32), "display": Color(0.16, 0.17, 0.20), "icon": "◆", "desc": "Kaala saaya — legend andhera"},
+	{"id": "out_open", "name": "Khuli Jacket", "category": "outfit", "rarity": "khas", "price": 1800, "outfit": "teal", "jacket": "open", "gloves": true, "color": Color(0.38, 0.44, 0.32), "display": Color(0.20, 0.70, 0.55), "icon": "◆", "desc": "Khuli jacket, tee nazar aaye"},
+	{"id": "out_rolled", "name": "Rolled Sleeves", "category": "outfit", "rarity": "khas", "price": 1800, "outfit": "sand", "sleeves": "rolled", "pads": true, "boots": true, "color": Color(0.62, 0.55, 0.40), "display": Color(0.90, 0.60, 0.25), "icon": "◆", "desc": "Aasteen upar, pads aur boot tayyar"},
 	# --- helmets ---
-	{"id": "helm_cap", "name": "Topi Cap", "category": "helmet", "rarity": "aam", "price": 0, "style": "cap", "color": Color(0.34, 0.38, 0.34), "display": Color(0.35, 0.55, 0.30), "icon": "▲", "desc": "Halki topi, tez raftaar"},
 	{"id": "helm_steel", "name": "Loha Helmet", "category": "helmet", "rarity": "aam", "price": 0, "style": "dome", "color": Color(0.42, 0.46, 0.40), "display": Color(0.55, 0.60, 0.62), "icon": "▲", "desc": "Loha helmet, mazboot hifazat"},
-	{"id": "helm_visor", "name": "Sheesha Visor", "category": "helmet", "rarity": "khas", "price": 2000, "style": "visor", "color": Color(0.30, 0.36, 0.38), "display": Color(0.15, 0.75, 0.85), "icon": "▲", "desc": "Sheesha visor, saaf nazar"},
+	{"id": "helm_cap", "name": "Topi Cap", "category": "helmet", "rarity": "aam", "price": 0, "style": "cap", "color": Color(0.34, 0.38, 0.34), "display": Color(0.35, 0.55, 0.30), "icon": "▲", "desc": "Halki topi, tez raftaar"},
+	{"id": "helm_visor", "name": "Sheesha Visor", "category": "helmet", "rarity": "khas", "price": 2000, "style": "visor", "color": Color(0.22, 0.28, 0.30), "display": Color(0.15, 0.75, 0.85), "icon": "▲", "desc": "Sheesha visor, saaf nazar"},
 	{"id": "helm_gold", "name": "Sunehra Taj", "category": "helmet", "rarity": "legend", "price": 12000, "style": "dome", "color": Color(0.62, 0.52, 0.30), "display": Color(1.00, 0.78, 0.20), "icon": "♛", "desc": "Sunehra taj — sirf legend ke liye"},
+	{"id": "helm_boonie", "name": "Jungle Boonie", "category": "helmet", "rarity": "khas", "price": 1600, "style": "boonie", "color": Color(0.40, 0.44, 0.30), "display": Color(0.45, 0.65, 0.30), "icon": "▲", "desc": "Chaudhi topi, dhoop se bachao"},
+	{"id": "helm_bare", "name": "Baal Style", "category": "helmet", "rarity": "aam", "price": 0, "style": "bare", "color": Color(0.30, 0.24, 0.18), "display": Color(0.55, 0.40, 0.28), "icon": "▲", "desc": "Bina helmet, sirf baal style"},
 	# --- backpacks ---
 	{"id": "bag_canvas", "name": "Canvas Thaila", "category": "backpack", "rarity": "aam", "price": 0, "style": "box", "color": Color(0.45, 0.50, 0.32), "display": Color(0.55, 0.62, 0.35), "icon": "▣", "desc": "Canvas thaila, roz ka saathi"},
-	{"id": "bag_trek", "name": "Pahari Bag", "category": "backpack", "rarity": "aam", "price": 0, "style": "box", "color": Color(0.36, 0.40, 0.34), "display": Color(0.30, 0.48, 0.42), "icon": "▣", "desc": "Pahari bag, lamba safar"},
-	{"id": "bag_carbon", "name": "Carbon Pack", "category": "backpack", "rarity": "shahi", "price": 5000, "style": "box", "color": Color(0.16, 0.17, 0.20), "display": Color(0.20, 0.22, 0.28), "icon": "▣", "desc": "Carbon pack, halka aur sakht"},
-	{"id": "bag_neon", "name": "Neon Jhalak Bag", "category": "backpack", "rarity": "legend", "price": 10000, "style": "box", "color": Color(0.34, 0.42, 0.30), "display": Color(0.25, 0.95, 0.55), "icon": "▣", "desc": "Neon jhalak, raat mein chamke"},
+	{"id": "bag_trek", "name": "Pahari Bag", "category": "backpack", "rarity": "aam", "price": 0, "style": "trek", "color": Color(0.36, 0.40, 0.34), "display": Color(0.30, 0.48, 0.42), "icon": "▣", "desc": "Pahari bag, lamba safar"},
+	{"id": "bag_carbon", "name": "Carbon Pack", "category": "backpack", "rarity": "shahi", "price": 5000, "style": "carbon", "color": Color(0.16, 0.17, 0.20), "display": Color(0.20, 0.22, 0.28), "icon": "▣", "desc": "Carbon pack, halka aur sakht"},
+	{"id": "bag_neon", "name": "Neon Jhalak Bag", "category": "backpack", "rarity": "legend", "price": 10000, "style": "neon", "color": Color(0.34, 0.42, 0.30), "display": Color(0.25, 0.95, 0.55), "icon": "▣", "desc": "Neon jhalak, raat mein chamke"},
+	{"id": "bag_assault", "name": "Assault Pack", "category": "backpack", "rarity": "khas", "price": 2200, "style": "assault", "color": Color(0.32, 0.36, 0.28), "display": Color(0.65, 0.45, 0.20), "icon": "▣", "desc": "Chhota assault pack, mag pouches peeche"},
+	# --- beard shapes (v0.8 geometry variants) ---
+	{"id": "beard_full", "name": "Full Daadhi", "category": "beard", "rarity": "aam", "price": 0, "style": "full", "color": Color(0.16, 0.12, 0.09), "display": Color(0.35, 0.26, 0.18), "icon": "▼", "desc": "Bhari full daadhi, asal pehchan"},
+	{"id": "beard_short", "name": "Short Boxed", "category": "beard", "rarity": "aam", "price": 0, "style": "short", "color": Color(0.16, 0.12, 0.09), "display": Color(0.45, 0.34, 0.22), "icon": "▼", "desc": "Chhoti saaf boxed daadhi"},
+	{"id": "beard_goatee", "name": "Goatee", "category": "beard", "rarity": "khas", "price": 1200, "style": "goatee", "color": Color(0.16, 0.12, 0.09), "display": Color(0.60, 0.42, 0.25), "icon": "▼", "desc": "Goatee style, gaal saaf"},
+	{"id": "beard_clean", "name": "Clean Shave", "category": "beard", "rarity": "aam", "price": 0, "style": "clean", "color": Color(0.72, 0.56, 0.44), "display": Color(0.85, 0.68, 0.52), "icon": "▼", "desc": "Clean shave, fresh chehra"},
 	# --- gun skins (tint on preview gun; in-match hook documented) ---
 	{"id": "skin_factory", "name": "Factory Finish", "category": "gun_skin", "rarity": "aam", "price": 0, "style": "tint", "color": Color(1, 1, 1), "display": Color(0.62, 0.65, 0.70), "icon": "✦", "desc": "Factory finish, asal rang"},
 	{"id": "skin_desert", "name": "Registaan Camo", "category": "gun_skin", "rarity": "aam", "price": 0, "style": "tint", "color": Color(0.72, 0.64, 0.48), "display": Color(0.88, 0.70, 0.42), "icon": "✦", "desc": "Registaan camo banduq par"},
