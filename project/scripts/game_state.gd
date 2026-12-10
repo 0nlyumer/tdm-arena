@@ -37,13 +37,35 @@ var settings := {
 	"hud_layout_slot": 1,
 	"hud_layouts": {"1": {}, "2": {}, "3": {}},
 	"shadows": true,
-	"aa": "MSAA2",
+	"aa": "Auto",  # Auto = tier decides (old default MSAA2 capped Ultra HD)
 	"brightness": 1.0,
 	"style": "Realistic",
 	"crosshair_color": "green",
 	"crosshair_size": 1.0,
-	"crosshair_style": "cross",
+	"crosshair_style": "cross",  # cross | dot | circle | cross_dot
+	"crosshair_opacity": 0.95,
+	"crosshair_thickness": 1.0,
 	"show_fps": true,
+	# v0.7.0 settings completeness (all persisted; consumers noted)
+	"language": "en",          # en | ur — settings labels (lobby.gd)
+	"damage_numbers": false,   # match.gd floating damage (was pause-only)
+	"bot_difficulty": "normal",  # easy | normal | hard (match.gd)
+	"left_fire_always": true,  # false = left fire hides while ADS (hud.gd)
+	"peek_mode": "hold",       # hold | tap toggle (hud.gd)
+	"camera_height": 0.0,      # -0.3..0.5 m offset (hud.gd applies live)
+	"sprint_sensitivity": 1.0, # joystick forward scale -> sprint (hud.gd)
+	"joystick_deadzone": 0.12, # hud.gd remap over joystick.gd base 0.12
+	"render_scale": "Auto",    # Auto (tier) | 70% | 85% | 100%
+	"music_mute": false,
+	"sfx_mute": false,
+	"ui_mute": false,
+	# Pick-Up tab: auto_equip is live in hud.gd; the rest are persisted and
+	# labelled in UI — match.gd walk-over pickup hook is next round.
+	"auto_pickup": true,
+	"pickup_auto_equip": true,
+	"pickup_style": "auto",    # auto | tap
+	"auto_equip_attachments": true,
+	"pickup_range": 2.0,
 }
 var profile := {
 	"name": "Omer",
@@ -54,6 +76,14 @@ var profile := {
 	"kills": 0,
 	"deaths": 0,
 	"headshots": 0,
+	# v0.7.0 career depth. NOTE: match.gd does not accumulate these yet
+	# (hook: _end_match add local_player.assists/damage_dealt/shots_*);
+	# profile UI shows them and derives from history entries when present.
+	"assists": 0,
+	"damage_total": 0,
+	"shots_fired": 0,
+	"shots_hit": 0,
+	"attachments": {},  # {weapon_id: {slot: option_id}} armory preview
 	"coins": 12500,
 	"gems": 340,
 	"outfit": "teal",
@@ -100,6 +130,10 @@ func apply_audio() -> void:
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Music"), linear_to_db(maxf(0.001, float(settings["music_volume"]))))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("SFX"), linear_to_db(maxf(0.001, float(settings["sfx_volume"]))))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("UI"), linear_to_db(maxf(0.001, float(settings.get("ui_volume", 0.8)))))
+	# Per-channel mutes (Audio tab) — live on the buses.
+	AudioServer.set_bus_mute(AudioServer.get_bus_index("Music"), bool(settings.get("music_mute", false)))
+	AudioServer.set_bus_mute(AudioServer.get_bus_index("SFX"), bool(settings.get("sfx_mute", false)))
+	AudioServer.set_bus_mute(AudioServer.get_bus_index("UI"), bool(settings.get("ui_mute", false)))
 
 # Short synthesised UI click (original). If an audio module later provides its
 # own sounds it can replace this stream; callers only use play_ui_click().
@@ -169,8 +203,11 @@ func _coerce_types() -> void:
 	for slot in ["1", "2", "3"]:
 		if not (settings["hud_layouts"].get(slot) is Dictionary):
 			settings["hud_layouts"][slot] = {}
-	for k in ["level", "matches", "wins", "kills", "deaths", "headshots", "coins", "gems"]:
+	for k in ["level", "matches", "wins", "kills", "deaths", "headshots", "coins", "gems",
+			"assists", "damage_total", "shots_fired", "shots_hit"]:
 		profile[k] = int(profile.get(k, 0))
+	if not (profile.get("attachments") is Dictionary):
+		profile["attachments"] = {}
 	if not (profile.get("history") is Array):
 		profile["history"] = []
 	if not (profile.get("inventory") is Dictionary):
@@ -304,10 +341,26 @@ func buy_item(item_id: String) -> String:
 	save()
 	return ""
 
+# ---------------------------------------------------------- attachments ----
+# Armory attachment choices per gun (preview + stat deltas in lobby.gd).
+# HOOK (next round, weapons/player): read these in Weapons.get_data callers
+# to apply scope zoom / mag size / recoil in-match.
+func get_attachment(weapon_id: String, slot: String) -> String:
+	var per_gun: Dictionary = profile.get("attachments", {}).get(weapon_id, {})
+	return String(per_gun.get(slot, InventoryData.default_attachment(slot)))
+
+func set_attachment(weapon_id: String, slot: String, option_id: String) -> void:
+	if not (profile.get("attachments") is Dictionary):
+		profile["attachments"] = {}
+	if not (profile["attachments"].get(weapon_id) is Dictionary):
+		profile["attachments"][weapon_id] = {}
+	profile["attachments"][weapon_id][slot] = option_id
+	save()
+
 # ------------------------------------------------------------- graphics ----
-# NOTE (graphics agent): tier/AA/FPS apply immediately here. shadows / style /
-# brightness are read by map_builder.gd when a match builds, so they take
-# effect from the next match; the settings UI labels that honestly.
+# Tier/AA/FPS/render-scale apply immediately here. shadows / style /
+# brightness are polled live by environment_setup.gd during a match
+# (apply_settings on change), so they also apply without a restart.
 func apply_graphics() -> void:
 	var tier := String(settings.get("graphics_tier", "HD"))
 	Engine.max_fps = int(settings.get("fps_cap", 60))
@@ -327,7 +380,14 @@ func apply_graphics() -> void:
 		"Ultra HD":
 			get_viewport().scaling_3d_scale = 1.0
 			get_viewport().msaa_3d = Viewport.MSAA_8X
-	match String(settings.get("aa", "MSAA2")):
+	match String(settings.get("render_scale", "Auto")):
+		"70%":
+			get_viewport().scaling_3d_scale = 0.7
+		"85%":
+			get_viewport().scaling_3d_scale = 0.85
+		"100%":
+			get_viewport().scaling_3d_scale = 1.0
+	match String(settings.get("aa", "Auto")):
 		"Off":
 			get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 			get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
@@ -336,5 +396,12 @@ func apply_graphics() -> void:
 			get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 		"MSAA2":
 			get_viewport().msaa_3d = Viewport.MSAA_2X
+			get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 		"MSAA4":
 			get_viewport().msaa_3d = Viewport.MSAA_4X
+			get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+		"MSAA8":
+			get_viewport().msaa_3d = Viewport.MSAA_8X
+			get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+		_:  # "Auto" / "" — tier MSAA above stands
+			get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED

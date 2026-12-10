@@ -39,6 +39,7 @@ var _bag_panel: PanelContainer
 var _bag_label: Label
 var _fire_held := false
 var _peek_fire_held := false
+var _last_buzz_ammo := 0  # pick-up auto-equip edge detect
 # HUD-side backpack state (meds). HOOK: proper server-validated healing in
 # LAN needs a match.gd RPC; offline/host this writes player.health directly.
 var _bandages := 3
@@ -139,16 +140,23 @@ func build(p_match: Node) -> void:
 	match_ref = p_match
 	var p: Player = match_ref.local_player
 
-	# crosshair (settings: colour / size / style)
-	var ch_colors := {"green": Color(0.4, 1, 0.4, 0.95), "red": Color(1, 0.25, 0.2, 0.95),
-		"cyan": Color(0.3, 0.95, 1, 0.95), "yellow": Color(1, 0.9, 0.3, 0.95), "white": Color(1, 1, 1, 0.95)}
+	# crosshair (settings: colour / size / style / opacity / thickness)
+	var ch_op := clampf(float(GS.settings.get("crosshair_opacity", 0.95)), 0.1, 1.0)
+	var ch_colors := {"green": Color(0.4, 1, 0.4, ch_op), "red": Color(1, 0.25, 0.2, ch_op),
+		"cyan": Color(0.3, 0.95, 1, ch_op), "yellow": Color(1, 0.9, 0.3, ch_op),
+		"white": Color(1, 1, 1, ch_op), "orange": Color(1, 0.55, 0.1, ch_op),
+		"magenta": Color(1, 0.25, 0.9, ch_op)}
 	var ch_col: Color = ch_colors.get(String(GS.settings.get("crosshair_color", "green")), Color.GREEN)
 	var ch_size := float(GS.settings.get("crosshair_size", 1.0))
+	var ch_thick := clampf(float(GS.settings.get("crosshair_thickness", 1.0)), 0.5, 3.0)
 	var ch_style := String(GS.settings.get("crosshair_style", "cross"))
-	if ch_style == "dot" or ch_style == "circle":
+	if ch_style == "dot" or ch_style == "circle" or ch_style == "cross_dot":
 		var dot := _label("○" if ch_style == "circle" else "•", 0.5, 0.5, int(34 * ch_size), ch_col)
 		dot.offset_top = -24
-	var ch_rects := [[-14, -1, 10, 2], [4, -1, 10, 2], [-1, -14, 2, 10], [-1, 4, 2, 10]] if ch_style == "cross" else []
+	var ht := ch_thick  # half-thickness in px at size 1
+	var ch_rects := [[-14, -ht, 10, 2 * ht], [4, -ht, 10, 2 * ht],
+		[-ht, -14, 2 * ht, 10], [-ht, 4, 2 * ht, 10]] \
+		if ch_style == "cross" or ch_style == "cross_dot" else []
 	for rect in ch_rects:
 		var c := ColorRect.new()
 		c.color = ch_col
@@ -247,16 +255,24 @@ func build(p_match: Node) -> void:
 	for spec in [["peek_l", -1.0], ["peek_r", 1.0]]:
 		var pb := _btn(spec[0], "◀" if spec[1] < 0 else "▶", 22)
 		var dir: float = spec[1]
-		pb.button_down.connect(func():
-			p.peek = dir
-			if bool(GS.settings.get("peek_fire", false)):
-				_peek_fire_held = true
+		if String(GS.settings.get("peek_mode", "hold")) == "tap":
+			# tap = toggle peek; peek&fire fires while toggled on
+			pb.pressed.connect(func():
+				p.peek = 0.0 if p.peek == dir else dir
+				_peek_fire_held = p.peek != 0.0 \
+					and bool(GS.settings.get("peek_fire", false))
 				_update_fire(p))
-		pb.button_up.connect(func():
-			if p.peek == dir:
-				p.peek = 0.0
-			_peek_fire_held = false
-			_update_fire(p))
+		else:
+			pb.button_down.connect(func():
+				p.peek = dir
+				if bool(GS.settings.get("peek_fire", false)):
+					_peek_fire_held = true
+					_update_fire(p))
+			pb.button_up.connect(func():
+				if p.peek == dir:
+					p.peek = 0.0
+				_peek_fire_held = false
+				_update_fire(p))
 
 	# right stack jump/crouch/prone + reload/grenade/sprint
 	_btn("jump", "JUMP", 15).button_down.connect(func(): p.touch_jump = true)
@@ -670,12 +686,37 @@ func _process(delta: float) -> void:
 		return
 	_heal_cooldown = maxf(0.0, _heal_cooldown - delta)
 	var p: Player = match_ref.local_player
-	if _joystick.value != Vector2.ZERO:
-		p.touch_move = _joystick.value
+	# Sprint sensitivity + deadzone (Settings): scale forward joystick so
+	# sprint (player threshold touch_move.y < -0.92) triggers earlier/later.
+	var joy: Vector2 = _joystick.value
+	if joy.length() < clampf(float(GS.settings.get("joystick_deadzone", 0.12)), 0.0, 0.4):
+		joy = Vector2.ZERO
+	elif joy.y < 0.0:
+		joy.y = clampf(joy.y * clampf(float(GS.settings.get("sprint_sensitivity", 1.0)), 0.5, 1.6), -1.0, 0.0)
+	if joy != Vector2.ZERO:
+		p.touch_move = joy
 		set_meta("joy_active", true)
 	elif has_meta("joy_active") and get_meta("joy_active"):
 		p.touch_move = Vector2.ZERO
 		set_meta("joy_active", false)
+	# Left fire always-on (Settings): off = hide left fire while ADS.
+	if _elements.has("fire_left"):
+		(_elements["fire_left"] as Control).visible = \
+			bool(GS.settings.get("left_fire", false)) \
+			and (bool(GS.settings.get("left_fire_always", true)) or not p.ads)
+	# Camera height (Settings): player assigns camera y absolutely each
+	# physics frame, so this idle-frame offset renders without accumulating.
+	# HOOK: proper home is player.gd _update_camera target_h.
+	var cam_h := clampf(float(GS.settings.get("camera_height", 0.0)), -0.3, 0.5)
+	if cam_h != 0.0 and p.has_method("get_camera") and p.get_camera():
+		p.get_camera().position.y += cam_h
+	# Pick-Up auto-equip: LMG ammo appearing = pickup happened (match.gd
+	# walk-over); equip it immediately if the setting is on.
+	var buzz_ammo := int(p.ammo.get("buzzsaw", 0))
+	if buzz_ammo > _last_buzz_ammo and bool(GS.settings.get("pickup_auto_equip", true)) \
+			and p.alive and p.weapon_id != "buzzsaw":
+		p.switch_weapon("buzzsaw")
+	_last_buzz_ammo = buzz_ammo
 	_scope.visible = p.ads and (p.weapon_id == "marksman" or p.weapon_id == "longshot") and p.alive
 	_compass.target_heading = fposmod(-rad_to_deg(p.yaw), 360.0)
 	_poll_gunfire(p)

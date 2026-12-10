@@ -31,6 +31,9 @@ var _countdown_step := -1    # last number announced (3/2/1/0=GO)
 var _go_hide_at := 0.0
 var _ping_t := 0.0           # LAN ping probe timer (WebSocket transport)
 var _gyro_smooth := Vector3.ZERO
+var _glint_t := 0.0  # scope-glint scan throttle (v0.7.0)
+var _glint_cd := {}  # enemy instance id -> next glint time
+var glint_count := 0  # QA/debug: glints fired this match
 
 const BOT_NAMES := {0: ["Falcon", "Raptor", "Jawan", "Sher"], 1: ["Viper", "Cobra", "Shaheen", "Baaz"]}
 
@@ -307,7 +310,7 @@ func resolve_shot(shooter: Player, origin: Vector3, dir: Vector3, weapon_id: Str
         if not hit.is_empty():
             end = hit["position"]
             _spawn_impact(hit["position"], hit["normal"],
-                "player" if hit["collider"] is Player else "concrete")
+                FxEffects.surface_kind(hit))  # v0.7.0 surface kinds
         _spawn_muzzle(shooter, dir)  # FX-HOOK (graphics pass)
         _spawn_tracer(shooter.muzzle_global(), end, shooter.team)
         rpc_id(1, "net_shoot", origin, dir, weapon_id)
@@ -375,7 +378,7 @@ func resolve_shot(shooter: Player, origin: Vector3, dir: Vector3, weapon_id: Str
                 _apply_damage(collider, dmg, shooter, weapon_id, zone == "head", zone)
             elif pellet == 0:
                 _spawn_impact(hit["position"], hit["normal"],
-                    "player" if collider is Player else "concrete")  # FX-HOOK
+                    FxEffects.surface_kind(hit))  # v0.7.0 surface kinds
         # tracer leaves the barrel, lands exactly on the hit point
         _spawn_tracer(shooter.muzzle_global(), end, shooter.team)
         if Net.is_online:
@@ -668,7 +671,7 @@ func _update_grenades(delta: float) -> void:
                 to = hit["position"] + hit["normal"] * 0.1
                 vel = vel.bounce(hit["normal"]) * 0.42
                 if vel.length() > 2.5:
-                    Sfx.play_at("footstep_metal1", to, -14.0, randf_range(0.8, 0.95))
+                    Sfx.play_at("grenade_bounce", to, -14.0, randf_range(0.8, 0.95))
             node.global_position = to
             if node.global_position.y < 0.1:
                 node.global_position.y = 0.1
@@ -744,6 +747,41 @@ func clear_grenade_arc() -> void:
     for dot in _arc_dots:
         dot.visible = false
 
+## v0.7.0 scope-glint hook: a scoped (4x/8x ADS) enemy whose aim line
+## passes near the local camera gives away a lens glint, PUBG-style.
+## Throttled scan, per-enemy cooldown, LOS required (no through-wall
+## glints), range window so point-blank/very far scopes stay clean.
+func _update_scope_glints(delta: float) -> void:
+    _glint_t -= delta
+    if _glint_t > 0.0:
+        return
+    _glint_t = 0.12
+    if match_over or countdown_active or local_player == null \
+            or not local_player.alive:
+        return
+    var cam := local_player.get_camera()
+    var cam_pos: Vector3 = cam.global_position if cam \
+        else local_player.eye_pos()
+    var now := Time.get_ticks_msec() / 1000.0
+    for p in players:
+        if p.team == local_team or not p.is_scoped():
+            continue
+        var eye: Vector3 = p.eye_pos()
+        var dist: float = eye.distance_to(cam_pos)
+        if dist < 10.0 or dist > 75.0:
+            continue
+        if now < float(_glint_cd.get(p.get_instance_id(), 0.0)):
+            continue
+        # aim line must pass near the camera (~5.7 degree cone)
+        if p.aim_dir().angle_to((cam_pos - eye).normalized()) > 0.10:
+            continue
+        if not has_los(eye, cam_pos, p):
+            continue
+        _glint_cd[p.get_instance_id()] = now + randf_range(1.7, 2.6)
+        glint_count += 1
+        FxEffects.scope_glint(self, p.glint_pos(), 1.3)
+        print("[MATCH] scope glint from ", p.pname, " dist=", snappedf(dist, 0.1))
+
 func _spawn_impact(pos: Vector3, normal := Vector3.UP, kind := "concrete") -> void:
     FxEffects.impact(self, pos, normal, kind)  # FX-HOOK (graphics pass)
 
@@ -774,6 +812,7 @@ func _process(delta: float) -> void:
     _update_countdown(delta)
     _update_lan_ping(delta)
     _update_grenades(delta)
+    _update_scope_glints(delta)
     _update_damage_numbers(delta)
     _apply_gyro(delta)
     _apply_aim_assist(delta)

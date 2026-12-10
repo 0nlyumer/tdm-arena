@@ -84,7 +84,22 @@ func _ready() -> void:
 
 func _new_stats() -> Dictionary:
 	return {"matches": 0, "wins": 0, "kills": 0, "deaths": 0,
-		"headshots": 0, "coins": 0, "gems": 0, "level": 1}
+		"headshots": 0, "assists": 0, "damage_total": 0,
+		"shots_fired": 0, "shots_hit": 0, "coins": 0, "gems": 0, "level": 1}
+
+# Guest -> Google merge (v0.7.0): career counters ADD, currency/level take
+# the MAX (never double-count wallet), earliest created_at wins. Runs once
+# per guest id (merged_from_guest flag) so re-sign-in cannot re-add guest
+# stats. GS device profile (inventory/settings) is untouched — it stays the
+# local progress store until a backend sync exists.
+func merge_stats(google_stats: Dictionary, guest_stats: Dictionary) -> Dictionary:
+	var out := _new_stats()
+	for k in ["matches", "wins", "kills", "deaths", "headshots", "assists",
+			"damage_total", "shots_fired", "shots_hit"]:
+		out[k] = int(google_stats.get(k, 0)) + int(guest_stats.get(k, 0))
+	for k in ["coins", "gems", "level"]:
+		out[k] = maxi(int(google_stats.get(k, 0)), int(guest_stats.get(k, 0)))
+	return out
 
 func _make_profile(provider: String, id: String, display_name: String) -> Dictionary:
 	var now := int(Time.get_unix_time_from_system())
@@ -140,7 +155,8 @@ func record_match_result(result: Dictionary) -> void:
 	s["matches"] = int(s.get("matches", 0)) + 1
 	if bool(result.get("won", false)):
 		s["wins"] = int(s.get("wins", 0)) + 1
-	for k in ["kills", "deaths", "headshots"]:
+	for k in ["kills", "deaths", "headshots", "assists", "damage_total",
+			"shots_fired", "shots_hit"]:
 		s[k] = int(s.get(k, 0)) + int(result.get(k, 0))
 	profile["stats"] = s
 	_touch()
@@ -353,17 +369,29 @@ func _fetch_userinfo() -> void:
 
 func _apply_google_profile(info: Dictionary) -> void:
 	var google_id := "google-" + String(info["sub"])
-	var stats: Dictionary = _new_stats()
-	# Keep local progress: prefer existing google stats, else guest stats.
-	if not _google_profile.is_empty() and String(_google_profile.get("id", "")) == google_id:
-		stats = _google_profile.get("stats", stats)
-	elif not _guest_profile.is_empty():
-		stats = _guest_profile.get("stats", stats)
+	var same_google := not _google_profile.is_empty() \
+		and String(_google_profile.get("id", "")) == google_id
+	var stats: Dictionary = _google_profile.get("stats", _new_stats()) \
+		if same_google else _new_stats()
+	var created_at := int(_google_profile.get("created_at", 0)) if same_google else 0
+	# Merge guest progress into the Google account exactly once per guest.
+	var guest_id := String(_guest_profile.get("id", ""))
+	var already_merged := same_google \
+		and String(_google_profile.get("merged_from_guest", "")) == guest_id \
+		and guest_id != ""
+	if not _guest_profile.is_empty() and not already_merged:
+		stats = merge_stats(stats, _guest_profile.get("stats", _new_stats()))
+		if created_at == 0 or int(_guest_profile.get("created_at", 0)) < created_at:
+			created_at = int(_guest_profile.get("created_at", created_at))
 	_google_profile = _make_profile("google", google_id,
 		String(info.get("name", "Player")))
 	_google_profile["email"] = String(info.get("email", ""))
 	_google_profile["avatar_url"] = String(info.get("picture", ""))
 	_google_profile["stats"] = stats
+	if created_at > 0:
+		_google_profile["created_at"] = created_at
+	if guest_id != "":
+		_google_profile["merged_from_guest"] = guest_id
 	profile = _google_profile
 	_set_state(State.SIGNED_IN)
 	save_account()

@@ -72,3 +72,12 @@
 | soldier_tactical.glb | 4426 KB | 15 | 7 | 19 | 88 | - | https://raw.githubusercontent.com/cktang88/3d-fps/main/public/assets/models/characters/soldier_tac.glb | CC-BY 4.0 (DanlyVostok) | Textured tactical-suit body, 88 joints, NO clips. Mixamorig bone names with _NN suffixes - same skeleton family as soldier_realistic, retarget/rename to reuse its 50 clips. Orig: sketchfab.com/3d-models/military-tactical-suit-lowpolygameready-ef698ce36b1545a78ce592dd3db4c7ed |
 | soldier_toon_enemy.glb | 1314 KB | 16 | 10 | 0 | 43 | Death, Duck, HitReact, Idle, Idle_Shoot, Jump, Jump_Idle, Jump_Land, No, Punch, Run, Run_Gun, Run_Shoot, Walk, Walk_Shoot, Wave, Yes | https://raw.githubusercontent.com/Touhid-HZ/shooter-asset-library/main/assets/characters/q-toonshooter-character-enemy.glb | CC0 (Quaternius Toon Shooter) | Toon enemy variant of current soldier.glb, 43 joints, same 17 clips. World height ~1.59m as-is. |
 | soldier_toon_hazmat.glb | 1353 KB | 16 | 9 | 0 | 43 | Death, Duck, HitReact, Idle, Idle_Shoot, Jump, Jump_Idle, Jump_Land, No, Punch, Run, Run_Gun, Run_Shoot, Walk, Walk_Shoot, Wave, Yes | https://raw.githubusercontent.com/Touhid-HZ/shooter-asset-library/main/assets/characters/q-toonshooter-character-hazmat.glb | CC0 (Quaternius Toon Shooter) | Hazmat variant, 43 joints, same 17 clips. |
+
+## v0.7.0 changes (see ../models_v07/MANIFEST.md)
+- gun_*.glb: axis normalized to +X length, SpareMagazine removed, original
+  attach_* attachment meshes fitted (red dot/2x/4x scopes, suppressor,
+  extended mag, foregrip, laser; AWM 8x is in its body mesh).
+- soldier_realistic.glb: skin-material UVs remapped into skin_paint.png
+  (original painted atlas); rig + 50 clips unchanged.
+- prop_wooden_crate / prop_military_crate / prop_concrete_barrier:
+  Blender bevel rounded corners, bbox unchanged.

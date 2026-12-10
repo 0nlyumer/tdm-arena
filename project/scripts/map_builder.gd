@@ -986,7 +986,7 @@ static func build(parent: Node3D) -> Dictionary:
             for k in range(3):
                 add_model(parent, gun_paths[gi % gun_paths.size()],
                     Vector3(outer_x - side * 1.28, 0.62 + (k % 2) * 0.72, rz - 1.6 + k * 1.6),
-                    Vector3(0.22, 0.44, 1.35), 0, false)
+                    Vector3(1.35, 0.44, 0.22), side * PI / 2, false)
                 gi += 1
         add_tex_box(parent, Vector3(cx, 0.5, 0), Vector3(3.0, 1.0, 1.6), "wood_plank",
             Color(0.85, 0.78, 0.70), 0, true, 0.5)

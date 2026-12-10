@@ -1,6 +1,6 @@
 {
-  "versionCode": 6,
-  "versionName": "0.6.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v0.6.0/TDM-Arena.apk",
-  "notes": "v0.6.0: Blender-edited character (heavier, sculpted face, baked beard/hair), draw calls 1315->300, warehouse interior detail, countdown 3-2-1, grenade cooking, smarter bots + difficulty, results screen, LAN ping/reconnect."
+  "versionCode": 7,
+  "versionName": "0.7.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v0.7.0/TDM-Arena.apk",
+  "notes": "v0.7.0: gun attachments (scopes/suppressor/ext mag/grip/laser), skin paint, settings 7 tabs EN/Urdu, profile/armory depth, scope glint, impact surface kinds, upper-body reload anim, foot IK, APK trim."
 }

@@ -94,3 +94,49 @@ static func rarity_stars(rarity: String) -> String:
 
 static func display_color(item: Dictionary) -> Color:
 	return item.get("display", item.get("color", Color.GRAY))
+
+# --- attachments (armory preview; in-match hook documented in game_state) ---
+# Slot -> options. Effects are preview deltas shown on armory stat bars:
+#   damage/range/control = fraction added to the bar, mag = rounds added,
+#   reload = seconds added (negative = faster), note = short label.
+const ATTACHMENT_SLOTS := ["scope", "grip", "mag", "muzzle", "stock"]
+const ATTACHMENTS := {
+	"scope": [
+		{"id": "none", "name": "Iron / Red Dot", "effects": {}, "note": "default nazar"},
+		{"id": "scope2", "name": "2x Scope", "effects": {"range": 0.08, "control": -0.03}, "note": "door ka nishana"},
+		{"id": "scope4", "name": "4x Scope", "effects": {"range": 0.16, "control": -0.07}, "note": "sniper nazar"},
+	],
+	"grip": [
+		{"id": "none", "name": "No Grip", "effects": {}, "note": "halki banduq"},
+		{"id": "vertical", "name": "Vertical Grip", "effects": {"control": 0.12}, "note": "recoil kam"},
+		{"id": "angled", "name": "Angled Grip", "effects": {"control": 0.06, "reload": -0.1}, "note": "tez ADS"},
+	],
+	"mag": [
+		{"id": "standard", "name": "Standard Mag", "effects": {}, "note": "TDM size"},
+		{"id": "extended", "name": "Extended Mag", "effects": {"mag": 10, "reload": 0.3}, "note": "+10 goliyan"},
+		{"id": "quickdraw", "name": "Quickdraw Mag", "effects": {"reload": -0.5}, "note": "tez reload"},
+	],
+	"muzzle": [
+		{"id": "none", "name": "No Muzzle", "effects": {}, "note": "asal awaz"},
+		{"id": "compensator", "name": "Compensator", "effects": {"control": 0.10}, "note": "spray seedha"},
+		{"id": "suppressor", "name": "Suppressor", "effects": {"range": -0.05, "control": 0.04}, "note": "khamosh fire"},
+	],
+	"stock": [
+		{"id": "none", "name": "No Stock", "effects": {}, "note": "halka"},
+		{"id": "tactical", "name": "Tactical Stock", "effects": {"control": 0.08}, "note": "stable nishana"},
+	],
+}
+
+static func attachment_options(slot: String) -> Array:
+	return ATTACHMENTS.get(slot, [])
+
+static func default_attachment(slot: String) -> String:
+	var opts: Array = ATTACHMENTS.get(slot, [])
+	return String(opts[0]["id"]) if not opts.is_empty() else "none"
+
+static func get_attachment_option(slot: String, option_id: String) -> Dictionary:
+	for o in ATTACHMENTS.get(slot, []):
+		if String(o["id"]) == option_id:
+			return o
+	var opts: Array = ATTACHMENTS.get(slot, [])
+	return opts[0] if not opts.is_empty() else {}

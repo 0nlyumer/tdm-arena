@@ -6,13 +6,15 @@ extends Node3D
 #
 #   FxEffects.muzzle_flash(parent, muzzle_pos, shot_dir)
 #   FxEffects.tracer(parent, from, to, team)
-#   FxEffects.impact(parent, hit_pos, hit_normal, "concrete"|"metal"|"wood"|"player")
+#   FxEffects.impact(parent, hit_pos, hit_normal, kind)  # see surface_kind
+#   FxEffects.surface_kind(hit) -> "metal"|"wood"|"dirt"|"grass"|"glass"|
+#                                  "concrete"|"player"   (v0.7.0)
 #   FxEffects.blast(parent, pos)            # grenade explosion
 #   FxEffects.shell_casing(parent, pos, dir)  # also auto from muzzle_flash
-#   FxEffects.scope_glint(parent, pos)      # sniper lens glint (needs a
-#                                           # player-code hook to fire live)
+#   FxEffects.scope_glint(parent, pos)      # sniper lens glint; match.gd
+#                                           # fires it live (v0.7.0 hook)
 #
-# Hooked from match.gd resolve_shot/_spawn_tracer (marked FX-HOOK there).
+# Hooked from match.gd resolve_shot/_spawn_tracer/_update_scope_glints.
 
 static var _tex_cache := {}
 static var _mat_cache := {}
@@ -152,6 +154,132 @@ static func tracer(parent: Node, from: Vector3, to: Vector3, team := 0) -> void:
     tw.chain().tween_callback(mi.queue_free)
     tw.tween_callback(glow_mi.queue_free)
     tw.tween_callback(head.queue_free)
+
+# ---------------------------------------------------------------- surfaces
+## v0.7.0: classify a raycast hit into an impact-FX surface kind.
+## Map colliders are anonymous StaticBody3D boxes (map_builder.gd is not
+## tagged), so classification reads, in order: explicit meta/name tags if
+## a future map pass adds them, then the collider's box dimensions +
+## hit position against the known Depot Yard prop/building sizes
+## (containers 6.06x2.6x2.44, carriages 12x2.9x2.6 with a glass window
+## band, crates ~cube, barrels 0.9x1.1, sandbags, jersey barriers,
+## warehouse painted-metal walls 4.6 high with a clerestory glass band,
+## hut/shed wood-plank walls, boundary block wall, ground zones).
+static func surface_kind(hit: Dictionary) -> String:
+    var pos: Vector3 = hit.get("position", Vector3.ZERO)
+    var normal: Vector3 = hit.get("normal", Vector3.UP)
+    var collider: Object = hit.get("collider", null)
+    if collider == null:
+        return _ground_kind(pos)
+    if collider is CharacterBody3D:
+        return "player"
+    if collider is Node:
+        var node := collider as Node
+        if node.has_meta("surface_kind"):
+            return String(node.get_meta("surface_kind"))
+        var nm := node.name.to_lower()
+        for kw in ["glass", "window"]:
+            if kw in nm: return "glass"
+        for kw in ["container", "barrel", "carriage", "train", "forklift",
+                "generator", "tank", "jerrycan", "ammo"]:
+            if kw in nm: return "metal"
+        for kw in ["crate", "pallet", "wood", "bench", "sleeper"]:
+            if kw in nm: return "wood"
+        if "grass" in nm: return "grass"
+        if "sandbag" in nm: return "dirt"
+        for kw in ["barrier", "concrete", "block", "pillar"]:
+            if kw in nm: return "concrete"
+    var size := Vector3.ZERO
+    var centre := pos
+    if collider is Node3D:
+        centre = (collider as Node3D).global_position
+        for c in (collider as Node).get_children():
+            if c is CollisionShape3D and (c as CollisionShape3D).shape is BoxShape3D:
+                size = ((c as CollisionShape3D).shape as BoxShape3D).size
+                centre = (c as CollisionShape3D).global_position
+                break
+    if size == Vector3.ZERO:
+        return _ground_kind(pos) if pos.y < 0.25 else "concrete"
+    var lo := minf(size.x, size.z)
+    var hi := maxf(size.x, size.z)
+    # ground slabs / track beds (flat, wide, at floor level; roofs are
+    # flat and wide too but sit high and are handled below)
+    if size.y <= 0.20 and hi > 8.0 and centre.y < 0.4:
+        return "dirt"  # carriage track bed (gravel)
+    if size.y <= 0.65 and hi > 8.0 and centre.y < 0.4:
+        return _ground_kind(pos)
+    # train carriage: glass window band on the sides, metal elsewhere
+    if size.x > 10.0 and size.y > 2.5 and size.y < 3.3 and size.z < 3.0:
+        var rel_y := pos.y - centre.y
+        if absf(normal.z) > 0.6 and rel_y > 0.10 and rel_y < 1.10:
+            return "glass"
+        return "metal"
+    # backdrop buildings outside the boundary: window band -> glass
+    if size.z > 10.0 and size.y > 5.0:
+        return "glass" if absf(pos.y - (centre.y + size.y * 0.18)) < 0.85 \
+            else "concrete"
+    # shipping container body + door panel
+    if size.x > 5.4 and size.x < 6.8 and size.y > 2.2 and size.z > 2.0:
+        return "metal"
+    if size.x < 0.16 and size.y > 2.1 and size.z > 2.0:
+        return "metal"
+    # warehouse clerestory glass band (decoration over the wall collider)
+    if pos.y > 3.22 and pos.y < 4.28 and ((absf(pos.x) > 7.7 and absf(pos.x) < 8.5)
+            or (absf(pos.z) > 6.7 and absf(pos.z) < 7.5)):
+        return "glass"
+    # metal roofs (warehouse / hut / shed)
+    if size.y <= 0.42 and hi > 8.0 and centre.y > 2.4:
+        return "metal"
+    # boundary block wall (very long, thin)
+    if hi > 20.0 and lo < 0.6:
+        return "concrete"
+    # walls: warehouse painted metal (4.6), hut/shed wood plank (3.2/2.8)
+    if lo < 0.5 and size.y > 2.4:
+        return "metal" if size.y > 4.0 else "wood"
+    # warehouse corner pillars / floodlight pole
+    if size.y > 4.0 and hi < 0.75:
+        return "metal" if hi < 0.3 else "concrete"
+    # pallet (flat wood slats)
+    if size.y <= 0.55 and size.x > 1.2 and size.x < 1.8 and size.z > 0.9:
+        return "wood"
+    # LMG plinth / concrete slabs
+    if size.y <= 0.5 and hi > 2.6:
+        return "concrete"
+    # sandbag walls (long, low, canvas -> dirt puff)
+    if size.y > 0.85 and size.y < 1.3 and lo > 0.45 and lo < 0.85 and hi > 1.8:
+        return "dirt"
+    # jersey barriers + concrete cover blocks
+    if size.y <= 1.2 and hi > 1.9 and hi < 4.4 and lo > 0.25 and lo < 0.7:
+        return "concrete"
+    # hut bench / rack furniture
+    if absf(pos.x) > 26.0 and pos.y < 1.3 and size.y <= 1.1:
+        return "wood"
+    # barrels (taller than wide, ~0.9 footprint) incl. PBR barrel props
+    if size.y > 0.75 and size.y < 1.35 and lo > 0.45 and lo < 1.05 \
+            and size.y > lo * 1.12:
+        return "metal"
+    # crates (near-cube) incl. military/wooden crate props
+    if size.y < 1.9 and hi < 1.9 and hi / maxf(lo, 0.01) < 1.45 \
+            and size.y / maxf(lo, 0.01) < 1.45:
+        return "wood"
+    # remaining substantial props (forklift, generator, tanks, tyres)
+    if size.y > 0.55:
+        return "metal"
+    return _ground_kind(pos)
+
+static func _ground_kind(pos: Vector3) -> String:
+    # Depot Yard ground zones: asphalt lanes + warehouse/hut floors are
+    # concrete, wall-edge strips grow grass, the open yard is dirt.
+    if absf(pos.z) > 20.3 or absf(pos.x) > 35.4:
+        return "grass"
+    if absf(pos.x) < 8.4 and absf(pos.z) < 7.4:
+        return "concrete"  # warehouse floor
+    if absf(pos.x) > 26.0 and absf(pos.z) < 6.9:
+        return "concrete"  # spawn hut floor
+    for lane_z in [0.0, -14.0, 14.0]:
+        if absf(pos.z - lane_z) < 2.4:
+            return "concrete"  # asphalt lane
+    return "dirt"
 
 # ---------------------------------------------------------------- impact
 static func impact(parent: Node, pos: Vector3, normal := Vector3.UP, kind := "concrete") -> void:

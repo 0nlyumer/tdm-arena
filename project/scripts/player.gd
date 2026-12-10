@@ -87,6 +87,9 @@ var _land_until := 0.0
 var _loco := "idle"  # hysteresis state: idle|walk|run|sprint (no clip flicker)
 var _speed_scale_smooth := 1.0
 var _life_rig: Node = null  # CharacterLook.LifeRig (idle life + cloth sway)
+var _upper: Node = null  # CharacterLook.UpperBodyLayer (v0.7.0 reload/throw)
+var foot_ik_enabled := true  # guarded foot IK toggle (also GS "foot_ik")
+var _foot_ik := {}  # side -> {ik, target, bone, amount}
 var _grenade_held := false
 var _crawl_accum := 0.0
 
@@ -333,6 +336,13 @@ func _prepare_model(inst: Node3D) -> void:
             _ik.use_magnet = true
             _ik.magnet = Vector3(-60.0, -40.0, 60.0)  # elbow down/back (cm rig)
             _ik.start()
+        # v0.7.0 upper-body layer: reload/throw over crouch/prone/move
+        if _anim:
+            _upper = CharacterLook.UpperBodyLayer.new()
+            _upper.name = "UpperBodyLayer"
+            add_child(_upper)
+            _upper.setup(_skel, _anim)
+        _setup_foot_ik()
 
 func _find_anim(n: Node) -> AnimationPlayer:
     if n is AnimationPlayer:
@@ -396,6 +406,8 @@ func switch_weapon(id: String) -> void:
         return
     weapon_id = id
     _reload_until = 0.0
+    if _upper and _upper.active_clip() == String(_clips.get("Reload", "reload")):
+        _upper.stop()
     _burst_index = 0
     _equip_t = 0.30
     _equip_model()
@@ -428,6 +440,33 @@ func muzzle_global() -> Vector3:
         return _muzzle.global_position
     return global_position + Vector3(0, 1.38, 0)
 
+## World aim direction from yaw/pitch (bots pitch ~0, humans track look).
+func aim_dir() -> Vector3:
+    return (Basis(Vector3.UP, yaw)
+        * Vector3(0.0, sin(pitch), -cos(pitch))).normalized()
+
+## v0.7.0 scope-glint eligibility: 4x/8x optic held in ADS. Remote
+## puppets do not sync ADS, so a near-stationary scoped remote counts.
+func is_scoped() -> bool:
+    if not alive or frozen:
+        return false
+    if not String(Weapons.get_data(weapon_id)["scope"]) in ["4x", "8x"]:
+        return false
+    if mode == "remote":
+        return _remote_speed < 1.2
+    return ads
+
+## Lens position for the scope glint FX (just ahead of the eye).
+func glint_pos() -> Vector3:
+    return eye_pos() + aim_dir() * 0.55
+
+## Overlay spine dampening: prone chest must stay planted (full spine
+## reload rotation buries the head/arms), crouch keeps most of it.
+func _upper_spine_weight() -> float:
+    if stance == "prone": return 0.30
+    if stance == "crouch": return 0.75
+    return 1.0
+
 func is_invincible() -> bool:
     return Time.get_ticks_msec() / 1000.0 < invincible_until
 
@@ -452,6 +491,8 @@ func on_damaged(attacker: Player, headshot: bool) -> void:
     damaged.emit(attacker, headshot)
 
 func on_death(attacker: Player) -> void:
+    if _upper:
+        _upper.stop()
     _play_clip("Death", 0.08)
     if _label: _label.visible = false
     if _shield: _shield.visible = false
@@ -479,6 +520,8 @@ func on_respawn() -> void:
     recent_damagers.clear()
     _equip_t = 0.30
     _throw_until = 0.0
+    if _upper:
+        _upper.stop()
     _hit_until = 0.0
     _land_until = 0.0
     _loco = "idle"
@@ -692,11 +735,30 @@ func _animate(delta: float, speed: float) -> void:
         pass
     else:
         _loco = "idle"
+    # v0.7.0: reload/throw layer over the lower body whenever stance or
+    # movement would make the full-body clip pop (crouch/prone/moving).
+    # Joining mid-action (stance/speed changed during a standing reload)
+    # starts the overlay at the matching clip fraction, faded in.
+    var upper_active: bool = _upper != null and _upper.is_active()
+    if alive and not upper_active and _upper:
+        if reloading and (stance != "stand" or speed > 0.6):
+            var total_r := maxf(0.2, _reload_until - _reload_started)
+            _upper.play(String(_clips.get("Reload", "reload")),
+                maxf(0.15, _reload_until - now),
+                clampf((now - _reload_started) / total_r, 0.0, 0.95),
+                _upper_spine_weight())
+            upper_active = _upper.is_active()
+        elif throwing and (stance != "stand" or speed > 0.6):
+            _upper.play(String(_clips.get("Throw", "throw")),
+                maxf(0.15, _throw_until - now),
+                clampf(1.0 - (_throw_until - now) / 0.55, 0.0, 0.95),
+                _upper_spine_weight())
+            upper_active = _upper.is_active()
     if not alive:
         _play_clip("Death", 0.08)
-    elif throwing:
+    elif throwing and not upper_active:
         _play_clip("Throw", 0.06)
-    elif reloading and stance == "stand":
+    elif reloading and stance == "stand" and not upper_active:
         _play_clip("Reload", 0.10)
     elif mode != "remote" and not is_on_floor():
         # jump_loop is not in the clip set: rise on jump_start, then blend
@@ -807,13 +869,15 @@ func _animate(delta: float, speed: float) -> void:
         var total := maxf(0.1, _reload_until - _reload_started)
         var phase := clampf((now - _reload_started) / total, 0.0, 1.0)
         var curve := sin(phase * PI)
-        # stand reload clip already moves the gun; dip is for crouch/prone
-        var amt := 0.35 if stance == "stand" else 1.0
+        # full/overlay reload clip already moves the gun via the hands;
+        # the procedural dip is only a small accent now (v0.7.0 layering)
+        var amt := 0.35 if (stance == "stand" or (_upper and _upper.is_active())) else 1.0
         dip = curve * 0.16 * amt
         dip_rot = curve * 0.85 * amt
     var raise := sin(clampf(_equip_t / 0.30, 0.0, 1.0) * PI * 0.5)
     _gun_kick.position = Vector3(0.0, -dip - raise * 0.22, _kick_visual * 0.55)
     _gun_kick.rotation.x = dip_rot + raise * 0.7 + _kick_visual * 1.6
+    _update_foot_ik(delta, speed)
 
 ## TPP/bot/remote: gun grip sits in the right hand, barrel along the
 ## right->left hand line (both hands on the gun in ready/carry), blending
@@ -1177,6 +1241,10 @@ func throw_grenade(pin_pulled := false, fuse_remaining := -1.0) -> void:
     grenades -= 1
     invincible_until = 0.0  # attacking ends spawn protection
     _throw_until = Time.get_ticks_msec() / 1000.0 + 0.55
+    if _upper and (stance != "stand"
+            or Vector2(velocity.x, velocity.z).length() > 0.6):
+        _upper.play(String(_clips.get("Throw", "throw")), 0.55, 0.0,
+            _upper_spine_weight())
     if mode == "human":
         if not pin_pulled:
             Sfx.play("grenade_pin", -10.0)
@@ -1207,6 +1275,10 @@ func start_reload() -> void:
         return
     _reload_started = now
     _reload_until = now + float(data["reload"])
+    if _upper and (stance != "stand"
+            or Vector2(velocity.x, velocity.z).length() > 0.6):
+        _upper.play(String(_clips.get("Reload", "reload")),
+            float(data["reload"]), 0.0, _upper_spine_weight())
     var rsound := String(data.get("reload_sound", "reload"))
     var rpitch := 1.0
     if weapon_id == "wasp": rpitch = 1.12
@@ -1545,3 +1617,91 @@ func _bot_perceive(now: float) -> void:
         if best:
             _bot_seen_at = now
             _bot_cover_pos = Vector3.INF
+
+# ---------------- foot IK (v0.7.0, guarded) ----------------
+# Two-bone SkeletonIK3D per leg + a ground raycast under each animated
+# foot, so standing/crouched feet plant on uneven props (crate edges,
+# barriers, container steps) instead of floating/clipping. Guarded hard
+# because a bad IK solve reads worse than no IK:
+#  - only alive, stand/crouch, grounded, near-still (idle/slow shuffle);
+#    prone, airborne, sprint/run cycles and death fade it fully out
+#  - target clamped to +-0.42 m of the animated foot and the player
+#    origin, hit normal must be floor-like, max interpolation 0.85
+#  - toggle: foot_ik_enabled (per player) / GS setting "foot_ik"
+# No pelvis drop: one foot up bends that knee, the other leg stays as
+# animated (pelvis adjustment is the risky part, deliberately skipped).
+
+func _setup_foot_ik() -> void:
+    if _skel == null:
+        return
+    for side in ["Left", "Right"]:
+        var root_bone: String = "mixamorig_" + side + "UpLeg"
+        var tip_bone: String = "mixamorig_" + side + "Foot"
+        if _skel.find_bone(root_bone) < 0 or _skel.find_bone(tip_bone) < 0:
+            continue
+        var target := Node3D.new()
+        target.name = "FootIKTarget" + side
+        add_child(target)
+        var ik := SkeletonIK3D.new()
+        ik.name = "FootIK" + side
+        ik.root_bone = root_bone
+        ik.tip_bone = tip_bone
+        _skel.add_child(ik)
+        ik.target_node = ik.get_path_to(target)
+        ik.interpolation = 0.0
+        # No magnet pole: a guessed pole twisted the knees inward in QA;
+        # FABRIK from the animated pose keeps the clip's knee direction.
+        ik.use_magnet = false
+        ik.start()
+        _foot_ik[side] = {"ik": ik, "target": target,
+            "bone": _skel.find_bone(tip_bone), "amount": 0.0}
+
+func _foot_ik_wanted(speed: float) -> bool:
+    if not foot_ik_enabled or not bool(GS.settings.get("foot_ik", true)):
+        return false
+    if not alive or frozen or stance == "prone":
+        return false
+    if speed > (0.9 if stance == "crouch" else 1.4):
+        return false
+    if mode != "remote" and not is_on_floor():
+        return false
+    return true
+
+func _update_foot_ik(delta: float, speed: float) -> void:
+    if _foot_ik.is_empty() or _skel == null:
+        return
+    var wanted := _foot_ik_wanted(speed)
+    var space := get_world_3d().direct_space_state if is_inside_tree() else null
+    for side in _foot_ik:
+        var spec: Dictionary = _foot_ik[side]
+        var ik: SkeletonIK3D = spec["ik"]
+        var amount: float = spec["amount"]
+        var target_pos := Vector3.ZERO
+        var have_target := false
+        if wanted and space:
+            var foot_world: Vector3 = (_skel.global_transform
+                * _skel.get_bone_global_pose(int(spec["bone"]))).origin
+            # only plant a foot the clip has near the ground
+            if foot_world.y - global_position.y < 0.62:
+                var query := PhysicsRayQueryParameters3D.create(
+                    foot_world + Vector3(0, 0.55, 0),
+                    foot_world + Vector3(0, -0.70, 0), 1)
+                query.exclude = [get_rid()]
+                var hit := space.intersect_ray(query)
+                if not hit.is_empty() and (hit["normal"] as Vector3).y > 0.55:
+                    # ankle height above the sole, clamped near origin
+                    target_pos = hit["position"] + Vector3(0, 0.10, 0)
+                    target_pos.y = clampf(target_pos.y,
+                        global_position.y - 0.35, global_position.y + 0.52)
+                    var dy := target_pos.y - foot_world.y
+                    if absf(dy) > 0.03 and absf(dy) < 0.38:
+                        have_target = true
+        var goal := 0.70 if have_target else 0.0
+        amount = lerpf(amount, goal, clampf(delta * 7.0, 0.0, 1.0))
+        if amount < 0.01:
+            amount = 0.0
+        spec["amount"] = amount
+        _foot_ik[side] = spec
+        if have_target and amount > 0.0:
+            (spec["target"] as Node3D).global_position = target_pos
+        ik.interpolation = amount

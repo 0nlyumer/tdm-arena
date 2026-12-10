@@ -215,3 +215,20 @@ names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code
   (GD-Sync key = Omer step, ONLINE-PLAN.md).
 - Verified import clean, sim FINAL 5-4, SFX 73/73. APK 110,867,211 v0.6.0
   code 6 sha256 cddb49a2...
+
+## v0.7.0 overnight round (11 Dec 2026)
+- Guns normalized +X length (were sideways), original Blender attachments
+  fitted (red dot/2x/4x/8x, suppressor, ext mag, foregrip, laser), worn-metal
+  textures; standalone attachment GLBs models_v07; rack orientation fixed.
+- Skin paint atlas (stubble/lips/nostrils/ears/gloves), UV remap, 50 clips OK.
+- Settings 7 tabs (Pick-Up new), EN/Urdu labels live, AA Auto fix, render
+  scale, audio mutes, crosshair opacity/thickness, joystick deadzone, sprint
+  sens, camera height, peek toggle. Profile depth + collections; armory
+  attachment slots preview + skins. APK trim -6.35MiB legacy textures.
+- Scope glint hook live, impact surface kinds (14/14 staged), upper-body
+  reload/throw layering crouch/prone/move, guarded foot IK, grenade bounce
+  direct sound. Google merge logic added; setup doc verified exact.
+- Gaps: attachments/pick-up/profile-accumulation in-match hooks next round;
+  prone gun partly buried; foot IK no pelvis drop.
+- Verified import clean, sim FINAL 3-5, SFX 73/73, UI 14/14, account PASS.
+  APK 106,700,353 v0.7.0 code 7 sha256 c5e2a826...

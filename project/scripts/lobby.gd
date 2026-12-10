@@ -838,23 +838,32 @@ func _scroll(parent: VBoxContainer) -> VBoxContainer:
 
 # --------------------------------------------------------------- profile ----
 func _build_profile() -> void:
-	var vb := _panel_screen("profile", "PROFILE", 920, 620)
+	var vb := _panel_screen("profile", "PROFILE", 980, 640)
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 28)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(cols)
+	var left_scroll := ScrollContainer.new()
+	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left_scroll.custom_minimum_size.x = 410
+	cols.add_child(left_scroll)
 	_profile_rows = VBoxContainer.new()
-	_profile_rows.add_theme_constant_override("separation", 8)
-	_profile_rows.custom_minimum_size.x = 400
-	cols.add_child(_profile_rows)
+	_profile_rows.add_theme_constant_override("separation", 6)
+	_profile_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_scroll.add_child(_profile_rows)
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 8)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(right)
-	_mk_label(right, "MATCH HISTORY (recent)", 20, TEAL)
+	_mk_label(right, "CAREER HISTORY (recent)", 20, TEAL)
+	var hist_scroll := ScrollContainer.new()
+	hist_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	hist_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(hist_scroll)
 	_history_rows = VBoxContainer.new()
 	_history_rows.add_theme_constant_override("separation", 6)
-	right.add_child(_history_rows)
+	_history_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hist_scroll.add_child(_history_rows)
 	_account_status_label = _mk_label(vb, "", 18, Color(1, 1, 1, 0.7))
 	_mk_button(vb, "ACCOUNT / LOGIN", 20).pressed.connect(func(): show_screen("login"))
 
@@ -872,6 +881,34 @@ func _refresh_profile() -> void:
 	var kd := float(kills) / float(maxi(deaths, 1))
 	var win_pct := 100.0 * float(int(p["wins"])) / float(maxi(matches, 1))
 	var hs_pct := 100.0 * float(int(p["headshots"])) / float(maxi(kills, 1))
+	var history: Array = p.get("history", [])
+	# Career depth: totals from profile, falling back to history entries
+	# (match.gd hook for assists/damage/shots accumulation is next round).
+	var assists := int(p.get("assists", 0))
+	var damage_total := int(p.get("damage_total", 0))
+	var shots_fired := int(p.get("shots_fired", 0))
+	var shots_hit := int(p.get("shots_hit", 0))
+	var best_kills := 0
+	var streak := 0
+	var streak_open := true
+	for entry in history:
+		if not (entry is Dictionary):
+			continue
+		if assists == 0:
+			assists += int(entry.get("assists", 0))
+		if damage_total == 0:
+			damage_total += int(entry.get("damage", 0))
+		if shots_fired == 0:
+			shots_fired += int(entry.get("shots_fired", 0))
+			shots_hit += int(entry.get("shots_hit", 0))
+		best_kills = maxi(best_kills, int(entry.get("kills", 0)))
+		if streak_open:
+			if String(entry.get("result", "")) == "WIN":
+				streak += 1
+			else:
+				streak_open = false
+	var accuracy := 100.0 * float(shots_hit) / float(maxi(shots_fired, 1))
+	var avg_damage := float(damage_total) / float(maxi(matches, 1))
 	var tier := "Bronze"
 	if int(p["wins"]) >= 25:
 		tier = "Diamond"
@@ -884,34 +921,97 @@ func _refresh_profile() -> void:
 	var rows := [
 		["Name", String(p["name"])], ["ID", String(p["id"])], ["Level", str(p["level"])],
 		["Tier", tier], ["Matches", str(matches)], ["Wins", str(p["wins"])],
-		["Win %", "%.0f%%" % win_pct], ["Kills", str(kills)], ["Deaths", str(deaths)],
+		["Win %", "%.0f%%" % win_pct], ["Win streak", str(streak)],
+		["Kills", str(kills)], ["Deaths", str(deaths)], ["Assists", str(assists)],
 		["K/D", "%.2f" % kd], ["Headshots", str(p["headshots"])],
 		["Headshot %", "%.0f%%" % hs_pct],
+		["Accuracy", ("%.0f%%" % accuracy) if shots_fired > 0 else "—"],
+		["Avg damage", ("%.0f" % avg_damage) if damage_total > 0 else "—"],
+		["Best match kills", str(best_kills) if best_kills > 0 else "—"],
 		["Coins / Gems", str(p["coins"]) + " / " + str(p["gems"])],
 	]
 	for r in rows:
 		var h := HBoxContainer.new()
 		_profile_rows.add_child(h)
-		var a := _mk_label(h, r[0], 21, Color(1, 1, 1, 0.65))
+		var a := _mk_label(h, r[0], 19, Color(1, 1, 1, 0.65))
 		a.custom_minimum_size.x = 190
-		_mk_label(h, r[1], 21, Color.WHITE)
-	var history: Array = p.get("history", [])
+		_mk_label(h, r[1], 19, Color.WHITE)
+	# Collections: owned/total per category + rarity counts
+	_mk_label(_profile_rows, "COLLECTIONS", 19, TEAL)
+	var owned: Array = GS.inventory_owned()
+	var rarity_counts := {}
+	for cat in InventoryData.CATEGORIES:
+		var items := InventoryData.items_in(String(cat["id"]))
+		var have := 0
+		for it in items:
+			if owned.has(String(it["id"])):
+				have += 1
+		var h := HBoxContainer.new()
+		_profile_rows.add_child(h)
+		var a := _mk_label(h, String(cat["label"]).capitalize(), 17, Color(1, 1, 1, 0.65))
+		a.custom_minimum_size.x = 190
+		_mk_label(h, "%d / %d" % [have, items.size()], 17,
+			TEAL if have == items.size() else Color.WHITE)
+	for id in owned:
+		var it := InventoryData.get_item(String(id))
+		if not it.is_empty():
+			var r := String(it.get("rarity", "aam"))
+			rarity_counts[r] = int(rarity_counts.get(r, 0)) + 1
+	var rarity_line := ""
+	for r in ["legend", "shahi", "khas", "aam"]:
+		if int(rarity_counts.get(r, 0)) > 0:
+			rarity_line += InventoryData.rarity_label(r) + " ×" + str(rarity_counts[r]) + "   "
+	_mk_label(_profile_rows, rarity_line.strip_edges(), 16, Color(1, 0.85, 0.45))
 	if history.is_empty():
-		_mk_label(_history_rows, "Abhi koi match nahi khela.\nSTART dabao, pehla match khelo!", 18, Color(1, 1, 1, 0.6))
+		_mk_label(_history_rows, "Abhi koi match nahi khela.
+START dabao, pehla match khelo!", 18, Color(1, 1, 1, 0.6))
 	for entry in history:
 		if not (entry is Dictionary):
 			continue
 		var result := String(entry.get("result", "—"))
 		var col := Color(0.45, 0.95, 0.55) if result == "WIN" else Color(0.95, 0.45, 0.40)
-		_mk_label(_history_rows, "%s   %s   K %d / D %d" % [result, String(entry.get("score", "")),
-			int(entry.get("kills", 0)), int(entry.get("deaths", 0))], 19, col)
+		var line := "%s   %s   K %d / D %d" % [result, String(entry.get("score", "")),
+			int(entry.get("kills", 0)), int(entry.get("deaths", 0))]
+		if int(entry.get("assists", 0)) > 0:
+			line += " / A %d" % int(entry["assists"])
+		if int(entry.get("damage", 0)) > 0:
+			line += "   DMG %d" % int(entry["damage"])
+		if int(entry.get("accuracy", 0)) > 0:
+			line += "   ACC %d%%" % int(entry["accuracy"])
+		if String(entry.get("date", "")) != "":
+			line += "   " + String(entry["date"])
+		_mk_label(_history_rows, line, 18, col)
 	_account_status_label.text = "Account: " + UiKit.account_status(get_tree())
 
 # -------------------------------------------------------------- settings ----
+# Settings labels: "English|Roman Urdu" — language setting switches live.
+var _lang_controls: Array = []  # [{node, en, ur}]
+
+func _lang() -> String:
+	return String(GS.settings.get("language", "en"))
+
+func _reg_lang(node: Control, title: String) -> String:
+	var parts := title.split("|", false, 1)
+	var en := parts[0]
+	var ur := parts[1] if parts.size() > 1 else en
+	_lang_controls.append({"node": node, "en": en, "ur": ur})
+	return ur if _lang() == "ur" else en
+
+func _refresh_language() -> void:
+	for e in _lang_controls:
+		var n: Control = e["node"]
+		if is_instance_valid(n):
+			n.text = String(e["ur"]) if _lang() == "ur" else String(e["en"])
+
+func _note(parent: VBoxContainer, title: String) -> void:
+	var l := _mk_label(parent, "", 16, Color(1, 1, 1, 0.6))
+	l.text = _reg_lang(l, title)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
 func _build_settings() -> void:
-	var vb := _panel_screen("settings", "SETTINGS", 960, 630)
+	var vb := _panel_screen("settings", "SETTINGS", 1020, 630)
 	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 8)
+	tabs.add_theme_constant_override("separation", 6)
 	vb.add_child(tabs)
 	var pages := {}
 	var tab_buttons := {}
@@ -922,14 +1022,19 @@ func _build_settings() -> void:
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(content)
-	for tab_name in ["Basic", "Controls", "Sensitivity", "Graphics", "Audio", "Crosshair"]:
+	var tab_titles := {"Basic": "Basic|Bunyadi", "Controls": "Controls|Control",
+		"Sensitivity": "Sensitivity|Hassasiyat", "Graphics": "Graphics|Graphics",
+		"Audio": "Audio|Awaz", "Crosshair": "Crosshair|Nishana",
+		"Pick-Up": "Pick-Up|Uthana"}
+	for tab_name in ["Basic", "Controls", "Sensitivity", "Graphics", "Audio", "Crosshair", "Pick-Up"]:
 		var page := VBoxContainer.new()
 		page.add_theme_constant_override("separation", 10)
 		page.visible = tab_name == "Basic"
 		content.add_child(page)
 		pages[tab_name] = page
-		var b := _mk_button(tabs, tab_name, 18)
-		b.custom_minimum_size = Vector2(140, 46)
+		var b := _mk_button(tabs, "", 17)
+		b.text = _reg_lang(b, String(tab_titles[tab_name]))
+		b.custom_minimum_size = Vector2(132, 46)
 		tab_buttons[tab_name] = b
 		var tn: String = tab_name
 		b.pressed.connect(func():
@@ -940,7 +1045,7 @@ func _build_settings() -> void:
 
 	# --- Basic ---
 	var basic: VBoxContainer = pages["Basic"]
-	_mk_label(basic, "Player name", 19, Color(1, 1, 1, 0.7))
+	_note(basic, "Player name|Khiladi ka naam")
 	var name_edit := LineEdit.new()
 	name_edit.text = String(GS.profile["name"])
 	name_edit.add_theme_font_size_override("font_size", 22)
@@ -949,18 +1054,28 @@ func _build_settings() -> void:
 		GS.save()
 		_refresh_lobby_header())
 	basic.add_child(name_edit)
-	_add_check(basic, "Aim assist", "aim_assist")
-	_add_check(basic, "Peek & Fire (peek dabaye rakho = fire bhi)", "peek_fire")
-	_add_check(basic, "Left fire button (claw)", "left_fire")
-	_add_check(basic, "ADS hold (off = tap toggle)", "", func(on): GS.settings["ads_mode"] = "hold" if on else "tap", String(GS.settings["ads_mode"]) == "hold")
-	_add_check(basic, "FPP camera (off = TPP)", "fpp", func(_on): _refresh_mode_card())
-	_add_slider(basic, "Camera FOV", "fov", 60.0, 100.0)
-	_add_option(basic, "Gyroscope", "gyro_mode", ["off", "scope", "always"])
-	_add_check(basic, "Show FPS counter", "show_fps")
+	_add_option(basic, "Language|Zuban", "language", ["en", "ur"],
+		func(_v): _refresh_language(), ["English", "Urdu (Roman)"])
+	_add_check(basic, "Aim assist|Nishana madad", "aim_assist")
+	_add_check(basic, "Peek & Fire (hold peek = fire too)|Peek & Fire (peek dabao = fire bhi)", "peek_fire")
+	_add_option(basic, "Peek mode|Peek tareeqa", "peek_mode", ["hold", "tap"],
+		Callable(), ["Hold", "Tap toggle"])
+	_add_check(basic, "Left fire button (claw)|Left fire button (claw)", "left_fire")
+	_add_check(basic, "Left fire always on (off = hides in ADS)|Left fire hamesha on (off = ADS mein chhupe)", "left_fire_always")
+	_add_check(basic, "ADS hold (off = tap toggle)|ADS hold (off = tap toggle)", "", func(on): GS.settings["ads_mode"] = "hold" if on else "tap", String(GS.settings["ads_mode"]) == "hold")
+	_add_check(basic, "FPP camera (off = TPP)|FPP camera (off = TPP)", "fpp", func(_on): _refresh_mode_card())
+	_add_slider(basic, "Camera FOV|Camera FOV", "fov", 60.0, 100.0)
+	_add_slider(basic, "Camera height (m)|Camera unchai (m)", "camera_height", -0.3, 0.5)
+	_add_option(basic, "Gyroscope|Gyroscope", "gyro_mode", ["off", "scope", "always"],
+		Callable(), ["Off", "Scope only", "Always"])
+	_add_check(basic, "Damage numbers (floating)|Damage number (udte hue)", "damage_numbers")
+	_add_option(basic, "Bot difficulty|Bot mushkil", "bot_difficulty",
+		["easy", "normal", "hard"], Callable(), ["Easy", "Normal", "Hard"])
+	_add_check(basic, "Show FPS counter|FPS counter dikhao", "show_fps")
 
 	# --- Controls ---
 	var controls: VBoxContainer = pages["Controls"]
-	_add_option(controls, "Layout preset (active slot par lagega)", "layout_preset", ["classic", "arena", "claw"], func(v):
+	_add_option(controls, "Layout preset (applies to active slot)|Layout preset (active slot par)", "layout_preset", ["classic", "arena", "claw"], func(v):
 		GS.apply_layout_preset(String(v))
 		_sync_check("left_fire")
 		UiKit.toast(self, "Preset '" + String(v) + "' lag gaya (slot " + str(GS.active_layout_slot()) + ")."))
@@ -993,37 +1108,43 @@ func _build_settings() -> void:
 	reset_b.pressed.connect(func():
 		GS.reset_hud_layout(GS.active_layout_slot())
 		UiKit.toast(self, "Slot " + str(GS.active_layout_slot()) + " default par reset."))
-	_add_slider(controls, "Button opacity (sab buttons)", "button_opacity", 0.25, 1.0,
+	_add_slider(controls, "Button opacity (all buttons)|Button shaffafiyat (sab)", "button_opacity", 0.25, 1.0,
 		func(v): GS.set_all_button_opacity(v))
-	_add_slider(controls, "Button size (global)", "button_scale", 0.7, 1.4)
-	_mk_label(controls, "PC: WASD move · Mouse look · LMB fire · RMB ADS · Q/E peek · C crouch · Z prone · R reload · 1-7 weapons · G grenade", 16, Color(1, 1, 1, 0.6))
+	_add_slider(controls, "Button size (global)|Button size (sab)", "button_scale", 0.7, 1.4)
+	_add_slider(controls, "Joystick deadzone|Joystick deadzone", "joystick_deadzone", 0.0, 0.35)
+	_note(controls, "PC: WASD move · Mouse look · LMB fire · RMB ADS · Q/E peek · C crouch · Z prone · R reload · 1-7 weapons · G grenade")
 
 	# --- Sensitivity ---
 	var sens: VBoxContainer = pages["Sensitivity"]
-	_mk_label(sens, "Camera / ADS / gyro sensitivity — har scope alag.", 16, Color(1, 1, 1, 0.6))
-	_add_slider(sens, "Camera (TPP no scope)", "sens_tpp", 0.2, 2.5)
-	_add_slider(sens, "ADS red dot / holo", "sens_reddot", 0.1, 1.5)
-	_add_slider(sens, "ADS 2x", "sens_2x", 0.1, 1.2)
-	_add_slider(sens, "ADS 4x", "sens_4x", 0.05, 1.0)
-	_add_slider(sens, "ADS 8x", "sens_8x", 0.05, 0.8)
-	_add_slider(sens, "Gyroscope sensitivity", "gyro_sens", 0.5, 6.0)
+	_note(sens, "Camera / ADS / gyro sensitivity — each scope separate.|Camera / ADS / gyro hassasiyat — har scope alag.")
+	_add_slider(sens, "Camera (TPP no scope)|Camera (TPP bina scope)", "sens_tpp", 0.2, 2.5)
+	_add_slider(sens, "ADS red dot / holo|ADS red dot / holo", "sens_reddot", 0.1, 1.5)
+	_add_slider(sens, "ADS 2x|ADS 2x", "sens_2x", 0.1, 1.2)
+	_add_slider(sens, "ADS 4x|ADS 4x", "sens_4x", 0.05, 1.0)
+	_add_slider(sens, "ADS 8x|ADS 8x", "sens_8x", 0.05, 0.8)
+	_add_slider(sens, "Gyroscope sensitivity|Gyroscope hassasiyat", "gyro_sens", 0.5, 6.0)
+	_add_slider(sens, "Sprint sensitivity (joystick)|Sprint hassasiyat (joystick)", "sprint_sensitivity", 0.7, 1.4)
 
 	# --- Graphics ---
 	var gfx: VBoxContainer = pages["Graphics"]
-	_add_option(gfx, "Quality tier", "graphics_tier", ["Smooth", "Balanced", "HD", "HDR", "Ultra HD"], func(_v): GS.apply_graphics())
-	_add_option(gfx, "Frame rate", "fps_cap", [30, 60, 90, 120], func(_v): GS.apply_graphics())
-	_add_option(gfx, "Anti-aliasing", "aa", ["Off", "FXAA", "MSAA2", "MSAA4"], func(_v): GS.apply_graphics())
-	_add_option(gfx, "Style (agle match se)", "style", ["Classic", "Colorful", "Realistic", "Movie"])
-	_add_check(gfx, "Shadows (agle match se)", "shadows")
-	_add_slider(gfx, "Brightness (agle match se)", "brightness", 0.6, 1.4)
-	_mk_label(gfx, "Tier / frame rate / AA foran lagte hain; style, shadows aur brightness agle match se.", 16, Color(1, 1, 1, 0.6))
+	_add_option(gfx, "Quality tier|Quality tier", "graphics_tier", ["Smooth", "Balanced", "HD", "HDR", "Ultra HD"], func(_v): GS.apply_graphics())
+	_add_option(gfx, "Frame rate|Frame rate", "fps_cap", [30, 60, 90, 120], func(_v): GS.apply_graphics())
+	_add_option(gfx, "Anti-aliasing|Anti-aliasing", "aa", ["Auto", "Off", "FXAA", "MSAA2", "MSAA4", "MSAA8"], func(_v): GS.apply_graphics())
+	_add_option(gfx, "Render scale|Render scale", "render_scale", ["Auto", "70%", "85%", "100%"], func(_v): GS.apply_graphics())
+	_add_option(gfx, "Style|Style", "style", ["Classic", "Colorful", "Realistic", "Movie"])
+	_add_check(gfx, "Shadows|Saaye (shadows)", "shadows")
+	_add_slider(gfx, "Brightness|Roshni (brightness)", "brightness", 0.6, 1.4)
+	_note(gfx, "Everything applies live — style/shadows/brightness update inside the match too.|Sab foran lagta hai — style/saaye/roshni match ke andar bhi badal jate hain.")
 
 	# --- Audio ---
 	var audio: VBoxContainer = pages["Audio"]
-	_add_slider(audio, "Master volume", "master_volume", 0.0, 1.0, func(_v): GS.apply_audio())
-	_add_slider(audio, "SFX volume (gunshots)", "sfx_volume", 0.0, 1.0, func(_v): GS.apply_audio())
-	_add_slider(audio, "Music volume", "music_volume", 0.0, 1.0, func(_v): GS.apply_audio())
-	_add_slider(audio, "UI volume (button clicks)", "ui_volume", 0.0, 1.0, func(_v): GS.apply_audio())
+	_add_slider(audio, "Master volume|Master awaz", "master_volume", 0.0, 1.0, func(_v): GS.apply_audio())
+	_add_slider(audio, "SFX volume (gunshots)|SFX awaz (goliyan)", "sfx_volume", 0.0, 1.0, func(_v): GS.apply_audio())
+	_add_slider(audio, "Music volume|Music awaz", "music_volume", 0.0, 1.0, func(_v): GS.apply_audio())
+	_add_slider(audio, "UI volume (button clicks)|UI awaz (button click)", "ui_volume", 0.0, 1.0, func(_v): GS.apply_audio())
+	_add_check(audio, "Mute SFX|SFX band karo", "sfx_mute", func(_on): GS.apply_audio())
+	_add_check(audio, "Mute music|Music band karo", "music_mute", func(_on): GS.apply_audio())
+	_add_check(audio, "Mute UI sounds|UI awaz band karo", "ui_mute", func(_on): GS.apply_audio())
 	var test_row := HBoxContainer.new()
 	test_row.add_theme_constant_override("separation", 10)
 	audio.add_child(test_row)
@@ -1044,10 +1165,27 @@ func _build_settings() -> void:
 	_crosshair_preview = Control.new()
 	_crosshair_preview.custom_minimum_size = Vector2(0, 130)
 	cross.add_child(_crosshair_preview)
-	_add_option(cross, "Colour", "crosshair_color", ["green", "red", "cyan", "yellow", "white"], func(_v): _refresh_crosshair_preview())
-	_add_option(cross, "Style", "crosshair_style", ["cross", "dot", "circle"], func(_v): _refresh_crosshair_preview())
-	_add_slider(cross, "Size", "crosshair_size", 0.5, 2.0, func(_v): _refresh_crosshair_preview())
+	_add_option(cross, "Colour|Rang", "crosshair_color",
+		["green", "red", "cyan", "yellow", "white", "orange", "magenta"],
+		func(_v): _refresh_crosshair_preview())
+	_add_option(cross, "Style|Style", "crosshair_style",
+		["cross", "dot", "circle", "cross_dot"], func(_v): _refresh_crosshair_preview(),
+		["Cross", "Dot", "Circle", "Cross + Dot"])
+	_add_slider(cross, "Size|Size", "crosshair_size", 0.5, 2.0, func(_v): _refresh_crosshair_preview())
+	_add_slider(cross, "Opacity|Shaffafiyat", "crosshair_opacity", 0.2, 1.0, func(_v): _refresh_crosshair_preview())
+	_add_slider(cross, "Thickness|Motai", "crosshair_thickness", 0.5, 3.0, func(_v): _refresh_crosshair_preview())
 	_refresh_crosshair_preview()
+
+	# --- Pick-Up ---
+	var pick: VBoxContainer = pages["Pick-Up"]
+	_note(pick, "Centre LMG-249 pickup settings.|Centre LMG-249 uthane ki settings.")
+	_add_check(pick, "Auto pick-up (walk over)|Auto uthao (upar se guzro)", "auto_pickup")
+	_add_check(pick, "Auto-equip picked weapon|Uthai banduq foran haath mein", "pickup_auto_equip")
+	_add_option(pick, "Pick-up style|Uthane ka tareeqa", "pickup_style",
+		["auto", "tap"], Callable(), ["Auto", "Tap button"])
+	_add_check(pick, "Auto-equip better attachments|Behtar attachment khud lagao", "auto_equip_attachments")
+	_add_slider(pick, "Pick-up range (m)|Uthane ki doori (m)", "pickup_range", 1.0, 4.0)
+	_note(pick, "Auto-equip works now. Auto pick-up/style/range/attachments save here — match hook next update.|Auto-equip abhi chalta hai. Baaki yahan save hote hain — match hook agle update mein.")
 
 func _refresh_slot_label() -> void:
 	if _slot_label:
@@ -1062,13 +1200,18 @@ func _refresh_crosshair_preview() -> void:
 	bg.color = Color(0.16, 0.24, 0.30)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_crosshair_preview.add_child(bg)
-	var colors := {"green": Color(0.4, 1, 0.4), "red": Color(1, 0.25, 0.2),
-		"cyan": Color(0.3, 0.95, 1), "yellow": Color(1, 0.9, 0.3), "white": Color.WHITE}
+	var op := clampf(float(GS.settings.get("crosshair_opacity", 0.95)), 0.1, 1.0)
+	var colors := {"green": Color(0.4, 1, 0.4, op), "red": Color(1, 0.25, 0.2, op),
+		"cyan": Color(0.3, 0.95, 1, op), "yellow": Color(1, 0.9, 0.3, op),
+		"white": Color(1, 1, 1, op), "orange": Color(1, 0.55, 0.1, op),
+		"magenta": Color(1, 0.25, 0.9, op)}
 	var col: Color = colors.get(String(GS.settings.get("crosshair_color", "green")), Color.GREEN)
 	var size := float(GS.settings.get("crosshair_size", 1.0))
+	var thick := clampf(float(GS.settings.get("crosshair_thickness", 1.0)), 0.5, 3.0)
 	var style := String(GS.settings.get("crosshair_style", "cross"))
-	if style == "cross":
-		for rect in [[-28, -2, 20, 4], [8, -2, 20, 4], [-2, -28, 4, 20], [-2, 8, 4, 20]]:
+	if style == "cross" or style == "cross_dot":
+		var ht := 2.0 * thick
+		for rect in [[-28, -ht, 20, 2 * ht], [8, -ht, 20, 2 * ht], [-ht, -28, 2 * ht, 20], [-ht, 8, 2 * ht, 20]]:
 			var c := ColorRect.new()
 			c.color = col
 			c.anchor_left = 0.5
@@ -1080,14 +1223,14 @@ func _refresh_crosshair_preview() -> void:
 			c.offset_right = (rect[0] + rect[2]) * size
 			c.offset_bottom = (rect[1] + rect[3]) * size
 			_crosshair_preview.add_child(c)
-	else:
+	if style != "cross":
 		var l := _mk_label(_crosshair_preview, "○" if style == "circle" else "•", int(54 * size), col)
 		_place(l, 0.5, 0.5, 200, 70)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _add_check(parent: VBoxContainer, title: String, key: String, on_change := Callable(), initial := false) -> void:
 	var cb := CheckBox.new()
-	cb.text = title
+	cb.text = _reg_lang(cb, title)
 	cb.button_pressed = bool(GS.settings[key]) if key != "" else initial
 	cb.add_theme_font_size_override("font_size", 20)
 	cb.toggled.connect(func(on):
@@ -1105,14 +1248,15 @@ func _sync_check(key: String) -> void:
 	if _checks.has(key):
 		(_checks[key] as CheckBox).set_pressed_no_signal(bool(GS.settings.get(key, false)))
 
-func _add_option(parent: VBoxContainer, title: String, key: String, options: Array, on_change := Callable()) -> void:
+func _add_option(parent: VBoxContainer, title: String, key: String, options: Array, on_change := Callable(), labels: Array = []) -> void:
 	var row := HBoxContainer.new()
 	parent.add_child(row)
-	var l := _mk_label(row, title, 19, Color(1, 1, 1, 0.7))
+	var l := _mk_label(row, "", 19, Color(1, 1, 1, 0.7))
+	l.text = _reg_lang(l, title)
 	l.custom_minimum_size.x = 340
 	var ob := OptionButton.new()
-	for o in options:
-		ob.add_item(str(o))
+	for i in range(options.size()):
+		ob.add_item(String(labels[i]) if i < labels.size() else str(options[i]))
 	var cur = GS.settings.get(key)
 	var idx := options.find(cur)
 	if idx < 0:  # JSON float vs int etc.
@@ -1134,7 +1278,8 @@ func _add_option(parent: VBoxContainer, title: String, key: String, options: Arr
 func _add_slider(vb: VBoxContainer, title: String, key: String, mn: float, mx: float, on_change := Callable()) -> void:
 	var row := HBoxContainer.new()
 	vb.add_child(row)
-	var l := _mk_label(row, title, 19, Color(1, 1, 1, 0.7))
+	var l := _mk_label(row, "", 19, Color(1, 1, 1, 0.7))
+	l.text = _reg_lang(l, title)
 	l.custom_minimum_size.x = 340
 	var slider := HSlider.new()
 	slider.min_value = mn
@@ -1260,9 +1405,14 @@ func _build_armory() -> void:
 	vp.add_child(we)
 	_armory_gun_root = Node3D.new()
 	vp.add_child(_armory_gun_root)
+	var detail_scroll := ScrollContainer.new()
+	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	detail_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(detail_scroll)
 	_armory_detail = VBoxContainer.new()
 	_armory_detail.add_theme_constant_override("separation", 6)
-	right.add_child(_armory_detail)
+	_armory_detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail_scroll.add_child(_armory_detail)
 
 func _select_armory(wid: String) -> void:
 	_armory_selected = wid
@@ -1305,17 +1455,76 @@ func _select_armory(wid: String) -> void:
 	var title := _mk_label(_armory_detail, String(d["name"]) + "  ·  " + String(d["kind"]) +
 		("   ★ centre spawn" if wid == "buzzsaw" else ""), 26, Color(1, 0.85, 0.45) if wid == "buzzsaw" else Color.WHITE)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_stat_bar(_armory_detail, "Damage", float(d["damage"]) * int(d["pellets"]) / 225.0,
+	# Attachment preview deltas (persisted per gun; in-match hook next round)
+	var fx := {"damage": 0.0, "range": 0.0, "control": 0.0, "mag": 0, "reload": 0.0}
+	for slot in InventoryData.ATTACHMENT_SLOTS:
+		var opt := InventoryData.get_attachment_option(slot, GS.get_attachment(wid, slot))
+		for k in opt.get("effects", {}):
+			fx[k] = fx[k] + opt["effects"][k]
+	_stat_bar(_armory_detail, "Damage", float(d["damage"]) * int(d["pellets"]) / 225.0 + float(fx["damage"]),
 		str(int(d["damage"])) + (("×" + str(d["pellets"])) if int(d["pellets"]) > 1 else ""))
 	_stat_bar(_armory_detail, "Fire rate", (1.0 / float(d["interval"])) / 21.0,
 		str(int(round(60.0 / float(d["interval"])))) + " rpm")
-	_stat_bar(_armory_detail, "Range", float(d["range"]) / 450.0, str(int(d["range"])) + " m")
-	_stat_bar(_armory_detail, "Control", 1.0 - float(d["recoil"]) / 2.8, "recoil %.2f" % float(d["recoil"]))
-	_stat_bar(_armory_detail, "Magazine", float(d["mag"]) / 100.0, str(d["mag"]))
-	_mk_label(_armory_detail, "DPS ~%d · Reload %.1fs · %s" % [int(dps), float(d["reload"]),
+	_stat_bar(_armory_detail, "Range", float(d["range"]) / 450.0 + float(fx["range"]), str(int(d["range"])) + " m")
+	_stat_bar(_armory_detail, "Control", 1.0 - float(d["recoil"]) / 2.8 + float(fx["control"]), "recoil %.2f" % float(d["recoil"]))
+	_stat_bar(_armory_detail, "Magazine", float(int(d["mag"]) + int(fx["mag"])) / 100.0,
+		str(int(d["mag"]) + int(fx["mag"])) + ((" (+" + str(int(fx["mag"])) + ")") if int(fx["mag"]) != 0 else ""))
+	_mk_label(_armory_detail, "DPS ~%d · Reload %.1fs · %s" % [int(dps),
+		float(d["reload"]) + float(fx["reload"]),
 		"Full-auto" if bool(d["auto"]) else "Semi / bolt"], 17, Color(1, 1, 1, 0.7))
 	if wid == "buzzsaw":
 		_mk_label(_armory_detail, "LMG-249 Buzzsaw map ke centre mein spawn hota hai — contest karo!", 16, Color(1, 0.85, 0.45))
+	# --- attachments: tap slot to cycle options (saved per gun) ---
+	_mk_label(_armory_detail, "ATTACHMENTS (preview — match mein agle update se)", 16, TEAL)
+	var att_row := HBoxContainer.new()
+	att_row.add_theme_constant_override("separation", 6)
+	_armory_detail.add_child(att_row)
+	for slot in InventoryData.ATTACHMENT_SLOTS:
+		var cur := InventoryData.get_attachment_option(slot, GS.get_attachment(wid, slot))
+		var ab := _mk_button(att_row, slot.capitalize() + "\n" + String(cur["name"]), 13)
+		ab.custom_minimum_size = Vector2(128, 52)
+		ab.set_meta("no_click", true)
+		var sl: String = slot
+		ab.pressed.connect(func():
+			var opts := InventoryData.attachment_options(sl)
+			var idx := 0
+			for i in range(opts.size()):
+				if String(opts[i]["id"]) == GS.get_attachment(wid, sl):
+					idx = i
+			var nxt: Dictionary = opts[(idx + 1) % opts.size()]
+			GS.set_attachment(wid, sl, String(nxt["id"]))
+			Sfx.play_ui("ui_equip", -11.0)
+			_select_armory(wid))
+	# --- gun skins: equip owned / buy with coins, tint applies live above ---
+	_mk_label(_armory_detail, "GUN SKIN", 16, TEAL)
+	var skin_row := HBoxContainer.new()
+	skin_row.add_theme_constant_override("separation", 6)
+	_armory_detail.add_child(skin_row)
+	var equipped_skin := GS.inventory_equipped("gun_skin")
+	for item in InventoryData.items_in("gun_skin"):
+		var iid := String(item["id"])
+		var owned_skin: bool = GS.inventory_owned().has(iid)
+		var label := String(item["name"])
+		if iid == equipped_skin:
+			label += "\n✓ EQUIPPED"
+		elif not owned_skin:
+			label += "\n⬢ " + str(int(item["price"]))
+		var sb := _mk_button(skin_row, label, 13,
+			Color(0.10, 0.35, 0.30, 0.95) if iid == equipped_skin else PANEL)
+		sb.custom_minimum_size = Vector2(128, 52)
+		sb.set_meta("no_click", true)
+		sb.pressed.connect(func():
+			if not GS.inventory_owned().has(iid):
+				var err := GS.buy_item(iid)
+				if err != "":
+					Sfx.play_ui("ui_error", -11.0)
+					UiKit.toast(self, err)
+					return
+				UiKit.toast(self, String(item["name"]) + " khareed liya!")
+			GS.equip_item(iid)
+			Sfx.play_ui("ui_equip", -11.0)
+			_refresh_lobby_header()
+			_select_armory(wid))
 
 func _local_aabb(root: Node3D) -> AABB:
 	var result := AABB()

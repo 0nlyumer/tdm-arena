@@ -82,6 +82,9 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         backpack_color := Color(0, 0, 0, 0), lobby := false) -> Array:
     var camo := _tex(CAMO.get(variant, CAMO["woodland"]))
     var skin_tex := _tex("res://assets/textures/skin.jpg")
+    # v0.7.0 painted skin atlas (stubble/lips/nostrils/ears/neck shadow +
+    # glove detail); UVs remapped into it in blender_skin_v07.py
+    var skin_paint := _tex("res://assets/models_v03/skin_paint.png")
     var cloth_n := _tex("res://assets/textures/cloth_folds_normal.png")
     var skin_n := _tex("res://assets/textures/skin_normal.png")
     var mats := {
@@ -105,15 +108,16 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Soldier_Clothes": _mat(Color(0.80, 0.82, 0.76), 0.94, camo, 2.2, 0.0, cloth_n, 0.85),
         "Soldier_Fabric": _mat(Color(0.68, 0.70, 0.65), 0.95, camo, 2.2, 0.0, cloth_n, 0.85),
         "Soldier_Armor": _mat(Color(0.34, 0.37, 0.30), 0.88, camo, 3.0, 0.0, cloth_n, 0.6),
-        "Soldier_Flesh": _mat(Color(0.72, 0.63, 0.55), 0.60, skin_tex, 1.0, 0.0, skin_n, 0.45),
-        "Soldier_Skin": _mat(Color(0.16, 0.17, 0.16), 0.7),
+        "Soldier_Flesh": _mat(Color(0.98, 0.96, 0.94), 0.60, skin_paint, 1.0, 0.0, skin_n, 0.25),
+        # hands/forearms: painted tactical-glove panel of the atlas
+        "Soldier_Skin": _mat(Color(0.98, 0.98, 0.96), 0.82, skin_paint, 1.0),
         "Soldier_Iron": _mat(Color(0.29, 0.31, 0.26), 0.80, null, 2.0, 0.12, cloth_n, 0.35),
         "Soldier_Metal": _mat(Color(0.34, 0.35, 0.33), 0.55, null, 1.0, 0.35),
         "Soldier_Elements": _mat(accent.darkened(0.2), 0.8),
         "Soldier_Shoes": _mat(Color(0.16, 0.13, 0.10), 0.85),
         "Soldier_Boots": _mat(Color(0.13, 0.11, 0.09), 0.85),
         # visor surface is the face itself -> skin, beard/eyes added below
-        "Soldier_Glass": _mat(Color(0.72, 0.63, 0.55), 0.58, skin_tex, 1.0, 0.0, skin_n, 0.5),
+        "Soldier_Glass": _mat(Color(0.98, 0.96, 0.94), 0.58, skin_paint, 1.0, 0.0, skin_n, 0.25),
         # baked Blender beard/hair geometry: strand texture, near-black brown
         "Soldier_Beard": _mat(Color(0.92, 0.84, 0.76), 0.96, _tex("res://assets/textures/hair_strands.jpg"), 3.0),
         "Soldier_Hair": _mat(Color(0.72, 0.64, 0.57), 0.96, _tex("res://assets/textures/hair_strands.jpg"), 3.5),
@@ -652,3 +656,146 @@ class LifeRig:
             spec[7] = svel
             node.rotation = spec[5] + offset
             node.position = spec[4] + Vector3(0, bounce * 0.009 * amp, 0)
+
+# ---------------- upper-body animation layer (v0.7.0) ----------------
+class UpperBodyLayer:
+    extends Node3D
+    # Bone-mask overlay: reload/throw clips drive ONLY the upper body
+    # (spine chain, neck/head, shoulders, arms, hands, fingers) while the
+    # base AnimationPlayer clip keeps owning hips/legs — so a crouch,
+    # prone or moving reload/throw no longer pops the whole body into
+    # the standing clip. Standing-still reload/throw still use the full
+    # clip (player.gd decides). Weight fades in/out (no pop at either
+    # end) and the clip is time-scaled to the gameplay duration.
+    # Runs after AnimationPlayer, before LifeRig (priority 100), so
+    # breathing/head-life offsets compose on top of the layered pose.
+    var _skel: Skeleton3D
+    var _anim: AnimationPlayer
+    var _tracks := {}  # clip name -> [{bone, rot_track, pos_track}]
+    var _clip := ""
+    var _duration := 0.0
+    var _elapsed := 0.0
+    var _offset := 0.0  # seconds into the clip already played (mid-action join)
+    var _spine_weight := 1.0  # prone dampens spine/head (chest stays planted)
+    var _applied := {}  # bone -> [base_quat, applied_quat]
+    var _applied_pos := {}
+    const UPPER_BONES := ["mixamorig_Spine", "mixamorig_Spine1",
+        "mixamorig_Spine2", "mixamorig_Neck", "mixamorig_Head",
+        "mixamorig_LeftShoulder", "mixamorig_RightShoulder",
+        "mixamorig_LeftArm", "mixamorig_RightArm",
+        "mixamorig_LeftForeArm", "mixamorig_RightForeArm",
+        "mixamorig_LeftHand", "mixamorig_RightHand"]
+    const POS_BONES := ["mixamorig_Spine", "mixamorig_Spine1",
+        "mixamorig_Spine2", "mixamorig_Neck"]
+
+    func setup(skel: Skeleton3D, anim: AnimationPlayer) -> void:
+        _skel = skel
+        _anim = anim
+        process_priority = 95
+
+    func is_active() -> bool:
+        return _clip != "" and _elapsed < _duration
+
+    func active_clip() -> String:
+        return _clip if is_active() else ""
+
+    ## Start overlaying `clip` (real AnimationPlayer clip name) stretched
+    ## over `duration` seconds; `join_frac` joins mid-clip (stance/speed
+    ## changed during a full-body reload) without restarting the action.
+    func play(clip: String, duration: float, join_frac := 0.0,
+            spine_weight := 1.0) -> void:
+        if _skel == null or _anim == null or not _anim.has_animation(clip):
+            return
+        if not _tracks.has(clip):
+            _tracks[clip] = _build_tracks(_anim.get_animation(clip))
+        if (_tracks[clip] as Array).is_empty():
+            return
+        _clip = clip
+        _duration = maxf(0.15, duration)
+        _offset = clampf(join_frac, 0.0, 0.95) * _duration
+        _elapsed = _offset
+        _spine_weight = clampf(spine_weight, 0.0, 1.0)
+
+    func stop() -> void:
+        _clip = ""
+        _elapsed = 0.0
+        _duration = 0.0
+
+    func _build_tracks(anim_res: Animation) -> Array:
+        var out: Array = []
+        var by_bone := {}
+        for t in range(anim_res.get_track_count()):
+            var path := anim_res.track_get_path(t)
+            if path.get_subname_count() == 0:
+                continue
+            var bone_name := String(path.get_subname(path.get_subname_count() - 1))
+            var is_upper := bone_name in UPPER_BONES \
+                or "HandIndex" in bone_name or "HandMiddle" in bone_name \
+                or "HandRing" in bone_name or "HandPinky" in bone_name \
+                or "HandThumb" in bone_name
+            if not is_upper:
+                continue
+            var bone := _skel.find_bone(bone_name)
+            if bone < 0:
+                continue
+            if not by_bone.has(bone):
+                by_bone[bone] = {"bone": bone, "rot": -1, "pos": -1,
+                    "pos_ok": bone_name in POS_BONES,
+                    "spine": bone_name in POS_BONES
+                        or bone_name == "mixamorig_Head"}
+            if anim_res.track_get_type(t) == Animation.TYPE_ROTATION_3D:
+                by_bone[bone]["rot"] = t
+            elif anim_res.track_get_type(t) == Animation.TYPE_POSITION_3D:
+                by_bone[bone]["pos"] = t
+        for bone in by_bone:
+            out.append(by_bone[bone])
+        return out
+
+    func _weight() -> float:
+        # fade in 0.14 s, out over the last 0.18 s (smoothstep both ends)
+        var fade_in := clampf((_elapsed - _offset) / 0.14, 0.0, 1.0)
+        if _offset > 0.01:
+            fade_in = clampf((_elapsed - _offset) / 0.10 + 0.35, 0.0, 1.0)
+        var fade_out := clampf((_duration - _elapsed) / 0.18, 0.0, 1.0)
+        var w := minf(fade_in, fade_out)
+        return w * w * (3.0 - 2.0 * w)
+
+    func _process(delta: float) -> void:
+        if _clip == "" or _skel == null or not is_instance_valid(_skel):
+            return
+        _elapsed += delta
+        if _elapsed >= _duration:
+            stop()
+            return
+        var w := _weight()
+        if w <= 0.001:
+            return
+        var anim_res := _anim.get_animation(_clip)
+        var clip_t := clampf(_elapsed / _duration, 0.0, 1.0) * anim_res.length
+        for spec in _tracks[_clip]:
+            var bone: int = spec["bone"]
+            var w_bone := w * (_spine_weight if bool(spec["spine"]) else 1.0)
+            if int(spec["rot"]) >= 0:
+                var target: Quaternion = anim_res.rotation_track_interpolate(
+                    int(spec["rot"]), clip_t)
+                var cur := _skel.get_bone_pose_rotation(bone)
+                var base := cur
+                if _applied.has(bone):
+                    var rec: Array = _applied[bone]
+                    if absf(cur.dot(rec[1])) > 0.99999:
+                        base = rec[0]  # base clip did not rewrite: no creep
+                var applied := base.slerp(target, w_bone)
+                _skel.set_bone_pose_rotation(bone, applied)
+                _applied[bone] = [base, applied]
+            if int(spec["pos"]) >= 0 and bool(spec["pos_ok"]):
+                var target_p: Vector3 = anim_res.position_track_interpolate(
+                    int(spec["pos"]), clip_t)
+                var cur_p := _skel.get_bone_pose_position(bone)
+                var base_p := cur_p
+                if _applied_pos.has(bone):
+                    var rec_p: Array = _applied_pos[bone]
+                    if cur_p.distance_to(rec_p[1]) < 0.0001:
+                        base_p = rec_p[0]
+                var applied_p := base_p.lerp(target_p, w_bone)
+                _skel.set_bone_pose_position(bone, applied_p)
+                _applied_pos[bone] = [base_p, applied_p]
