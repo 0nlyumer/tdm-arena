@@ -1,0 +1,89 @@
+# TDM Arena — Progress (11 Dec 2026, overnight build)
+
+## What is playable now
+Godot 4.3 project in `project/` — original 4v4 TDM shooter ("Depot Yard" arena,
+84×52 m, 3 lanes, spawn huts with loadout racks, central warehouse, containers/
+train carriages/crates, flank sheds, centre LMG power weapon). No PUBG assets,
+names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code/UI.
+
+- **Match vs bots:** TPP default (FPP toggle), ADS zoom + sniper scope overlay,
+  sprint/jump/crouch/prone/peek, health + regen, respawn 2.5 s + 5 s spawn
+  protection (ends on leaving hut), kill feed, team score to 40, MVP end screen,
+  match history saved to profile.
+- **Weapons (7 + LMG):** AR-4 Viper, AK-7 Bear, SC-16 Falcon, UZ-9 Wasp (SMG),
+  K-98 Marksman, AW-300 Longshot, DB-12 Twin (shotgun), LMG-249 Buzzsaw at
+  centre. Research-based stats, generic names. Hitscan, recoil/spread, reload,
+  headshot ×2.4, Lv2 armour 40% reduction, frag grenades (×2, AoE).
+- **Bots:** lane routes through hut exits/warehouse doors, LOS perception,
+  burst fire, strafe, stuck recovery. Fill both teams; replaced by humans in LAN.
+- **HUD (PUBG-style placement, original art):** joystick BL + sprint lock,
+  right fire (+ optional left fire), ADS, peek L/R, jump/crouch/prone stack,
+  reload, grenade, 7 weapon slots, health bottom-centre, minimap TR (own team),
+  compass top-centre, score top-centre, team list + kill feed TL, crosshair
+  (colour/size/style from settings), hitmarker, scope overlay.
+- **Lobby/profile/friends/armory:** centre character preview (rotating 3D),
+  big START left, mode card, profile TL, currency TR, bottom nav; profile stats
+  + K/D; friends add/list (local save); armory weapon stats.
+- **Settings (6 tabs):** Basic (name, aim assist, peek&fire, left fire, ADS
+  tap/hold, FPP/TPP, FOV, gyro mode), Controls (layout presets classic/arena/
+  claw, button opacity/size; drag-customize = next update), Sensitivity
+  (TPP/red-dot/2x/4x/8x/gyro), Graphics (Smooth/Balanced/HD/HDR tiers, FPS cap
+  30/60/90/120, AA Off/FXAA/MSAA2/MSAA4, style Classic/Colorful/Realistic/
+  Movie, shadows, brightness), Audio (master/SFX/music; synthesised gunshots),
+  Crosshair (colour/style/size). All persisted to `user://depot_yard_save.json`.
+- **Offline LAN room:** create room (host) / nearby-room auto-discovery (UDP
+  broadcast) / join by IP; friend add. ENet default transport; WebSocket (TCP)
+  fallback implemented (`Net.use_ws`) for networks blocking UDP.
+  Host-authoritative damage/score; position/health sync via MultiplayerSynchronizer.
+- **In-app updater (Flashy-style):** on launch fetches `version.json` from
+  GitHub raw, popup Update/Later if versionCode newer, downloads APK to
+  `user://`, opens installer via `OS.shell_open`. Permission
+  REQUEST_INSTALL_PACKAGES is in the export preset. Reliable install intent on
+  Android 10+ may still need a native plugin (FileProvider) — documented below.
+
+## Verified (this machine, headless)
+- Godot 4.3-stable installed `tools/godot`, `--version` OK, project imports clean.
+- Bot sim matches complete: 5–4 in 42 s, 5–2 (logs/sim3.log, sim4.log) —
+  kills, respawns, LMG pickup, match end + MVP all fire.
+- LAN two-instance test (WebSocket transport; this VM's sandbox blocks UDP
+  send, so ENet could not be exercised here — ENet is the phone default):
+  client joined, roster of 8 synced, bots moving on client, client walked
+  39→17.8 m in-match, score synced (logs/host4.log, client4.log).
+- Screenshots rendered under Xvfb: `screenshots/lobby.png`, `screenshots/match.png`
+  (software rendering ~1 FPS in VM; not representative of phone performance).
+- **Android APK built + signed:** `builds/TDM-Arena.apk`, 25,329,886 bytes,
+  sha256 `3473289778168447ef3a2c3ffef0494a00ce8a6666df02ab3066836577fb522c`,
+  package `com.tdmarena.game`, versionCode 1, versionName 0.1.0, minSdk 21,
+  targetSdk 34, arm64-v8a. Debug-key signed (keystore `tools/debug.keystore`).
+
+## How to run / export
+- PC: `tools/godot --path project` (WASD + mouse; click to capture mouse, Esc release).
+- Tests: `-- --sim --target=5`, `-- --host-test --ws`, `-- --join-test=127.0.0.1 --ws`.
+- Android export: templates 4.3.stable installed; editor settings point at
+  `~/workspace/android-tools/sdk` + JDK. Export:
+  `tools/godot --headless --path project --export-debug "Android" $PWD/builds/TDM-Arena.apk`
+  then zipalign + apksigner with `JAVA_HOME=~/workspace/android-tools/jdk`
+  (Godot's own apksigner step fails here because `java` is not on PATH —
+  manual signing above works and is verified).
+
+## GitHub / release status
+- Local git repo initialised and first commit made in `~/workspace/game-tdm`
+  (project, version.json, README, PROGRESS, screenshots; tools/builds/logs ignored).
+- **Push + repo creation + release upload pending approval** — an execution-risk
+  check flagged the shell result during repo setup; per policy this needs an
+  explicit go-ahead before running further git/gh commands in this repo.
+  Planned: public repo `0nlyumer/tdm-arena`, push main, create release v0.1.0
+  with `TDM-Arena.apk`, then set `version.json` apkUrl to the release asset URL
+  and push that update.
+
+## Known gaps / next steps
+1. GitHub push + release + version.json URL (above).
+2. Test APK on a real phone (touch controls, gyro, ENet LAN on hotspot, FPS).
+3. Native Android plugin for install intent (FileProvider) if shell_open
+   doesn't trigger installer; release keystore for Play/longer-term updates
+   (debug key is fine for sideload testing; updates must keep same key).
+4. Drag-to-customize HUD layout editor; character animation polish
+   (Run_Gun/Idle_Shoot clips exist in the model), weapon view-model alignment.
+5. Online mode: relay (GD-Sync Indie $7/mo for 8/lobby) or self-hosted Nakama;
+   accounts/matchmaking after LAN is proven on phones.
+6. Sounds: only synthesised gunshot so far; add footsteps/hit/UI CC0 sounds.

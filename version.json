@@ -1,6 +1,6 @@
 {
   "versionCode": 1,
   "versionName": "0.1.0",
-  "apkUrl": "",
-  "notes": "First playable prototype: 4v4 TDM vs bots, offline LAN room, lobby/profile/settings."
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v0.1.0/TDM-Arena.apk",
+  "notes": "TDM Arena pehla version: 4v4 TDM map, bots, offline room, lobby/settings, saari guns."
 }
