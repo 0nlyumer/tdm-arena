@@ -344,11 +344,13 @@ static func _cone(pos: Vector3) -> void:
     _mm_add("cone", pos + Vector3(0, 0.30, 0), Vector3(0, randf() * TAU, 0))
     _mm_add("cone_base", pos + Vector3(0, 0.025, 0), Vector3(0, randf() * TAU, 0), Vector3.ONE, Color(0.78, 0.36, 0.14))
 
-static func _tire_stack(pos: Vector3, count: int) -> void:
+static func _tire_stack(parent: Node3D, pos: Vector3, count: int) -> void:
     for i in range(count):
         _mm_add("tire", pos + Vector3(randf_range(-0.03, 0.03), 0.20 + i * 0.30,
             randf_range(-0.03, 0.03)), Vector3(PI / 2, 0, randf() * TAU),
             Vector3.ONE, Color(0.10, 0.10, 0.11))
+    _collide(parent, pos + Vector3(0, 0.15 + count * 0.15, 0),
+        Vector3(0.8, 0.3 + count * 0.3, 0.8))
 
 static func _sandbag_wall(parent: Node3D, centre: Vector3, length: float, rot_y: float) -> void:
     var rows := 4
@@ -377,7 +379,7 @@ static func _container(parent: Node3D, pos: Vector3, size: Vector3, colour: Colo
     # door end (thin panel proud of the body)
     add_tex_box(parent, Vector3(pos.x + door_dir * (size.x / 2.0 + 0.03), centre.y, pos.z),
         Vector3(0.07, size.y - 0.12, size.z - 0.12), "container_door", colour, 0,
-        false, 0.4, 0.5, 0.55, Vector3(1, 1, 1))
+        true, 0.4, 0.5, 0.55, Vector3(1, 1, 1))
     # corner posts + top rails
     for sx in [-1, 1]:
         for sz in [-1, 1]:
@@ -430,7 +432,7 @@ static func _jersey_barrier(parent: Node3D, pos: Vector3, rot_y: float) -> void:
     add_tex_box(parent, pos + Vector3(0, 0.28, 0), Vector3(2.2, 0.56, 0.62),
         "concrete", Color(0.95, 0.94, 0.92), rot_y, true, 0.5)
     add_tex_box(parent, pos + Vector3(0, 0.82, 0), Vector3(2.2, 0.52, 0.34),
-        "hazard", Color.WHITE, rot_y, false, 0.5, 0.7, 0, Vector3(2.2, 0.55, 1))
+        "hazard", Color.WHITE, rot_y, true, 0.5, 0.7, 0, Vector3(2.2, 0.55, 1))
 
 static func _pallet(parent: Node3D, pos: Vector3, rot_y: float, stacked := 1) -> void:
     for i in range(stacked):
@@ -439,6 +441,8 @@ static func _pallet(parent: Node3D, pos: Vector3, rot_y: float, stacked := 1) ->
             "wood_plank", Color(0.92, 0.88, 0.82), rot_y, false, 0.7)
         add_box(parent, pos + Vector3(0, y - 0.06, 0), Vector3(1.4, 0.06, 1.1),
             Color(0.30, 0.24, 0.17), rot_y, false)
+    _collide(parent, pos + Vector3(0, 0.08 * stacked, 0),
+        Vector3(1.5, 0.16 * stacked, 1.2), rot_y)
 
 static func _floodlight_pole(parent: Node3D, pos: Vector3, face_centre: bool) -> void:
     add_cyl(parent, pos + Vector3(0, 3.4, 0), 0.09, 6.8,
@@ -584,6 +588,17 @@ static func build(parent: Node3D) -> Dictionary:
         Color(0.96, 0.80, 0.28))
     _label(parent, "DEPOT YARD", Vector3(0, 2.35, D / 2 - 0.26), PI, 0.85,
         Color(0.96, 0.80, 0.28))
+    # ---- invisible boundary (v0.5.0 collision solidity) -------------------
+    # The visible wall is only 3.2 m: from a shed/hut/container roof a
+    # sprint-jump could land on it and drop OUTSIDE the map. Tall invisible
+    # walls just outside the perimeter make exit impossible from any
+    # height, and a safety floor plane means nobody can fall through the
+    # world even if some other glitch puts them outside the slab.
+    _collide(parent, Vector3(0, 7, -D / 2 - 0.45), Vector3(W + 2, 14, 0.5))
+    _collide(parent, Vector3(0, 7, D / 2 + 0.45), Vector3(W + 2, 14, 0.5))
+    _collide(parent, Vector3(-W / 2 - 0.45, 7, 0), Vector3(0.5, 14, D + 2))
+    _collide(parent, Vector3(W / 2 + 0.45, 7, 0), Vector3(0.5, 14, D + 2))
+    _collide(parent, Vector3(0, -0.52, 0), Vector3(240, 1.0, 240))
 
     _backdrop(parent)
     _clouds(parent)
@@ -834,7 +849,7 @@ static func build(parent: Node3D) -> Dictionary:
             _crate(parent, Vector3(sx * 23.5, 0, sz * 3.5), 1.2, -0.25,
                 Color(0.94, 0.90, 0.84))
             _jersey_barrier(parent, Vector3(sx * 24.5, 0, sz * 14), PI / 2)
-            _tire_stack(Vector3(sx * 18.6, 0, sz * 10), 3)
+            _tire_stack(parent, Vector3(sx * 18.6, 0, sz * 10), 3)
             _cone(Vector3(sx * 11.5, 0, sz * 12.8))
             _cone(Vector3(sx * 25.5, 0, sz * 12.5))
 
@@ -868,10 +883,10 @@ static func build(parent: Node3D) -> Dictionary:
     for p in [Vector3(-26, 0, -19), Vector3(26, 0, -19), Vector3(-26, 0, 19),
             Vector3(26, 0, 19)]:
         _floodlight_pole(parent, p, true)
-    _tire_stack(Vector3(-33.5, 0, -19.5), 4)
-    _tire_stack(Vector3(33.5, 0, 19.5), 4)
-    _tire_stack(Vector3(33.5, 0, -19.5), 2)
-    _tire_stack(Vector3(-33.5, 0, 19.5), 2)
+    _tire_stack(parent, Vector3(-33.5, 0, -19.5), 4)
+    _tire_stack(parent, Vector3(33.5, 0, 19.5), 4)
+    _tire_stack(parent, Vector3(33.5, 0, -19.5), 2)
+    _tire_stack(parent, Vector3(-33.5, 0, 19.5), 2)
     _forklift(parent, Vector3(12.5, 0, -14), -0.5)
     _spool(parent, Vector3(7.5, 0, 17))
     _spool(parent, Vector3(-7.5, 0, -17))
@@ -879,7 +894,7 @@ static func build(parent: Node3D) -> Dictionary:
         for k in range(3):  # gas canisters
             add_cyl(parent, p + Vector3(k * 0.42 - 0.42, 0.55, (k % 2) * 0.3), 0.17, 1.1,
                 _tex_mat("barrel", [Color(0.45, 0.58, 0.66), Color(0.70, 0.45, 0.30),
-                    Color(0.50, 0.58, 0.42)][k], 0.45, 0.6), Vector3.ZERO, k == 1, 14)
+                    Color(0.50, 0.58, 0.42)][k], 0.45, 0.6), Vector3.ZERO, true, 14)
             add_cyl(parent, p + Vector3(k * 0.42 - 0.42, 1.16, (k % 2) * 0.3), 0.07, 0.14,
                 _mat(Color(0.30, 0.31, 0.33), 0.4), Vector3.ZERO, false, 10)
     _mm_flush(parent)
@@ -1074,6 +1089,25 @@ static func _prop(parent: Node3D, path: String, pos: Vector3, rot_y := 0.0,
     n.rotation.y = rot_y
     n.scale = Vector3.ONE * scale_f
     parent.add_child(n)
+    # v0.5.0: PBR dressing props were visual-only - players/bots/bullets
+    # passed straight through barrels, crates, forklifts and barriers.
+    # Give every substantial prop a collision box from its real AABB
+    # (tiny dressing - grass, cones, ammo boxes on crates - stays walk-over).
+    if "grass" in path or "traffic_cone" in path or "ammo_box" in path:
+        return
+    var aabb := _combined_aabb(n, Transform3D.IDENTITY)
+    var size := aabb.size * scale_f
+    if size.y < 0.28 or size.x < 0.15 or size.z < 0.15:
+        return
+    size.x = minf(size.x, 4.5)
+    size.z = minf(size.z, 4.5)
+    size.y = minf(size.y, 3.2)
+    # AABB centre offset (models are not always centred on their origin,
+    # and stacked props like tyres are placed by their centre height)
+    var off := (aabb.position + aabb.size / 2.0) * scale_f
+    var centre := pos + Vector3(off.x, off.y, off.z).rotated(Vector3.UP, rot_y)
+    centre.y = pos.y + off.y
+    _collide(parent, centre, size, rot_y)
 
 static func _realistic_props(parent: Node3D) -> void:
     # CC0 Poly Haven PBR props dressing existing cover (v0.4 positions).

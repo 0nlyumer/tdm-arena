@@ -15,64 +15,72 @@ extends RefCounted
 #   grip_frac    where along the model AABB the firing hand grips (0=stock)
 #   fore_frac    where the support (left) hand grips; both hands stay on the gun
 #   reload_sound per-gun reload clip in the Sfx bank
+#   head_mult / limb_mult  hit-zone multipliers (see DAMAGE-MATH.md)
+#   reserve      reserve ammo in TDM: -1 = unlimited (HUD shows ∞)
+# Damage model (v0.5.0, PUBG-Mobile-TDM research, DAMAGE-MATH.md):
+#   HP 100. Everyone spawns Lv2 helmet + Lv2 vest = 40% reduction, but
+#   ONLY on the covered zone: helmet -> head, vest -> torso, limbs bare.
+#   damage = base x zone_mult x falloff(dist) x (1 - armour_of_zone)
+#   zone_mult: head = head_mult, torso (chest) = 1.10, limbs = limb_mult.
+#   mag = TDM loadout size (extended mag fitted, as in PUBG TDM).
 
 const DATA := {
-    "viper": {"name": "AR-4 Viper", "kind": "AR", "damage": 42.0, "interval": 0.086, "mag": 30,
+    "viper": {"name": "AR-4 Viper", "kind": "AR", "damage": 41.0, "interval": 0.086, "mag": 40,
         "reload": 2.1, "auto": true, "pellets": 1, "spread": 0.012, "ads_spread": 0.003,
         "recoil": 0.55, "range": 220.0, "model": "res://assets/models_v03/gun_m4a1_world.glb", "zoom_fov": 50.0,
         "scope": "reddot", "recoil_v": 0.0105, "recoil_h": 0.0022, "climb": 0.045,
         "pattern": [0.2, 0.4, 0.7, 1.0, 1.2, 1.0, 0.6, 0.9, 1.3, 1.1],
-        "ads_time": 0.22, "falloff": [55.0, 110.0, 0.72], "sound": "shot_ar", "reload_sound": "reload",
-        "view_scale": 0.42, "view_rot_y": PI / 2.0, "grip_frac": 0.30, "fore_frac": 0.56},
-    "bear": {"name": "AK-7 Bear", "kind": "AR", "damage": 49.0, "interval": 0.100, "mag": 30,
-        "reload": 2.4, "auto": true, "pellets": 1, "spread": 0.020, "ads_spread": 0.006,
+        "ads_time": 0.22, "falloff": [50.0, 100.0, 0.75], "sound": "shot_ar", "reload_sound": "reload",
+        "view_scale": 0.42, "view_rot_y": PI / 2.0, "grip_frac": 0.30, "fore_frac": 0.56, "head_mult": 2.35, "limb_mult": 0.6, "reserve": -1},
+    "bear": {"name": "AK-7 Bear", "kind": "AR", "damage": 48.0, "interval": 0.100, "mag": 40,
+        "reload": 2.3, "auto": true, "pellets": 1, "spread": 0.020, "ads_spread": 0.006,
         "recoil": 0.95, "range": 220.0, "model": "res://assets/models_v03/gun_ak47_world.glb", "zoom_fov": 50.0,
         "scope": "reddot", "recoil_v": 0.0175, "recoil_h": 0.0060, "climb": 0.07,
         "pattern": [0.6, -0.8, 1.2, -1.4, 0.9, 1.6, -1.1, 1.8, -1.6, 1.2],
-        "ads_time": 0.27, "falloff": [50.0, 105.0, 0.70], "sound": "shot_ak", "reload_sound": "reload_heavy",
-        "view_scale": 0.62, "view_rot_y": PI / 2.0, "grip_frac": 0.38, "fore_frac": 0.62},
-    "marksman": {"name": "K-98 Marksman", "kind": "Sniper", "damage": 75.0, "interval": 1.9, "mag": 5,
-        "reload": 3.2, "auto": false, "pellets": 1, "spread": 0.045, "ads_spread": 0.0,
+        "ads_time": 0.27, "falloff": [45.0, 95.0, 0.72], "sound": "shot_ak", "reload_sound": "reload_heavy",
+        "view_scale": 0.62, "view_rot_y": PI / 2.0, "grip_frac": 0.38, "fore_frac": 0.62, "head_mult": 2.35, "limb_mult": 0.6, "reserve": -1},
+    "marksman": {"name": "K-98 Marksman", "kind": "Sniper", "damage": 79.0, "interval": 1.9, "mag": 5,
+        "reload": 3.6, "auto": false, "pellets": 1, "spread": 0.045, "ads_spread": 0.0,
         "recoil": 2.2, "range": 400.0, "model": "res://assets/models_v03/gun_bolt_rifle_ph.glb", "zoom_fov": 22.0,
         "scope": "4x", "recoil_v": 0.052, "recoil_h": 0.006, "climb": 0.0,
         "pattern": [1.0],
         "ads_time": 0.42, "falloff": [400.0, 401.0, 1.0], "sound": "shot_marksman", "reload_sound": "reload_bolt",
-        "view_scale": 0.85, "view_rot_y": PI / 2.0, "grip_frac": 0.36, "fore_frac": 0.58},
-    "twin": {"name": "DB-12 Twin", "kind": "Shotgun", "damage": 25.0, "interval": 0.28, "mag": 2,
+        "view_scale": 0.85, "view_rot_y": PI / 2.0, "grip_frac": 0.36, "fore_frac": 0.58, "head_mult": 2.5, "limb_mult": 0.6, "reserve": -1},
+    "twin": {"name": "DB-12 Twin", "kind": "Shotgun", "damage": 24.0, "interval": 0.28, "mag": 2,
         "reload": 2.8, "auto": false, "pellets": 9, "spread": 0.055, "ads_spread": 0.035,
         "recoil": 1.8, "range": 60.0, "model": "res://assets/models_v03/gun_shotgun_world.glb", "zoom_fov": 55.0,
         "scope": "reddot", "recoil_v": 0.045, "recoil_h": 0.004, "climb": 0.0,
         "pattern": [0.5, -0.5],
-        "ads_time": 0.24, "falloff": [12.0, 32.0, 0.35], "sound": "shot_shotgun", "reload_sound": "reload_heavy",
-        "view_scale": 1.25, "view_rot_y": PI / 2.0, "grip_frac": 0.36, "fore_frac": 0.66},
-    "falcon": {"name": "SC-16 Falcon", "kind": "AR", "damage": 43.0, "interval": 0.096, "mag": 30,
+        "ads_time": 0.24, "falloff": [10.0, 25.0, 0.30], "sound": "shot_shotgun", "reload_sound": "reload_heavy",
+        "view_scale": 1.25, "view_rot_y": PI / 2.0, "grip_frac": 0.36, "fore_frac": 0.66, "head_mult": 1.5, "limb_mult": 0.6, "reserve": -1},
+    "falcon": {"name": "SC-16 Falcon", "kind": "AR", "damage": 41.0, "interval": 0.096, "mag": 40,
         "reload": 2.2, "auto": true, "pellets": 1, "spread": 0.014, "ads_spread": 0.004,
         "recoil": 0.70, "range": 220.0, "model": "res://assets/models_v03/gun_scarl_world.glb", "zoom_fov": 50.0,
         "scope": "2x", "recoil_v": 0.0125, "recoil_h": 0.0032, "climb": 0.05,
         "pattern": [-0.3, -0.6, -1.0, -1.2, -0.8, -1.1, -0.5, -0.9, -1.3, -1.0],
-        "ads_time": 0.24, "falloff": [55.0, 110.0, 0.72], "sound": "shot_falcon", "reload_sound": "reload",
-        "view_scale": 0.57, "view_rot_y": PI / 2.0, "grip_frac": 0.30, "fore_frac": 0.55},
+        "ads_time": 0.24, "falloff": [50.0, 100.0, 0.75], "sound": "shot_falcon", "reload_sound": "reload",
+        "view_scale": 0.57, "view_rot_y": PI / 2.0, "grip_frac": 0.30, "fore_frac": 0.55, "head_mult": 2.35, "limb_mult": 0.6, "reserve": -1},
     "wasp": {"name": "UZ-9 Wasp", "kind": "SMG", "damage": 26.0, "interval": 0.048, "mag": 35,
         "reload": 2.0, "auto": true, "pellets": 1, "spread": 0.032, "ads_spread": 0.018,
         "recoil": 0.45, "range": 95.0, "model": "res://assets/models_v03/gun_mp5_world.glb", "zoom_fov": 58.0,
         "scope": "reddot", "recoil_v": 0.0062, "recoil_h": 0.0042, "climb": 0.03,
         "pattern": [1.0, -1.2, 0.8, -0.6, 1.4, -1.0, 0.5, -1.4, 1.1, -0.8],
-        "ads_time": 0.16, "falloff": [28.0, 60.0, 0.55], "sound": "shot_smg", "reload_sound": "reload_smg",
-        "view_scale": 0.57, "view_rot_y": PI / 2.0, "grip_frac": 0.5, "fore_frac": 0.72},
+        "ads_time": 0.16, "falloff": [25.0, 50.0, 0.50], "sound": "shot_smg", "reload_sound": "reload_smg",
+        "view_scale": 0.57, "view_rot_y": PI / 2.0, "grip_frac": 0.5, "fore_frac": 0.72, "head_mult": 1.8, "limb_mult": 0.9, "reserve": -1},
     "longshot": {"name": "AW-300 Longshot", "kind": "Sniper", "damage": 105.0, "interval": 1.85, "mag": 5,
-        "reload": 3.4, "auto": false, "pellets": 1, "spread": 0.05, "ads_spread": 0.0,
+        "reload": 3.8, "auto": false, "pellets": 1, "spread": 0.05, "ads_spread": 0.0,
         "recoil": 2.6, "range": 450.0, "model": "res://assets/models_v03/gun_awm_world.glb", "zoom_fov": 18.0,
         "scope": "8x", "recoil_v": 0.064, "recoil_h": 0.008, "climb": 0.0,
         "pattern": [-1.0],
         "ads_time": 0.48, "falloff": [450.0, 451.0, 1.0], "sound": "shot_longshot", "reload_sound": "reload_bolt",
-        "view_scale": 0.60, "view_rot_y": PI / 2.0, "grip_frac": 0.36, "fore_frac": 0.55},
+        "view_scale": 0.60, "view_rot_y": PI / 2.0, "grip_frac": 0.36, "fore_frac": 0.55, "head_mult": 2.5, "limb_mult": 0.6, "reserve": -1},
     "buzzsaw": {"name": "LMG-249 Buzzsaw", "kind": "LMG", "damage": 45.0, "interval": 0.075, "mag": 100,
         "reload": 5.0, "auto": true, "pellets": 1, "spread": 0.018, "ads_spread": 0.006,
         "recoil": 0.8, "range": 240.0, "model": "res://assets/models_v03/gun_lmg.glb", "zoom_fov": 50.0,
         "scope": "2x", "recoil_v": 0.0135, "recoil_h": 0.0048, "climb": 0.035,
         "pattern": [0.4, 0.9, 1.3, 0.9, 0.2, -0.5, -1.1, -1.3, -0.8, -0.2],
-        "ads_time": 0.34, "falloff": [55.0, 115.0, 0.72], "sound": "shot_lmg", "reload_sound": "reload_heavy",
-        "view_scale": 0.85, "view_rot_y": PI / 2.0, "grip_frac": 0.38, "fore_frac": 0.60},
+        "ads_time": 0.34, "falloff": [50.0, 100.0, 0.75], "sound": "shot_lmg", "reload_sound": "reload_heavy",
+        "view_scale": 0.85, "view_rot_y": PI / 2.0, "grip_frac": 0.38, "fore_frac": 0.60, "head_mult": 2.3, "limb_mult": 0.6, "reserve": -1},
 }
 const LOADOUT := ["viper", "bear", "falcon", "wasp", "marksman", "longshot", "twin"]
 
@@ -100,3 +108,79 @@ static func falloff_mult(id: String, dist: float) -> float:
 ## GS settings key holding this weapon's ADS sensitivity.
 static func sens_key(id: String) -> String:
     return "sens_" + String(get_data(id)["scope"])
+
+# ---------------- damage math (v0.5.0) ----------------
+const MAX_HP := 100.0
+const TORSO_MULT := 1.10  # chest coefficient (stomach/pelvis folded into torso)
+# Armour damage-reduction by level (helmet and vest share the table).
+const ARMOUR_REDUCTION := {0: 0.0, 1: 0.30, 2: 0.40, 3: 0.55}
+const TDM_HELMET_LEVEL := 2
+const TDM_VEST_LEVEL := 2
+# Frag grenade (post-armour values: a close frag kills through a Lv2 vest).
+const GRENADE_COUNT := 2
+const GRENADE_FUSE := 2.2        # s from throw (TDM pace; classic pin fuse is 5 s)
+const GRENADE_LETHAL_R := 3.5    # m: >=100 dmg inside this radius
+const GRENADE_MODERATE_R := 8.5  # m: moderate damage out to here
+const GRENADE_MAX_R := 10.0      # m: light damage out to here, none beyond
+const GRENADE_SELF_MULT := 0.5
+
+## Zone from hit height above the victim's feet. head_top / torso_bottom are
+## stance-dependent (Player passes its head_height() and stance height).
+static func zone_for_height(hit_h: float, head_bottom: float, stance_top: float) -> String:
+    if hit_h >= head_bottom:
+        return "head"
+    if hit_h >= stance_top * 0.42:
+        return "torso"
+    return "limbs"
+
+static func zone_mult(id: String, zone: String) -> float:
+    var d := get_data(id)
+    match zone:
+        "head":
+            return float(d.get("head_mult", 2.35))
+        "limbs":
+            return float(d.get("limb_mult", 0.6))
+        _:
+            return TORSO_MULT
+
+## Armour reduction that applies to a zone (never stacks helmet+vest).
+static func armour_reduction(zone: String, helmet_level := TDM_HELMET_LEVEL,
+        vest_level := TDM_VEST_LEVEL) -> float:
+    match zone:
+        "head":
+            return float(ARMOUR_REDUCTION.get(helmet_level, 0.0))
+        "torso":
+            return float(ARMOUR_REDUCTION.get(vest_level, 0.0))
+        _:
+            return 0.0  # limbs are unarmoured
+
+## Final HP removed by ONE bullet/pellet.
+static func damage_for(id: String, zone: String, dist: float,
+        helmet_level := TDM_HELMET_LEVEL, vest_level := TDM_VEST_LEVEL) -> float:
+    return float(get_data(id)["damage"]) * zone_mult(id, zone) \
+        * falloff_mult(id, dist) * (1.0 - armour_reduction(zone, helmet_level, vest_level))
+
+## Bullets (pellets for the shotgun) to kill a full-HP target, same zone.
+static func shots_to_kill(id: String, zone: String, dist := 0.0,
+        helmet_level := TDM_HELMET_LEVEL, vest_level := TDM_VEST_LEVEL) -> int:
+    var dmg := damage_for(id, zone, dist, helmet_level, vest_level)
+    if dmg <= 0.0:
+        return 999
+    return int(ceil(MAX_HP / dmg - 0.000001))
+
+static func rpm(id: String) -> float:
+    return 60.0 / float(get_data(id)["interval"])
+
+## Frag damage at distance from blast centre (before self-damage scaling).
+## Piecewise-linear through the researched bands: lethal <=3.5 m,
+## moderate 3.5-8.5 m, light 8.5-10 m.
+static func grenade_damage(dist: float) -> float:
+    if dist <= GRENADE_LETHAL_R:
+        return lerpf(130.0, 100.0, dist / GRENADE_LETHAL_R)
+    if dist <= GRENADE_MODERATE_R:
+        return lerpf(100.0, 25.0, (dist - GRENADE_LETHAL_R)
+            / (GRENADE_MODERATE_R - GRENADE_LETHAL_R))
+    if dist <= GRENADE_MAX_R:
+        return lerpf(25.0, 5.0, (dist - GRENADE_MODERATE_R)
+            / (GRENADE_MAX_R - GRENADE_MODERATE_R))
+    return 0.0

@@ -1,6 +1,6 @@
 {
-  "versionCode": 4,
-  "versionName": "0.4.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v0.4.0/TDM-Arena.apk",
-  "notes": "v0.4.0: TDM Warehouse layout map (72x46, 4 warehouse entrances, 2 indoor containers), PUBG-style round HUD buttons, lobby, compass, beard/heavier character, both-hands gun grip, backpack, per-gun sounds, grenade arc."
+  "versionCode": 5,
+  "versionName": "0.5.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v0.5.0/TDM-Arena.apk",
+  "notes": "v0.5.0: character comparison loop (idle life, blinking, cloth sway, hair/eyes), animations smooth, PUBG TDM damage math helmet/vest, collision solid no overlap, 73 sounds, lobby music, inventory polish."
 }

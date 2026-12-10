@@ -27,6 +27,9 @@ var _mode_title: Label
 var _mode_sub: Label
 var _fpp_chip: Button
 var _swatch_row: HBoxContainer
+var _daily_btn: Button
+var _rank_label: Label
+var _inv_loadout: Label
 
 # profile / friends rebuild containers
 var _profile_rows: VBoxContainer
@@ -130,6 +133,27 @@ func build(p_main: Node) -> void:
 	_build_loading()
 	_build_searching()
 	show_screen("lobby")
+	_wire_clicks(self)
+	Sfx.start_lobby_music()
+
+# Every lobby button gets a UI-bus click (back/confirm variants by label);
+# buttons with their own feedback sound opt out via meta "no_click".
+func _wire_clicks(root: Node) -> void:
+	for node in root.find_children("*", "Button", true, false):
+		var b := node as Button
+		if b.has_meta("click_wired"):
+			continue
+		b.set_meta("click_wired", true)
+		var label := b.text
+		b.pressed.connect(func():
+			if b.has_meta("no_click"):
+				return
+			if label.contains("BACK"):
+				Sfx.play_ui("ui_back", -11.0)
+			elif label.contains("START"):
+				Sfx.play_ui("ui_confirm", -8.0)
+			else:
+				Sfx.play_ui("ui_click", -13.0))
 
 func _new_screen(sname: String) -> Control:
 	var c := Control.new()
@@ -171,6 +195,10 @@ func _build_lobby() -> void:
 	# full-screen 3D scene: soldier centre holding gun, depot backdrop.
 	# Added first so every UI control sits above it; drag rotates soldier.
 	_preview = _make_preview(s, 0.5, 0.5, 1280, 720, true)
+	var season := _mk_label(s, "SEASON 1  ·  DEPOT YARD", 15, ACCENT)
+	_place(season, 0.5, 0.098, 340, 30)
+	season.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	season.add_theme_stylebox_override("normal", UiKit.style(Color(0.05, 0.07, 0.10, 0.65), 15, Color(1, 1, 1, 0.18), 1))
 	# top/bottom scrims for readability (PUBG-style)
 	for spec in [[0.0, 0.14], [0.86, 1.0]]:
 		var scrim := ColorRect.new()
@@ -229,10 +257,25 @@ func _build_lobby() -> void:
 	_place(settings_b, 0.962, 0.062, 56, 56)
 	UiKit.style_hud_button(settings_b, 56)
 	s.add_child(settings_b)
-	settings_b.pressed.connect(func(): GS.play_ui_click(); show_screen("settings"))
+	settings_b.pressed.connect(func(): show_screen("settings"))
 	var account_b := _mk_button(s, "ACCOUNT", 15, Color(0.05, 0.07, 0.10, 0.72))
 	_place(account_b, 0.905, 0.145, 150, 42)
 	account_b.pressed.connect(func(): show_screen("login"))
+	_daily_btn = _mk_button(s, "", 15, Color(0.35, 0.24, 0.08, 0.92))
+	_place(_daily_btn, 0.888, 0.685, 170, 44)
+	_daily_btn.set_meta("no_click", true)
+	_daily_btn.pressed.connect(func():
+		var today := Time.get_date_string_from_system()
+		if String(GS.profile.get("daily_claim", "")) == today:
+			Sfx.play_ui("ui_error", -11.0)
+			UiKit.toast(self, "Daily reward mil chuka — kal phir aana.")
+		else:
+			GS.profile["daily_claim"] = today
+			GS.profile["coins"] = int(GS.profile["coins"]) + 500
+			GS.save()
+			Sfx.play_ui("ui_buy", -8.0)
+			UiKit.toast(self, "Daily reward: +500 coins ✓")
+			_refresh_lobby_header())
 
 	# ---- left column: big START, mode/map selector, camera, rooms
 	var start := _mk_button(s, "▶  START", 44, ACCENT)
@@ -244,10 +287,16 @@ func _build_lobby() -> void:
 			sb.border_color = Color(1, 1, 1, 0.55)
 			sb.set_border_width_all(2)
 	start.add_theme_color_override("font_color", Color.WHITE)
+	start.pivot_offset = Vector2(168, 48)
+	var pulse := create_tween().set_loops()
+	pulse.tween_property(start, "scale", Vector2(1.035, 1.035), 0.85).set_trans(Tween.TRANS_SINE)
+	pulse.tween_property(start, "scale", Vector2.ONE, 0.85).set_trans(Tween.TRANS_SINE)
 	start.pressed.connect(func(): _on_start())
 	var mode_card := _mk_button(s, "", 20, Color(0.05, 0.07, 0.10, 0.78))
 	_place(mode_card, 0.145, 0.485, 336, 104)
+	mode_card.set_meta("no_click", true)
 	mode_card.pressed.connect(func():
+		Sfx.play_ui("ui_tab", -11.0)
 		_mode_idx = (_mode_idx + 1) % MODES.size()
 		_refresh_mode_card())
 	_mode_map = _mk_label(mode_card, "DEPOT YARD", 26, Color.WHITE)
@@ -280,7 +329,9 @@ func _build_lobby() -> void:
 	swap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fpp_chip = _mk_button(s, "", 18, Color(0.05, 0.07, 0.10, 0.72))
 	_place(_fpp_chip, 0.145, 0.588, 336, 50)
+	_fpp_chip.set_meta("no_click", true)
 	_fpp_chip.pressed.connect(func():
+		Sfx.play_ui("ui_tab", -11.0)
 		GS.settings["fpp"] = not bool(GS.settings.get("fpp", false))
 		GS.save()
 		_sync_check("fpp")
@@ -310,17 +361,24 @@ func _build_lobby() -> void:
 	_mk_button(fv, "+  INVITE / ADD", 17, ACCENT).pressed.connect(func(): show_screen("friends"))
 	var emote_b := _mk_button(s, "▶ EMOTE", 17, Color(0.05, 0.07, 0.10, 0.72))
 	_place(emote_b, 0.888, 0.60, 170, 50)
+	emote_b.set_meta("no_click", true)
 	emote_b.pressed.connect(func():
+		Sfx.play_ui("ui_equip", -11.0)
 		var item := InventoryData.get_item(GS.inventory_equipped("emote"))
 		_preview.play_emote(String(item.get("style", "wave"))))
 
 	# ---- character nameplate + outfit swatches (centre, above bottom nav)
 	_name_plate = _mk_label(s, "", 25, Color.WHITE)
-	_place(_name_plate, 0.545, 0.832, 420, 38)
+	_place(_name_plate, 0.545, 0.795, 420, 38)
 	_name_plate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_name_plate.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
 	_name_plate.add_theme_constant_override("shadow_offset_x", 1)
 	_name_plate.add_theme_constant_override("shadow_offset_y", 2)
+	_rank_label = _mk_label(s, "", 15, Color(1, 1, 1, 0.75))
+	_place(_rank_label, 0.545, 0.830, 460, 24)
+	_rank_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rank_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	_rank_label.add_theme_constant_override("shadow_offset_y", 1)
 	_swatch_row = HBoxContainer.new()
 	_swatch_row.add_theme_constant_override("separation", 8)
 	_swatch_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -389,9 +447,7 @@ func _nav_item(nav: HBoxContainer, icon: String, text: String, target: String, a
 	if active:
 		ic.modulate = Color(1.0, 0.72, 0.40)
 	b.add_child(ic)
-	b.pressed.connect(func():
-		GS.play_ui_click()
-		show_screen(target))
+	b.pressed.connect(func(): show_screen(target))
 
 func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float, backdrop := false) -> Node3D:
 	var container := SubViewportContainer.new()
@@ -409,9 +465,9 @@ func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float, ba
 		cam.position = Vector3(-0.38, 1.40, 3.95)
 		cam.fov = 42.0
 	else:
-		cam.position = Vector3(0.35, 1.45, 2.75)
-	cam.look_at(Vector3(0.05, 0.92, 0))
+		cam.position = Vector3(0.15, 1.35, 2.45)
 	vp.add_child(cam)
+	cam.look_at(Vector3(0.05, 0.92, 0))
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-40, -30, 0)
 	light.light_energy = 1.55
@@ -477,13 +533,65 @@ func _build_lobby_backdrop(vp: SubViewport) -> void:
 			["prop_sandbag_wall", Vector3(5.6, 0, -5.2), 0.25],
 			["prop_concrete_barrier", Vector3(-5.8, 0, -5.0), -0.2],
 			["prop_forklift", Vector3(8.6, 0, -6.4), -0.7],
-			["prop_tyre", Vector3(2.5, 0, -2.2), 0.0]]:
+			["prop_tyre", Vector3(2.5, 0, -2.2), 0.0],
+			["prop_ammo_box", Vector3(2.15, 0, -1.55), 0.5],
+			["prop_jerrycan_green", Vector3(-2.65, 0, -1.8), -0.4],
+			["prop_traffic_cone", Vector3(4.3, 0, -2.3), 0.0],
+			["prop_traffic_cone", Vector3(-4.2, 0, -2.4), 0.3],
+			["prop_pallet", Vector3(6.4, 0, -3.6), 0.2],
+			["prop_generator", Vector3(-6.8, 0, -4.2), 0.35],
+			["prop_grass_tuft", Vector3(4.6, 0, -0.9), 0.0],
+			["prop_grass_tuft", Vector3(-4.9, 0, -0.7), 1.2]]:
 		var ps = load("res://assets/models_v03/" + spec[0] + ".glb")
 		if ps:
 			var n: Node3D = ps.instantiate()
 			n.position = spec[1]
 			n.rotation.y = spec[2]
 			root.add_child(n)
+	# distant crane silhouette + far container stacks (depth layers)
+	var crane_mat := _pbr_mat("painted_metal", Color(0.16, 0.18, 0.20), Vector3(1, 4, 1))
+	for spec in [[Vector3(-19, 6.5, -30), Vector3(0.5, 13, 0.5)],
+			[Vector3(-14.5, 12.8, -30), Vector3(10, 0.45, 0.45)],
+			[Vector3(-10.5, 10.6, -30), Vector3(0.08, 4.2, 0.08)],
+			[Vector3(-10.5, 8.2, -30), Vector3(2.4, 1.4, 1.4)]]:
+		var part := MeshInstance3D.new()
+		var bx := BoxMesh.new()
+		bx.size = spec[1]
+		part.mesh = bx
+		part.position = spec[0]
+		part.material_override = crane_mat
+		root.add_child(part)
+	_tex_box(root, Vector3(19, 1.3, -26), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.30, 0.36, 0.44), -0.08)
+	_tex_box(root, Vector3(18.6, 3.92, -26.4), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.44, 0.34, 0.24), -0.05)
+	_tex_box(root, Vector3(-20, 1.3, -24), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.34, 0.40, 0.30), 0.12)
+	# painted ring + glossy puddle on the yard floor
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 1.55
+	torus.outer_radius = 1.72
+	ring.mesh = torus
+	ring.position = Vector3(0.1, -0.085, 0)
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.albedo_color = Color(0.98, 0.55, 0.15, 0.85)
+	ring_mat.emission_enabled = true
+	ring_mat.emission = Color(0.98, 0.45, 0.10)
+	ring_mat.emission_energy_multiplier = 0.55
+	ring.material_override = ring_mat
+	root.add_child(ring)
+	var puddle := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 1.5
+	disc.bottom_radius = 1.5
+	disc.height = 0.015
+	puddle.mesh = disc
+	puddle.position = Vector3(3.0, -0.09, 1.1)
+	puddle.scale = Vector3(1.4, 1.0, 0.7)
+	var pud_mat := StandardMaterial3D.new()
+	pud_mat.albedo_color = Color(0.10, 0.14, 0.18)
+	pud_mat.metallic = 0.85
+	pud_mat.roughness = 0.12
+	puddle.material_override = pud_mat
+	root.add_child(puddle)
 	# light poles with warm lamps
 	for x in [-6.5, 6.5]:
 		var pole := MeshInstance3D.new()
@@ -540,6 +648,13 @@ func _refresh_lobby_header() -> void:
 	_coins_label.text = "⬢ " + str(GS.profile["coins"]) + "  +"
 	_gems_label.text = "◆ " + str(GS.profile["gems"]) + "  +"
 	_name_plate.text = String(GS.profile["name"])
+	if _rank_label:
+		var kd := float(GS.profile["kills"]) / maxf(1.0, float(GS.profile["deaths"]))
+		_rank_label.text = "Lv." + str(GS.profile["level"]) + "  ·  TDM 4v4  ·  K/D %.2f" % kd
+	if _daily_btn:
+		var claimed := String(GS.profile.get("daily_claim", "")) == Time.get_date_string_from_system()
+		_daily_btn.text = "DAILY ✓" if claimed else "DAILY  ⬢ 500"
+		_daily_btn.modulate = Color(0.75, 0.75, 0.75) if claimed else Color.WHITE
 	if _friends_strip:
 		for c in _friends_strip.get_children():
 			c.queue_free()
@@ -583,14 +698,16 @@ func _refresh_swatches() -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		_swatch_row.add_child(b)
 		var oname: String = outfit_name
+		b.set_meta("no_click", true)
 		b.pressed.connect(func():
-			GS.play_ui_click()
 			var it := _outfit_item(oname)
 			if not it.is_empty() and GS.inventory_owned().has(String(it["id"])):
+				Sfx.play_ui("ui_equip", -11.0)
 				GS.equip_item(String(it["id"]))
 				_preview.apply_equipment()
 				_refresh_swatches()
 			else:
+				Sfx.play_ui("ui_error", -11.0)
 				UiKit.toast(self, "Ye outfit locked hai — INVENTORY se unlock karo."))
 
 func _outfit_item(outfit_name: String) -> Dictionary:
@@ -641,6 +758,7 @@ func _start_with_loading(mode: String, target: int) -> void:
 	if _starting:
 		return
 	_starting = true
+	Sfx.stop_lobby_music()
 	GS.match_target_score = target
 	_loading.visible = true
 	_loading_bar.value = 0
@@ -650,9 +768,12 @@ func _start_with_loading(mode: String, target: int) -> void:
 	var tw := create_tween()
 	for i in range(stages.size()):
 		var stage: String = stages[i]
-		tw.tween_callback(func(): _loading_status.text = stage)
+		tw.tween_callback(func():
+			_loading_status.text = stage
+			Sfx.play_ui("countdown_tick", -11.0))
 		tw.tween_property(_loading_bar, "value", float(i + 1) * 25.0, 0.38)
 	tw.tween_callback(func():
+		Sfx.play_ui("countdown_go", -8.0)
 		_starting = false
 		main_ref.start_match(mode))
 
@@ -900,7 +1021,20 @@ func _build_settings() -> void:
 	_add_slider(audio, "SFX volume (gunshots)", "sfx_volume", 0.0, 1.0, func(_v): GS.apply_audio())
 	_add_slider(audio, "Music volume", "music_volume", 0.0, 1.0, func(_v): GS.apply_audio())
 	_add_slider(audio, "UI volume (button clicks)", "ui_volume", 0.0, 1.0, func(_v): GS.apply_audio())
-	_mk_button(audio, "TEST CLICK SOUND", 19).pressed.connect(func(): GS.play_ui_click())
+	var test_row := HBoxContainer.new()
+	test_row.add_theme_constant_override("separation", 10)
+	audio.add_child(test_row)
+	_mk_button(test_row, "TEST CLICK", 18).pressed.connect(func(): Sfx.play_ui("ui_click", -8.0))
+	var gun_test := _mk_button(test_row, "TEST GUNSHOT", 18)
+	gun_test.set_meta("no_click", true)
+	gun_test.pressed.connect(func(): Sfx.play("shot_ar", -7.0))
+	var music_test := _mk_button(test_row, "LOBBY MUSIC ON/OFF", 18)
+	music_test.set_meta("no_click", true)
+	music_test.pressed.connect(func():
+		if Sfx.lobby_music_playing():
+			Sfx.stop_lobby_music()
+		else:
+			Sfx.start_lobby_music())
 
 	# --- Crosshair ---
 	var cross: VBoxContainer = pages["Crosshair"]
@@ -954,6 +1088,7 @@ func _add_check(parent: VBoxContainer, title: String, key: String, on_change := 
 	cb.button_pressed = bool(GS.settings[key]) if key != "" else initial
 	cb.add_theme_font_size_override("font_size", 20)
 	cb.toggled.connect(func(on):
+		Sfx.play_ui("ui_tab", -13.0)
 		if key != "":
 			GS.settings[key] = on
 		if on_change.is_valid():
@@ -986,6 +1121,7 @@ func _add_option(parent: VBoxContainer, title: String, key: String, options: Arr
 	ob.add_theme_font_size_override("font_size", 20)
 	ob.custom_minimum_size.x = 240
 	ob.item_selected.connect(func(i):
+		Sfx.play_ui("ui_tab", -13.0)
 		GS.settings[key] = options[i]
 		if on_change.is_valid():
 			on_change.call(options[i])
@@ -1005,6 +1141,7 @@ func _add_slider(vb: VBoxContainer, title: String, key: String, mn: float, mx: f
 	slider.custom_minimum_size = Vector2(320, 36)
 	row.add_child(slider)
 	var val := _mk_label(row, "%.2f" % slider.value, 19)
+	slider.drag_ended.connect(func(_changed): Sfx.play_ui("ui_tab", -15.0))
 	slider.value_changed.connect(func(v):
 		GS.settings[key] = v
 		val.text = "%.2f" % v
@@ -1024,18 +1161,22 @@ func _build_friends() -> void:
 	edit.custom_minimum_size.x = 420
 	row.add_child(edit)
 	var add := _mk_button(row, "ADD FRIEND", 20, ACCENT)
+	add.set_meta("no_click", true)
 	add.pressed.connect(func():
 		if GS.add_friend(edit.text):
+			Sfx.play_ui("ui_confirm", -10.0)
 			edit.text = ""
 			_refresh_friends()
 			UiKit.toast(self, "Friend add ho gaya.")
 		else:
+			Sfx.play_ui("ui_error", -11.0)
 			UiKit.toast(self, "Naam khali hai ya pehle se list mein hai."))
 	_mk_label(vb, "Online presence jald aa raha hai — abhi dost LAN room mein milte hain.", 15, Color(1, 1, 1, 0.55))
 
 func _refresh_friends() -> void:
 	if _friends_rows == null:
 		return
+	_wire_clicks(self)
 	for c in _friends_rows.get_children():
 		c.queue_free()
 	if GS.friends.is_empty():
@@ -1055,7 +1196,9 @@ func _refresh_friends() -> void:
 		status.custom_minimum_size.x = 260
 		var remove := _mk_button(row, "✕ REMOVE", 16, Color(0.45, 0.16, 0.14, 0.95))
 		var n := fname
+		remove.set_meta("no_click", true)
 		remove.pressed.connect(func():
+			Sfx.play_ui("ui_back", -11.0)
 			GS.remove_friend(n)
 			_refresh_friends()
 			UiKit.toast(self, n + " friends se hata diya."))
@@ -1076,7 +1219,10 @@ func _build_armory() -> void:
 			Color(0.35, 0.24, 0.08, 0.95) if id == "buzzsaw" else PANEL)
 		b.custom_minimum_size = Vector2(300, 52)
 		var wid: String = id
-		b.pressed.connect(func(): _select_armory(wid))
+		b.set_meta("no_click", true)
+		b.pressed.connect(func():
+			Sfx.play("weapon_switch", -13.0, randf_range(0.96, 1.05))
+			_select_armory(wid))
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 8)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1094,8 +1240,8 @@ func _build_armory() -> void:
 	container.add_child(vp)
 	var cam := Camera3D.new()
 	cam.position = Vector3(0, 0.25, 2.2)
-	cam.look_at(Vector3.ZERO)
 	vp.add_child(cam)
+	cam.look_at(Vector3.ZERO)
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-40, -30, 0)
 	light.light_energy = 2.4
@@ -1238,6 +1384,9 @@ func _build_inventory() -> void:
 	left.add_child(preview_holder)
 	_inv_preview = _make_preview(preview_holder, 0.5, 0.5, 320, 430)
 	_mk_label(left, "Drag karke character ghumao", 14, Color(1, 1, 1, 0.55)).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_inv_loadout = _mk_label(left, "", 15, Color(1, 1, 1, 0.8))
+	_inv_loadout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_inv_loadout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# right: category tabs + grid + detail
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 10)
@@ -1251,7 +1400,9 @@ func _build_inventory() -> void:
 		b.custom_minimum_size = Vector2(148, 46)
 		_inv_tabs[String(cat["id"])] = b
 		var cid: String = cat["id"]
+		b.set_meta("no_click", true)
 		b.pressed.connect(func():
+			Sfx.play_ui("ui_tab", -11.0)
 			_inv_category = cid
 			_inv_selected = GS.inventory_equipped(cid)
 			_refresh_inventory())
@@ -1287,27 +1438,81 @@ func _refresh_inventory() -> void:
 		var rarity_col := InventoryData.rarity_color(String(item["rarity"]))
 		var status := "EQUIPPED ✓" if is_equipped else ("OWNED" if is_owned else "LOCKED  ⬢ " + str(item["price"]))
 		var card := Button.new()
-		card.custom_minimum_size = Vector2(248, 104)
-		card.text = "%s\n%s\n%s" % [String(item["name"]), InventoryData.rarity_label(String(item["rarity"])), status]
-		card.add_theme_font_size_override("font_size", 18)
-		var item_col: Color = item.get("color", Color.GRAY)
-		var bg := Color(item_col.r * 0.35, item_col.g * 0.35, item_col.b * 0.35, 0.95)
-		if not is_owned:
-			bg = bg.darkened(0.45)
-		var border_w := 4 if iid == _inv_selected else 2
-		card.add_theme_stylebox_override("normal", UiKit.style(bg, 12, rarity_col, border_w))
-		card.add_theme_stylebox_override("hover", UiKit.style(bg.lightened(0.15), 12, rarity_col, border_w))
-		card.add_theme_stylebox_override("pressed", UiKit.style(bg.lightened(0.3), 12, Color.WHITE, 4))
+		card.custom_minimum_size = Vector2(248, 122)
+		card.text = "\n\n%s\n%s %s\n%s" % [String(item["name"]),
+			InventoryData.rarity_label(String(item["rarity"])),
+			InventoryData.rarity_stars(String(item["rarity"])), status]
+		card.add_theme_font_size_override("font_size", 17)
+		card.add_theme_color_override("font_color",
+			Color.WHITE if is_owned else Color(1, 1, 1, 0.55))
+		var disp := InventoryData.display_color(item)
+		var bg := Color(disp.r * 0.16, disp.g * 0.16, disp.b * 0.16, 0.97)
+		var border_w := 4 if iid == _inv_selected else (3 if String(item["rarity"]) in ["shahi", "legend"] else 2)
+		var border_col := Color.WHITE if iid == _inv_selected else rarity_col
+		card.add_theme_stylebox_override("normal", UiKit.style(bg, 12, border_col, border_w))
+		card.add_theme_stylebox_override("hover", UiKit.style(bg.lightened(0.18), 12, border_col, border_w))
+		card.add_theme_stylebox_override("pressed", UiKit.style(bg.lightened(0.32), 12, Color.WHITE, 4))
 		card.focus_mode = Control.FOCUS_NONE
 		_inv_grid.add_child(card)
+		# preview band in the item's display colour + glyph + rarity stripe
+		var band := ColorRect.new()
+		band.color = disp.darkened(0.15 if is_owned else 0.55)
+		band.anchor_right = 1.0
+		band.offset_left = 3
+		band.offset_top = 3
+		band.offset_right = -3
+		band.offset_bottom = 42
+		band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(band)
+		var glyph := _mk_label(card, String(item.get("icon", "◆")), 26,
+			Color(1, 1, 1, 0.95) if is_owned else Color(1, 1, 1, 0.45))
+		glyph.anchor_right = 1.0
+		glyph.offset_top = 4
+		glyph.offset_bottom = 42
+		glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if is_equipped:
+			var badge := _mk_label(card, "✓", 22, Color(0.45, 0.95, 0.55))
+			badge.anchor_left = 1.0
+			badge.anchor_right = 1.0
+			badge.offset_left = -34
+			badge.offset_right = -8
+			badge.offset_top = 4
+			badge.offset_bottom = 34
+			badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var stripe := ColorRect.new()
+		stripe.color = rarity_col
+		stripe.anchor_top = 1.0
+		stripe.anchor_right = 1.0
+		stripe.anchor_bottom = 1.0
+		stripe.offset_left = 3
+		stripe.offset_top = -9
+		stripe.offset_right = -3
+		stripe.offset_bottom = -3
+		stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(stripe)
 		var id_copy := iid
+		card.set_meta("no_click", true)
 		card.pressed.connect(func():
-			GS.play_ui_click()
+			Sfx.play_ui("ui_tab", -12.0)
 			_inv_selected = id_copy
 			_refresh_inventory()
 			if _inv_category == "emote":
 				_inv_preview.play_emote(String(InventoryData.get_item(id_copy).get("style", "wave"))))
+	_wire_clicks(self)
+	_refresh_loadout_label()
 	_refresh_inv_detail()
+
+func _refresh_loadout_label() -> void:
+	if _inv_loadout == null:
+		return
+	var parts: Array = []
+	for cat in ["outfit", "helmet", "backpack", "gun_skin"]:
+		var it := InventoryData.get_item(GS.inventory_equipped(cat))
+		if not it.is_empty():
+			parts.append(String(it["name"]))
+	_inv_loadout.text = "  ·  ".join(parts)
 
 func _refresh_inv_detail() -> void:
 	for c in _inv_detail.get_children():
@@ -1321,12 +1526,19 @@ func _refresh_inv_detail() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	_inv_detail.add_child(row)
-	var info := _mk_label(row, "%s  ·  %s" % [String(item["name"]),
-		InventoryData.rarity_label(String(item["rarity"]))], 22,
+	var info_box := VBoxContainer.new()
+	info_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(info_box)
+	var info := _mk_label(info_box, "%s  ·  %s %s" % [String(item["name"]),
+		InventoryData.rarity_label(String(item["rarity"])),
+		InventoryData.rarity_stars(String(item["rarity"]))], 22,
 		InventoryData.rarity_color(String(item["rarity"])))
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mk_label(info_box, String(item.get("desc", "")), 15, Color(1, 1, 1, 0.6))
 	if equipped:
-		_mk_button(row, "UNEQUIP", 19, Color(0.45, 0.16, 0.14, 0.95)).pressed.connect(func():
+		var unequip_b := _mk_button(row, "UNEQUIP", 19, Color(0.45, 0.16, 0.14, 0.95))
+		unequip_b.set_meta("no_click", true)
+		unequip_b.pressed.connect(func():
+			Sfx.play_ui("ui_back", -10.0)
 			GS.unequip_category(_inv_category)
 			_inv_preview.apply_equipment()
 			if _preview:
@@ -1334,7 +1546,10 @@ func _refresh_inv_detail() -> void:
 			_refresh_inventory()
 			UiKit.toast(self, String(item["name"]) + " unequip ho gaya."))
 	elif owned:
-		_mk_button(row, "EQUIP", 20, ACCENT).pressed.connect(func():
+		var equip_b := _mk_button(row, "EQUIP", 20, ACCENT)
+		equip_b.set_meta("no_click", true)
+		equip_b.pressed.connect(func():
+			Sfx.play_ui("ui_equip", -9.0)
 			GS.equip_item(iid)
 			_inv_preview.apply_equipment()
 			if _preview:
@@ -1346,10 +1561,12 @@ func _refresh_inv_detail() -> void:
 			UiKit.toast(self, String(item["name"]) + " equip ho gaya ✓"))
 	else:
 		var buy := _mk_button(row, "BUY  ⬢ " + str(item["price"]), 20, ACCENT)
+		buy.set_meta("no_click", true)
 		buy.disabled = int(GS.profile["coins"]) < int(item["price"])
 		buy.pressed.connect(func():
 			var err := GS.buy_item(iid)
 			if err == "":
+				Sfx.play_ui("ui_buy", -8.0)
 				GS.equip_item(iid)
 				_inv_preview.apply_equipment()
 				if _preview:
@@ -1358,6 +1575,7 @@ func _refresh_inv_detail() -> void:
 				_refresh_lobby_header()
 				UiKit.toast(self, String(item["name"]) + " khareed liya aur equip kar diya ✓")
 			else:
+				Sfx.play_ui("ui_error", -10.0)
 				UiKit.toast(self, err))
 
 # --------------------------------------------------------------- offline ----
@@ -1491,3 +1709,4 @@ func _process(delta: float) -> void:
 				var b := _mk_button(_room_list, String(info["name"]) + "  ·  " + str(info["players"]) + " players  ·  " + ip, 19)
 				var room_ip: String = ip
 				b.pressed.connect(func(): _join(room_ip))
+			_wire_clicks(self)

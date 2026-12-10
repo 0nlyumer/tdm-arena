@@ -76,6 +76,11 @@ var _ik_target: Node3D
 var _ik_amount := 0.0
 var _fore_dist := 0.25
 var _throw_until := 0.0
+var _hit_until := 0.0
+var _land_until := 0.0
+var _loco := "idle"  # hysteresis state: idle|walk|run|sprint (no clip flicker)
+var _speed_scale_smooth := 1.0
+var _life_rig: Node = null  # CharacterLook.LifeRig (idle life + cloth sway)
 var _grenade_held := false
 var _crawl_accum := 0.0
 
@@ -131,7 +136,17 @@ func setup(p_team: int, p_name: String, p_mode: String, p_peer: int, p_match: No
 
 func _ready() -> void:
     collision_layer = 2
-    collision_mask = 1 | 2
+    collision_mask = 1 | 2  # world (1) + other players (2): bodies are solid
+    # Collision solidity (v0.5.0): tight margin so walls stop the capsule
+    # before the model visibly sinks in, generous snap so sprinting down
+    # crate/container steps stays grounded instead of launching/floating,
+    # enough slides to glide along corners instead of sticking in them.
+    safe_margin = 0.04
+    floor_snap_length = 0.35
+    floor_max_angle = deg_to_rad(50.0)
+    floor_block_on_wall = true
+    slide_on_ceiling = true
+    max_slides = 6
     _capsule = CapsuleShape3D.new()
     _capsule.radius = 0.35
     _capsule.height = 1.8
@@ -263,7 +278,9 @@ func _prepare_model(inst: Node3D) -> void:
             "HitReact": "hit", "CrouchIdle": "ready_crouch_idle",
             "CrouchWalk": "ready_crouch_walk", "CrouchAimIdle": "aim_crouch_idle",
             "CrouchAimWalk": "aim_crouch_walk", "ProneIdle": "prone_idle",
-            "ProneCrawl": "prone_crawl", "Reload": "reload", "Throw": "throw"}
+            "ProneCrawl": "prone_crawl", "Reload": "reload", "Throw": "throw",
+            "Sprint": "ready_sprint", "AimSprint": "aim_sprint",
+            "Land": "jump_land"}
         for k in alias:
             if _anim.has_animation(alias[k]):
                 _clips[k] = alias[k]
@@ -274,6 +291,7 @@ func _prepare_model(inst: Node3D) -> void:
     _flash_mats.clear()
     for m in CharacterLook.apply(inst, variant, accent):
         _flash_mats.append(m)
+    _life_rig = inst.get_meta("life_rig", null)
     var stack: Array = [inst]
     while not stack.is_empty():
         var n: Node = stack.pop_back()
@@ -382,6 +400,19 @@ func head_height() -> float:
     if stance == "prone": return 0.45
     return 1.42
 
+## Top of the collision capsule for the current stance (hit-zone math).
+func stance_top() -> float:
+    if stance == "crouch": return 1.15
+    if stance == "prone": return 0.70
+    return 1.80
+
+## World position of the gun muzzle (tracer origin, so tracers leave the
+## barrel and land on the crosshair hit point).
+func muzzle_global() -> Vector3:
+    if _muzzle and is_inside_tree():
+        return _muzzle.global_position
+    return global_position + Vector3(0, 1.38, 0)
+
 func is_invincible() -> bool:
     return Time.get_ticks_msec() / 1000.0 < invincible_until
 
@@ -395,6 +426,7 @@ func add_shake(amount: float) -> void:
 func on_damaged(attacker: Player, headshot: bool) -> void:
     _flash_until = Time.get_ticks_msec() / 1000.0 + 0.09
     _flinch = 1.0
+    _hit_until = Time.get_ticks_msec() / 1000.0 + 0.30
     if match_ref and attacker == match_ref.local_player:
         _spotted_until = Time.get_ticks_msec() / 1000.0 + 2.5
     if mode == "bot" and alive and randf() < 0.45:
@@ -426,6 +458,9 @@ func on_respawn() -> void:
     _bot_cover_until = 0.0
     _equip_t = 0.30
     _throw_until = 0.0
+    _hit_until = 0.0
+    _land_until = 0.0
+    _loco = "idle"
     _ik_amount = 0.0
     if _ik:
         _ik.interpolation = 0.0
@@ -609,62 +644,120 @@ func _animate(delta: float, speed: float) -> void:
     var firing := now - _last_shot_at < 0.20
     var reloading := is_reloading()
     var throwing := now < _throw_until
+    # locomotion hysteresis: walk/run/sprint thresholds differ entering vs
+    # leaving, so speed hovering at a boundary never flickers clips
+    if speed > 5.55 or (sprinting and speed > 5.0):
+        _loco = "sprint"
+    elif _loco == "sprint" and speed > 4.9:
+        pass
+    elif speed > 3.35:
+        _loco = "run"
+    elif _loco in ["run", "sprint"] and speed > 2.85:
+        _loco = "run"
+    elif speed > 0.55:
+        _loco = "walk"
+    elif _loco == "walk" and speed > 0.38:
+        pass
+    else:
+        _loco = "idle"
     if not alive:
         _play_clip("Death", 0.08)
     elif throwing:
         _play_clip("Throw", 0.06)
     elif reloading and stance == "stand":
-        _play_clip("Reload", 0.08)
+        _play_clip("Reload", 0.10)
     elif mode != "remote" and not is_on_floor():
-        _play_clip("Jump" if velocity.y > 1.0 else "Jump_Idle", 0.10)
+        # jump_loop is not in the clip set: rise on jump_start, then blend
+        # into the landing crouch early so the fall never freezes a frame
+        if velocity.y > 0.8:
+            _play_clip("Jump", 0.10)
+        else:
+            _play_clip("Land", 0.16)
+    elif now < _land_until and stance == "stand" and speed < 3.6:
+        _play_clip("Land", 0.07)
     elif stance == "prone":
-        _play_clip("ProneCrawl" if speed > 0.35 else "ProneIdle", 0.12)
+        _play_clip("ProneCrawl" if speed > 0.35 else "ProneIdle", 0.20)
     elif stance == "crouch":
         if speed > 0.6:
-            _play_clip("CrouchAimWalk" if (ads or firing) else "CrouchWalk", 0.12)
+            _play_clip("CrouchAimWalk" if (ads or firing) else "CrouchWalk", 0.16)
         else:
-            _play_clip("CrouchAimIdle" if (ads or firing) else "CrouchIdle", 0.12)
-    elif firing or ads:
-        if speed > 3.4:
-            _play_clip("Run_Shoot")
-        elif speed > 0.6:
-            _play_clip("Walk_Shoot")
-        else:
-            _play_clip("Idle_Shoot")
-    elif speed > 3.4:
-        _play_clip("Run_Gun")
-    elif speed > 0.6:
-        _play_clip("Walk")
-    elif _flinch > 0.55:
+            _play_clip("CrouchAimIdle" if (ads or firing) else "CrouchIdle", 0.20)
+    elif now < _hit_until and speed < 3.4:
         _play_clip("HitReact", 0.05)
+    elif firing or ads:
+        if _loco == "sprint":
+            _play_clip("AimSprint", 0.14)
+        elif _loco == "run":
+            _play_clip("Run_Shoot", 0.16)
+        elif _loco == "walk":
+            _play_clip("Walk_Shoot", 0.16)
+        else:
+            _play_clip("Idle_Shoot", 0.14)
+    elif _loco == "sprint":
+        _play_clip("Sprint", 0.15)
+    elif _loco == "run":
+        _play_clip("Run_Gun", 0.17)
+    elif _loco == "walk":
+        _play_clip("Walk", 0.16)
     else:
-        _play_clip("Idle")
+        _play_clip("Idle", 0.20)
     if _anim:
         # speed_scale keyed on the REAL clip names (aliases never match here)
         var clip := _anim.current_animation
-        if clip in ["ready_run", "aim_run", "ready_sprint", "aim_sprint"]:
-            _anim.speed_scale = clampf(speed / 5.2, 0.75, 1.45)
+        var want_scale := 1.0
+        if clip in ["ready_sprint", "aim_sprint"]:
+            want_scale = clampf(speed / 4.1, 0.80, 1.68)
+        elif clip in ["ready_run", "aim_run"]:
+            want_scale = clampf(speed / 3.35, 0.72, 1.58)
         elif clip in ["ready_walk", "aim_walk"]:
-            _anim.speed_scale = clampf(speed / 2.6, 0.6, 1.5)
+            want_scale = clampf(speed / 1.75, 0.62, 1.62)
         elif clip in ["ready_crouch_walk", "aim_crouch_walk"]:
-            _anim.speed_scale = clampf(speed / 1.7, 0.6, 1.4)
+            want_scale = clampf(speed / 1.45, 0.62, 1.55)
         elif clip == "prone_crawl":
-            _anim.speed_scale = clampf(speed / 1.0, 0.6, 1.4)
+            want_scale = clampf(speed / 0.95, 0.60, 1.45)
         elif clip == "reload":
             var total := maxf(0.2, _reload_until - _reload_started)
-            _anim.speed_scale = clampf(1.4 / total, 0.45, 1.6)
+            want_scale = clampf(1.55 / total, 0.45, 1.7)
+        elif clip == "throw":
+            want_scale = 1.9  # 1.33s clip inside the 0.55s throw window
+        elif clip == "jump_start":
+            want_scale = 1.35
+        elif clip == "jump_land":
+            want_scale = 1.55 if now < _land_until else 0.55
+        elif clip == "hit":
+            want_scale = 1.25
         elif clip == "aim_idle" and ads and not firing:
-            _anim.speed_scale = 0.25  # held aim pose, gentle sway
-        else:
-            _anim.speed_scale = 1.0
+            want_scale = 0.45  # held aim pose, gentle sway (was near-frozen)
+        _speed_scale_smooth = lerpf(_speed_scale_smooth, want_scale, delta * 7.0)
+        _anim.speed_scale = _speed_scale_smooth
+    # idle life + cloth sway state (breathing/head/blink/springs in LifeRig)
+    if _life_rig and is_instance_valid(_life_rig):
+        _life_rig.set_state(speed, stance, alive, ads or firing)
     # stance is in the clips now (crouch/prone mocap) - no squash/tilt hacks;
     # only peek lean + flinch stay procedural
     _peek_smooth = lerpf(_peek_smooth, peek, delta * 10.0)
     _model.scale.y = lerpf(_model.scale.y, 1.0, delta * 10.0)
     _model.rotation.x = lerpf(_model.rotation.x, -_flinch * 0.08, delta * 8.0)
-    _model.position.y = lerpf(_model.position.y, 0.0, delta * 8.0)
+    # ground alignment: prone clip root sits ~0.22m high (body floated),
+    # crouch clip sinks slightly; ease the model to the floor per stance
+    var ground_y := 0.0
+    if stance == "prone":
+        ground_y = -0.20
+    elif stance == "crouch":
+        ground_y = 0.02
+    if not alive:
+        ground_y = 0.0
+    _model.position.y = lerpf(_model.position.y, ground_y, delta * 7.0)
     var lean := -_peek_smooth * (0.08 if stance == "prone" else 0.20)
+    # movement lean (PUBG feel): roll into strafes, pitch into sprint
+    var local_vel := Vector3(velocity.x, 0, velocity.z).rotated(Vector3.UP, -yaw)
+    if alive and stance == "stand":
+        lean += clampf(local_vel.x * 0.016, -0.09, 0.09)
     _model.rotation.z = lerpf(_model.rotation.z, lean, delta * 8.0)
+    if alive and stance == "stand" and is_on_floor():
+        var pitch_lean := clampf(-local_vel.z * 0.011, -0.02, 0.075)
+        _model.rotation.x = lerpf(_model.rotation.x,
+            -_flinch * 0.08 - pitch_lean, delta * 6.0)
     var data := Weapons.get_data(weapon_id)
     var ads_rate := 1.0 / maxf(0.05, float(data["ads_time"]))
     _ads_blend = move_toward(_ads_blend, 1.0 if ads else 0.0, delta * ads_rate)
@@ -875,6 +968,7 @@ func _human_move(delta: float) -> void:
             var fall := -_prev_vy
             if fall > 3.0:
                 _land_dip = clampf((fall - 3.0) * 0.035, 0.04, 0.22)
+                _land_until = Time.get_ticks_msec() / 1000.0 + 0.34
                 Sfx.play("land", -10.0)
                 add_shake(clampf(fall / 40.0, 0.0, 0.25))
         velocity.y = -0.5
@@ -888,17 +982,88 @@ func _human_move(delta: float) -> void:
         try_shoot()
     _trigger_was_down = firing
 
+var _capsule_stance := "stand"
+
+func _stance_height(s: String) -> float:
+    match s:
+        "crouch": return 1.15
+        "prone": return 0.70  # == 2*radius, the smallest valid capsule
+        _: return 1.80
+
+## True if a capsule of `height` fits here without entering world geometry.
+## Growing the capsule blindly (prone->stand under a crate/shelf/roof edge)
+## used to embed the player inside the prop and stick/clip them out.
+func _headroom_clear(height: float) -> bool:
+    if not is_inside_tree():
+        return true
+    var shape := CapsuleShape3D.new()
+    shape.radius = 0.33
+    shape.height = height
+    var query := PhysicsShapeQueryParameters3D.new()
+    query.shape = shape
+    # bottom lifted 6 cm so the floor we stand on does not count as a blocker
+    query.transform = Transform3D(Basis.IDENTITY,
+        global_position + Vector3(0, 0.06 + height / 2.0, 0))
+    query.collision_mask = 1
+    query.exclude = [get_rid()]
+    return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
 func _apply_stance() -> void:
-    match stance:
-        "stand":
-            _capsule.height = 1.8
-            _col_shape.position.y = 0.9
-        "crouch":
-            _capsule.height = 1.15
-            _col_shape.position.y = 0.58
-        "prone":
-            _capsule.height = 0.65
-            _col_shape.position.y = 0.33
+    var want_h := _stance_height(stance)
+    if want_h > _stance_height(_capsule_stance) + 0.01 and alive \
+            and not _headroom_clear(want_h):
+        stance = _capsule_stance  # not enough headroom: stay down
+        want_h = _stance_height(stance)
+    _capsule_stance = stance
+    _capsule.height = want_h
+    _col_shape.position.y = want_h / 2.0
+
+# ---------------- player-player separation (no mixing/overlap) ----------------
+const BODY_RADIUS := 0.35
+const MIN_BODY_DIST := 0.72  # 2*radius + 2 cm breathing room
+
+## Push a body by `motion` only as far as world geometry allows, so
+## separation can never shove anyone into/through a wall.
+func apply_separation(motion: Vector3) -> void:
+    if motion.length() < 0.0005 or not alive:
+        return
+    var step := motion
+    for i in range(4):
+        # recovery_as_collision=false: a body already penetrating another
+        # must be allowed to move OUT of the overlap
+        if not test_move(global_transform, step, null, safe_margin, false):
+            global_position += step
+            return
+        step *= 0.5
+
+## Soft-push two overlapping bodies apart (called pairwise by Match every
+## physics frame; CharacterBody-vs-CharacterBody alone lets sprinting or
+## freshly spawned players interpenetrate). Remote puppets are never moved
+## locally (their owner syncs position) - the local body takes the full push.
+static func separate_pair(a: Player, b: Player) -> void:
+    if not a.alive or not b.alive:
+        return
+    var delta := b.global_position - a.global_position
+    if absf(delta.y) > 1.2:
+        return  # one is on a crate/container above the other
+    delta.y = 0.0
+    var dist := delta.length()
+    if dist >= MIN_BODY_DIST:
+        return
+    var dir := delta / dist if dist > 0.001 else Vector3.RIGHT
+    var overlap := MIN_BODY_DIST - dist
+    var a_movable := a.mode != "remote"
+    var b_movable := b.mode != "remote"
+    # The other body is excluded from each push's wall test, otherwise
+    # test_move sees the existing overlap and refuses every motion.
+    if a_movable:
+        b.collision_layer = 0
+        a.apply_separation(-dir * overlap * (0.5 if b_movable else 1.0))
+        b.collision_layer = 2
+    if b_movable:
+        a.collision_layer = 0
+        b.apply_separation(dir * overlap * (0.5 if a_movable else 1.0))
+        a.collision_layer = 2
 
 func _grenade_dir() -> Vector3:
     var dir := -global_transform.basis.z
@@ -1135,7 +1300,9 @@ func _bot_move(delta: float) -> void:
         velocity.y = -0.5
     var prev_pos := global_position
     move_and_slide()
-    # stuck? jump; stuck long? sidestep + fresh route
+    # stuck? jump; stuck long? sidestep out + fresh route. NEVER teleport:
+    # the old random +-1.5 m teleport could land a bot inside a wall/crate
+    # or inside another player (visible mixing/clipping glitch).
     if move_dir.length() > 0.1 and is_on_floor():
         var moved := Vector2(global_position.x - prev_pos.x, global_position.z - prev_pos.z).length()
         if moved < speed * delta * 0.25:
@@ -1143,7 +1310,8 @@ func _bot_move(delta: float) -> void:
             _bot_stuck_t += delta
             if _bot_stuck_t > 1.2:
                 _bot_stuck_t = 0.0
-                global_position += Vector3(randf_range(-1.5, 1.5), 0.3, randf_range(-1.5, 1.5))
+                var side := Vector3(-move_dir.z, 0, move_dir.x) * _bot_strafe
+                apply_separation(side * 0.55 - move_dir * 0.35)
                 if match_ref:
                     match_ref.bot_new_route(self)
         else:

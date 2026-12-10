@@ -176,3 +176,24 @@ names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code
 - Overnight loop continues per Omer: animations smooth, damage math, collision
   solid/no overlap, comparison loop vs PUBG character (cloth sway, idle micro-
   movements, blinking, hair/eyes detail), iterate versions all night.
+
+## v0.5.0 overnight round (11 Dec 2026)
+- Character comparison loop: idle LifeRig (breathing, weight shift, neck look-
+  around, blinking eyelids, finger fidget, lobby gun-inspect glance), cloth
+  spring sway (backpack/vest pouches, radio antenna, 8 jacket hem panels,
+  beard/hair), layered eyes, strand hair/beard texture, cloth folds/seams
+  normal texture. Animation fixes: jump fall freeze, sprint clips wired,
+  hit reaction while moving, foot-slide speed matching, prone ground align,
+  strafe/sprint lean. Gaps: face stylised (asset ceiling), no foot IK.
+- Damage math PUBG TDM (DAMAGE-MATH.md): HP100, Lv2 helmet+vest 40% per-zone
+  (limbs unarmoured), zone multipliers per class, STK table (AR 4 chest/2
+  head, Kar98 1 head, AWM 1 head), TDM mags, falloff, grenade bands.
+- Collision solid: prop collision boxes, 14m invisible boundary + safety
+  floor, player separation 0.72m, spawn spacing, stance headroom check,
+  bot stuck-teleport removed. Tests 33/33 PASS.
+- Sounds 45->73 clips: lobby music loop, UI set, countdown, heartbeat,
+  distant gunfire variants + spatial, bullet whiz, reload stage clicks
+  synced, limiter + balance. Lobby/inventory polish (daily claim, rarity
+  stars, equip sounds).
+- Verified import clean, sim FINAL 5-4, SFX 73/73. APK 110,464,757 v0.5.0
+  code 5 sha256 76a77974...

@@ -15,8 +15,12 @@ var _emote_tween: Tween
 var _skel: Skeleton3D
 var _bone_rh := -1
 var _bone_lh := -1
+var _anim: AnimationPlayer
+var _idle_timer := 7.0
+var _idle_alt := false
 
 func _ready() -> void:
+	process_priority = 110  # gun plants after LifeRig idle-life (100)
 	_soldier = Node3D.new()
 	add_child(_soldier)
 	var packed = load("res://assets/models_v03/soldier_realistic.glb")
@@ -24,10 +28,13 @@ func _ready() -> void:
 		var inst: Node3D = packed.instantiate()
 		inst.scale = Vector3.ONE * 0.92
 		_soldier.add_child(inst)
-		var anim := _find_anim(inst)
-		if anim and anim.has_animation("ready_idle"):
-			anim.get_animation("ready_idle").loop_mode = Animation.LOOP_LINEAR
-			anim.play("ready_idle")
+		_anim = _find_anim(inst)
+		if _anim:
+			for clip in ["ready_idle", "idle"]:
+				if _anim.has_animation(clip):
+					_anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+			if _anim.has_animation("ready_idle"):
+				_anim.play("ready_idle")
 	_gun = Node3D.new()
 	add_child(_gun)
 	# gun built grip-at-origin, barrel -Z (same convention as player.gd);
@@ -62,7 +69,18 @@ func _ready() -> void:
 const OUTFIT_CAMO := {"teal": "woodland", "sand": "desert", "charcoal": "dark",
 	"orange": "desert", "crimson": "woodland", "violet": "dark"}
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	# lobby idle variants: alternate ready-idle with the longer relaxed
+	# idle clip; LifeRig layers breathing/head-look/blink/inspect on top
+	if _anim and (_emote_tween == null or not _emote_tween.is_valid()
+			or not _emote_tween.is_running()):
+		_idle_timer -= delta
+		if _idle_timer <= 0.0:
+			_idle_timer = randf_range(6.0, 10.0)
+			_idle_alt = not _idle_alt
+			var clip := "idle" if _idle_alt else "ready_idle"
+			if _anim.has_animation(clip) and _anim.current_animation != clip:
+				_anim.play(clip, 0.45)
 	# both hands on the gun: grip in right hand, barrel along hand line
 	if _skel == null or _bone_rh < 0 or _gun == null:
 		return
@@ -103,7 +121,7 @@ func apply_equipment() -> void:
 	var pack_color := Color(0, 0, 0, 0)
 	if not pack_item.is_empty():
 		pack_color = pack_item.get("color", Color.GRAY).darkened(0.25)
-	CharacterLook.apply(_soldier, variant, GS.outfit_color(), pack_color)
+	CharacterLook.apply(_soldier, variant, GS.outfit_color(), pack_color, true)
 	var skin := InventoryData.get_item(GS.inventory_equipped("gun_skin"))
 	_tint(_gun, skin.get("color", Color.WHITE))
 	_build_helmet(InventoryData.get_item(GS.inventory_equipped("helmet")))

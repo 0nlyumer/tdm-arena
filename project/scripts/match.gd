@@ -96,8 +96,7 @@ func _spawn_player(team: int, pname: String, pmode: String, peer: int, node_name
     p.name = node_name
     p.setup(team, pname, pmode, peer, self)
     _players_node.add_child(p)
-    var spawns: Array = map_info["spawns"][team]
-    p.global_position = spawns[players.size() % spawns.size()]
+    p.global_position = _pick_spawn(team)
     p.yaw = -PI / 2.0 if team == 0 else PI / 2.0  # face centre
     p.rotation.y = p.yaw
     p.invincible_until = Time.get_ticks_msec() / 1000.0 + 5.0
@@ -118,6 +117,41 @@ func _add_synchronizer(p: Player, authority: int) -> void:
     sync.replication_interval = 0.05
     p.add_child(sync)
     sync.set_multiplayer_authority(authority)
+
+## Spawn point with nobody standing on it (spawn-overlap prevention):
+## prefer a point >1.4 m from every alive player, else the farthest point.
+func _pick_spawn(team: int) -> Vector3:
+    var spawns: Array = map_info["spawns"][team]
+    var best: Vector3 = spawns[randi() % spawns.size()]
+    var best_clear := -1.0
+    for s in spawns:
+        var clear := 999.0
+        for p in players:
+            if p.alive:
+                clear = minf(clear, Vector2(s.x - p.global_position.x,
+                    s.z - p.global_position.z).length())
+        if clear > best_clear:
+            best_clear = clear
+            best = s
+        if clear > 1.4 and randf() < 0.6:
+            return s  # a clear point, with some randomness between them
+    return best
+
+func _physics_process(_delta: float) -> void:
+    # player-player separation: bodies never mix/overlap (bots included)
+    for i in range(players.size()):
+        for j in range(i + 1, players.size()):
+            Player.separate_pair(players[i], players[j])
+    # safety net: nobody stays outside the arena or under the floor
+    # (invisible boundary walls should make this unreachable)
+    if is_authority():
+        for p in players:
+            if p.alive and p.mode != "remote" and (p.global_position.y < -3.0
+                    or absf(p.global_position.x) > 38.0
+                    or absf(p.global_position.z) > 25.0):
+                print("[MATCH] boundary rescue ", p.pname, " from ", p.global_position)
+                p.global_position = _pick_spawn(p.team)
+                p.velocity = Vector3.ZERO
 
 func _make_route(team: int) -> Array:
     var lane_z: float = [-14.0, 0.0, 14.0][randi() % 3]
@@ -165,7 +199,7 @@ func resolve_shot(shooter: Player, origin: Vector3, dir: Vector3, weapon_id: Str
             _spawn_impact(hit["position"], hit["normal"],
                 "player" if hit["collider"] is Player else "concrete")
         _spawn_muzzle(shooter, dir)  # FX-HOOK (graphics pass)
-        _spawn_tracer(origin, end, shooter.team)
+        _spawn_tracer(shooter.muzzle_global(), end, shooter.team)
         rpc_id(1, "net_shoot", origin, dir, weapon_id)
         return
     if not is_authority():
@@ -192,30 +226,49 @@ func resolve_shot(shooter: Player, origin: Vector3, dir: Vector3, weapon_id: Str
         if best:
             var target_dir := (best.global_position + Vector3(0, 1.25, 0) - origin).normalized()
             dir = dir.slerp(target_dir, 0.35).normalized()
+    # TPP camera can sit behind/inside a wall the body is backed against;
+    # a ray starting inside that wall would pass through it. If the
+    # eye->camera segment is blocked, shoot from the eye instead.
+    if shooter.mode == "human" and origin.distance_to(shooter.eye_pos()) > 0.4 \
+            and not has_los(shooter.eye_pos(), origin, shooter):
+        origin = shooter.eye_pos()
     _spawn_muzzle(shooter, dir)  # FX-HOOK (graphics pass)
+    # spread cone in the shot's own frame (world-axis rotation skewed
+    # the cone whenever the shooter pitched up/down)
+    var right := dir.cross(Vector3.UP)
+    if right.length() < 0.01:
+        right = Vector3.RIGHT
+    right = right.normalized()
+    var up := right.cross(dir).normalized()
     for pellet in range(int(data["pellets"])):
         var spread: float = (data["ads_spread"] if shooter.ads else data["spread"]) * shooter.spread_mult
         var d := dir
         if spread > 0.0:
-            d = d.rotated(Vector3.UP, randf_range(-spread, spread))
-            d = d.rotated(Vector3.RIGHT, randf_range(-spread, spread))
+            d = d.rotated(up, randf_range(-spread, spread))
+            d = d.rotated(right, randf_range(-spread, spread))
             d = d.normalized()
+        # hitscan, first hit only: walls/containers/teammates block bullets,
+        # there is NO penetration (PUBG TDM behaviour for these surfaces)
         var hit := _raycast(origin, d, float(data["range"]), shooter)
         var end := origin + d * float(data["range"])
         if not hit.is_empty():
             end = hit["position"]
             var collider = hit["collider"]
             if collider is Player and collider.team != shooter.team and collider.alive:
-                var headshot: bool = hit["position"].y > collider.global_position.y + collider.head_height()
-                var dmg := float(data["damage"]) * (2.4 if headshot else 1.0) * 0.6  # Lv2 armour/helmet
-                dmg *= Weapons.falloff_mult(weapon_id, origin.distance_to(hit["position"]))
+                var hit_h: float = hit["position"].y - collider.global_position.y
+                var zone := Weapons.zone_for_height(hit_h,
+                    collider.head_height(), collider.stance_top())
+                var dmg := Weapons.damage_for(weapon_id, zone,
+                    shooter.global_position.distance_to(hit["position"]))
                 _spawn_impact(hit["position"], hit["normal"], "player")  # FX-HOOK
-                _apply_damage(collider, dmg, shooter, weapon_id, headshot)
+                _apply_damage(collider, dmg, shooter, weapon_id, zone == "head", zone)
             elif pellet == 0:
-                _spawn_impact(hit["position"], hit["normal"], "concrete")  # FX-HOOK
-        _spawn_tracer(origin, end, shooter.team)
+                _spawn_impact(hit["position"], hit["normal"],
+                    "player" if collider is Player else "concrete")  # FX-HOOK
+        # tracer leaves the barrel, lands exactly on the hit point
+        _spawn_tracer(shooter.muzzle_global(), end, shooter.team)
         if Net.is_online:
-            rpc("net_tracer", origin, end, shooter.team)
+            rpc("net_tracer", shooter.muzzle_global(), end, shooter.team)
 
 func _raycast(origin: Vector3, dir: Vector3, max_dist: float, exclude: Player) -> Dictionary:
     var space := get_world_3d().direct_space_state
@@ -224,10 +277,17 @@ func _raycast(origin: Vector3, dir: Vector3, max_dist: float, exclude: Player) -
         query.exclude = [exclude.get_rid()]
     return space.intersect_ray(query)
 
-func _apply_damage(victim: Player, dmg: float, attacker: Player, weapon_id: String, headshot: bool) -> void:
+func _apply_damage(victim: Player, dmg: float, attacker: Player, weapon_id: String,
+        headshot: bool, zone := "torso") -> void:
     if match_over or not victim.alive or victim.is_invincible():
         return
     victim.health -= dmg
+    # optional floating damage numbers (Settings key "damage_numbers",
+    # default off like PUBG; the toggle UI lives in hud/settings files)
+    if attacker == local_player and attacker != victim \
+            and bool(GS.settings.get("damage_numbers", false)):
+        _spawn_damage_number(victim.global_position + Vector3(0, 1.9, 0),
+            dmg, headshot)
     victim.last_damage_time = Time.get_ticks_msec() / 1000.0
     victim.on_damaged(attacker, headshot)
     var killed := victim.health <= 0.0
@@ -254,6 +314,32 @@ func _apply_damage(victim: Player, dmg: float, attacker: Player, weapon_id: Stri
         rpc("net_player_state", victim.name, victim.health, victim.alive, victim.global_position)
     if victim.health <= 0.0:
         _kill(victim, attacker, weapon_id, headshot)
+
+var _dmg_numbers: Array = []  # {node, until}
+
+func _spawn_damage_number(pos: Vector3, dmg: float, headshot: bool) -> void:
+    var label := Label3D.new()
+    label.text = str(int(roundf(dmg)))
+    label.font_size = 72 if headshot else 56
+    label.pixel_size = 0.004
+    label.modulate = Color(1.0, 0.35, 0.25) if headshot else Color.WHITE
+    label.outline_size = 12
+    label.outline_modulate = Color(0, 0, 0, 0.85)
+    label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+    label.no_depth_test = true
+    add_child(label)
+    label.global_position = pos + Vector3(randf_range(-0.25, 0.25), 0, 0)
+    _dmg_numbers.append({"node": label,
+        "until": Time.get_ticks_msec() / 1000.0 + 0.8})
+
+func _update_damage_numbers(delta: float) -> void:
+    var now := Time.get_ticks_msec() / 1000.0
+    for entry in _dmg_numbers.duplicate():
+        var node: Label3D = entry["node"]
+        node.global_position.y += delta * 0.9
+        if now >= float(entry["until"]):
+            node.queue_free()
+            _dmg_numbers.erase(entry)
 
 func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) -> void:
     victim.alive = false
@@ -292,8 +378,7 @@ func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) 
         _respawn(victim)
 
 func _respawn(p: Player) -> void:
-    var spawns: Array = map_info["spawns"][p.team]
-    p.global_position = spawns[randi() % spawns.size()]
+    p.global_position = _pick_spawn(p.team)
     p.velocity = Vector3.ZERO
     p.health = 100.0
     p.alive = true
@@ -302,7 +387,7 @@ func _respawn(p: Player) -> void:
     p.invincible_until = Time.get_ticks_msec() / 1000.0 + 5.0
     for id in Weapons.DATA:
         p.ammo[id] = int(Weapons.DATA[id]["mag"])
-    p.grenades = 2
+    p.grenades = Weapons.GRENADE_COUNT
     p.on_respawn()
     if p.mode == "bot":
         p.bot_init_route(_make_route(p.team), p._bot_skill)
@@ -371,36 +456,44 @@ func _visual_grenade(origin: Vector3, dir: Vector3, thrower: Player) -> void:
     node.mesh = sphere
     add_child(node)
     node.global_position = origin
-    _grenades.append({"node": node, "vel": dir * 17.0, "fuse": 2.2, "thrower": thrower})
+    _grenades.append({"node": node, "vel": dir * 17.0, "fuse": Weapons.GRENADE_FUSE, "thrower": thrower})
 
 func _update_grenades(delta: float) -> void:
-    for g in _grenades.duplicate():
-        var node: MeshInstance3D = g["node"]
-        g["fuse"] = float(g["fuse"]) - delta
-        var vel: Vector3 = g["vel"]
-        vel.y -= 14.0 * delta
-        var from: Vector3 = node.global_position
-        var to := from + vel * delta
-        var space := get_world_3d().direct_space_state
-        var query := PhysicsRayQueryParameters3D.create(from, to, 1)
-        var hit := space.intersect_ray(query)
-        if not hit.is_empty():
-            # bounce off walls/crates instead of passing through them
-            to = hit["position"] + hit["normal"] * 0.1
-            vel = vel.bounce(hit["normal"]) * 0.42
-            if vel.length() > 2.5:
-                Sfx.play_at("footstep_metal1", to, -14.0, randf_range(0.8, 0.95))
-        node.global_position = to
-        if node.global_position.y < 0.1:
-            node.global_position.y = 0.1
-            vel.y = absf(vel.y) * 0.35
-            vel.x *= 0.7
-            vel.z *= 0.7
-        g["vel"] = vel
-        if float(g["fuse"]) <= 0.0:
-            _explode(node.global_position, g["thrower"])
-            node.queue_free()
-            _grenades.erase(g)
+    # substep at <=1/60 s so a 17 m/s grenade cannot tunnel through a
+    # 0.35 m wall on a slow frame; each substep raycasts its segment and
+    # bounces off walls/crates/containers/players (never passes through)
+    var steps := clampi(int(ceil(delta / (1.0 / 60.0))), 1, 6)
+    var sub := delta / float(steps)
+    for step_i in range(steps):
+        for g in _grenades.duplicate():
+            var node: MeshInstance3D = g["node"]
+            g["fuse"] = float(g["fuse"]) - sub
+            var vel: Vector3 = g["vel"]
+            vel.y -= 14.0 * sub
+            var from: Vector3 = node.global_position
+            var to := from + vel * sub
+            var space := get_world_3d().direct_space_state
+            var query := PhysicsRayQueryParameters3D.create(from, to, 1 | 2)
+            var thrower: Player = g["thrower"]
+            if thrower and is_instance_valid(thrower):
+                query.exclude = [thrower.get_rid()]  # never bounce off own body
+            var hit := space.intersect_ray(query)
+            if not hit.is_empty():
+                to = hit["position"] + hit["normal"] * 0.1
+                vel = vel.bounce(hit["normal"]) * 0.42
+                if vel.length() > 2.5:
+                    Sfx.play_at("footstep_metal1", to, -14.0, randf_range(0.8, 0.95))
+            node.global_position = to
+            if node.global_position.y < 0.1:
+                node.global_position.y = 0.1
+                vel.y = absf(vel.y) * 0.35
+                vel.x *= 0.7
+                vel.z *= 0.7
+            g["vel"] = vel
+            if float(g["fuse"]) <= 0.0:
+                _explode(node.global_position, g["thrower"])
+                node.queue_free()
+                _grenades.erase(g)
 
 func _explode(pos: Vector3, thrower: Player) -> void:
     FxEffects.blast(self, pos + Vector3(0, 0.4, 0))  # FX-HOOK (graphics pass)
@@ -416,11 +509,13 @@ func _explode(pos: Vector3, thrower: Player) -> void:
         if not p.alive:
             continue
         var dist := pos.distance_to(p.global_position + Vector3(0, 0.9, 0))
-        if dist < 5.5 and has_los(pos + Vector3(0, 0.3, 0),
+        # researched frag bands (Weapons.grenade_damage): lethal <=3.5 m,
+        # moderate to 8.5 m, light to 10 m; walls/containers block blast (LOS)
+        if dist < Weapons.GRENADE_MAX_R and has_los(pos + Vector3(0, 0.3, 0),
                 p.global_position + Vector3(0, 0.9, 0), p):
-            var dmg := lerpf(95.0, 12.0, dist / 5.5)
+            var dmg := Weapons.grenade_damage(dist)
             if p == thrower:
-                dmg *= 0.5
+                dmg *= Weapons.GRENADE_SELF_MULT
             elif p.team == thrower.team:
                 continue  # no team damage
             _apply_damage(p, dmg, thrower, "grenade", false)
@@ -491,6 +586,7 @@ func _build_lmg_pickup() -> void:
 
 func _process(delta: float) -> void:
     _update_grenades(delta)
+    _update_damage_numbers(delta)
     _apply_gyro(delta)
     _apply_aim_assist(delta)
     if local_player and feedback:
@@ -513,7 +609,7 @@ func _process(delta: float) -> void:
                     _lmg_available = false
                     _lmg_node.visible = false
                     _lmg_respawn_at = now + 30.0
-                    p.ammo["buzzsaw"] = 100
+                    p.ammo["buzzsaw"] = int(Weapons.get_data("buzzsaw")["mag"])
                     p.switch_weapon("buzzsaw")
                     _announce(p.pname + " picked up LMG-249 Buzzsaw!")
                     if p == local_player:

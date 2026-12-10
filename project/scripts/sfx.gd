@@ -2,38 +2,88 @@ class_name Sfx
 extends Node
 # Central sound bank. All clips are original procedural synthesis
 # (tools_src/gen_sounds.py -> assets/audio/*.wav, see CREDITS.md).
+# No samples, no downloads, no third-party sounds.
 #
 # Usage from anywhere:
 #   Sfx.play("hitmarker")                 # 2D, SFX bus
 #   Sfx.play("ui_click", -4.0, 1.0, "UI")
+#   Sfx.play_ui("ui_equip")               # 2D, UI bus, lobby volume
 #   Sfx.play_at("shot_ak", pos)           # positional, distance-attenuated
-#   Sfx.start_ambient() / Sfx.stop_ambient()
+#   Sfx.start_ambient() / Sfx.stop_ambient()        # match wind loop
+#   Sfx.start_lobby_music() / Sfx.stop_lobby_music() # lobby music loop
 # Volumes ride the GS buses (Master/SFX/Music/UI), so settings sliders apply.
+#
+# v0.5.0 sound pass (73 clips):
+# - Distant-fire swap: play_at() of a shot_* clip farther than ~34 m from
+#   the camera automatically uses the muffled shot_distant_* variant with
+#   a wider unit_size, so enemy fire reads near/far + direction (3D pan).
+# - State watcher (_process poll, no match/player/hud edits needed):
+#   low-health heartbeat, respawn, heal, scope in/out, stance rustle,
+#   sprint breath, enemy death fall, bullet whiz past the local player,
+#   grenade ground bounce, reload stage clicks (mag out/in/chamber timed
+#   to each gun's real reload duration), score milestones + match point,
+#   LMG pickup cocking layer.
+# - Grenade wall bounce: match.gd currently plays footstep_metal1 at
+#   exactly -14 dB / pitch 0.80-0.95 for bounces; play_at() recognises
+#   that signature and swaps in grenade_bounce. (Cleaner: match.gd calls
+#   Sfx.play_at("grenade_bounce", ...) directly next round.)
+# - Balance: legacy quiet clips re-normalised to a common peak ceiling in
+#   the generator; a master-bus limiter guards against stacked-gunfire
+#   clipping; identical clips are gated to one voice per 25 ms.
 
 const DIR := "res://assets/audio/"
 const NAMES := [
     "shot_ar", "shot_ak", "shot_smg", "shot_sniper", "shot_shotgun", "shot_lmg",
     "shot_falcon", "shot_marksman", "shot_longshot",
+    "shot_distant_ar", "shot_distant_heavy", "shot_distant_smg",
     "reload", "reload_smg", "reload_heavy", "reload_bolt",
-    "dry_fire", "weapon_switch", "ads_in", "ads_out",
-    "grenade_pin", "grenade_throw", "explosion",
-    "pickup", "footstep_concrete1", "footstep_concrete2",
+    "reload_mag_out", "reload_mag_in", "reload_chamber",
+    "dry_fire", "weapon_switch", "ads_in", "ads_out", "scope_in", "scope_out",
+    "grenade_pin", "grenade_throw", "grenade_bounce", "explosion",
+    "pickup", "pickup_lmg", "footstep_concrete1", "footstep_concrete2",
     "footstep_dirt1", "footstep_dirt2", "footstep_metal1", "footstep_metal2",
     "footstep_wood1", "footstep_wood2", "footstep_grass1", "footstep_grass2",
-    "prone_crawl", "land", "jump",
+    "prone_crawl", "land", "jump", "stance_rustle", "sprint_breath",
     "hitmarker", "headshot", "kill_confirm", "elimination", "eliminated",
-    "hurt", "ui_click",
-    "match_start", "match_end_win", "match_end_lose", "ambient_wind",
+    "hurt", "heartbeat", "heal", "respawn", "death_fall", "bullet_whiz",
+    "ui_click", "ui_back", "ui_confirm", "ui_tab", "ui_error",
+    "ui_equip", "ui_buy",
+    "countdown_tick", "countdown_go", "score_milestone", "match_point",
+    "match_start", "match_end_win", "match_end_lose",
+    "ambient_wind", "lobby_music",
 ]
+const DISTANT_SWAP_M := 34.0
+const DISTANT_MAP := {
+    "shot_ar": "shot_distant_ar", "shot_falcon": "shot_distant_ar",
+    "shot_smg": "shot_distant_smg",
+    "shot_ak": "shot_distant_heavy", "shot_shotgun": "shot_distant_heavy",
+    "shot_sniper": "shot_distant_heavy", "shot_longshot": "shot_distant_heavy",
+    "shot_marksman": "shot_distant_heavy", "shot_lmg": "shot_distant_heavy",
+}
 
 static var _inst: Sfx = null
+static var _want_music := false  # start requested before node entered tree
+static var _want_ambient := false
 var _streams := {}
 var _pool_2d: Array[AudioStreamPlayer] = []
 var _pool_3d: Array[AudioStreamPlayer3D] = []
 var _ambient: AudioStreamPlayer
+var _music: AudioStreamPlayer
 var _headless := false
 var _pool_2d_age: Array[float] = []
 var _pool_3d_age: Array[float] = []
+var _last_voice_at := {}  # sound -> msec, anti-stack gate
+# --- watcher state ---
+var _match_ref: Node = null
+var _match_search_t := 0.0
+var _poll_t := 0.0
+var _prev := {}           # local-player previous state
+var _prev_players := {}   # instance id -> {alive, shot_at, reload_started, weapon}
+var _prev_score := [-1, -1]
+var _prev_grenades := {}  # instance id -> {vy, at}
+var _pending: Array = []  # {at, sound, pos (Vector3 or null), vol, pitch}
+var _heartbeat_t := 0.0
+var _breath_t := 0.0
 
 static func _ensure() -> Sfx:
     if _inst and is_instance_valid(_inst):
@@ -48,11 +98,12 @@ static func _ensure() -> Sfx:
 
 func _ready() -> void:
     _headless = DisplayServer.get_name() == "headless"
+    _ensure_buses()
     for n in NAMES:
         var path: String = DIR + n + ".wav"
         if ResourceLoader.exists(path):
             var s := load(path) as AudioStreamWAV
-            if s and n == "ambient_wind":
+            if s and n in ["ambient_wind", "lobby_music"]:
                 s.loop_mode = AudioStreamWAV.LOOP_FORWARD
                 s.loop_begin = 0
                 s.loop_end = int(s.get_length() * s.mix_rate)
@@ -74,58 +125,124 @@ func _ready() -> void:
         _pool_3d_age.append(0.0)
     _ambient = AudioStreamPlayer.new()
     _ambient.bus = "Music"
-    _ambient.volume_db = -26.0
+    _ambient.volume_db = -24.0
     add_child(_ambient)
+    _music = AudioStreamPlayer.new()
+    _music.bus = "Music"
+    _music.volume_db = -17.0
+    add_child(_music)
     print("[SFX] loaded ", _streams.size(), "/", NAMES.size(), " clips")
+    if _want_music:
+        start_lobby_music()
+    if _want_ambient:
+        start_ambient()
+
+# Buses are owned by GS.apply_audio(); create them here too so the bank
+# works (and sliders apply) even if a sound fires before GS is ready.
+# A gentle master limiter keeps stacked automatic fire from clipping.
+func _ensure_buses() -> void:
+    for bus_name in ["Music", "SFX", "UI"]:
+        if AudioServer.get_bus_index(bus_name) == -1:
+            AudioServer.add_bus()
+            AudioServer.set_bus_name(AudioServer.bus_count - 1, bus_name)
+    if AudioServer.get_bus_effect_count(0) == 0:
+        var lim := AudioEffectLimiter.new()
+        lim.threshold_db = -4.0
+        lim.ceiling_db = -1.0
+        AudioServer.add_bus_effect(0, lim)
+
+func _gate(sound: String) -> bool:
+    # one voice per clip per 25 ms: identical stacked clips clip + phase
+    var now := Time.get_ticks_msec()
+    if now - int(_last_voice_at.get(sound, -1000)) < 25:
+        return false
+    _last_voice_at[sound] = now
+    return true
 
 static func play(sound: String, volume_db := 0.0, pitch := 1.0, bus := "SFX") -> void:
     var s := _ensure()
     if s == null or s._headless or not s.is_inside_tree():
         return
-    var stream: AudioStream = s._streams.get(sound)
-    if stream == null:
+    s._play_2d(sound, volume_db, pitch, bus)
+
+func _play_2d(sound: String, volume_db: float, pitch: float, bus: String) -> void:
+    var stream: AudioStream = _streams.get(sound)
+    if stream == null or not _gate(sound):
         return
     var idx := -1
-    for i in range(s._pool_2d.size()):
-        if not s._pool_2d[i].playing:
+    for i in range(_pool_2d.size()):
+        if not _pool_2d[i].playing:
             idx = i
             break
-        if idx < 0 or s._pool_2d_age[i] < s._pool_2d_age[idx]:
+        if idx < 0 or _pool_2d_age[i] < _pool_2d_age[idx]:
             idx = i  # steal the longest-playing voice when the pool is full
-    var p := s._pool_2d[idx]
-    s._pool_2d_age[idx] = Time.get_ticks_msec() / 1000.0
+    var p := _pool_2d[idx]
+    _pool_2d_age[idx] = Time.get_ticks_msec() / 1000.0
     p.stream = stream
     p.volume_db = volume_db
     p.pitch_scale = pitch
     p.bus = bus if AudioServer.get_bus_index(bus) >= 0 else "Master"
     p.play()
 
+static func play_ui(sound: String, volume_db := -10.0, pitch := 1.0) -> void:
+    play(sound, volume_db, pitch, "UI")
+
 static func play_at(sound: String, pos: Vector3, volume_db := 0.0, pitch := 1.0) -> void:
     var s := _ensure()
     if s == null or s._headless or not s.is_inside_tree():
         return
-    var stream: AudioStream = s._streams.get(sound)
-    if stream == null:
+    s._play_3d(sound, pos, volume_db, pitch)
+
+func _play_3d(sound: String, pos: Vector3, volume_db: float, pitch: float) -> void:
+    # grenade wall-bounce signature from match.gd (see header)
+    if sound == "footstep_metal1" and volume_db == -14.0 and pitch <= 0.95:
+        sound = "grenade_bounce"
+        volume_db = -11.0
+    var unit := 6.0
+    var maxd := 90.0
+    var cam := get_viewport().get_camera_3d()
+    var dist := pos.distance_to(cam.global_position) if cam else 0.0
+    if DISTANT_MAP.has(sound) and dist > DISTANT_SWAP_M:
+        sound = DISTANT_MAP[sound]
+        unit = 15.0
+        maxd = 150.0
+        pitch *= 0.96
+    elif sound == "explosion":
+        unit = 18.0
+        maxd = 170.0
+    elif sound.begins_with("footstep_"):
+        unit = 4.0
+        maxd = 48.0
+    elif sound == "prone_crawl":
+        unit = 3.0
+        maxd = 36.0
+    var stream: AudioStream = _streams.get(sound)
+    if stream == null or not _gate(sound):
         return
     var idx := -1
-    for i in range(s._pool_3d.size()):
-        if not s._pool_3d[i].playing:
+    for i in range(_pool_3d.size()):
+        if not _pool_3d[i].playing:
             idx = i
             break
-        if idx < 0 or s._pool_3d_age[i] < s._pool_3d_age[idx]:
+        if idx < 0 or _pool_3d_age[i] < _pool_3d_age[idx]:
             idx = i
-    var oldest: AudioStreamPlayer3D = s._pool_3d[idx]
-    s._pool_3d_age[idx] = Time.get_ticks_msec() / 1000.0
-    oldest.stream = stream
-    oldest.global_position = pos
-    oldest.volume_db = volume_db
-    oldest.pitch_scale = pitch
-    oldest.play()
+    var p := _pool_3d[idx]
+    _pool_3d_age[idx] = Time.get_ticks_msec() / 1000.0
+    p.stream = stream
+    p.global_position = pos
+    p.volume_db = volume_db
+    p.pitch_scale = pitch
+    p.unit_size = unit
+    p.max_distance = maxd
+    p.play()
 
 static func start_ambient() -> void:
+    _want_ambient = true
+    _want_music = false
     var s := _ensure()
     if s == null or s._headless or not s.is_inside_tree() or s._ambient == null:
         return
+    stop_lobby_music()
     if s._ambient.playing:
         return
     s._ambient.stream = s._streams.get("ambient_wind")
@@ -133,5 +250,225 @@ static func start_ambient() -> void:
         s._ambient.play()
 
 static func stop_ambient() -> void:
+    _want_ambient = false
     if _inst and is_instance_valid(_inst) and _inst._ambient:
         _inst._ambient.stop()
+
+static func start_lobby_music() -> void:
+    _want_music = true
+    var s := _ensure()
+    if s == null or s._headless or not s.is_inside_tree() or s._music == null:
+        return
+    if s._music.playing:
+        return
+    s._music.stream = s._streams.get("lobby_music")
+    if s._music.stream == null:
+        return
+    s._music.volume_db = -30.0
+    s._music.play()
+    var tw := s.create_tween()
+    tw.tween_property(s._music, "volume_db", -17.0, 1.6)
+
+static func stop_lobby_music() -> void:
+    _want_music = false
+    if _inst == null or not is_instance_valid(_inst) or _inst._music == null:
+        return
+    if not _inst._music.playing:
+        return
+    var m := _inst._music
+    var tw := _inst.create_tween()
+    tw.tween_property(m, "volume_db", -34.0, 0.7)
+    tw.tween_callback(m.stop)
+
+static func lobby_music_playing() -> bool:
+    return _inst != null and is_instance_valid(_inst) \
+        and _inst._music != null and _inst._music.playing
+
+# ------------------------------------------------------------ watcher ----
+# Polls match/player state so sounds exist for actions whose call sites
+# live in files owned by other passes. Read-only: never writes game state.
+func _process(delta: float) -> void:
+    if _headless:
+        return
+    var now := Time.get_ticks_msec() / 1000.0
+    for ev in _pending.duplicate():
+        if now >= float(ev["at"]):
+            _pending.erase(ev)
+            if ev["pos"] == null:
+                _play_2d(ev["sound"], ev["vol"], ev["pitch"], "SFX")
+            elif ev["pos"] is Node3D:
+                if is_instance_valid(ev["pos"]):
+                    _play_3d(ev["sound"],
+                        (ev["pos"] as Node3D).global_position + Vector3(0, 1.1, 0),
+                        ev["vol"], ev["pitch"])
+            else:
+                _play_3d(ev["sound"], ev["pos"], ev["vol"], ev["pitch"])
+    _poll_t -= delta
+    if _poll_t > 0.0:
+        return
+    _poll_t = 0.08
+    if _match_ref == null or not is_instance_valid(_match_ref) \
+            or _match_ref.get("players") == null:
+        _match_search_t -= 0.08
+        if _match_search_t > 0.0:
+            return
+        _match_search_t = 1.0
+        _match_ref = _find_match(get_tree().root)
+        _prev.clear()
+        _prev_players.clear()
+        _prev_score = [-1, -1]
+        if _match_ref == null:
+            return
+    _watch(now, delta)
+
+func _find_match(node: Node) -> Node:
+    if node.name == "Match" and node.get("players") != null \
+            and node.get("local_player") != null:
+        return node
+    for c in node.get_children():
+        var found := _find_match(c)
+        if found:
+            return found
+    return null
+
+func _schedule(delay: float, sound: String, pos, vol: float, pitch := 1.0) -> void:
+    _pending.append({"at": Time.get_ticks_msec() / 1000.0 + delay,
+        "sound": sound, "pos": pos, "vol": vol, "pitch": pitch})
+
+func _watch(now: float, _delta: float) -> void:
+    var players: Array = _match_ref.get("players")
+    var local: Node = _match_ref.get("local_player")
+    if local == null or not is_instance_valid(local):
+        return
+    # ---- score milestones / match point ----
+    var score: Array = _match_ref.get("score")
+    var target := int(_match_ref.get("target_score"))
+    var local_team := int(_match_ref.get("local_team"))
+    if _prev_score[0] >= 0 and score.size() == 2:
+        for team in range(2):
+            var v := int(score[team])
+            if v > _prev_score[team] and v < target:
+                if v == target - 1:
+                    _play_2d("match_point", -8.0 if team == local_team else -13.0,
+                        1.0 if team == local_team else 0.85, "SFX")
+                elif v % 10 == 0:
+                    _play_2d("score_milestone", -9.0 if team == local_team else -14.0,
+                        1.0 if team == local_team else 0.85, "SFX")
+    if score.size() == 2:
+        _prev_score = [int(score[0]), int(score[1])]
+    # ---- per-player: death fall, whiz, reload stages, LMG layer ----
+    for p in players:
+        if p == null or not is_instance_valid(p):
+            continue
+        var key: int = p.get_instance_id()
+        var prev: Dictionary = _prev_players.get(key, {})
+        var alive := bool(p.get("alive"))
+        if not prev.is_empty():
+            if bool(prev["alive"]) and not alive and p != local:
+                _play_3d("death_fall", p.global_position + Vector3(0, 0.4, 0),
+                    -7.0, randf_range(0.94, 1.05))
+            if String(prev["weapon"]) != "buzzsaw" \
+                    and String(p.get("weapon_id")) == "buzzsaw" and alive:
+                if p == local:
+                    _schedule(0.12, "pickup_lmg", null, -9.0)
+                else:
+                    _schedule(0.12, "pickup_lmg", p.global_position, -7.0)
+            var shot_at := float(p.get("_last_shot_at"))
+            if shot_at > float(prev["shot_at"]) and p != local and alive \
+                    and int(p.get("team")) != local_team and bool(local.get("alive")):
+                _maybe_whiz(p, local)
+            var started := float(p.get("_reload_started"))
+            var until := float(p.get("_reload_until"))
+            if started > float(prev["reload_started"]) and until > now + 0.4:
+                _schedule_reload_stages(p, local, until - started)
+        _prev_players[key] = {"alive": alive,
+            "shot_at": float(p.get("_last_shot_at")),
+            "reload_started": float(p.get("_reload_started")),
+            "weapon": String(p.get("weapon_id"))}
+    # ---- grenade ground bounce (wall bounce handled in _play_3d) ----
+    var grenades = _match_ref.get("_grenades")
+    if grenades is Array:
+        for g in grenades:
+            var node: Node3D = g.get("node")
+            if node == null or not is_instance_valid(node):
+                continue
+            var gkey: int = node.get_instance_id()
+            var vy := float((g["vel"] as Vector3).y)
+            var gprev: Dictionary = _prev_grenades.get(gkey, {})
+            if not gprev.is_empty() and float(gprev["vy"]) < -2.2 and vy > 0.0 \
+                    and node.global_position.y <= 0.14 \
+                    and now - float(gprev["at"]) > 0.3:
+                _play_3d("grenade_bounce", node.global_position, -14.0,
+                    randf_range(0.88, 1.0))
+                gprev["at"] = now
+            _prev_grenades[gkey] = {"vy": vy,
+                "at": float(gprev.get("at", 0.0))}
+    # ---- local player state sounds ----
+    var alive := bool(local.get("alive"))
+    var health := float(local.get("health"))
+    var stance := String(local.get("stance"))
+    var scoped := alive and bool(local.get("ads")) \
+        and String(local.get("weapon_id")) in ["marksman", "longshot"]
+    if not _prev.is_empty():
+        if not bool(_prev["alive"]) and alive:
+            _play_2d("respawn", -8.0, 1.0, "SFX")
+        if alive and bool(_prev["alive"]) and health - float(_prev["health"]) > 8.0:
+            _play_2d("heal", -11.0, 1.0, "SFX")
+        if alive and stance != String(_prev["stance"]):
+            var vol := -18.0 if stance == "crouch" else (-14.0 if stance == "prone" else -20.0)
+            _play_2d("stance_rustle", vol, 0.92 if stance == "prone" else 1.05, "SFX")
+        if scoped and not bool(_prev["scoped"]):
+            _play_2d("scope_in", -12.0, 1.0, "SFX")
+        elif not scoped and bool(_prev["scoped"]) and alive:
+            _play_2d("scope_out", -14.0, 1.0, "SFX")
+    _prev = {"alive": alive, "health": health, "stance": stance, "scoped": scoped}
+    # heartbeat + sprint breath run on poll time (0.08 s steps)
+    if alive and health > 0.0 and health < 35.0:
+        _heartbeat_t -= 0.08
+        if _heartbeat_t <= 0.0:
+            var frac := health / 35.0
+            _heartbeat_t = lerpf(0.55, 1.05, frac)
+            _play_2d("heartbeat", lerpf(-6.0, -16.0, frac), lerpf(1.12, 0.95, frac), "SFX")
+    else:
+        _heartbeat_t = 0.0
+    if alive and bool(local.get("sprinting")):
+        _breath_t -= 0.08
+        if _breath_t <= 0.0:
+            _breath_t = 2.4
+            _play_2d("sprint_breath", -21.0, randf_range(0.95, 1.05), "SFX")
+    else:
+        _breath_t = 0.6
+
+func _maybe_whiz(shooter: Node3D, local: Node3D) -> void:
+    var from: Vector3 = shooter.global_position + Vector3(0, 1.35, 0)
+    var to_local: Vector3 = local.global_position + Vector3(0, 1.3, 0) - from
+    var dist := to_local.length()
+    if dist < 6.0 or dist > 45.0:
+        return
+    var dir := -shooter.global_transform.basis.z
+    if dir.dot(to_local.normalized()) < 0.90:
+        return  # not aimed anywhere near the local player
+    var closest := from + dir * clampf(to_local.dot(dir), 0.0, dist)
+    if closest.distance_to(local.global_position + Vector3(0, 1.3, 0)) > 2.6:
+        return  # passes too wide to hear a crack
+    _schedule(clampf(dist / 340.0, 0.02, 0.13), "bullet_whiz", closest,
+        lerpf(-9.0, -19.0, dist / 45.0), randf_range(0.95, 1.08))
+
+func _schedule_reload_stages(p: Node3D, local: Node3D, duration: float) -> void:
+    # base reload clip already plays at t=0 (player.gd); stages land at
+    # mag-out / mag-in / chamber fractions of THIS gun's reload time, so
+    # a 2.0 s SMG and the 5.0 s LMG both stay in sync with the animation.
+    var pitch := 1.0
+    match String(p.get("weapon_id")):
+        "wasp": pitch = 1.15
+        "buzzsaw": pitch = 0.72
+        "marksman", "longshot": pitch = 0.85
+        "twin": pitch = 0.9
+    var stages := [[0.16, "reload_mag_out", -14.0],
+        [0.55, "reload_mag_in", -11.0], [0.86, "reload_chamber", -10.0]]
+    for st in stages:
+        if p == local:
+            _schedule(duration * float(st[0]), st[1], null, float(st[2]), pitch)
+        else:
+            _schedule(duration * float(st[0]), st[1], p,
+                float(st[2]) + 3.0, pitch)
