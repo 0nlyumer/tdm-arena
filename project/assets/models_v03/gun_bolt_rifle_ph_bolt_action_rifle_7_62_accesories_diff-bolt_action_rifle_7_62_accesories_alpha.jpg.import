@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cdf0p2hcmm3du"
-path="res://.godot/imported/gun_bolt_rifle_ph_bolt_action_rifle_7_62_accesories_diff-bolt_action_rifle_7_62_accesories_alpha.jpg-126a0fd9c9cd7a8abd709cbb5ef2f1ff.ctex"
+path.s3tc="res://.godot/imported/gun_bolt_rifle_ph_bolt_action_rifle_7_62_accesories_diff-bolt_action_rifle_7_62_accesories_alpha.jpg-126a0fd9c9cd7a8abd709cbb5ef2f1ff.s3tc.ctex"
+path.etc2="res://.godot/imported/gun_bolt_rifle_ph_bolt_action_rifle_7_62_accesories_diff-bolt_action_rifle_7_62_accesories_alpha.jpg-126a0fd9c9cd7a8abd709cbb5ef2f1ff.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b17ef9174ea001b813786b614155e633"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models_v03/gun_bolt_rifle_ph_bolt_action_rifle_7_62_accesories_diff-bolt_action_rifle_7_62_accesories_alpha.jpg"
-dest_files=["res://.godot/imported/gun_bolt_rifle_ph_bolt_action_rifle_7_62_accesories_diff-bolt_action_rifle_7_62_accesories_alpha.jpg-126a0fd9c9cd7a8abd709cbb5ef2f1ff.ctex"]
+dest_files=["res://.godot/imported/gun_bolt_rifle_ph_bolt_action_rifle_7_62_accesories_diff-bolt_action_rifle_7_62_accesories_alpha.jpg-126a0fd9c9cd7a8abd709cbb5ef2f1ff.s3tc.ctex", "res://.godot/imported/gun_bolt_rifle_ph_bolt_action_rifle_7_62_accesories_diff-bolt_action_rifle_7_62_accesories_alpha.jpg-126a0fd9c9cd7a8abd709cbb5ef2f1ff.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

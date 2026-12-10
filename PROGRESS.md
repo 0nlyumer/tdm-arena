@@ -110,3 +110,38 @@ names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code
   (33,845,056 bytes, sha256 6b72d6c2...), GitHub release v0.2.0 + version.json
   live. Remaining: phone test, Google client ID + manifest plugin, online
   GD-Sync key, in-match outfit visuals, LAN meds RPC, attachments system.
+
+## v0.3.0 visual overhaul (11 Dec 2026)
+- CHARACTER (top priority): toon soldier replaced with realistic rigged soldier
+  (CC-BY BAMEN body/rig + 100STYLE mocap, 50 clips: ready/aim walk/run,
+  crouch, prone, death, hit, jump, reload...). Original procedural camo
+  uniforms (woodland/desert/dark per team/outfit), helmet/vest/boots, skin
+  texture. Lobby character same model on concrete stage with crate/barrel/
+  ammo props, gun in hands. Cartoon look gone; face is helmet+visor (model
+  has no detailed face — honest limit of free assets).
+- GUNS: realistic world models — M4-style AR (CC0), AK (CC0), SCAR-L
+  (CC-BY AdamKokrito), MP5-style SMG (CC0), Poly Haven PBR bolt rifle (CC0),
+  AWM-style (CC0), shotgun (CC-BY Harry_L), LMG (CC0). Rack displays updated.
+- MAP: 12 CC0 PBR texture sets (Poly Haven/ambientCG: asphalt, concrete,
+  corrugated container, rusted metal, wood, dirt, brick, metal roof, gravel,
+  grass, painted metal, canvas) with normal+roughness on all main surfaces;
+  Poly Haven PBR props (barrels, military/wooden crates, ammo boxes,
+  jerrycans, tyres, barriers, sandbag walls, forklifts, generators, pallets,
+  propane tanks, cones, grass tufts). Placement/size/sightlines unchanged
+  (TDM-like), shapes/textures/colours original, muted palette.
+- LIGHTING/GRADE: stronger sun, deeper sky, light fog, ACES, saturation
+  0.90/contrast 1.09 Realistic default, ambient dust particles, bullet-hole
+  decals (quad pool; Decal node needs Vulkan), interior hut lights.
+  Renderer stays GL Compatibility for widest Android reach — SSAO/SSIL/SSR/
+  volumetric fog/decals/TAA are Forward+/Mobile(Vulkan)-only in Godot 4.3;
+  switching would break non-Vulkan phones. That is the main remaining gap
+  vs Unreal/PUBG visuals, plus free-asset model detail.
+- SETTINGS: tiers Smooth/Balanced/HD/HDR/Ultra HD (MSAA up to 8x, shadow
+  atlas to 8192), default Balanced + Realistic style. Tier test verified.
+- Verified: import clean, bot sim FINAL 3-5, UI persistence tests pass,
+  screenshots v03-character/lobby/gameplay/graphics-*. Draw calls ~1,230
+  lane view (props) — phone FPS test still needed; Smooth tier mitigates.
+- APK v0.3.0 code 3 signed+verified, 105,923,987 bytes,
+  sha256 e3bd3121d6f52c04fdfe98ae1f4c235978a2809cc78f7d55b28890fff1f7a795.
+  Licenses: project/CREDITS.md + assets/pbr/MANIFEST.md +
+  assets/models_v03/MANIFEST.md.

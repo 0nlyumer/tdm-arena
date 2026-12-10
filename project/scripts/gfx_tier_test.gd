@@ -16,7 +16,7 @@ func _run() -> void:
     var world := Node3D.new()
     root.add_child(world)
     var gfx := EnvironmentSetup.install(world)
-    for tier in ["Smooth", "Balanced", "HD", "HDR"]:
+    for tier in ["Smooth", "Balanced", "HD", "HDR", "Ultra HD"]:
         gs.settings["graphics_tier"] = tier
         gs.settings["aa"] = ""  # tier AA default (explicit AA overrides, by design)
         gs.settings["shadows"] = true

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dior4at5a6m03"
-path="res://.godot/imported/prop_traffic_cone_concrete.webp-4a8052ba1a91951aeb3d4f96953af8e1.ctex"
+path.s3tc="res://.godot/imported/prop_traffic_cone_concrete.webp-4a8052ba1a91951aeb3d4f96953af8e1.s3tc.ctex"
+path.etc2="res://.godot/imported/prop_traffic_cone_concrete.webp-4a8052ba1a91951aeb3d4f96953af8e1.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1046261435ba163ac0fd3ca7b4851b52"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models_v03/prop_traffic_cone_concrete.webp"
-dest_files=["res://.godot/imported/prop_traffic_cone_concrete.webp-4a8052ba1a91951aeb3d4f96953af8e1.ctex"]
+dest_files=["res://.godot/imported/prop_traffic_cone_concrete.webp-4a8052ba1a91951aeb3d4f96953af8e1.s3tc.ctex", "res://.godot/imported/prop_traffic_cone_concrete.webp-4a8052ba1a91951aeb3d4f96953af8e1.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

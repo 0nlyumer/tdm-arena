@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bp8kbixnfcfd3"
-path="res://.godot/imported/prop_propane_tank_propane_tank_diff.webp-04660be0772e85bb7f058bc09f27bd45.ctex"
+path.s3tc="res://.godot/imported/prop_propane_tank_propane_tank_diff.webp-04660be0772e85bb7f058bc09f27bd45.s3tc.ctex"
+path.etc2="res://.godot/imported/prop_propane_tank_propane_tank_diff.webp-04660be0772e85bb7f058bc09f27bd45.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0922f4a7fc175a1550a06948104784f3"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models_v03/prop_propane_tank_propane_tank_diff.webp"
-dest_files=["res://.godot/imported/prop_propane_tank_propane_tank_diff.webp-04660be0772e85bb7f058bc09f27bd45.ctex"]
+dest_files=["res://.godot/imported/prop_propane_tank_propane_tank_diff.webp-04660be0772e85bb7f058bc09f27bd45.s3tc.ctex", "res://.godot/imported/prop_propane_tank_propane_tank_diff.webp-04660be0772e85bb7f058bc09f27bd45.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

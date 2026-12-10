@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cbbgqdmb221se"
-path="res://.godot/imported/gun_ak47_world_ak47_bakelite_polymer_base_color.webp-b25fc366a346850e847ba8d8a1d3ef01.ctex"
+path.s3tc="res://.godot/imported/gun_ak47_world_ak47_bakelite_polymer_base_color.webp-b25fc366a346850e847ba8d8a1d3ef01.s3tc.ctex"
+path.etc2="res://.godot/imported/gun_ak47_world_ak47_bakelite_polymer_base_color.webp-b25fc366a346850e847ba8d8a1d3ef01.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c021dc7e83ecd8167623a497dc1041d1"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models_v03/gun_ak47_world_ak47_bakelite_polymer_base_color.webp"
-dest_files=["res://.godot/imported/gun_ak47_world_ak47_bakelite_polymer_base_color.webp-b25fc366a346850e847ba8d8a1d3ef01.ctex"]
+dest_files=["res://.godot/imported/gun_ak47_world_ak47_bakelite_polymer_base_color.webp-b25fc366a346850e847ba8d8a1d3ef01.s3tc.ctex", "res://.godot/imported/gun_ak47_world_ak47_bakelite_polymer_base_color.webp-b25fc366a346850e847ba8d8a1d3ef01.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

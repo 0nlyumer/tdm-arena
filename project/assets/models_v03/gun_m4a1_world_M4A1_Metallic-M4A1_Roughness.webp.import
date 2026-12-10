@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://4s7axf4g0b0s"
-path="res://.godot/imported/gun_m4a1_world_M4A1_Metallic-M4A1_Roughness.webp-a583559f6383b68a96ecfbd512a54aa2.ctex"
+path.s3tc="res://.godot/imported/gun_m4a1_world_M4A1_Metallic-M4A1_Roughness.webp-a583559f6383b68a96ecfbd512a54aa2.s3tc.ctex"
+path.etc2="res://.godot/imported/gun_m4a1_world_M4A1_Metallic-M4A1_Roughness.webp-a583559f6383b68a96ecfbd512a54aa2.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "67926c69c63a183e01e1a35c3dc6317f"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models_v03/gun_m4a1_world_M4A1_Metallic-M4A1_Roughness.webp"
-dest_files=["res://.godot/imported/gun_m4a1_world_M4A1_Metallic-M4A1_Roughness.webp-a583559f6383b68a96ecfbd512a54aa2.ctex"]
+dest_files=["res://.godot/imported/gun_m4a1_world_M4A1_Metallic-M4A1_Roughness.webp-a583559f6383b68a96ecfbd512a54aa2.s3tc.ctex", "res://.godot/imported/gun_m4a1_world_M4A1_Metallic-M4A1_Roughness.webp-a583559f6383b68a96ecfbd512a54aa2.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

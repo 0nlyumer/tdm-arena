@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cmhfnsly32car"
-path="res://.godot/imported/prop_barrel_rusty_Barrel_01_explosive_metallic-Barrel_01_explosive_roughness.webp-91d827023df058b410052b4aaf029e5b.ctex"
+path.s3tc="res://.godot/imported/prop_barrel_rusty_Barrel_01_explosive_metallic-Barrel_01_explosive_roughness.webp-91d827023df058b410052b4aaf029e5b.s3tc.ctex"
+path.etc2="res://.godot/imported/prop_barrel_rusty_Barrel_01_explosive_metallic-Barrel_01_explosive_roughness.webp-91d827023df058b410052b4aaf029e5b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8ea7e74ae2d9664bcdf2c8eba2285618"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models_v03/prop_barrel_rusty_Barrel_01_explosive_metallic-Barrel_01_explosive_roughness.webp"
-dest_files=["res://.godot/imported/prop_barrel_rusty_Barrel_01_explosive_metallic-Barrel_01_explosive_roughness.webp-91d827023df058b410052b4aaf029e5b.ctex"]
+dest_files=["res://.godot/imported/prop_barrel_rusty_Barrel_01_explosive_metallic-Barrel_01_explosive_roughness.webp-91d827023df058b410052b4aaf029e5b.s3tc.ctex", "res://.godot/imported/prop_barrel_rusty_Barrel_01_explosive_metallic-Barrel_01_explosive_roughness.webp-91d827023df058b410052b4aaf029e5b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

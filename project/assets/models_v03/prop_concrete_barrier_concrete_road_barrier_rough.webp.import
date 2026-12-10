@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://brdyo2t7m0jn3"
-path="res://.godot/imported/prop_concrete_barrier_concrete_road_barrier_rough.webp-924d129d3076767b34ea390dd005c379.ctex"
+path.s3tc="res://.godot/imported/prop_concrete_barrier_concrete_road_barrier_rough.webp-924d129d3076767b34ea390dd005c379.s3tc.ctex"
+path.etc2="res://.godot/imported/prop_concrete_barrier_concrete_road_barrier_rough.webp-924d129d3076767b34ea390dd005c379.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5f7b3c86c5883792ee552188a5458cc8"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models_v03/prop_concrete_barrier_concrete_road_barrier_rough.webp"
-dest_files=["res://.godot/imported/prop_concrete_barrier_concrete_road_barrier_rough.webp-924d129d3076767b34ea390dd005c379.ctex"]
+dest_files=["res://.godot/imported/prop_concrete_barrier_concrete_road_barrier_rough.webp-924d129d3076767b34ea390dd005c379.s3tc.ctex", "res://.godot/imported/prop_concrete_barrier_concrete_road_barrier_rough.webp-924d129d3076767b34ea390dd005c379.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

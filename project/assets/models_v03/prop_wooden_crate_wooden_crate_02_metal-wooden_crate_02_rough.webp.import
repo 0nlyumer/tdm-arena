@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cut7jai07p2gm"
-path="res://.godot/imported/prop_wooden_crate_wooden_crate_02_metal-wooden_crate_02_rough.webp-6339f60d3e85fcfdd175fd9602579906.ctex"
+path.s3tc="res://.godot/imported/prop_wooden_crate_wooden_crate_02_metal-wooden_crate_02_rough.webp-6339f60d3e85fcfdd175fd9602579906.s3tc.ctex"
+path.etc2="res://.godot/imported/prop_wooden_crate_wooden_crate_02_metal-wooden_crate_02_rough.webp-6339f60d3e85fcfdd175fd9602579906.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ab9fbbee8743107a940b9d3427870cb8"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models_v03/prop_wooden_crate_wooden_crate_02_metal-wooden_crate_02_rough.webp"
-dest_files=["res://.godot/imported/prop_wooden_crate_wooden_crate_02_metal-wooden_crate_02_rough.webp-6339f60d3e85fcfdd175fd9602579906.ctex"]
+dest_files=["res://.godot/imported/prop_wooden_crate_wooden_crate_02_metal-wooden_crate_02_rough.webp-6339f60d3e85fcfdd175fd9602579906.s3tc.ctex", "res://.godot/imported/prop_wooden_crate_wooden_crate_02_metal-wooden_crate_02_rough.webp-6339f60d3e85fcfdd175fd9602579906.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

@@ -3,25 +3,27 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://rq716txoonlf"
-path="res://.godot/imported/camo_dark.jpg-80f632876fca0d9700ebf2d1a45f594a.ctex"
+path.s3tc="res://.godot/imported/camo_dark.jpg-80f632876fca0d9700ebf2d1a45f594a.s3tc.ctex"
+path.etc2="res://.godot/imported/camo_dark.jpg-80f632876fca0d9700ebf2d1a45f594a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/camo_dark.jpg"
-dest_files=["res://.godot/imported/camo_dark.jpg-80f632876fca0d9700ebf2d1a45f594a.ctex"]
+dest_files=["res://.godot/imported/camo_dark.jpg-80f632876fca0d9700ebf2d1a45f594a.s3tc.ctex", "res://.godot/imported/camo_dark.jpg-80f632876fca0d9700ebf2d1a45f594a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

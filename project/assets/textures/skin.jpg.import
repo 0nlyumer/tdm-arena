@@ -3,25 +3,27 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://caogfptmtcj7h"
-path="res://.godot/imported/skin.jpg-ef1e3af7bda8494793f5aba933511727.ctex"
+path.s3tc="res://.godot/imported/skin.jpg-ef1e3af7bda8494793f5aba933511727.s3tc.ctex"
+path.etc2="res://.godot/imported/skin.jpg-ef1e3af7bda8494793f5aba933511727.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/skin.jpg"
-dest_files=["res://.godot/imported/skin.jpg-ef1e3af7bda8494793f5aba933511727.ctex"]
+dest_files=["res://.godot/imported/skin.jpg-ef1e3af7bda8494793f5aba933511727.s3tc.ctex", "res://.godot/imported/skin.jpg-ef1e3af7bda8494793f5aba933511727.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

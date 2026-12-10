@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://xchf3ckpwvfe"
-path="res://.godot/imported/prop_barrel_03_barrel_03_metal-barrel_03_rough.webp-b2d5d08591a1eeff1dce008e60745522.ctex"
+path.s3tc="res://.godot/imported/prop_barrel_03_barrel_03_metal-barrel_03_rough.webp-b2d5d08591a1eeff1dce008e60745522.s3tc.ctex"
+path.etc2="res://.godot/imported/prop_barrel_03_barrel_03_metal-barrel_03_rough.webp-b2d5d08591a1eeff1dce008e60745522.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "70c1ed737e7fc0c0160471da20f029bc"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models_v03/prop_barrel_03_barrel_03_metal-barrel_03_rough.webp"
-dest_files=["res://.godot/imported/prop_barrel_03_barrel_03_metal-barrel_03_rough.webp-b2d5d08591a1eeff1dce008e60745522.ctex"]
+dest_files=["res://.godot/imported/prop_barrel_03_barrel_03_metal-barrel_03_rough.webp-b2d5d08591a1eeff1dce008e60745522.s3tc.ctex", "res://.godot/imported/prop_barrel_03_barrel_03_metal-barrel_03_rough.webp-b2d5d08591a1eeff1dce008e60745522.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

@@ -1100,8 +1100,3 @@ static func _realistic_props(parent: Node3D) -> void:
         var gz := (23.8 if i % 2 == 0 else -23.8) + rng.randf_range(-0.6, 0.6)
         _prop(parent, M + "prop_grass_tuft.glb", Vector3(gx, 0, gz),
             rng.randf() * TAU, rng.randf_range(0.22, 0.4))
-    for i in range(14):
-        var ang := i / 14.0 * TAU + 0.2
-        _prop(parent, M + "prop_pine_scots.glb",
-            Vector3(cos(ang) * rng.randf_range(58, 72), 0, sin(ang) * rng.randf_range(42, 54)),
-            rng.randf() * TAU, rng.randf_range(0.30, 0.45))

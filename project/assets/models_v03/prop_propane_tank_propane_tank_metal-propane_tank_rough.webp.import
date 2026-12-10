@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://de3waf2ii0amu"
-path="res://.godot/imported/prop_propane_tank_propane_tank_metal-propane_tank_rough.webp-a702f8c6d850da734fab89a657605ea7.ctex"
+path.s3tc="res://.godot/imported/prop_propane_tank_propane_tank_metal-propane_tank_rough.webp-a702f8c6d850da734fab89a657605ea7.s3tc.ctex"
+path.etc2="res://.godot/imported/prop_propane_tank_propane_tank_metal-propane_tank_rough.webp-a702f8c6d850da734fab89a657605ea7.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c46f1429e636f9d0cc28dd8277b1709b"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models_v03/prop_propane_tank_propane_tank_metal-propane_tank_rough.webp"
-dest_files=["res://.godot/imported/prop_propane_tank_propane_tank_metal-propane_tank_rough.webp-a702f8c6d850da734fab89a657605ea7.ctex"]
+dest_files=["res://.godot/imported/prop_propane_tank_propane_tank_metal-propane_tank_rough.webp-a702f8c6d850da734fab89a657605ea7.s3tc.ctex", "res://.godot/imported/prop_propane_tank_propane_tank_metal-propane_tank_rough.webp-a702f8c6d850da734fab89a657605ea7.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

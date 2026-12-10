@@ -69,8 +69,8 @@ func build() -> void:
     _sky_mat.sky_horizon_color = Color(0.72, 0.78, 0.84)
     _sky_mat.sky_curve = 0.13
     _sky_mat.sky_energy_multiplier = 1.0
-    _sky_mat.ground_bottom_color = Color(0.52, 0.52, 0.47)
-    _sky_mat.ground_horizon_color = Color(0.74, 0.76, 0.74)
+    _sky_mat.ground_bottom_color = Color(0.45, 0.42, 0.36)
+    _sky_mat.ground_horizon_color = Color(0.68, 0.66, 0.60)
     _sky_mat.ground_curve = 0.06
     _sky_mat.ground_energy_multiplier = 0.7
     _sky_mat.sun_angle_max = 18.0

@@ -14,3 +14,10 @@
   gunshots per weapon class, footsteps, reload, hit/kill feedback, UI click,
   match stingers, ambient wind
 - All code, map layout, names, UI art: original for this project. No PUBG assets, names, sounds or map geometry.
+- v0.3.0 PBR textures assets/pbr/: CC0 Poly Haven + ambientCG (see assets/pbr/MANIFEST.md)
+- v0.3.0 models assets/models_v03/: see assets/models_v03/MANIFEST.md.
+  CC-BY attribution: BAMEN "FREE [Military Soldier] RIGGED" (soldier body/rig),
+  Ian Mason/Sebastian Starke/Taku Komura 100STYLE mocap clips, Harry_L shotgun,
+  AdamKokrito SCAR-L (CC-BY 3.0). Rest CC0 (Poly Haven, Quaternius, 3DAssets.dev).
+- Camo/skin textures assets/textures/camo_*.jpg, skin.jpg: original procedural
+  (tools_src/gen_camo.py).

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cjrfmtrnbso68"
-path="res://.godot/imported/prop_wooden_crate_wooden_crate_02_diff.webp-238e0f11acb05423e2137a133c272a48.ctex"
+path.s3tc="res://.godot/imported/prop_wooden_crate_wooden_crate_02_diff.webp-238e0f11acb05423e2137a133c272a48.s3tc.ctex"
+path.etc2="res://.godot/imported/prop_wooden_crate_wooden_crate_02_diff.webp-238e0f11acb05423e2137a133c272a48.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e07cf3a6a72bd8c7331194bebf31c902"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models_v03/prop_wooden_crate_wooden_crate_02_diff.webp"
-dest_files=["res://.godot/imported/prop_wooden_crate_wooden_crate_02_diff.webp-238e0f11acb05423e2137a133c272a48.ctex"]
+dest_files=["res://.godot/imported/prop_wooden_crate_wooden_crate_02_diff.webp-238e0f11acb05423e2137a133c272a48.s3tc.ctex", "res://.godot/imported/prop_wooden_crate_wooden_crate_02_diff.webp-238e0f11acb05423e2137a133c272a48.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

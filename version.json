@@ -1,6 +1,6 @@
 {
-  "versionCode": 2,
-  "versionName": "0.2.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v0.2.0/TDM-Arena.apk",
-  "notes": "v0.2.0: graphics behtar, HUD customize editor, inventory, sounds, aim assist/gyro, account system."
+  "versionCode": 3,
+  "versionName": "0.3.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v0.3.0/TDM-Arena.apk",
+  "notes": "Visual overhaul: realistic soldier + camo, realistic guns, PBR textures, realistic lighting, Ultra HD tier."
 }

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b40tdfs6dsjuo"
-path="res://.godot/imported/prop_generator_portable_generator_metal-portable_generator_rough.webp-ca95488e52a07e16b1da07e9b1c0d1a9.ctex"
+path.s3tc="res://.godot/imported/prop_generator_portable_generator_metal-portable_generator_rough.webp-ca95488e52a07e16b1da07e9b1c0d1a9.s3tc.ctex"
+path.etc2="res://.godot/imported/prop_generator_portable_generator_metal-portable_generator_rough.webp-ca95488e52a07e16b1da07e9b1c0d1a9.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5718456703a18c6ad8a28d9b6f5650da"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models_v03/prop_generator_portable_generator_metal-portable_generator_rough.webp"
-dest_files=["res://.godot/imported/prop_generator_portable_generator_metal-portable_generator_rough.webp-ca95488e52a07e16b1da07e9b1c0d1a9.ctex"]
+dest_files=["res://.godot/imported/prop_generator_portable_generator_metal-portable_generator_rough.webp-ca95488e52a07e16b1da07e9b1c0d1a9.s3tc.ctex", "res://.godot/imported/prop_generator_portable_generator_metal-portable_generator_rough.webp-ca95488e52a07e16b1da07e9b1c0d1a9.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://blxgsffsjguvp"
-path="res://.godot/imported/gun_ak47_world_ak47_laminated_wood_base_color.webp-d9cb51ef687ad99718608c595af8d83a.ctex"
+path.s3tc="res://.godot/imported/gun_ak47_world_ak47_laminated_wood_base_color.webp-d9cb51ef687ad99718608c595af8d83a.s3tc.ctex"
+path.etc2="res://.godot/imported/gun_ak47_world_ak47_laminated_wood_base_color.webp-d9cb51ef687ad99718608c595af8d83a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a3f51ffbd9aa5de5c7cba03c083ab5aa"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models_v03/gun_ak47_world_ak47_laminated_wood_base_color.webp"
-dest_files=["res://.godot/imported/gun_ak47_world_ak47_laminated_wood_base_color.webp-d9cb51ef687ad99718608c595af8d83a.ctex"]
+dest_files=["res://.godot/imported/gun_ak47_world_ak47_laminated_wood_base_color.webp-d9cb51ef687ad99718608c595af8d83a.s3tc.ctex", "res://.godot/imported/gun_ak47_world_ak47_laminated_wood_base_color.webp-d9cb51ef687ad99718608c595af8d83a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
