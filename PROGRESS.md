@@ -87,3 +87,26 @@ names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code
 5. Online mode: relay (GD-Sync Indie $7/mo for 8/lobby) or self-hosted Nakama;
    accounts/matchmaking after LAN is proven on phones.
 6. Sounds: only synthesised gunshot so far; add footsteps/hit/UI CC0 sounds.
+
+## v0.2.0 overnight improvement (11 Dec 2026)
+- Graphics: procedural sky/sun/clouds, tuned shadows, fog, glow/ACES tonemap,
+  34 original procedural textures, detailed warehouse/containers/train/huts/
+  props (MultiMesh), muzzle/tracer/impact/blast FX. Tiers Smooth/Balanced/HD/
+  HDR verified to change render scale/AA/shadows/glow/fog.
+- Gameplay: aim assist, gyro, per-gun recoil patterns, per-scope ADS sens,
+  peek&fire, sprint FOV kick, landing dip, sway/bob, team colours, nameplates,
+  death/hit anims, hitmarker/kill-confirm/damage-direction/low-HP vignette,
+  28 original synthesised sounds, smarter bots (cover/grenades).
+- UI: HUD drag-customize editor (17 elements, 3 slots, presets, persisted),
+  settings audit fixes, lobby drag-rotate/outfits/emote, loading + searching
+  screens, profile history, friends add/remove, armory 3D preview + stat bars.
+- Inventory: outfits/helmet/backpack/gun skins/emotes, rarity AAM/KHAS/SHAHI/
+  LEGEND, buy with coins, equip preview on character, saved. In-match BAG
+  backpack panel (ammo/grenades/meds).
+- Account: guest profile + Google OAuth PKCE flow (account.gd), mock test
+  24/24. SHA-1 71:7E:B4:73:56:B4:82:0F:3E:23:1E:B8:DE:19:20:EA:32:75:03:00.
+  Omer steps: GOOGLE-SIGNIN-SETUP.md. Online decision: ONLINE-PLAN.md (GD-Sync).
+- Verified: import clean, sim FINAL 5-3, APK v0.2.0 code 2 signed+verified
+  (33,845,056 bytes, sha256 6b72d6c2...), GitHub release v0.2.0 + version.json
+  live. Remaining: phone test, Google client ID + manifest plugin, online
+  GD-Sync key, in-match outfit visuals, LAN meds RPC, attachments system.
