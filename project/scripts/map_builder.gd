@@ -12,7 +12,7 @@ extends RefCounted
 
 const W := 84.0
 const D := 52.0
-const TEAM_COLOURS := [Color(0.20, 0.55, 1.0), Color(1.0, 0.35, 0.25)]
+const TEAM_COLOURS := [Color(0.30, 0.45, 0.62), Color(0.62, 0.36, 0.28)]
 const TEX := "res://assets/textures/"
 
 static var _mat_cache := {}
@@ -32,13 +32,30 @@ static func _tex_mat(tex_name: String, tint := Color.WHITE, rough := 0.85,
         return _mat_cache[key]
     var m := StandardMaterial3D.new()
     m.albedo_color = tint
-    m.albedo_texture = load(TEX + tex_name + ".png")
-    var npath := TEX + tex_name + "_n.png"
-    if ResourceLoader.exists(npath):
+    # v0.3.0: real CC0 PBR sets (Poly Haven/ambientCG, assets/pbr/) replace
+    # the procedural textures for the main surfaces; names map old -> PBR.
+    const PBR := {"asphalt": "asphalt", "concrete": "concrete", "dirt": "dirt",
+        "container_side": "corrugated", "corrugated": "painted_metal",
+        "roof_metal": "metal_roof", "block_wall": "brick",
+        "wood_plank": "wood_planks", "wood_crate": "wood_planks",
+        "sandbag": "canvas", "barrel": "rusted_metal",
+        "warehouse_wall": "painted_metal", "gravel": "gravel", "grass": "grass"}
+    if PBR.has(tex_name):
+        var base: String = "res://assets/pbr/" + String(PBR[tex_name])
+        m.albedo_texture = load(base + "_albedo.jpg")
         m.normal_enabled = true
-        m.normal_texture = load(npath)
+        m.normal_texture = load(base + "_normal.jpg")
         m.normal_scale = normal_scale
-    m.roughness = rough
+        m.roughness_texture = load(base + "_rough.jpg")
+        m.roughness = clampf(rough * 1.1, 0.05, 1.0)
+    else:
+        m.albedo_texture = load(TEX + tex_name + ".png")
+        var npath := TEX + tex_name + "_n.png"
+        if ResourceLoader.exists(npath):
+            m.normal_enabled = true
+            m.normal_texture = load(npath)
+            m.normal_scale = normal_scale
+        m.roughness = rough
     m.metallic = metallic
     m.uv1_scale = uv
     m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -461,7 +478,7 @@ static func _hanging_lamp(parent: Node3D, pos: Vector3, with_light: bool, min_ti
 static func build(parent: Node3D) -> Dictionary:
     _mm.clear()
     _mat_cache.clear()
-    var concrete_tint := Color(0.76, 0.75, 0.72)
+    var concrete_tint := Color(0.84, 0.82, 0.78)
 
     # ---- sky / sun / fog / tiers ----------------------------------------
     EnvironmentSetup.install(parent)
@@ -475,7 +492,7 @@ static func build(parent: Node3D) -> Dictionary:
     # asphalt driving lanes
     for z in [-16.0, 0.0, 16.0]:
         add_tex_box(parent, Vector3(0, 0.015, z), Vector3(W - 4, 0.03, 4.6), "asphalt",
-            Color(1.25, 1.25, 1.28), 0, false, 0.25, 0.95, 0, Vector3(20, 1.4, 1))
+            Color(0.92, 0.92, 0.94), 0, false, 0.25, 0.95, 0, Vector3(20, 1.4, 1))
         # dashed centre line + solid edge lines
         for i in range(18):
             var x := -38.0 + i * 4.5
@@ -511,7 +528,7 @@ static func build(parent: Node3D) -> Dictionary:
         puddle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
     # ---- perimeter: block wall + coping + chain-link + posts -------------
-    var wall_tint := Color(0.78, 0.77, 0.74)
+    var wall_tint := Color(0.82, 0.78, 0.72)
     add_tex_box(parent, Vector3(0, 1.6, -D / 2), Vector3(W, 3.2, 0.4), "block_wall", wall_tint, 0, true, 0.3, 0.95, 0, Vector3(W * 0.3, 1.6, 1))
     add_tex_box(parent, Vector3(0, 1.6, D / 2), Vector3(W, 3.2, 0.4), "block_wall", wall_tint, 0, true, 0.3, 0.95, 0, Vector3(W * 0.3, 1.6, 1))
     add_tex_box(parent, Vector3(-W / 2, 1.6, 0), Vector3(0.4, 3.2, D), "block_wall", wall_tint, 0, true, 0.3, 0.95, 0, Vector3(D * 0.3, 1.6, 1))
@@ -655,7 +672,7 @@ static func build(parent: Node3D) -> Dictionary:
         hut_bounds[team] = AABB(Vector3(cx - 6, 0, -7), Vector3(12, 3.2, 14))
 
     # ---- central warehouse 20 x 18 ---------------------------------------
-    var ware_tint := Color(0.72, 0.76, 0.82)
+    var ware_tint := Color(0.62, 0.66, 0.70)
     _wall_with_gaps(parent, Vector3(-10, 0, -9), Vector3(-10, 0, 9), 4.6,
         [[4.5, 2.2], [13.5, 2.2]], "warehouse_wall", ware_tint, 0.22, 0.6, 0.35)
     _wall_with_gaps(parent, Vector3(10, 0, -9), Vector3(10, 0, 9), 4.6,
@@ -776,14 +793,13 @@ static func build(parent: Node3D) -> Dictionary:
     _crate(parent, Vector3(6, 0.34, 10.3), 1.0, -0.15)
 
     # ---- container yards + train carriages (symmetric, v0.1 footprints) --
-    var cont_colours := [Color(0.62, 0.26, 0.20), Color(0.20, 0.36, 0.64),
-        Color(0.26, 0.50, 0.30), Color(0.72, 0.48, 0.20)]
-    var carriage_colours := [Color(0.30, 0.42, 0.56), Color(0.50, 0.29, 0.26)]
+    var cont_colours := [Color(0.52, 0.30, 0.24), Color(0.28, 0.38, 0.50), Color(0.34, 0.44, 0.34), Color(0.58, 0.48, 0.32)]
+    var carriage_colours := [Color(0.32, 0.40, 0.48), Color(0.48, 0.32, 0.28)]
     var ci := 0
     for sx in [-1, 1]:
         for sz in [-1, 1]:
             add_tex_box(parent, Vector3(sx * 21, 0.06, sz * 16), Vector3(14.5, 0.12, 3.6),
-                "asphalt", Color(1.1, 1.1, 1.12), 0, false, 0.25, 0.95, 0, Vector3(4, 1.2, 1))
+                "asphalt", Color(0.85, 0.85, 0.87), 0, false, 0.25, 0.95, 0, Vector3(4, 1.2, 1))
             _carriage(parent, Vector3(sx * 21, 0.35, sz * 16),
                 carriage_colours[(ci + 1) % 2])
             ci += 1

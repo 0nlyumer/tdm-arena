@@ -627,7 +627,7 @@ func _build_settings() -> void:
 
 	# --- Graphics ---
 	var gfx: VBoxContainer = pages["Graphics"]
-	_add_option(gfx, "Quality tier", "graphics_tier", ["Smooth", "Balanced", "HD", "HDR"], func(_v): GS.apply_graphics())
+	_add_option(gfx, "Quality tier", "graphics_tier", ["Smooth", "Balanced", "HD", "HDR", "Ultra HD"], func(_v): GS.apply_graphics())
 	_add_option(gfx, "Frame rate", "fps_cap", [30, 60, 90, 120], func(_v): GS.apply_graphics())
 	_add_option(gfx, "Anti-aliasing", "aa", ["Off", "FXAA", "MSAA2", "MSAA4"], func(_v): GS.apply_graphics())
 	_add_option(gfx, "Style (agle match se)", "style", ["Classic", "Colorful", "Realistic", "Movie"])

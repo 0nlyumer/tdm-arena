@@ -25,7 +25,7 @@ var _sky_mat: ProceduralSkyMaterial
 var _poll_t := 0.0
 var _applied_key := ""
 
-const TIERS := ["Smooth", "Balanced", "HD", "HDR"]
+const TIERS := ["Smooth", "Balanced", "HD", "HDR", "Ultra HD"]
 
 static func install(parent: Node) -> EnvironmentSetup:
     var node := EnvironmentSetup.new()
@@ -46,14 +46,14 @@ func build() -> void:
     # ---- Sun -------------------------------------------------------------
     sun = DirectionalLight3D.new()
     sun.name = "Sun"
-    sun.rotation_degrees = Vector3(-49.0, -38.0, 0.0)  # warm late afternoon
-    sun.light_color = Color(1.0, 0.93, 0.81)
-    sun.light_energy = 1.10
+    sun.rotation_degrees = Vector3(-52.0, -35.0, 0.0)  # warm late afternoon
+    sun.light_color = Color(1.0, 0.95, 0.86)
+    sun.light_energy = 1.35
     sun.shadow_enabled = true
-    sun.shadow_blur = 1.4
+    sun.shadow_blur = 1.1
     sun.shadow_bias = 0.06
     sun.shadow_normal_bias = 0.9
-    sun.shadow_opacity = 0.92
+    sun.shadow_opacity = 0.96
     sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
     sun.directional_shadow_blend_splits = true
     sun.directional_shadow_max_distance = 80.0
@@ -65,8 +65,8 @@ func build() -> void:
 
     # ---- Sky -------------------------------------------------------------
     _sky_mat = ProceduralSkyMaterial.new()
-    _sky_mat.sky_top_color = Color(0.26, 0.48, 0.76)
-    _sky_mat.sky_horizon_color = Color(0.78, 0.84, 0.90)
+    _sky_mat.sky_top_color = Color(0.16, 0.36, 0.66)
+    _sky_mat.sky_horizon_color = Color(0.72, 0.78, 0.84)
     _sky_mat.sky_curve = 0.13
     _sky_mat.sky_energy_multiplier = 1.0
     _sky_mat.ground_bottom_color = Color(0.52, 0.52, 0.47)
@@ -87,20 +87,20 @@ func build() -> void:
     env.background_energy_multiplier = 1.0
     # Hemisphere-style ambient from the sky itself (blue above, warm ground).
     env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-    env.ambient_light_sky_contribution = 0.85
+    env.ambient_light_sky_contribution = 0.65
     env.ambient_light_color = Color(0.62, 0.68, 0.78)
-    env.ambient_light_energy = 0.38
+    env.ambient_light_energy = 0.30
     env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
     # Aerial-perspective fog matched to the horizon colour.
     env.fog_enabled = true
     env.fog_light_color = Color(0.72, 0.79, 0.87)
     env.fog_light_energy = 1.0
     env.fog_sun_scatter = 0.35
-    env.fog_density = 0.0022
-    env.fog_sky_affect = 0.35
+    env.fog_density = 0.0011
+    env.fog_sky_affect = 0.18
     # Film tonemap + gentle glow (both supported in Compatibility).
     env.tonemap_mode = Environment.TONE_MAPPER_ACES
-    env.tonemap_exposure = 0.96
+    env.tonemap_exposure = 1.02
     env.tonemap_white = 1.0
     env.glow_enabled = true
     env.glow_intensity = 0.35
@@ -151,10 +151,11 @@ func apply_settings() -> void:
     # tier: [render_scale, shadow_atlas, shadow_distance, glow, fog_density,
     #        sky_radiance, ambient_energy, sun_energy]
     var cfg: Array = [
-        [0.65, 1024, 40.0, false, 0.0042, Sky.RADIANCE_SIZE_64, 0.34, 1.02],   # Smooth
-        [0.85, 2048, 58.0, false, 0.0030, Sky.RADIANCE_SIZE_128, 0.37, 1.06],  # Balanced
-        [1.00, 4096, 80.0, true, 0.0022, Sky.RADIANCE_SIZE_256, 0.39, 1.10],   # HD
-        [1.00, 4096, 100.0, true, 0.0018, Sky.RADIANCE_SIZE_512, 0.42, 1.16],  # HDR
+        [0.65, 1024, 40.0, false, 0.0022, Sky.RADIANCE_SIZE_64, 0.26, 1.18],
+        [0.85, 2048, 58.0, true, 0.0016, Sky.RADIANCE_SIZE_128, 0.29, 1.26],
+        [1.00, 4096, 80.0, true, 0.0011, Sky.RADIANCE_SIZE_256, 0.31, 1.35],
+        [1.00, 4096, 100.0, true, 0.0009, Sky.RADIANCE_SIZE_512, 0.33, 1.42],
+        [1.00, 8192, 120.0, true, 0.0007, Sky.RADIANCE_SIZE_512, 0.34, 1.48],
     ][ti]
 
     if vp:
@@ -174,6 +175,9 @@ func apply_settings() -> void:
             3:
                 vp.msaa_3d = Viewport.MSAA_4X
                 vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+            4:
+                vp.msaa_3d = Viewport.MSAA_8X
+                vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
         # ...explicit AA setting overrides it (same contract as GS).
         match String(s.get("aa", "")):
             "Off":
@@ -187,24 +191,26 @@ func apply_settings() -> void:
                 vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
             "MSAA4":
                 vp.msaa_3d = Viewport.MSAA_4X
+            "MSAA8":
+                vp.msaa_3d = Viewport.MSAA_8X
                 vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 
     # Shadows: Smooth forces them off (biggest single mobile saving);
     # the explicit shadows toggle can also turn them off on any tier.
     sun.shadow_enabled = ti > 0 and bool(s.get("shadows", true))
-    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if ti == 3 \
+    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if ti >= 3 \
         else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
     sun.directional_shadow_max_distance = cfg[2]
     sun.light_energy = cfg[7]
     RenderingServer.directional_shadow_atlas_set_size(int(cfg[1]), false)
 
     env.glow_enabled = bool(cfg[3])
-    env.glow_intensity = 0.55 if ti == 3 else 0.35
+    env.glow_intensity = 0.5 if ti >= 3 else 0.32
     env.fog_density = cfg[4]
     env.ambient_light_energy = cfg[6]
     if env.sky:
         env.sky.radiance_size = cfg[5]
-    env.tonemap_exposure = 1.0 if ti == 3 else 0.96
+    env.tonemap_exposure = 1.06 if ti >= 3 else 1.02
 
     # Interior / accent lights declare the minimum tier they need via meta.
     for n in (get_tree().get_nodes_in_group("gfx_tier_light") if is_inside_tree() else []):
@@ -228,10 +234,10 @@ func apply_settings() -> void:
             _sky_mat.sky_top_color = Color(0.23, 0.46, 0.76)
             _sky_mat.sky_horizon_color = Color(0.78, 0.85, 0.92)
         "Realistic":
-            env.adjustment_saturation = 0.86
-            env.adjustment_contrast = 1.05
-            _sky_mat.sky_top_color = Color(0.22, 0.36, 0.55)
-            _sky_mat.sky_horizon_color = Color(0.70, 0.74, 0.78)
+            env.adjustment_saturation = 0.90
+            env.adjustment_contrast = 1.09
+            _sky_mat.sky_top_color = Color(0.16, 0.36, 0.66)
+            _sky_mat.sky_horizon_color = Color(0.72, 0.78, 0.84)
         "Movie":
             env.adjustment_saturation = 0.74
             env.adjustment_contrast = 1.13

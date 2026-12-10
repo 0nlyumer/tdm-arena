@@ -12,7 +12,7 @@ const UiLayout := preload("res://scripts/ui_layout.gd")
 var settings := {
 	"sensitivity": 1.0,        # legacy, kept for old saves
 	"ads_sensitivity": 0.6,    # legacy, kept for old saves
-	"graphics_tier": "HD",
+	"graphics_tier": "Balanced",
 	"fps_cap": 60,
 	"left_fire": false,
 	"ads_mode": "tap",         # tap | hold
@@ -39,7 +39,7 @@ var settings := {
 	"shadows": true,
 	"aa": "MSAA2",
 	"brightness": 1.0,
-	"style": "Colorful",
+	"style": "Realistic",
 	"crosshair_color": "green",
 	"crosshair_size": 1.0,
 	"crosshair_style": "cross",
@@ -324,6 +324,9 @@ func apply_graphics() -> void:
 		"HDR":
 			get_viewport().scaling_3d_scale = 1.0
 			get_viewport().msaa_3d = Viewport.MSAA_4X
+		"Ultra HD":
+			get_viewport().scaling_3d_scale = 1.0
+			get_viewport().msaa_3d = Viewport.MSAA_8X
 	match String(settings.get("aa", "MSAA2")):
 		"Off":
 			get_viewport().msaa_3d = Viewport.MSAA_DISABLED
