@@ -12,7 +12,13 @@ var _refresh_t := 0.0
 
 # lobby header / preview
 var _profile_btn: Button
+var _profile_name: Label
+var _profile_sub: Label
+var _xp_bar: ProgressBar
 var _coins_label: Label
+var _gems_label: Label
+var _friends_strip: VBoxContainer
+var _mode_map: Label
 var _name_plate: Label
 var _preview: Node3D
 var _last_drag_msec := 0
@@ -91,19 +97,27 @@ func _place(c: Control, ax: float, ay: float, w: float, h: float) -> void:
 
 func build(p_main: Node) -> void:
 	main_ref = p_main
-	var bg := ColorRect.new()
-	bg.color = Color(0.10, 0.16, 0.22)
+	# dusk gradient sky behind the 3D lobby scene (original colours)
+	var bg := TextureRect.new()
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.48, 0.68, 1.0])
+	grad.colors = PackedColorArray([Color(0.16, 0.24, 0.34), Color(0.42, 0.47, 0.50),
+		Color(0.55, 0.47, 0.36), Color(0.13, 0.13, 0.12)])
+	var gtex := GradientTexture2D.new()
+	gtex.gradient = grad
+	gtex.fill_from = Vector2(0.5, 0.0)
+	gtex.fill_to = Vector2(0.5, 1.0)
+	bg.texture = gtex
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
-	var bg2 := ColorRect.new()
-	bg2.color = Color(0.13, 0.23, 0.30, 0.85)
-	bg2.anchor_top = 0.55
-	bg2.anchor_right = 1.0
-	bg2.anchor_bottom = 1.0
-	add_child(bg2)
-	var title := _mk_label(self, "TDM ARENA", 30, TEAL)
-	_place(title, 0.5, 0.045, 600, 44)
+	var title := _mk_label(self, "T D M   A R E N A", 24, Color(1, 1, 1, 0.85))
+	_place(title, 0.5, 0.038, 600, 36)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+	title.add_theme_constant_override("shadow_offset_x", 1)
+	title.add_theme_constant_override("shadow_offset_y", 1)
 
 	_build_lobby()
 	_build_profile()
@@ -154,101 +168,232 @@ func show_screen(sname: String) -> void:
 # ---------------------------------------------------------------- lobby ----
 func _build_lobby() -> void:
 	var s := _new_screen("lobby")
-	_profile_btn = _mk_button(s, "", 18)
-	_place(_profile_btn, 0.115, 0.10, 270, 74)
+	# full-screen 3D scene: soldier centre holding gun, depot backdrop.
+	# Added first so every UI control sits above it; drag rotates soldier.
+	_preview = _make_preview(s, 0.5, 0.5, 1280, 720, true)
+	# top/bottom scrims for readability (PUBG-style)
+	for spec in [[0.0, 0.14], [0.86, 1.0]]:
+		var scrim := ColorRect.new()
+		scrim.color = Color(0.02, 0.03, 0.05, 0.42)
+		scrim.anchor_top = spec[0]
+		scrim.anchor_right = 1.0
+		scrim.anchor_bottom = spec[1]
+		scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		s.add_child(scrim)
+
+	# ---- profile top-left: avatar + name + level/XP + ID (tap = profile)
+	_profile_btn = _mk_button(s, "", 18, Color(0.05, 0.07, 0.10, 0.72))
+	_place(_profile_btn, 0.118, 0.085, 292, 84)
 	_profile_btn.pressed.connect(func(): show_screen("profile"))
-	var account_b := _mk_button(s, "ACCOUNT", 17)
-	_place(account_b, 0.115, 0.185, 270, 46)
+	var avatar := PanelContainer.new()
+	avatar.add_theme_stylebox_override("panel", UiKit.style(Color(0.10, 0.35, 0.38, 0.95), 8, TEAL, 2))
+	avatar.anchor_bottom = 1.0
+	avatar.offset_left = 8
+	avatar.offset_top = 8
+	avatar.offset_right = 76
+	avatar.offset_bottom = -8
+	avatar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_profile_btn.add_child(avatar)
+	var avatar_ic := UiKit.make_icon("person")
+	avatar_ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	avatar.add_child(avatar_ic)
+	_profile_name = _mk_label(_profile_btn, "", 21, Color.WHITE)
+	_profile_name.offset_left = 88
+	_profile_name.offset_top = 8
+	_profile_name.offset_right = 284
+	_profile_name.offset_bottom = 36
+	_profile_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_profile_sub = _mk_label(_profile_btn, "", 14, Color(1, 1, 1, 0.65))
+	_profile_sub.offset_left = 88
+	_profile_sub.offset_top = 36
+	_profile_sub.offset_right = 284
+	_profile_sub.offset_bottom = 56
+	_profile_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_xp_bar = ProgressBar.new()
+	_xp_bar.min_value = 0
+	_xp_bar.max_value = 100
+	_xp_bar.show_percentage = false
+	_xp_bar.offset_left = 88
+	_xp_bar.offset_top = 60
+	_xp_bar.offset_right = 284
+	_xp_bar.offset_bottom = 70
+	_xp_bar.add_theme_stylebox_override("background", UiKit.style(Color(0, 0, 0, 0.6), 4))
+	_xp_bar.add_theme_stylebox_override("fill", UiKit.style(ACCENT, 4))
+	_xp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_profile_btn.add_child(_xp_bar)
+
+	# ---- currency + settings top-right
+	_coins_label = _currency_chip(s, 0.735, "⬢", Color(1, 0.80, 0.30))
+	_gems_label = _currency_chip(s, 0.855, "◆", Color(0.45, 0.85, 1.0))
+	var settings_b := UiKit.hud_icon_button("gear")
+	_place(settings_b, 0.962, 0.062, 56, 56)
+	UiKit.style_hud_button(settings_b, 56)
+	s.add_child(settings_b)
+	settings_b.pressed.connect(func(): GS.play_ui_click(); show_screen("settings"))
+	var account_b := _mk_button(s, "ACCOUNT", 15, Color(0.05, 0.07, 0.10, 0.72))
+	_place(account_b, 0.905, 0.145, 150, 42)
 	account_b.pressed.connect(func(): show_screen("login"))
-	_coins_label = _mk_label(s, "", 22, Color(1, 0.85, 0.4))
-	_place(_coins_label, 0.85, 0.07, 340, 36)
-	_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var settings_b := _mk_button(s, "⚙", 26)
-	_place(settings_b, 0.955, 0.16, 64, 64)
-	settings_b.pressed.connect(func(): show_screen("settings"))
 
-	# character preview centre-right (drag to rotate)
-	_preview = _make_preview(s, 0.60, 0.50, 460, 560)
-	_name_plate = _mk_label(s, "", 24, Color.WHITE)
-	_place(_name_plate, 0.60, 0.825, 400, 36)
-	_name_plate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# outfit swatches + emote
-	_swatch_row = HBoxContainer.new()
-	_swatch_row.add_theme_constant_override("separation", 8)
-	_swatch_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_place(_swatch_row, 0.60, 0.875, 460, 44)
-	s.add_child(_swatch_row)
-	var emote_b := _mk_button(s, "▶ EMOTE", 17)
-	_place(emote_b, 0.83, 0.825, 150, 48)
-	emote_b.pressed.connect(func():
-		var item := InventoryData.get_item(GS.inventory_equipped("emote"))
-		_preview.play_emote(String(item.get("style", "wave"))))
-	var inv_b := _mk_button(s, "INVENTORY", 18, Color(0.10, 0.35, 0.38, 0.95))
-	_place(inv_b, 0.83, 0.30, 210, 56)
-	inv_b.pressed.connect(func(): show_screen("inventory"))
-
-	# START + mode card (tap card to cycle mode) + FPP/TPP chip
-	var start := _mk_button(s, "▶  START", 40, ACCENT)
-	_place(start, 0.16, 0.485, 330, 96)
+	# ---- left column: big START, mode/map selector, camera, rooms
+	var start := _mk_button(s, "▶  START", 44, ACCENT)
+	_place(start, 0.145, 0.335, 336, 96)
+	for state in ["normal", "hover", "pressed"]:
+		var sb := start.get_theme_stylebox(state) as StyleBoxFlat
+		if sb:
+			sb.set_corner_radius_all(6)
+			sb.border_color = Color(1, 1, 1, 0.55)
+			sb.set_border_width_all(2)
+	start.add_theme_color_override("font_color", Color.WHITE)
 	start.pressed.connect(func(): _on_start())
-	var mode_card := _mk_button(s, "", 20, PANEL)
-	_place(mode_card, 0.16, 0.625, 330, 92)
+	var mode_card := _mk_button(s, "", 20, Color(0.05, 0.07, 0.10, 0.78))
+	_place(mode_card, 0.145, 0.485, 336, 104)
 	mode_card.pressed.connect(func():
 		_mode_idx = (_mode_idx + 1) % MODES.size()
 		_refresh_mode_card())
-	_mode_title = _mk_label(mode_card, "", 19, TEAL)
+	_mode_map = _mk_label(mode_card, "DEPOT YARD", 26, Color.WHITE)
+	_mode_map.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_mode_map.offset_left = 14
+	_mode_map.offset_bottom = -58
+	_mode_map.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_mode_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mode_title = _mk_label(mode_card, "", 18, ACCENT)
 	_mode_title.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_mode_title.offset_left = 10
-	_mode_title.offset_right = -10
-	_mode_title.offset_bottom = -34
-	_mode_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mode_title.offset_left = 14
+	_mode_title.offset_top = 40
+	_mode_title.offset_bottom = -30
 	_mode_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_mode_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_mode_sub = _mk_label(mode_card, "", 15, Color(1, 1, 1, 0.75))
+	_mode_sub = _mk_label(mode_card, "", 14, Color(1, 1, 1, 0.70))
 	_mode_sub.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_mode_sub.offset_left = 10
-	_mode_sub.offset_right = -10
-	_mode_sub.offset_top = 34
-	_mode_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mode_sub.offset_left = 14
+	_mode_sub.offset_top = 70
 	_mode_sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_mode_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fpp_chip = _mk_button(s, "", 18)
-	_place(_fpp_chip, 0.16, 0.72, 330, 48)
+	var swap := _mk_label(mode_card, "⇄", 26, Color(1, 1, 1, 0.8))
+	swap.anchor_left = 1.0
+	swap.anchor_right = 1.0
+	swap.offset_left = -48
+	swap.offset_right = -8
+	swap.offset_top = 8
+	swap.offset_bottom = 44
+	swap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	swap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fpp_chip = _mk_button(s, "", 18, Color(0.05, 0.07, 0.10, 0.72))
+	_place(_fpp_chip, 0.145, 0.588, 336, 50)
 	_fpp_chip.pressed.connect(func():
 		GS.settings["fpp"] = not bool(GS.settings.get("fpp", false))
 		GS.save()
 		_sync_check("fpp")
 		_refresh_mode_card())
-	var offline_b := _mk_button(s, "OFFLINE ROOM (LAN)", 22, Color(0.10, 0.35, 0.38, 0.95))
-	_place(offline_b, 0.16, 0.795, 330, 56)
+	var offline_b := _mk_button(s, "OFFLINE ROOM (LAN)", 20, Color(0.10, 0.35, 0.38, 0.92))
+	_place(offline_b, 0.145, 0.665, 336, 54)
 	offline_b.pressed.connect(func(): show_screen("offline"))
-	var online_b := _mk_button(s, "ONLINE (soon)", 20)
-	_place(online_b, 0.16, 0.865, 330, 44)
+	var online_b := _mk_button(s, "ONLINE (soon)", 18, Color(0.05, 0.07, 0.10, 0.60))
+	_place(online_b, 0.145, 0.732, 336, 44)
 	online_b.disabled = true
 
-	# bottom nav
+	# ---- right column: friends panel + emote
+	var friends_panel := PanelContainer.new()
+	friends_panel.add_theme_stylebox_override("panel",
+		UiKit.style(Color(0.05, 0.07, 0.10, 0.72), 10, Color(1, 1, 1, 0.20), 1))
+	_place(friends_panel, 0.888, 0.385, 258, 248)
+	s.add_child(friends_panel)
+	var fv := VBoxContainer.new()
+	fv.add_theme_constant_override("separation", 7)
+	friends_panel.add_child(fv)
+	var fh := _mk_label(fv, "FRIENDS", 19, TEAL)
+	fh.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_friends_strip = VBoxContainer.new()
+	_friends_strip.add_theme_constant_override("separation", 6)
+	_friends_strip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	fv.add_child(_friends_strip)
+	_mk_button(fv, "+  INVITE / ADD", 17, ACCENT).pressed.connect(func(): show_screen("friends"))
+	var emote_b := _mk_button(s, "▶ EMOTE", 17, Color(0.05, 0.07, 0.10, 0.72))
+	_place(emote_b, 0.888, 0.60, 170, 50)
+	emote_b.pressed.connect(func():
+		var item := InventoryData.get_item(GS.inventory_equipped("emote"))
+		_preview.play_emote(String(item.get("style", "wave"))))
+
+	# ---- character nameplate + outfit swatches (centre, above bottom nav)
+	_name_plate = _mk_label(s, "", 25, Color.WHITE)
+	_place(_name_plate, 0.545, 0.832, 420, 38)
+	_name_plate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_name_plate.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	_name_plate.add_theme_constant_override("shadow_offset_x", 1)
+	_name_plate.add_theme_constant_override("shadow_offset_y", 2)
+	_swatch_row = HBoxContainer.new()
+	_swatch_row.add_theme_constant_override("separation", 8)
+	_swatch_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_place(_swatch_row, 0.545, 0.885, 460, 44)
+	s.add_child(_swatch_row)
+
+	# ---- bottom navigation bar (icon + label, HOME active)
+	var nav_panel := PanelContainer.new()
+	nav_panel.add_theme_stylebox_override("panel",
+		UiKit.style(Color(0.03, 0.05, 0.07, 0.88), 0, Color(1, 1, 1, 0.16), 1))
+	nav_panel.anchor_top = 1.0
+	nav_panel.anchor_right = 1.0
+	nav_panel.anchor_bottom = 1.0
+	nav_panel.offset_top = -66
+	s.add_child(nav_panel)
 	var nav := HBoxContainer.new()
 	nav.alignment = BoxContainer.ALIGNMENT_CENTER
-	nav.add_theme_constant_override("separation", 12)
-	nav.anchor_left = 0.5
-	nav.anchor_right = 0.5
-	nav.anchor_top = 1.0
-	nav.anchor_bottom = 1.0
-	nav.offset_left = -460
-	nav.offset_right = 460
-	nav.offset_top = -64
-	nav.offset_bottom = -14
-	s.add_child(nav)
-	for item in [["ARMORY", "armory"], ["INVENTORY", "inventory"], ["FRIENDS", "friends"], ["PROFILE", "profile"], ["SETTINGS", "settings"]]:
-		var b := _mk_button(nav, item[0], 19)
-		b.custom_minimum_size = Vector2(172, 54)
-		var target: String = item[1]
-		b.pressed.connect(func(): show_screen(target))
+	nav.add_theme_constant_override("separation", 6)
+	nav_panel.add_child(nav)
+	_nav_item(nav, "home", "LOBBY", "lobby", true)
+	_nav_item(nav, "gun", "ARMORY", "armory", false)
+	_nav_item(nav, "backpack", "INVENTORY", "inventory", false)
+	_nav_item(nav, "users", "FRIENDS", "friends", false)
+	_nav_item(nav, "person", "PROFILE", "profile", false)
+	_nav_item(nav, "gear", "SETTINGS", "settings", false)
 	_refresh_lobby_header()
 	_refresh_mode_card()
 	_refresh_swatches()
 
-func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float) -> Node3D:
+func _currency_chip(parent: Control, ax: float, glyph: String, col: Color) -> Label:
+	var chip := PanelContainer.new()
+	chip.add_theme_stylebox_override("panel",
+		UiKit.style(Color(0.05, 0.07, 0.10, 0.72), 18, Color(1, 1, 1, 0.22), 1))
+	_place(chip, ax, 0.062, 150, 42)
+	parent.add_child(chip)
+	var l := _mk_label(chip, glyph + " 0  +", 20, col)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return l
+
+func _nav_item(nav: HBoxContainer, icon: String, text: String, target: String, active: bool) -> void:
+	var b := Button.new()
+	b.text = "\n" + text
+	b.custom_minimum_size = Vector2(168, 58)
+	b.add_theme_font_size_override("font_size", 14)
+	b.add_theme_color_override("font_color", ACCENT if active else Color(1, 1, 1, 0.85))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.98, 0.55, 0.15, 0.20) if active else Color(0, 0, 0, 0)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(0)
+	b.add_theme_stylebox_override("normal", sb)
+	var sb2 := sb.duplicate() as StyleBoxFlat
+	sb2.bg_color = Color(1, 1, 1, 0.16)
+	b.add_theme_stylebox_override("hover", sb2)
+	b.add_theme_stylebox_override("pressed", sb2)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.focus_mode = Control.FOCUS_NONE
+	nav.add_child(b)
+	var ic := UiKit.make_icon(icon)
+	ic.anchor_left = 0.5
+	ic.anchor_right = 0.5
+	ic.offset_left = -17
+	ic.offset_right = 17
+	ic.offset_top = 3
+	ic.offset_bottom = 37
+	if active:
+		ic.modulate = Color(1.0, 0.72, 0.40)
+	b.add_child(ic)
+	b.pressed.connect(func():
+		GS.play_ui_click()
+		show_screen(target))
+
+func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float, backdrop := false) -> Node3D:
 	var container := SubViewportContainer.new()
 	container.stretch = true
 	_place(container, ax, ay, w, h)
@@ -260,8 +405,12 @@ func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float) ->
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	container.add_child(vp)
 	var cam := Camera3D.new()
-	cam.position = Vector3(0.35, 1.45, 2.75)
-	cam.look_at(Vector3(0, 0.95, 0))
+	if backdrop:
+		cam.position = Vector3(-0.38, 1.40, 3.95)
+		cam.fov = 42.0
+	else:
+		cam.position = Vector3(0.35, 1.45, 2.75)
+	cam.look_at(Vector3(0.05, 0.92, 0))
 	vp.add_child(cam)
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-40, -30, 0)
@@ -282,6 +431,8 @@ func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float) ->
 	env.adjustment_contrast = 1.07
 	we.environment = env
 	vp.add_child(we)
+	if backdrop:
+		_build_lobby_backdrop(vp)
 	var preview := Node3D.new()
 	preview.set_script(CharacterPreviewScript)
 	vp.add_child(preview)
@@ -296,18 +447,120 @@ func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float) ->
 			_last_drag_msec = Time.get_ticks_msec())
 	return preview
 
+# Realistic depot backdrop for the lobby scene: asphalt yard, corrugated
+# warehouse + stacked containers, crates/barrels, light poles, warm sun.
+func _build_lobby_backdrop(vp: SubViewport) -> void:
+	var root := Node3D.new()
+	vp.add_child(root)
+	var ground := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(90, 45)
+	ground.mesh = plane
+	ground.position = Vector3(0, -0.10, -10)
+	ground.material_override = _pbr_mat("asphalt", Color(0.55, 0.55, 0.56), Vector3(16, 8, 1))
+	root.add_child(ground)
+	# warehouse block + roof, left-rear
+	_tex_box(root, Vector3(-13, 2.6, -21), Vector3(22, 5.2, 5), "corrugated", Color(0.38, 0.46, 0.52))
+	var roof := _tex_box(root, Vector3(-13, 5.45, -21), Vector3(22.6, 0.35, 5.8), "metal_roof", Color(0.32, 0.35, 0.38))
+	roof.rotation.z = 0.045
+	_tex_box(root, Vector3(14, 2.1, -22), Vector3(17, 4.2, 5), "brick", Color(0.62, 0.55, 0.52))
+	# stacked shipping containers right + left
+	_tex_box(root, Vector3(8.6, 1.30, -13.5), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.52, 0.32, 0.26), 0.10)
+	_tex_box(root, Vector3(8.3, 3.92, -13.8), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.28, 0.42, 0.44), 0.06)
+	_tex_box(root, Vector3(-9.0, 1.30, -12.5), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.36, 0.42, 0.32), -0.14)
+	_tex_box(root, Vector3(-4.2, 1.05, -15.5), Vector3(6.0, 2.1, 2.4), "corrugated", Color(0.32, 0.40, 0.50), 0.35)
+	# props at mid distance
+	for spec in [["prop_military_crate", Vector3(3.1, 0, -3.4), 0.4],
+			["prop_wooden_crate", Vector3(-3.6, 0, -3.0), -0.3],
+			["prop_barrel_rusty", Vector3(4.0, 0, -2.6), 0.0],
+			["prop_barrel_03", Vector3(-4.4, 0, -2.4), 0.0],
+			["prop_sandbag_wall", Vector3(5.6, 0, -5.2), 0.25],
+			["prop_concrete_barrier", Vector3(-5.8, 0, -5.0), -0.2],
+			["prop_forklift", Vector3(8.6, 0, -6.4), -0.7],
+			["prop_tyre", Vector3(2.5, 0, -2.2), 0.0]]:
+		var ps = load("res://assets/models_v03/" + spec[0] + ".glb")
+		if ps:
+			var n: Node3D = ps.instantiate()
+			n.position = spec[1]
+			n.rotation.y = spec[2]
+			root.add_child(n)
+	# light poles with warm lamps
+	for x in [-6.5, 6.5]:
+		var pole := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.05
+		cyl.bottom_radius = 0.07
+		cyl.height = 5.4
+		pole.mesh = cyl
+		pole.position = Vector3(x, 2.7, -6.0)
+		pole.material_override = _pbr_mat("painted_metal", Color(0.30, 0.32, 0.34), Vector3(1, 3, 1))
+		root.add_child(pole)
+		var lamp := MeshInstance3D.new()
+		var sph := SphereMesh.new()
+		sph.radius = 0.16
+		sph.height = 0.32
+		lamp.mesh = sph
+		lamp.position = Vector3(x, 5.45, -6.0)
+		var lm := StandardMaterial3D.new()
+		lm.albedo_color = Color(1.0, 0.82, 0.55)
+		lm.emission_enabled = true
+		lm.emission = Color(1.0, 0.75, 0.42)
+		lm.emission_energy_multiplier = 2.2
+		lamp.material_override = lm
+		root.add_child(lamp)
+
+func _pbr_mat(tex: String, tint: Color, uv: Vector3) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://assets/pbr/" + tex + "_albedo.jpg")
+	m.albedo_color = tint
+	m.normal_enabled = true
+	m.normal_texture = load("res://assets/pbr/" + tex + "_normal.jpg")
+	m.roughness_texture = load("res://assets/pbr/" + tex + "_rough.jpg")
+	m.roughness = 0.92
+	m.uv1_scale = uv
+	return m
+
+func _tex_box(parent: Node3D, pos: Vector3, size: Vector3, tex: String, tint: Color, rot_y := 0.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mi.mesh = box
+	mi.position = pos
+	mi.rotation.y = rot_y
+	mi.material_override = _pbr_mat(tex, tint, Vector3(maxf(size.x, size.z) / 2.2, size.y / 2.2, 1))
+	parent.add_child(mi)
+	return mi
+
 func _refresh_lobby_header() -> void:
 	if _profile_btn == null:
 		return
-	_profile_btn.text = "◉ " + String(GS.profile["name"]) + "   Lv." + str(GS.profile["level"]) + "\nID " + String(GS.profile["id"])
-	_coins_label.text = "⬢ " + str(GS.profile["coins"]) + "    ◆ " + str(GS.profile["gems"])
+	_profile_name.text = String(GS.profile["name"])
+	_profile_sub.text = "Lv." + str(GS.profile["level"]) + "   ·   ID " + String(GS.profile["id"])
+	_xp_bar.value = float((int(GS.profile["wins"]) * 37 + int(GS.profile["kills"]) * 3) % 100)
+	_coins_label.text = "⬢ " + str(GS.profile["coins"]) + "  +"
+	_gems_label.text = "◆ " + str(GS.profile["gems"]) + "  +"
 	_name_plate.text = String(GS.profile["name"])
+	if _friends_strip:
+		for c in _friends_strip.get_children():
+			c.queue_free()
+		if GS.friends.is_empty():
+			_mk_label(_friends_strip, "No friends yet —\ndost add karo!", 15, Color(1, 1, 1, 0.6))
+		for fr in GS.friends.slice(0, 5):
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			_friends_strip.add_child(row)
+			var dot := _mk_label(row, "●", 13, Color(0.45, 0.95, 0.55))
+			dot.custom_minimum_size.x = 18
+			var fn := _mk_label(row, String(fr.get("name", "")), 17)
+			fn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			fn.clip_text = true
+			_mk_label(row, "LAN", 13, Color(1, 1, 1, 0.5))
 
 func _refresh_mode_card() -> void:
 	var mode: Dictionary = MODES[_mode_idx]
-	_mode_title.text = String(mode["title"]) + "  ⇄"
+	_mode_title.text = String(mode["title"])
 	_mode_sub.text = String(mode["sub"]) + " · tap = mode badlo"
-	_fpp_chip.text = "Camera: " + ("FPP" if bool(GS.settings.get("fpp", false)) else "TPP") + "  (tap = badlo)"
+	_fpp_chip.text = "Camera:  TPP  ⇄  FPP   (abhi " + ("FPP" if bool(GS.settings.get("fpp", false)) else "TPP") + ")"
 
 func _refresh_swatches() -> void:
 	if _swatch_row == null:

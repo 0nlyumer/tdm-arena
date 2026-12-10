@@ -12,6 +12,9 @@ var _helmet: Node3D
 var _backpack: Node3D
 var _base_albedo := {}  # "instanceid:surface" -> Color (untinted)
 var _emote_tween: Tween
+var _skel: Skeleton3D
+var _bone_rh := -1
+var _bone_lh := -1
 
 func _ready() -> void:
 	_soldier = Node3D.new()
@@ -27,13 +30,28 @@ func _ready() -> void:
 			anim.play("ready_idle")
 	_gun = Node3D.new()
 	add_child(_gun)
+	# gun built grip-at-origin, barrel -Z (same convention as player.gd);
+	# _process then plants the grip in the right hand along the hand line
 	var gun_packed = load("res://assets/models_v03/gun_m4a1_world.glb")
 	if gun_packed:
 		var gun: Node3D = gun_packed.instantiate()
-		gun.scale = Vector3.ONE * 0.42
-		gun.position = Vector3(0.02, 1.20, 0.34)
-		gun.rotation = Vector3(0.02, -1.15, 0.05)
-		_gun.add_child(gun)
+		var data := Weapons.get_data("viper")
+		var aabb := _model_aabb(gun)
+		var grip := aabb.position + Vector3(aabb.size.x * float(data["grip_frac"]),
+			aabb.size.y * 0.45, aabb.size.z * 0.5)
+		var offset := Node3D.new()
+		offset.position = -grip
+		offset.add_child(gun)
+		var orient := Node3D.new()
+		orient.rotation.y = float(data["view_rot_y"])
+		orient.scale = Vector3.ONE * float(data["view_scale"])
+		orient.add_child(offset)
+		_gun.add_child(orient)
+	for n in _soldier.find_children("*", "Skeleton3D", true, false):
+		_skel = n
+	if _skel:
+		_bone_rh = _skel.find_bone("mixamorig_RightHand")
+		_bone_lh = _skel.find_bone("mixamorig_LeftHand")
 	_build_stage()
 	_helmet = Node3D.new()
 	add_child(_helmet)
@@ -44,9 +62,48 @@ func _ready() -> void:
 const OUTFIT_CAMO := {"teal": "woodland", "sand": "desert", "charcoal": "dark",
 	"orange": "desert", "crimson": "woodland", "violet": "dark"}
 
+func _process(_delta: float) -> void:
+	# both hands on the gun: grip in right hand, barrel along hand line
+	if _skel == null or _bone_rh < 0 or _gun == null:
+		return
+	var rh := to_local((_skel.global_transform
+		* _skel.get_bone_global_pose(_bone_rh)).origin)
+	var lh := to_local((_skel.global_transform
+		* _skel.get_bone_global_pose(_bone_lh)).origin)
+	var dir := (lh - rh).normalized()
+	if dir.length() < 0.5:
+		return
+	var z_axis := -dir
+	var x_axis := Vector3.UP.cross(z_axis).normalized()
+	var y_axis := z_axis.cross(x_axis).normalized()
+	_gun.transform = Transform3D(Basis(x_axis, y_axis, z_axis),
+		rh + dir * 0.015 + Vector3(0, 0.012, 0))
+
+func _model_aabb(root: Node3D) -> AABB:
+	var result := AABB()
+	var first := true
+	var stack: Array = [[root, Transform3D.IDENTITY]]
+	while not stack.is_empty():
+		var item: Array = stack.pop_back()
+		var n: Node = item[0]
+		var xf: Transform3D = item[1]
+		if n is Node3D and n != root:
+			xf = xf * (n as Node3D).transform
+		if n is MeshInstance3D:
+			var ab: AABB = xf * (n as MeshInstance3D).get_aabb()
+			result = ab if first else result.merge(ab)
+			first = false
+		for c in n.get_children():
+			stack.append([c, xf])
+	return result
+
 func apply_equipment() -> void:
 	var variant: String = OUTFIT_CAMO.get(String(GS.profile.get("outfit", "teal")), "woodland")
-	CharacterLook.apply(_soldier, variant, GS.outfit_color())
+	var pack_item := InventoryData.get_item(GS.inventory_equipped("backpack"))
+	var pack_color := Color(0, 0, 0, 0)
+	if not pack_item.is_empty():
+		pack_color = pack_item.get("color", Color.GRAY).darkened(0.25)
+	CharacterLook.apply(_soldier, variant, GS.outfit_color(), pack_color)
 	var skin := InventoryData.get_item(GS.inventory_equipped("gun_skin"))
 	_tint(_gun, skin.get("color", Color.WHITE))
 	_build_helmet(InventoryData.get_item(GS.inventory_equipped("helmet")))
@@ -96,55 +153,19 @@ func _clear(node: Node3D) -> void:
 
 func _build_helmet(item: Dictionary) -> void:
 	_clear(_helmet)
-	# realistic soldier already wears a helmet; primitive dome looked cartoon
+	# realistic soldier already wears a helmet + face/beard (CharacterLook);
+	# only an equipped visor adds a translucent eye plate, nothing else
 	if item.is_empty() or String(item.get("style", "dome")) != "visor":
 		return
-	var color: Color = item.get("color", Color.GRAY)
-	var style := String(item.get("style", "dome"))
-	var dome := SphereMesh.new()
-	dome.radius = 0.135
-	dome.height = 0.24
-	_part(_helmet, dome, Vector3(0, 1.70, 0.01), color)
-	if style == "cap":
-		var brim := CylinderMesh.new()
-		brim.top_radius = 0.16
-		brim.bottom_radius = 0.16
-		brim.height = 0.025
-		var b := _part(_helmet, brim, Vector3(0, 1.70, 0.16), color.darkened(0.15))
-		b.scale = Vector3(1.0, 1.0, 1.25)
-	elif style == "visor":
-		var visor := BoxMesh.new()
-		visor.size = Vector3(0.30, 0.13, 0.04)
-		_part(_helmet, visor, Vector3(0, 1.64, 0.17), Color(0.55, 0.9, 1.0), 0.45, Vector3(0.25, 0, 0))
-		var rim := CylinderMesh.new()
-		rim.top_radius = 0.185
-		rim.bottom_radius = 0.19
-		rim.height = 0.05
-		_part(_helmet, rim, Vector3(0, 1.60, 0.01), color.darkened(0.2))
-	else:  # dome
-		var rim := CylinderMesh.new()
-		rim.top_radius = 0.19
-		rim.bottom_radius = 0.20
-		rim.height = 0.06
-		_part(_helmet, rim, Vector3(0, 1.59, 0.01), color.darkened(0.2))
-		var stripe := BoxMesh.new()
-		stripe.size = Vector3(0.07, 0.05, 0.34)
-		_part(_helmet, stripe, Vector3(0, 1.82, 0.01), color.lightened(0.35))
+	var visor := BoxMesh.new()
+	visor.size = Vector3(0.19, 0.075, 0.025)
+	_part(_helmet, visor, Vector3(0, 1.79, 0.145), Color(0.55, 0.9, 1.0), 0.40,
+		Vector3(0.18, 0, 0))
 
-func _build_backpack(item: Dictionary) -> void:
+func _build_backpack(_item: Dictionary) -> void:
+	# v0.4.0: backpack is bone-attached in CharacterLook (always on the
+	# back, follows animation); equipped colour passed in apply_equipment.
 	_clear(_backpack)
-	if item.is_empty():
-		return
-	var color: Color = item.get("color", Color.GRAY).darkened(0.35)
-	var main := BoxMesh.new()
-	main.size = Vector3(0.34, 0.46, 0.20)
-	_part(_backpack, main, Vector3(0, 1.20, -0.27), color)
-	var flap := BoxMesh.new()
-	flap.size = Vector3(0.42, 0.16, 0.26)
-	_part(_backpack, flap, Vector3(0, 1.42, -0.30), color.darkened(0.18))
-	var pouch := BoxMesh.new()
-	pouch.size = Vector3(0.26, 0.24, 0.08)
-	_part(_backpack, pouch, Vector3(0, 1.08, -0.45), color.lightened(0.15))
 
 func play_emote(style: String) -> void:
 	if _emote_tween and _emote_tween.is_valid():

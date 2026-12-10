@@ -77,17 +77,39 @@ func _ghost(text: String, ax: float, ay: float, font := 16) -> void:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func _build_ghosts() -> void:
-	_ghost("N  0°   (compass — fixed)", 0.5, 0.035)
-	_ghost("0 — 0   (score — fixed)", 0.5, 0.085, 24)
+	_ghost("NW   N   NE   E   (compass — fixed)", 0.5, 0.028)
+	_ghost("0  |  FIRST TO 40  |  0   (score — fixed)", 0.5, 0.085, 20)
 	_ghost("Team list / kill feed (fixed)", 0.14, 0.06)
 	_ghost("+", 0.5, 0.5, 30)
 
 func _build_proxy(id: String) -> void:
 	var def: Dictionary = UiLayout.ELEMENTS[id]
-	var b := Button.new()
-	b.text = String(def["label"])
-	b.focus_mode = Control.FOCUS_NONE
-	b.clip_text = true
+	var b: Button
+	if UiKit.ICON_FOR_ELEMENT.has(id):
+		# same round translucent icon button as in-match, tiny caption under icon
+		b = UiKit.hud_icon_button(String(UiKit.ICON_FOR_ELEMENT[id]))
+		var cap := Label.new()
+		cap.name = "Caption"
+		cap.text = String(def["label"])
+		cap.add_theme_font_size_override("font_size", 11)
+		cap.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+		cap.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+		cap.add_theme_constant_override("shadow_offset_x", 1)
+		cap.add_theme_constant_override("shadow_offset_y", 1)
+		cap.anchor_left = 0.0
+		cap.anchor_right = 1.0
+		cap.anchor_top = 1.0
+		cap.anchor_bottom = 1.0
+		cap.offset_top = -16
+		cap.offset_bottom = 0
+		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(cap)
+	else:
+		b = Button.new()
+		b.text = String(def["label"])
+		b.focus_mode = Control.FOCUS_NONE
+		b.clip_text = true
 	add_child(b)
 	_proxies[id] = b
 	# corner resize handle
@@ -116,26 +138,42 @@ func _refresh_proxy(id: String) -> void:
 	b.anchor_top = float(e["y"])
 	b.anchor_right = float(e["x"])
 	b.anchor_bottom = float(e["y"])
-	b.offset_left = -w / 2
-	b.offset_top = -h / 2
-	b.offset_right = w / 2
-	b.offset_bottom = h / 2
+	if UiKit.ICON_FOR_ELEMENT.has(id):
+		var d := minf(w, h)  # round, exactly like the in-match button
+		b.offset_left = -d / 2
+		b.offset_top = -d / 2
+		b.offset_right = d / 2
+		b.offset_bottom = d / 2
+	else:
+		b.offset_left = -w / 2
+		b.offset_top = -h / 2
+		b.offset_right = w / 2
+		b.offset_bottom = h / 2
 	b.modulate.a = maxf(float(e["o"]), 0.30)
 	b.add_theme_font_size_override("font_size", int(clampf(16.0 * float(e["s"]), 11.0, 30.0)))
 	var sel: bool = id == _selected
-	var bg := Color(0.98, 0.55, 0.15, 0.55) if sel else Color(0.10, 0.12, 0.16, 0.55)
-	var border := UiKit.ACCENT if sel else Color(1, 1, 1, 0.45)
-	for state in ["normal", "hover", "pressed"]:
-		var sb := UiKit.style(bg, int(minf(w, h) / 2.0), border, 3 if sel else 2)
-		sb.content_margin_left = 2
-		sb.content_margin_right = 2
-		sb.content_margin_top = 2
-		sb.content_margin_bottom = 2
-		b.add_theme_stylebox_override(state, sb)
-	(b.get_node("Handle") as Control).visible = sel
-	if id == "fire_left" and not bool(GS.settings.get("left_fire", false)):
-		b.text = "FIRE L (off)"
+	if UiKit.ICON_FOR_ELEMENT.has(id):
+		UiKit.style_hud_button(b, minf(w, h), sel)
 	else:
+		var bg := Color(0.98, 0.55, 0.15, 0.55) if sel else Color(0.04, 0.06, 0.08, 0.45)
+		var border := UiKit.ACCENT if sel else Color(1, 1, 1, 0.45)
+		for state in ["normal", "hover", "pressed"]:
+			var sb := UiKit.style(bg, 10, border, 3 if sel else 2)
+			sb.content_margin_left = 2
+			sb.content_margin_right = 2
+			sb.content_margin_top = 2
+			sb.content_margin_bottom = 2
+			b.add_theme_stylebox_override(state, sb)
+	(b.get_node("Handle") as Control).visible = sel
+	var cap := b.get_node_or_null("Caption") as Label
+	if id == "fire_left" and not bool(GS.settings.get("left_fire", false)):
+		if cap:
+			cap.text = "FIRE L (off)"
+		else:
+			b.text = "FIRE L (off)"
+	elif cap:
+		cap.text = String(def["label"])
+	elif not UiKit.ICON_FOR_ELEMENT.has(id):
 		b.text = String(def["label"])
 
 func _refresh_all() -> void:

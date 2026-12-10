@@ -10,7 +10,14 @@ var _elements := {}          # layout id -> Control
 var _health_bar: ProgressBar
 var _health_label: Label
 var _score_label: Label
-var _compass_label: Label
+var _score_a: Label
+var _score_b: Label
+var _compass: Control
+var _team_rows: VBoxContainer
+var _team_row_data := []
+var _team_refresh_t := 0.0
+var _grenade_badge: Label
+var _last_shot_seen := {}
 var _weapon_label: Label
 var _ammo_label: Label
 var _killfeed: VBoxContainer
@@ -40,21 +47,10 @@ const HudEditorScript := preload("res://scripts/hud_editor.gd")
 const UiLayout := preload("res://scripts/ui_layout.gd")
 const UiKit := preload("res://scripts/ui_kit.gd")
 
-func _btn(id: String, text: String, font := 20) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.add_theme_font_size_override("font_size", font)
-	b.set_meta("base_font", font)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.10, 0.12, 0.16, 0.55)
-	sb.border_color = Color(1, 1, 1, 0.45)
-	sb.set_border_width_all(2)
-	b.add_theme_stylebox_override("normal", sb)
-	var sb2 := sb.duplicate() as StyleBoxFlat
-	sb2.bg_color = Color(0.95, 0.72, 0.18, 0.75)
-	b.add_theme_stylebox_override("pressed", sb2)
-	b.add_theme_stylebox_override("hover", sb)
-	b.focus_mode = Control.FOCUS_NONE
+func _btn(id: String, _text: String, _font := 20) -> Button:
+	# PUBG-style: circular, semi-transparent dark fill, thin light rim,
+	# white code-drawn icon (ui_kit HudIcon). No text glyphs.
+	var b := UiKit.hud_icon_button(String(UiKit.ICON_FOR_ELEMENT.get(id, "fire")))
 	add_child(b)
 	_elements[id] = b
 	return b
@@ -100,13 +96,14 @@ func _apply_layout() -> void:
 		c.offset_bottom = h / 2
 		c.modulate.a = float(e["o"])
 		if c is Button:
-			var bf := int(c.get_meta("base_font", 20))
-			(c as Button).add_theme_font_size_override("font_size",
-				int(clampf(bf * float(e["s"]) * gscale, 10.0, 40.0)))
-			for state in ["normal", "pressed", "hover"]:
-				var sb := (c as Button).get_theme_stylebox(state) as StyleBoxFlat
-				if sb:
-					sb.set_corner_radius_all(int(minf(w, h) / 2.0))
+			# round buttons: square rect (diameter = smaller slot side),
+			# centre/placement from the layout entry stays exactly as saved
+			var d := minf(w, h)
+			c.offset_left = -d / 2
+			c.offset_top = -d / 2
+			c.offset_right = d / 2
+			c.offset_bottom = d / 2
+			UiKit.style_hud_button(c as Button, d)
 		if id == "health" or id == "weapons":
 			# groups keep base size and scale as a whole around their centre
 			c.offset_left = -float(def["w"]) / 2
@@ -164,22 +161,35 @@ func build(p_match: Node) -> void:
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_scope.add_child(c)
 
-	# top centre: compass + score (fixed)
-	_compass_label = _label("N", 0.5, 0.035, 22, Color(1, 1, 1, 0.9))
-	_score_label = _label("0  —  0", 0.5, 0.085, 34, Color.WHITE)
-	_label("FIRST TO " + str(match_ref.target_score), 0.5, 0.125, 14, Color(1, 1, 1, 0.7))
+	# top centre: compass strip (degrees/cardinals/ticks/gunfire) + score
+	_compass = UiKit.CompassStrip.new()
+	_compass.anchor_left = 0.5
+	_compass.anchor_right = 0.5
+	_compass.offset_left = -300
+	_compass.offset_right = 300
+	_compass.offset_top = 0
+	_compass.offset_bottom = 44
+	add_child(_compass)
+	_build_score()
 
-	# top-left team list + killfeed (fixed)
-	_team_list = _label("", 0.02, 0.03, 16, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
-	_team_list.offset_left = 8
-	_team_list.offset_right = 320
-	_team_list.offset_bottom = 110
-	_team_list.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	# top-left team list (number chip + name + health bar) + kill feed
+	_team_rows = VBoxContainer.new()
+	_team_rows.anchor_left = 0.0
+	_team_rows.anchor_top = 0.0
+	_team_rows.offset_left = 10
+	_team_rows.offset_top = 10
+	_team_rows.offset_right = 300
+	_team_rows.add_theme_constant_override("separation", 4)
+	_team_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_team_rows)
 	_killfeed = VBoxContainer.new()
-	_killfeed.anchor_left = 0.02
-	_killfeed.anchor_top = 0.20
-	_killfeed.offset_left = 8
-	_killfeed.offset_right = 460
+	# PUBG TDM position: top-centre under the score, clear of team list/fire
+	_killfeed.anchor_left = 0.5
+	_killfeed.anchor_right = 0.5
+	_killfeed.anchor_top = 0.132
+	_killfeed.offset_left = -235
+	_killfeed.offset_right = 235
+	_killfeed.add_theme_constant_override("separation", 3)
 	_killfeed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_killfeed)
 
@@ -236,6 +246,24 @@ func build(p_match: Node) -> void:
 	var grenade_b := _btn("grenade", "FRAG x2", 15)
 	grenade_b.pressed.connect(func(): p.throw_grenade())
 	set_meta("grenade_btn", grenade_b)
+	_grenade_badge = Label.new()
+	_grenade_badge.text = "x2"
+	_grenade_badge.add_theme_font_size_override("font_size", 15)
+	_grenade_badge.add_theme_color_override("font_color", Color(1, 0.85, 0.4))
+	_grenade_badge.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	_grenade_badge.add_theme_constant_override("shadow_offset_x", 1)
+	_grenade_badge.add_theme_constant_override("shadow_offset_y", 1)
+	_grenade_badge.anchor_left = 1.0
+	_grenade_badge.anchor_top = 1.0
+	_grenade_badge.anchor_right = 1.0
+	_grenade_badge.anchor_bottom = 1.0
+	_grenade_badge.offset_left = -34
+	_grenade_badge.offset_top = -24
+	_grenade_badge.offset_right = -2
+	_grenade_badge.offset_bottom = -2
+	_grenade_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_grenade_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grenade_b.add_child(_grenade_badge)
 	var sprint_b := _btn("sprint", "SPRINT", 15)
 	sprint_b.toggle_mode = true
 	sprint_b.toggled.connect(func(on): p.touch_sprint = on)
@@ -256,6 +284,8 @@ func build(p_match: Node) -> void:
 	_health_bar.offset_bottom = 26
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color(0, 0, 0, 0.55)
+	bg.border_color = Color(1, 1, 1, 0.45)
+	bg.set_border_width_all(1)
 	bg.set_corner_radius_all(6)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = Color(0.92, 0.92, 0.92)
@@ -286,23 +316,33 @@ func build(p_match: Node) -> void:
 	for i in range(Weapons.LOADOUT.size()):
 		var wid: String = Weapons.LOADOUT[i]
 		var b := Button.new()
-		b.text = Weapons.get_data(wid)["name"].split(" ")[0]
+		b.text = "\n" + Weapons.get_data(wid)["name"].split(" ")[0]
 		b.offset_left = 4 + i * 79
 		b.offset_right = 4 + i * 79 + 76
-		b.offset_top = 4
-		b.offset_bottom = 44
-		b.add_theme_font_size_override("font_size", 14)
+		b.offset_top = 2
+		b.offset_bottom = 46
+		b.add_theme_font_size_override("font_size", 13)
+		b.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.10, 0.12, 0.16, 0.55)
-		sb.border_color = Color(1, 1, 1, 0.45)
-		sb.set_border_width_all(2)
-		sb.set_corner_radius_all(10)
+		sb.bg_color = Color(0.04, 0.06, 0.08, 0.45)
+		sb.border_color = Color(1, 1, 1, 0.40)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(6)
+		sb.set_content_margin_all(0)
 		b.add_theme_stylebox_override("normal", sb)
 		var sb2 := sb.duplicate() as StyleBoxFlat
-		sb2.bg_color = Color(0.95, 0.72, 0.18, 0.75)
+		sb2.bg_color = Color(1, 1, 1, 0.35)
 		b.add_theme_stylebox_override("pressed", sb2)
 		b.add_theme_stylebox_override("hover", sb)
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		b.focus_mode = Control.FOCUS_NONE
+		var gun_ic := UiKit.make_icon("gun")
+		gun_ic.anchor_right = 1.0
+		gun_ic.offset_left = 8
+		gun_ic.offset_right = -8
+		gun_ic.offset_top = 0
+		gun_ic.offset_bottom = 26
+		b.add_child(gun_ic)
 		weapons_group.add_child(b)
 		b.pressed.connect(func(): p.switch_weapon(wid))
 		_weapon_buttons[wid] = b
@@ -344,6 +384,118 @@ func build(p_match: Node) -> void:
 	set_health(100)
 	set_weapon()
 	set_score(0, 0)
+
+func _build_score() -> void:
+	# PUBG TDM style: blue score | FIRST TO n | red score under the compass
+	var row := HBoxContainer.new()
+	row.anchor_left = 0.5
+	row.anchor_right = 0.5
+	row.offset_left = -170
+	row.offset_right = 170
+	row.offset_top = 46
+	row.offset_bottom = 88
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 0)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(row)
+	_score_a = _score_cell(row, Color(0.16, 0.38, 0.72, 0.85))
+	var mid := PanelContainer.new()
+	mid.add_theme_stylebox_override("panel", UiKit.style(Color(0.04, 0.06, 0.08, 0.72), 0, Color(1, 1, 1, 0.25), 1))
+	mid.custom_minimum_size = Vector2(118, 42)
+	row.add_child(mid)
+	var mid_l := Label.new()
+	mid_l.text = "FIRST TO " + str(match_ref.target_score)
+	mid_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	mid_l.add_theme_font_size_override("font_size", 15)
+	mid_l.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	mid.add_child(mid_l)
+	_score_b = _score_cell(row, Color(0.72, 0.22, 0.16, 0.85))
+	_score_label = mid_l
+
+func _score_cell(row: HBoxContainer, col: Color) -> Label:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UiKit.style(col, 0, Color(1, 1, 1, 0.25), 1))
+	panel.custom_minimum_size = Vector2(72, 42)
+	row.add_child(panel)
+	var l := Label.new()
+	l.text = "0"
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 28)
+	panel.add_child(l)
+	return l
+
+# Team list rows built from live player state (name + health bar + HP).
+# set_team_list() text from match.gd is kept as a fallback trigger only.
+func _refresh_team_list() -> void:
+	if match_ref == null:
+		return
+	var mates: Array = []
+	for pl in match_ref.players:
+		if pl.team == match_ref.local_team:
+			mates.append(pl)
+	while _team_row_data.size() < mates.size():
+		var panel := PanelContainer.new()
+		var psb := UiKit.style(Color(0.04, 0.06, 0.08, 0.45), 5, Color(1, 1, 1, 0.18), 1)
+		psb.content_margin_left = 8
+		psb.content_margin_right = 8
+		psb.content_margin_top = 3
+		psb.content_margin_bottom = 3
+		panel.add_theme_stylebox_override("panel", psb)
+		panel.custom_minimum_size = Vector2(252, 30)
+		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_team_rows.add_child(panel)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 7)
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		panel.add_child(h)
+		var chip := Label.new()
+		chip.add_theme_font_size_override("font_size", 15)
+		chip.custom_minimum_size.x = 22
+		chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		h.add_child(chip)
+		var name_l := Label.new()
+		name_l.add_theme_font_size_override("font_size", 16)
+		name_l.custom_minimum_size.x = 104
+		name_l.clip_text = true
+		h.add_child(name_l)
+		var bar := ProgressBar.new()
+		bar.min_value = 0
+		bar.max_value = 100
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(74, 9)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var bbg := StyleBoxFlat.new()
+		bbg.bg_color = Color(0, 0, 0, 0.6)
+		bbg.set_corner_radius_all(4)
+		var bfill := StyleBoxFlat.new()
+		bfill.bg_color = Color(0.45, 0.95, 0.55)
+		bfill.set_corner_radius_all(4)
+		bar.add_theme_stylebox_override("background", bbg)
+		bar.add_theme_stylebox_override("fill", bfill)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(bar)
+		var hp := Label.new()
+		hp.add_theme_font_size_override("font_size", 14)
+		h.add_child(hp)
+		_team_row_data.append({"panel": panel, "chip": chip, "name": name_l, "bar": bar, "hp": hp})
+	for i in range(_team_row_data.size()):
+		var row: Dictionary = _team_row_data[i]
+		(row["panel"] as Control).visible = i < mates.size()
+		if i >= mates.size():
+			continue
+		var pl = mates[i]
+		var chip_col: Color = Player.TEAM_COLORS[pl.team].lightened(0.25)
+		(row["chip"] as Label).text = str(i + 1)
+		(row["chip"] as Label).add_theme_color_override("font_color", chip_col)
+		(row["name"] as Label).text = pl.pname
+		(row["name"] as Label).modulate = Color.WHITE if pl.alive else Color(1, 1, 1, 0.45)
+		var hpv := maxf(0.0, pl.health)
+		(row["bar"] as ProgressBar).value = hpv
+		var fill := (row["bar"] as ProgressBar).get_theme_stylebox("fill") as StyleBoxFlat
+		fill.bg_color = Color(0.45, 0.95, 0.55) if hpv > 35.0 else Color(0.95, 0.35, 0.25)
+		(row["hp"] as Label).text = str(int(ceil(hpv))) if pl.alive else "✕"
 
 func _update_fire(p: Player) -> void:
 	p.touch_fire = _fire_held or _peek_fire_held
@@ -453,9 +605,15 @@ func _process(delta: float) -> void:
 		p.touch_move = Vector2.ZERO
 		set_meta("joy_active", false)
 	_scope.visible = p.ads and (p.weapon_id == "marksman" or p.weapon_id == "longshot") and p.alive
-	var dirs := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
-	var heading := fposmod(-rad_to_deg(p.yaw), 360.0)
-	_compass_label.text = dirs[int(round(heading / 45.0)) % 8] + "  " + str(int(heading)) + "°"
+	_compass.target_heading = fposmod(-rad_to_deg(p.yaw), 360.0)
+	_poll_gunfire(p)
+	_team_refresh_t -= delta
+	if _team_refresh_t <= 0.0:
+		_team_refresh_t = 0.25
+		_refresh_team_list()
+	_set_active("ads", p.ads)
+	_set_active("crouch", p.stance == "crouch")
+	_set_active("prone", p.stance == "prone")
 	if _fps_label.visible:
 		_fps_label.text = str(Engine.get_frames_per_second()) + " FPS"
 	var mm: Control = get_meta("minimap")
@@ -463,6 +621,30 @@ func _process(delta: float) -> void:
 		mm.queue_redraw()
 	if _hitmarker.modulate.a > 0.0:
 		_hitmarker.modulate.a = maxf(0.0, _hitmarker.modulate.a - delta * 3.0)
+
+func _set_active(id: String, on: bool) -> void:
+	if not _elements.has(id):
+		return
+	var b := _elements[id] as Button
+	if bool(b.get_meta("hud_active", false)) != on:
+		b.set_meta("hud_active", on)
+		for child in b.get_children():
+			(child as Control).queue_redraw()
+
+# Enemy gunfire -> compass bearing markers (polls each enemy's last-shot
+# timestamp; no match.gd/player.gd changes needed). Range-gated like PUBG.
+func _poll_gunfire(p: Player) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	for pl in match_ref.players:
+		if pl == p or pl.team == match_ref.local_team or not pl.alive:
+			continue
+		var shot_at := float(pl.get("_last_shot_at"))
+		var key: int = pl.get_instance_id()
+		if shot_at > float(_last_shot_seen.get(key, -99.0)):
+			_last_shot_seen[key] = shot_at
+			if now - shot_at < 0.25 and pl.global_position.distance_to(p.global_position) < 70.0:
+				var d: Vector3 = pl.global_position - p.global_position
+				_compass.add_gunfire(rad_to_deg(atan2(d.x, -d.z)))
 
 func set_health(h: float) -> void:
 	if not _built:
@@ -479,39 +661,55 @@ func set_weapon() -> void:
 	var data := Weapons.get_data(p.weapon_id)
 	_weapon_label.text = String(data["name"]) + ("  (reloading…)" if p.is_reloading() else "")
 	_ammo_label.text = str(int(p.ammo[p.weapon_id])) + " / ∞"
-	if has_meta("grenade_btn"):
-		(get_meta("grenade_btn") as Button).text = "FRAG x" + str(p.grenades)
+	if _grenade_badge:
+		_grenade_badge.text = "x" + str(p.grenades)
 	for wid in _weapon_buttons:
-		(_weapon_buttons[wid] as Button).modulate = Color(1.35, 1.2, 0.85) if wid == p.weapon_id else Color.WHITE
+		var wb := _weapon_buttons[wid] as Button
+		var sel: bool = wid == p.weapon_id
+		wb.modulate = Color(1.25, 1.12, 0.85) if sel else Color(1, 1, 1, 0.85)
+		var sb := wb.get_theme_stylebox("normal") as StyleBoxFlat
+		if sb:
+			sb.border_color = UiKit.ACCENT if sel else Color(1, 1, 1, 0.40)
+			sb.set_border_width_all(2 if sel else 1)
+			sb.bg_color = Color(0.98, 0.55, 0.15, 0.30) if sel else Color(0.04, 0.06, 0.08, 0.45)
 
 func set_score(a: int, b: int) -> void:
 	if not _built:
 		return
-	_score_label.text = str(a) + "   —   " + str(b)
+	_score_a.text = str(a)
+	_score_b.text = str(b)
 
-func set_team_list(text: String) -> void:
+func set_team_list(_text: String) -> void:
 	if not _built:
 		return
-	_team_list.text = text
+	_refresh_team_list()
 
 func add_killfeed(text: String, color: Color) -> void:
 	if not _built:
 		print("[FEED] ", text)
 		return
+	var panel := PanelContainer.new()
+	var ksb := UiKit.style(Color(0.04, 0.06, 0.08, 0.55), 5, Color(1, 1, 1, 0.15), 1)
+	ksb.content_margin_left = 8
+	ksb.content_margin_right = 8
+	ksb.content_margin_top = 3
+	ksb.content_margin_bottom = 3
+	panel.add_theme_stylebox_override("panel", ksb)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_killfeed.add_child(panel)
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", 17)
+	l.add_theme_font_size_override("font_size", 16)
 	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
-	l.add_theme_constant_override("shadow_offset_x", 1)
-	l.add_theme_constant_override("shadow_offset_y", 1)
-	_killfeed.add_child(l)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(l)
 	while _killfeed.get_child_count() > 5:
 		_killfeed.get_child(0).queue_free()
 	var tw := create_tween()
 	tw.tween_interval(4.0)
-	tw.tween_property(l, "modulate:a", 0.0, 0.8)
-	tw.tween_callback(l.queue_free)
+	tw.tween_property(panel, "modulate:a", 0.0, 0.8)
+	tw.tween_callback(panel.queue_free)
 
 func show_hitmarker(kill: bool) -> void:
 	_hitmarker.modulate = Color(1, 0.25, 0.15, 1) if kill else Color(1, 1, 1, 1)

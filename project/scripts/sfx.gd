@@ -13,10 +13,16 @@ extends Node
 const DIR := "res://assets/audio/"
 const NAMES := [
     "shot_ar", "shot_ak", "shot_smg", "shot_sniper", "shot_shotgun", "shot_lmg",
-    "reload", "dry_fire", "weapon_switch", "ads_in", "grenade_throw", "explosion",
+    "shot_falcon", "shot_marksman", "shot_longshot",
+    "reload", "reload_smg", "reload_heavy", "reload_bolt",
+    "dry_fire", "weapon_switch", "ads_in", "ads_out",
+    "grenade_pin", "grenade_throw", "explosion",
     "pickup", "footstep_concrete1", "footstep_concrete2",
-    "footstep_dirt1", "footstep_dirt2", "land", "jump",
-    "hitmarker", "headshot", "kill_confirm", "hurt", "ui_click",
+    "footstep_dirt1", "footstep_dirt2", "footstep_metal1", "footstep_metal2",
+    "footstep_wood1", "footstep_wood2", "footstep_grass1", "footstep_grass2",
+    "prone_crawl", "land", "jump",
+    "hitmarker", "headshot", "kill_confirm", "elimination", "eliminated",
+    "hurt", "ui_click",
     "match_start", "match_end_win", "match_end_lose", "ambient_wind",
 ]
 
@@ -26,6 +32,8 @@ var _pool_2d: Array[AudioStreamPlayer] = []
 var _pool_3d: Array[AudioStreamPlayer3D] = []
 var _ambient: AudioStreamPlayer
 var _headless := false
+var _pool_2d_age: Array[float] = []
+var _pool_3d_age: Array[float] = []
 
 static func _ensure() -> Sfx:
     if _inst and is_instance_valid(_inst):
@@ -54,6 +62,7 @@ func _ready() -> void:
         p.bus = "SFX"
         add_child(p)
         _pool_2d.append(p)
+        _pool_2d_age.append(0.0)
     for i in range(24):
         var p := AudioStreamPlayer3D.new()
         p.bus = "SFX"
@@ -62,6 +71,7 @@ func _ready() -> void:
         p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
         add_child(p)
         _pool_3d.append(p)
+        _pool_3d_age.append(0.0)
     _ambient = AudioStreamPlayer.new()
     _ambient.bus = "Music"
     _ambient.volume_db = -26.0
@@ -75,14 +85,20 @@ static func play(sound: String, volume_db := 0.0, pitch := 1.0, bus := "SFX") ->
     var stream: AudioStream = s._streams.get(sound)
     if stream == null:
         return
-    for p in s._pool_2d:
-        if not p.playing:
-            p.stream = stream
-            p.volume_db = volume_db
-            p.pitch_scale = pitch
-            p.bus = bus if AudioServer.get_bus_index(bus) >= 0 else "Master"
-            p.play()
-            return
+    var idx := -1
+    for i in range(s._pool_2d.size()):
+        if not s._pool_2d[i].playing:
+            idx = i
+            break
+        if idx < 0 or s._pool_2d_age[i] < s._pool_2d_age[idx]:
+            idx = i  # steal the longest-playing voice when the pool is full
+    var p := s._pool_2d[idx]
+    s._pool_2d_age[idx] = Time.get_ticks_msec() / 1000.0
+    p.stream = stream
+    p.volume_db = volume_db
+    p.pitch_scale = pitch
+    p.bus = bus if AudioServer.get_bus_index(bus) >= 0 else "Master"
+    p.play()
 
 static func play_at(sound: String, pos: Vector3, volume_db := 0.0, pitch := 1.0) -> void:
     var s := _ensure()
@@ -91,11 +107,15 @@ static func play_at(sound: String, pos: Vector3, volume_db := 0.0, pitch := 1.0)
     var stream: AudioStream = s._streams.get(sound)
     if stream == null:
         return
-    var oldest: AudioStreamPlayer3D = s._pool_3d[0]
-    for p in s._pool_3d:
-        if not p.playing:
-            oldest = p
+    var idx := -1
+    for i in range(s._pool_3d.size()):
+        if not s._pool_3d[i].playing:
+            idx = i
             break
+        if idx < 0 or s._pool_3d_age[i] < s._pool_3d_age[idx]:
+            idx = i
+    var oldest: AudioStreamPlayer3D = s._pool_3d[idx]
+    s._pool_3d_age[idx] = Time.get_ticks_msec() / 1000.0
     oldest.stream = stream
     oldest.global_position = pos
     oldest.volume_db = volume_db

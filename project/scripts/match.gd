@@ -21,6 +21,7 @@ var _lmg_respawn_at := 0.0
 var _team_list_t := 0.0
 var _started_at := 0.0
 var _grenades: Array = []  # {node, vel, fuse, thrower}
+var _arc_dots: Array = []  # grenade throw arc preview (local human, hold G)
 var feedback: CanvasLayer  # FeedbackOverlay: hitmarker/direction/vignette
 var bot_difficulty := 1.0  # scales bot reaction/aim/bursts; nothing drives it yet
 var _gyro_smooth := Vector3.ZERO
@@ -119,24 +120,25 @@ func _add_synchronizer(p: Player, authority: int) -> void:
     sync.set_multiplayer_authority(authority)
 
 func _make_route(team: int) -> Array:
-    var lane_z: float = [-16.0, 0.0, 16.0][randi() % 3]
+    var lane_z: float = [-14.0, 0.0, 14.0][randi() % 3]
     var dir := 1.0 if team == 0 else -1.0
     var gap_z := 0.0
     if lane_z < 0.0:
-        gap_z = -5.0
+        gap_z = -4.5
     elif lane_z > 0.0:
-        gap_z = 5.0
-    var pts: Array = [Vector3(-33 * dir, 0, gap_z), Vector3(-28 * dir, 0, gap_z)]
+        gap_z = 4.5
+    var pts: Array = [Vector3(-28 * dir, 0, gap_z), Vector3(-24 * dir, 0, gap_z)]
     if lane_z == 0.0:
-        var door_z := 4.5 if randf() < 0.5 else -4.5
-        pts += [Vector3(-20 * dir, 0, door_z), Vector3(-13 * dir, 0, door_z),
-            Vector3(-6 * dir, 0, door_z * 0.5), Vector3(0, 0, randf_range(-3, 3)),
-            Vector3(6 * dir, 0, -door_z * 0.5), Vector3(13 * dir, 0, -door_z),
-            Vector3(20 * dir, 0, -door_z), Vector3(25 * dir, 0, -door_z * 0.6)]
+        # centre: hut centre exit -> warehouse front door (z=0) -> between the
+        # two indoor containers (gap z -1.98..1.98) -> far door
+        pts += [Vector3(-18 * dir, 0, 0), Vector3(-11 * dir, 0, 0),
+            Vector3(-5 * dir, 0, 0), Vector3(0, 0, randf_range(-1, 1)),
+            Vector3(5 * dir, 0, 0), Vector3(11 * dir, 0, 0),
+            Vector3(18 * dir, 0, 0), Vector3(23 * dir, 0, gap_z)]
     else:
-        pts += [Vector3(-24 * dir, 0, lane_z), Vector3(-10 * dir, 0, lane_z),
-            Vector3(0, 0, lane_z * 0.82), Vector3(10 * dir, 0, lane_z),
-            Vector3(24 * dir, 0, lane_z), Vector3(26 * dir, 0, gap_z)]
+        pts += [Vector3(-21 * dir, 0, lane_z), Vector3(-9 * dir, 0, lane_z),
+            Vector3(0, 0, lane_z), Vector3(9 * dir, 0, lane_z),
+            Vector3(21 * dir, 0, lane_z), Vector3(24 * dir, 0, gap_z)]
     for i in range(2, pts.size()):
         pts[i] += Vector3(randf_range(-1.2, 1.2), 0, randf_range(-1.2, 1.2))
     return pts
@@ -232,7 +234,8 @@ func _apply_damage(victim: Player, dmg: float, attacker: Player, weapon_id: Stri
     if attacker == local_player and attacker != victim:
         feedback.show_hit(headshot, killed)
         if killed:
-            Sfx.play("kill_confirm", -6.0)
+            Sfx.play("elimination", -5.0)
+            Sfx.play("kill_confirm", -9.0)
             feedback.show_kill(("HEADSHOT  " if headshot else "") + "ELIMINATED " + victim.pname)
         elif headshot:
             Sfx.play("headshot", -8.0)
@@ -256,11 +259,16 @@ func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) 
     victim.alive = false
     victim.health = 0.0
     victim.deaths += 1
-    attacker.kills += 1
-    score[attacker.team] += 1
+    var suicide := attacker == victim or attacker.team == victim.team
+    if suicide:
+        score[1 - victim.team] += 1  # own-team kill points the other team
+    else:
+        attacker.kills += 1
+        score[attacker.team] += 1
     victim.on_death(attacker)  # Death clip plays; body hidden just before respawn
     victim.set_deferred("collision_layer", 0)
-    var wname: String = Weapons.get_data(weapon_id)["name"]
+    var wname: String = "Frag Grenade" if weapon_id == "grenade" \
+        else String(Weapons.get_data(weapon_id)["name"])
     var feed := attacker.pname + "  [" + wname + (" ☠HS" if headshot else "") + "]  " + victim.pname
     hud.add_killfeed(feed, Player.TEAM_COLORS[attacker.team].lightened(0.35))
     hud.set_score(score[0], score[1])
@@ -270,12 +278,11 @@ func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) 
         rpc("net_player_state", victim.name, 0.0, false, victim.global_position)
     if victim == local_player:
         hud.show_respawn("ELIMINATED by " + attacker.pname + " — respawning…")
-        if headshot:
-            pass
+        Sfx.play("eliminated", -7.0)
     if attacker == local_player and headshot:
         GS.profile["headshots"] = int(GS.profile["headshots"]) + 1
-    if score[attacker.team] >= target_score:
-        _end_match(attacker.team)
+    if score[0] >= target_score or score[1] >= target_score:
+        _end_match(0 if score[0] >= target_score else 1)
         return
     await get_tree().create_timer(2.2).timeout
     if is_instance_valid(victim) and not victim.alive:
@@ -372,7 +379,18 @@ func _update_grenades(delta: float) -> void:
         g["fuse"] = float(g["fuse"]) - delta
         var vel: Vector3 = g["vel"]
         vel.y -= 14.0 * delta
-        node.global_position += vel * delta
+        var from: Vector3 = node.global_position
+        var to := from + vel * delta
+        var space := get_world_3d().direct_space_state
+        var query := PhysicsRayQueryParameters3D.create(from, to, 1)
+        var hit := space.intersect_ray(query)
+        if not hit.is_empty():
+            # bounce off walls/crates instead of passing through them
+            to = hit["position"] + hit["normal"] * 0.1
+            vel = vel.bounce(hit["normal"]) * 0.42
+            if vel.length() > 2.5:
+                Sfx.play_at("footstep_metal1", to, -14.0, randf_range(0.8, 0.95))
+        node.global_position = to
         if node.global_position.y < 0.1:
             node.global_position.y = 0.1
             vel.y = absf(vel.y) * 0.35
@@ -398,13 +416,14 @@ func _explode(pos: Vector3, thrower: Player) -> void:
         if not p.alive:
             continue
         var dist := pos.distance_to(p.global_position + Vector3(0, 0.9, 0))
-        if dist < 5.5:
+        if dist < 5.5 and has_los(pos + Vector3(0, 0.3, 0),
+                p.global_position + Vector3(0, 0.9, 0), p):
             var dmg := lerpf(95.0, 12.0, dist / 5.5)
             if p == thrower:
                 dmg *= 0.5
             elif p.team == thrower.team:
                 continue  # no team damage
-            _apply_damage(p, dmg, thrower, "twin", false)
+            _apply_damage(p, dmg, thrower, "grenade", false)
 
 @rpc("any_peer", "call_remote", "reliable")
 func net_grenade(origin: Vector3, dir: Vector3) -> void:
@@ -420,6 +439,29 @@ func net_grenade(origin: Vector3, dir: Vector3) -> void:
 @rpc("authority", "call_remote", "reliable")
 func net_grenade_visual(origin: Vector3, dir: Vector3) -> void:
     _visual_grenade(origin, dir, local_player)
+
+func update_grenade_arc(points: Array) -> void:
+    while _arc_dots.size() < points.size():
+        var dot := MeshInstance3D.new()
+        var sphere := SphereMesh.new()
+        sphere.radius = 0.045
+        sphere.height = 0.09
+        var m := StandardMaterial3D.new()
+        m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+        m.albedo_color = Color(1.0, 0.85, 0.3, 0.85)
+        m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+        sphere.material = m
+        dot.mesh = sphere
+        add_child(dot)
+        _arc_dots.append(dot)
+    for i in range(_arc_dots.size()):
+        _arc_dots[i].visible = i < points.size()
+        if i < points.size():
+            _arc_dots[i].global_position = points[i]
+
+func clear_grenade_arc() -> void:
+    for dot in _arc_dots:
+        dot.visible = false
 
 func _spawn_impact(pos: Vector3, normal := Vector3.UP, kind := "concrete") -> void:
     FxEffects.impact(self, pos, normal, kind)  # FX-HOOK (graphics pass)
@@ -490,6 +532,9 @@ func _process(delta: float) -> void:
     _team_list_t -= delta
     if _team_list_t <= 0.0 and hud:
         _team_list_t = 0.5
+        if Net.is_online and Net.is_host:
+            for p in players:
+                rpc("net_player_state", p.name, p.health, p.alive, p.global_position)
         var text := ""
         for p in players:
             if p.team == local_team:

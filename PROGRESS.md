@@ -145,3 +145,34 @@ names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code
   sha256 e3bd3121d6f52c04fdfe98ae1f4c235978a2809cc78f7d55b28890fff1f7a795.
   Licenses: project/CREDITS.md + assets/pbr/MANIFEST.md +
   assets/models_v03/MANIFEST.md.
+
+## v0.4.0 fix run (11 Dec 2026, Omer feedback)
+- MAP REBUILT to TDM Warehouse layout from research (MAP-RESEARCH.md, 7 sources):
+  arena 72x46m, spawn huts 9x13 @x=+-31, warehouse 16x14 h4.6 with exactly 4
+  entrances, TWO indoor containers 6.06x2.44x2.60 @z=+-3.2, LMG plinth between
+  them, outdoor 2-high container stacks, 2 train carriages diagonal, flank
+  sheds 9x4.5 @z=+-17, crouch cover h1.1, lanes z=0/+-14. Original
+  textures/colours/shapes; placement/size/distances matched to research.
+  Gap: no published metre dimensions for real map; sizes are estimates from
+  sourced topology + real object scale. Omer playtest is the real check.
+- HUD buttons PUBG-style: round, semi-transparent dark, white rim, procedural
+  white icons (bullet fire, scope ADS, pose figures jump/crouch/prone, peek,
+  reload, grenade+badge, sprint). Drag editor/slots/presets preserved.
+- Lobby PUBG layout: character centre w/ gun, START left + mode card, profile
+  TL, currency+gear TR, friends panel right, bottom nav icons.
+- Compass fully working: degrees, cardinals, ticks, enemy gunfire markers
+  (also minimap dots), score blue|FIRST TO 40|red, team list health, kill feed.
+- Character: heavier build (torso x1.175 etc. mesh widen), beard+moustache+
+  eyes/brows/nose on head bone, backpack bone-attached always visible, both-
+  hands gun grip (right-hand plant + left SkeletonIK fore-grip), lobby+match+ADS.
+  Code route (no Blender download); face stylised, not photoreal — asset ceiling.
+- Sounds: 45 clips; per-gun fire/reload distinct, grenade pin/throw/explosion,
+  elimination sounds, footsteps concrete/dirt/metal/wood/grass + prone crawl.
+- Systems fixes: real crouch/prone mocap, grenade arc preview (hold G) + wall
+  bounce + LOS damage + killfeed name, suicide/friendly frag scoring fixed,
+  spawn protection ends on fire/throw, LAN guest health regen sync.
+- Verified: import clean, sim FINAL 5-4, SFX 45/45, UI tests 14/14.
+  APK 107,705,250 bytes v0.4.0 code 4 signed same key, sha256 ee3c2a8c...
+- Overnight loop continues per Omer: animations smooth, damage math, collision
+  solid/no overlap, comparison loop vs PUBG character (cloth sway, idle micro-
+  movements, blinking, hair/eyes detail), iterate versions all night.
