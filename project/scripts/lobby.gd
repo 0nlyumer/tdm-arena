@@ -21,7 +21,7 @@ var _xp_bar: ProgressBar
 var _xp_label: Label
 var _coins_label: Label
 var _gems_label: Label
-var _friends_strip: VBoxContainer
+var _friends_strip: Control
 var _mode_map: Label
 var _name_plate: Label
 var _preview: Node3D
@@ -83,11 +83,15 @@ const InventoryData := preload("res://scripts/inventory_data.gd")
 const ACCENT := UiKit.ACCENT
 const TEAL := UiKit.TEAL
 const PANEL := UiKit.PANEL
+# v3.0 lobby palette (LOBBY-RESEARCH.md): one amber accent, dark panels,
+# white/grey text. Fixed colours, no teal/blue/brown fills.
+const AMBER := Color(0.914, 0.694, 0.047)
+const DARK := Color(0.04, 0.05, 0.07, 0.72)
 
 const MODES := [
-	{"id": "bots", "title": "TDM 4v4 — Depot Yard", "sub": "First to 40 · vs Bots", "target": 40},
-	{"id": "training", "title": "TRAINING — Depot Yard", "sub": "First to 10 · vs Bots · practice", "target": 10},
-	{"id": "lan", "title": "OFFLINE ROOM — LAN", "sub": "Same Wi-Fi / hotspot", "target": 40},
+	{"id": "bots", "title": "TDM 4v4", "sub": "First to 40 · Bots", "target": 40},
+	{"id": "training", "title": "TRAINING", "sub": "First to 10 · Bots", "target": 10},
+	{"id": "lan", "title": "OFFLINE ROOM", "sub": "LAN · Same Wi-Fi", "target": 40},
 ]
 const TIPS := [
 	"Peek & Fire on karke corner se bina poora nikle fire karo.",
@@ -126,8 +130,8 @@ func build(p_main: Node) -> void:
 	var bg := TextureRect.new()
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.48, 0.68, 1.0])
-	grad.colors = PackedColorArray([Color(0.15, 0.32, 0.56), Color(0.42, 0.57, 0.70),
-		Color(0.78, 0.75, 0.66), Color(0.36, 0.33, 0.28)])  # v1.6 bright-blue sky toned down
+	grad.colors = PackedColorArray([Color(0.38, 0.48, 0.58), Color(0.55, 0.62, 0.68),
+		Color(0.68, 0.65, 0.57), Color(0.34, 0.32, 0.29)])  # v3.0 muted blue-grey
 	var gtex := GradientTexture2D.new()
 	gtex.gradient = grad
 	gtex.fill_from = Vector2(0.5, 0.0)
@@ -137,8 +141,8 @@ func build(p_main: Node) -> void:
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
-	var title := _mk_label(self, "T D M   A R E N A", 24, Color(1, 1, 1, 0.85))
-	_place(title, 0.5, 0.038, 600, 36)
+	var title := _mk_label(self, "T D M   A R E N A", 17, Color(1, 1, 1, 0.80))
+	_place(title, 0.5, 0.022, 400, 24)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
 	title.add_theme_constant_override("shadow_offset_x", 1)
@@ -221,86 +225,149 @@ func show_screen(sname: String) -> void:
 			_refresh_login()
 
 # ---------------------------------------------------------------- lobby ----
+# Flat square style (PUBG language: radius 2-3, hairline border, small margins)
+func _sb(bg: Color, radius := 3, border := Color(1, 1, 1, 0.14), bw := 1) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(bw)
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	return sb
+
+func _dark_button(parent: Node, text: String, font := 15) -> Button:
+	var b := _mk_button(parent, text, font, DARK)
+	b.add_theme_stylebox_override("normal", _sb(DARK))
+	b.add_theme_stylebox_override("hover", _sb(Color(0.10, 0.12, 0.15, 0.85)))
+	b.add_theme_stylebox_override("pressed", _sb(Color(0.16, 0.18, 0.21, 0.92)))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	return b
+
+# Right-edge icon tile (ref RP/shop column): 60x60, icon over 10px label.
+func _tile(parent: Node, icon: String, text: String) -> Button:
+	var b := _dark_button(parent, "\n" + text, 10)
+	b.add_theme_color_override("font_color", Color(1, 1, 1, 0.88))
+	var ic := UiKit.make_icon(icon)
+	ic.anchor_left = 0.5
+	ic.anchor_right = 0.5
+	ic.offset_left = -15
+	ic.offset_right = 15
+	ic.offset_top = 5
+	ic.offset_bottom = 35
+	b.add_child(ic)
+	return b
+
 func _build_lobby() -> void:
+	# v3.0 exact rebuild from reference/LOBBY-RESEARCH.md (measured % of
+	# 1280x720): START bottom-left 236x86, mode card above it, character
+	# centre ~47%W / 85%H, avatar+friends TL, currency TR, icon tiles right
+	# edge, chat+emote bottom-right, floating text nav. One amber accent.
 	var s := _new_screen("lobby")
-	# full-screen 3D scene: soldier centre holding gun, depot backdrop.
-	# Added first so every UI control sits above it; drag rotates soldier.
 	_preview = _make_preview(s, 0.5, 0.5, 1280, 720, true)
-	var season := _mk_label(s, "SEASON 1  ·  DEPOT YARD", 15, ACCENT)
-	_place(season, 0.5, 0.098, 340, 30)
-	season.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	season.add_theme_stylebox_override("normal", UiKit.style(Color(0.05, 0.07, 0.10, 0.65), 15, Color(1, 1, 1, 0.18), 1))
-	# top/bottom scrims for readability (PUBG-style)
-	for spec in [[0.0, 0.14], [0.86, 1.0]]:
-		var scrim := ColorRect.new()
-		scrim.color = Color(0.02, 0.03, 0.05, 0.26)  # v1.5 lighter scrim, sky stays daylight
+	# soft top/bottom scrims (gradient, no hard edge, no nav bar panel)
+	for spec in [[0.0, 0.16, true], [0.84, 1.0, false]]:
+		var grad := Gradient.new()
+		grad.offsets = PackedFloat32Array([0.0, 1.0])
+		var dark := Color(0.02, 0.03, 0.04, 0.30)
+		var clear := Color(0.02, 0.03, 0.04, 0.0)
+		grad.colors = PackedColorArray([dark, clear] if spec[2] else [clear, dark])
+		var gtex := GradientTexture2D.new()
+		gtex.gradient = grad
+		gtex.fill_from = Vector2(0.5, 0.0)
+		gtex.fill_to = Vector2(0.5, 1.0)
+		var scrim := TextureRect.new()
+		scrim.texture = gtex
+		scrim.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		scrim.anchor_top = spec[0]
 		scrim.anchor_right = 1.0
 		scrim.anchor_bottom = spec[1]
 		scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		s.add_child(scrim)
 
-	# ---- profile top-left: avatar + name + level/XP + ID (tap = profile)
-	_profile_btn = _mk_button(s, "", 18, Color(0.05, 0.07, 0.10, 0.72))
-	_place(_profile_btn, 0.118, 0.085, 292, 84)
+	# ---- profile TL: 54px avatar + bare name/Lv/XP text, no panel
+	_profile_btn = _mk_button(s, "", 18, Color(0, 0, 0, 0))
+	_place(_profile_btn, 146.0 / 1280.0, 42.0 / 720.0, 260, 64)
+	_profile_btn.add_theme_stylebox_override("normal", _sb(Color(0, 0, 0, 0), 3, Color(0, 0, 0, 0), 0))
+	_profile_btn.add_theme_stylebox_override("hover", _sb(Color(0, 0, 0, 0.25), 3, Color(0, 0, 0, 0), 0))
+	_profile_btn.add_theme_stylebox_override("pressed", _sb(Color(0, 0, 0, 0.40), 3, Color(0, 0, 0, 0), 0))
+	_profile_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	_profile_btn.pressed.connect(func(): show_screen("profile"))
 	var avatar := PanelContainer.new()
-	avatar.add_theme_stylebox_override("panel", UiKit.style(Color(0.10, 0.35, 0.38, 0.95), 8, TEAL, 2))
-	avatar.anchor_bottom = 1.0
-	avatar.offset_left = 8
-	avatar.offset_top = 8
-	avatar.offset_right = 76
-	avatar.offset_bottom = -8
+	avatar.add_theme_stylebox_override("panel", _sb(Color(0.09, 0.11, 0.13, 0.90), 3, Color(1, 1, 1, 0.35), 1))
+	avatar.offset_left = 0
+	avatar.offset_top = 5
+	avatar.offset_right = 54
+	avatar.offset_bottom = 59
 	avatar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_profile_btn.add_child(avatar)
 	var avatar_ic := UiKit.make_icon("person")
 	avatar_ic.set_anchors_preset(Control.PRESET_FULL_RECT)
 	avatar.add_child(avatar_ic)
-	_profile_name = _mk_label(_profile_btn, "", 21, Color.WHITE)
-	_profile_name.offset_left = 88
-	_profile_name.offset_top = 8
-	_profile_name.offset_right = 284
-	_profile_name.offset_bottom = 36
+	_profile_name = _mk_label(_profile_btn, "", 19, Color.WHITE)
+	_profile_name.offset_left = 64
+	_profile_name.offset_top = 4
+	_profile_name.offset_right = 260
+	_profile_name.offset_bottom = 28
 	_profile_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_profile_sub = _mk_label(_profile_btn, "", 14, Color(1, 1, 1, 0.65))
-	_profile_sub.offset_left = 88
-	_profile_sub.offset_top = 36
-	_profile_sub.offset_right = 284
-	_profile_sub.offset_bottom = 56
+	_profile_name.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	_profile_name.add_theme_constant_override("shadow_offset_y", 1)
+	_profile_sub = _mk_label(_profile_btn, "", 13, Color(1, 1, 1, 0.70))
+	_profile_sub.offset_left = 64
+	_profile_sub.offset_top = 28
+	_profile_sub.offset_right = 260
+	_profile_sub.offset_bottom = 46
 	_profile_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_xp_bar = ProgressBar.new()
 	_xp_bar.min_value = 0
 	_xp_bar.max_value = 100
 	_xp_bar.show_percentage = false
-	_xp_bar.offset_left = 88
-	_xp_bar.offset_top = 60
-	_xp_bar.offset_right = 284
-	_xp_bar.offset_bottom = 70
-	_xp_bar.add_theme_stylebox_override("background", UiKit.style(Color(0, 0, 0, 0.6), 4))
-	_xp_bar.add_theme_stylebox_override("fill", UiKit.style(ACCENT, 4))
+	_xp_bar.offset_left = 64
+	_xp_bar.offset_top = 50
+	_xp_bar.offset_right = 214
+	_xp_bar.offset_bottom = 55
+	_xp_bar.add_theme_stylebox_override("background", _sb(Color(0, 0, 0, 0.55), 2, Color(0, 0, 0, 0), 0))
+	_xp_bar.add_theme_stylebox_override("fill", _sb(AMBER, 2, Color(0, 0, 0, 0), 0))
 	_xp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_profile_btn.add_child(_xp_bar)
-	_xp_label = _mk_label(_profile_btn, "", 11, Color(1, 1, 1, 0.85))
-	_xp_label.offset_left = 88
-	_xp_label.offset_top = 58
-	_xp_label.offset_right = 280
-	_xp_label.offset_bottom = 72
+	_xp_label = _mk_label(_profile_btn, "", 10, Color(1, 1, 1, 0.60))
+	_xp_label.offset_left = 196
+	_xp_label.offset_top = 30
+	_xp_label.offset_right = 260
+	_xp_label.offset_bottom = 46
+	_xp_label.visible = false  # bar only, PUBG-style; text crowded the ID line
 	_xp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_xp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	# ---- currency + settings top-right
-	_coins_label = _currency_chip(s, 0.735, "⬢", Color(1, 0.80, 0.30))
-	_gems_label = _currency_chip(s, 0.855, "◆", Color(0.45, 0.85, 1.0))
+	# ---- friends/teammates strip TL under avatar (ref spot): count +
+	# avatar squares + invite square. Filled by _refresh_lobby_header.
+	_friends_strip = Control.new()  # manual offsets: HBox compressed/clipped children
+	_place(_friends_strip, 204.0 / 1280.0, 104.0 / 720.0, 312, 40)  # +32: strip rendered shifted left in shots
+	s.add_child(_friends_strip)
+
+	# ---- currency TR: bare icon + number + plus, h34 (no pills)
+	_coins_label = _currency_chip(s, 994.0 / 1280.0, "⬢", Color(0.95, 0.76, 0.30))
+	_gems_label = _currency_chip(s, 1128.0 / 1280.0, "◆", Color(0.72, 0.82, 0.90))
 	var settings_b := UiKit.hud_icon_button("gear")
-	_place(settings_b, 0.962, 0.062, 56, 56)
-	UiKit.style_hud_button(settings_b, 56)
+	_place(settings_b, 1242.0 / 1280.0, 26.0 / 720.0, 38, 38)
+	settings_b.add_theme_stylebox_override("normal", _sb(Color(0.04, 0.05, 0.07, 0.55)))
+	settings_b.add_theme_stylebox_override("hover", _sb(Color(0.10, 0.12, 0.15, 0.75)))
+	settings_b.add_theme_stylebox_override("pressed", _sb(Color(0.16, 0.18, 0.21, 0.9)))
 	s.add_child(settings_b)
 	settings_b.pressed.connect(func(): show_screen("settings"))
-	var account_b := _mk_button(s, "ACCOUNT", 15, Color(0.05, 0.07, 0.10, 0.72))
-	_place(account_b, 0.620, 0.062, 140, 42)
-	account_b.pressed.connect(func(): show_screen("login"))
-	_daily_btn = _mk_button(s, "", 15, Color(0.35, 0.24, 0.08, 0.92))
-	_place(_daily_btn, 0.135, 0.450, 300, 46)
+
+	# ---- right-edge icon tiles (rooms / daily / account)
+	var room_b := _tile(s, "home", "ROOM")
+	_place(room_b, 1234.0 / 1280.0, 118.0 / 720.0, 60, 60)
+	room_b.pressed.connect(func(): show_screen("offline"))
+	var online_b := _tile(s, "users", "ONLINE")
+	_place(online_b, 1234.0 / 1280.0, 186.0 / 720.0, 60, 60)
+	online_b.pressed.connect(func(): show_screen("offline"))
+	_daily_btn = _dark_button(s, "", 12)
+	_place(_daily_btn, 1234.0 / 1280.0, 254.0 / 720.0, 60, 60)
+	_daily_btn.add_theme_color_override("font_color", AMBER)
 	_daily_btn.set_meta("no_click", true)
 	_daily_btn.pressed.connect(func():
 		var today := Time.get_date_string_from_system()
@@ -314,60 +381,49 @@ func _build_lobby() -> void:
 			Sfx.play_ui("ui_buy", -8.0)
 			UiKit.toast(self, "DAILY ✓  +500 ⬢")
 			_refresh_lobby_header())
+	var account_b := _tile(s, "person", "ACCOUNT")
+	_place(account_b, 1234.0 / 1280.0, 322.0 / 720.0, 60, 60)
+	account_b.pressed.connect(func(): show_screen("login"))
 
-	# ---- v2.5 PUBG layout: character centre, START big bottom-right,
-	# mode selector above START, friends strip upper-right, rooms left.
-	var start := _mk_button(s, "▶  START", 46, ACCENT)
-	_place(start, 0.852, 0.805, 344, 94)
-	for state in ["normal", "hover", "pressed"]:
-		var sb := start.get_theme_stylebox(state) as StyleBoxFlat
-		if sb:
-			sb.set_corner_radius_all(6)
-			sb.border_color = Color(1, 1, 1, 0.55)
-			sb.set_border_width_all(2)
-	start.add_theme_color_override("font_color", Color.WHITE)
-	start.pivot_offset = Vector2(172, 47)
-	var pulse := create_tween().set_loops()
-	pulse.tween_property(start, "scale", Vector2(1.035, 1.035), 0.85).set_trans(Tween.TRANS_SINE)
-	pulse.tween_property(start, "scale", Vector2.ONE, 0.85).set_trans(Tween.TRANS_SINE)
-	start.pressed.connect(func(): _on_start())
-	var mode_card := _mk_button(s, "", 20, Color(0.05, 0.07, 0.10, 0.78))
-	_place(mode_card, 0.852, 0.678, 344, 96)
+	# ---- mode card bottom-left, START below it (measured stack)
+	var mode_card := _dark_button(s, "", 15)
+	_place(mode_card, 138.0 / 1280.0, 549.0 / 720.0, 236, 102)
 	mode_card.set_meta("no_click", true)
 	mode_card.pressed.connect(func():
 		Sfx.play_ui("ui_tab", -11.0)
 		_mode_idx = (_mode_idx + 1) % MODES.size()
 		_refresh_mode_card())
-	_mode_map = _mk_label(mode_card, "DEPOT YARD", 26, Color.WHITE)
-	_mode_map.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_mode_map.offset_left = 14
-	_mode_map.offset_bottom = -58
-	_mode_map.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_mode_map = _mk_label(mode_card, "DEPOT YARD", 20, Color.WHITE)
+	_mode_map.offset_left = 12
+	_mode_map.offset_top = 8
+	_mode_map.offset_right = 200
+	_mode_map.offset_bottom = 36
 	_mode_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_mode_title = _mk_label(mode_card, "", 18, ACCENT)
-	_mode_title.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_mode_title.offset_left = 14
-	_mode_title.offset_top = 40
-	_mode_title.offset_bottom = -30
-	_mode_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_mode_title = _mk_label(mode_card, "", 15, AMBER)
+	_mode_title.offset_left = 12
+	_mode_title.offset_top = 38
+	_mode_title.offset_right = 224
+	_mode_title.offset_bottom = 60
 	_mode_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_mode_sub = _mk_label(mode_card, "", 14, Color(1, 1, 1, 0.70))
-	_mode_sub.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_mode_sub.offset_left = 14
-	_mode_sub.offset_top = 70
+	_mode_sub = _mk_label(mode_card, "", 13, Color(1, 1, 1, 0.65))
+	_mode_sub.offset_left = 12
+	_mode_sub.offset_top = 66
+	_mode_sub.offset_right = 148
+	_mode_sub.offset_bottom = 90
 	_mode_sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_mode_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var swap := _mk_label(mode_card, "⇄", 26, Color(1, 1, 1, 0.8))
-	swap.anchor_left = 1.0
-	swap.anchor_right = 1.0
-	swap.offset_left = -48
-	swap.offset_right = -8
+	var swap := _mk_label(mode_card, "⇄", 18, Color(1, 1, 1, 0.75))
+	swap.offset_left = 198
 	swap.offset_top = 8
-	swap.offset_bottom = 44
+	swap.offset_right = 228
+	swap.offset_bottom = 34
 	swap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	swap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fpp_chip = _mk_button(s, "", 18, Color(0.05, 0.07, 0.10, 0.72))
-	_place(_fpp_chip, 0.852, 0.592, 344, 44)
+	_fpp_chip = _dark_button(mode_card, "", 12)
+	_fpp_chip.offset_left = 152
+	_fpp_chip.offset_top = 66
+	_fpp_chip.offset_right = 226
+	_fpp_chip.offset_bottom = 92
 	_fpp_chip.set_meta("no_click", true)
 	_fpp_chip.pressed.connect(func():
 		Sfx.play_ui("ui_tab", -11.0)
@@ -375,138 +431,123 @@ func _build_lobby() -> void:
 		GS.save()
 		_sync_check("fpp")
 		_refresh_mode_card())
-	var offline_b := _mk_button(s, "OFFLINE ROOM (LAN)", 20, Color(0.10, 0.35, 0.38, 0.92))
-	_place(offline_b, 0.135, 0.300, 300, 54)
-	offline_b.pressed.connect(func(): show_screen("offline"))
-	var online_b := _mk_button(s, "ONLINE ROOM (CODE)", 18, Color(0.10, 0.28, 0.42, 0.92))
-	_place(online_b, 0.135, 0.375, 300, 48)
-	online_b.pressed.connect(func(): show_screen("offline"))
-	var howto_b := _mk_button(s, "HOW TO PLAY", 17, Color(0.05, 0.07, 0.10, 0.72))
-	_place(howto_b, 0.135, 0.525, 300, 42)
+	var start := _mk_button(s, "START", 34, AMBER)
+	_place(start, 138.0 / 1280.0, 649.0 / 720.0, 236, 86)
+	start.add_theme_stylebox_override("normal", _sb(AMBER, 3, Color(0, 0, 0, 0.25), 1))
+	start.add_theme_stylebox_override("hover", _sb(AMBER.lightened(0.10), 3, Color(0, 0, 0, 0.25), 1))
+	start.add_theme_stylebox_override("pressed", _sb(AMBER.darkened(0.12), 3, Color(0, 0, 0, 0.25), 1))
+	start.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	start.add_theme_color_override("font_color", Color(0.05, 0.05, 0.05))
+	start.add_theme_color_override("font_hover_color", Color(0.05, 0.05, 0.05))
+	start.add_theme_color_override("font_pressed_color", Color(0.05, 0.05, 0.05))
+	start.pressed.connect(func(): _on_start())
+	# tiny text links bottom-left (ref region/time line spot)
+	var howto_b := _dark_button(s, "HOW TO PLAY", 11)
+	_place(howto_b, 72.0 / 1280.0, 705.0 / 720.0, 104, 20)
+	howto_b.add_theme_stylebox_override("normal", _sb(Color(0, 0, 0, 0), 0, Color(0, 0, 0, 0), 0))
+	howto_b.add_theme_color_override("font_color", Color(1, 1, 1, 0.60))
 	howto_b.pressed.connect(func(): _tutorial.visible = true)
-	var credits_b := _mk_button(s, "CREDITS", 16, Color(0.05, 0.07, 0.10, 0.72))
-	_place(credits_b, 0.135, 0.595, 300, 42)
+	var credits_b := _dark_button(s, "CREDITS", 11)
+	_place(credits_b, 162.0 / 1280.0, 705.0 / 720.0, 72, 20)
+	credits_b.add_theme_stylebox_override("normal", _sb(Color(0, 0, 0, 0), 0, Color(0, 0, 0, 0), 0))
+	credits_b.add_theme_color_override("font_color", Color(1, 1, 1, 0.60))
 	credits_b.pressed.connect(func(): show_screen("credits"))
 
-	# ---- right column: friends panel + emote
-	var friends_panel := PanelContainer.new()
-	friends_panel.add_theme_stylebox_override("panel",
-		UiKit.style(Color(0.05, 0.07, 0.10, 0.72), 10, Color(1, 1, 1, 0.20), 1))
-	_place(friends_panel, 0.882, 0.285, 262, 216)
-	s.add_child(friends_panel)
-	var fv := VBoxContainer.new()
-	fv.add_theme_constant_override("separation", 7)
-	friends_panel.add_child(fv)
-	var fh := _mk_label(fv, "FRIENDS", 19, TEAL)
-	fh.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_friends_strip = VBoxContainer.new()
-	_friends_strip.add_theme_constant_override("separation", 6)
-	_friends_strip.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	fv.add_child(_friends_strip)
-	_mk_button(fv, "+  INVITE / ADD", 17, ACCENT).pressed.connect(func(): show_screen("friends"))
-	var emote_b := _mk_button(s, "☺ EMOTE", 17, Color(0.05, 0.07, 0.10, 0.72))
-	_place(emote_b, 0.882, 0.478, 262, 48)
+	# ---- chat/team strip + emote (ref bottom-right row)
+	var chat_b := _dark_button(s, "TEAM UP  ·  FRIENDS", 13)
+	_place(chat_b, 957.0 / 1280.0, 636.0 / 720.0, 430, 32)
+	chat_b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	chat_b.add_theme_color_override("font_color", Color(1, 1, 1, 0.80))
+	chat_b.pressed.connect(func(): show_screen("friends"))
+	var emote_b := UiKit.hud_icon_button("emote")
+	_place(emote_b, 1206.0 / 1280.0, 636.0 / 720.0, 38, 38)
+	emote_b.add_theme_stylebox_override("normal", _sb(DARK))
+	emote_b.add_theme_stylebox_override("hover", _sb(Color(0.10, 0.12, 0.15, 0.85)))
+	emote_b.add_theme_stylebox_override("pressed", _sb(Color(0.16, 0.18, 0.21, 0.92)))
+	emote_b.tooltip_text = "EMOTE"
+	s.add_child(emote_b)
 	emote_b.set_meta("no_click", true)
 	emote_b.pressed.connect(func():
 		Sfx.play_ui("ui_tab", -11.0)
 		_emote_row.visible = not _emote_row.visible)
-	# emote picker: 4 gestures, tap plays on the lobby character
 	_emote_row = HBoxContainer.new()
-	_emote_row.add_theme_constant_override("separation", 6)
-	_place(_emote_row, 0.852, 0.540, 344, 44)
+	_emote_row.add_theme_constant_override("separation", 5)
+	_place(_emote_row, 1012.0 / 1280.0, 592.0 / 720.0, 344, 40)
 	_emote_row.visible = false
 	s.add_child(_emote_row)
 	for spec in [["WAVE", "wave"], ["DANCE", "dance"],
 			["SPIN", "spin"], ["BOW", "bow"]]:
-		var eb := _mk_button(_emote_row, spec[0], 15,
-			Color(0.05, 0.07, 0.10, 0.80))
-		eb.custom_minimum_size = Vector2(81, 44)
+		var eb := _dark_button(_emote_row, spec[0], 13)
+		eb.custom_minimum_size = Vector2(82, 40)
 		eb.set_meta("no_click", true)
 		var style: String = spec[1]
 		eb.pressed.connect(func():
 			Sfx.play_ui("ui_equip", -11.0)
 			_preview.play_emote(style))
 
-	# ---- character nameplate + outfit swatches (centre, above bottom nav)
-	_name_plate = _mk_label(s, "", 25, Color.WHITE)
-	_place(_name_plate, 0.5, 0.748, 420, 38)
+	# ---- nameplate at character feet + character select chips
+	_name_plate = _mk_label(s, "", 16, Color.WHITE)
+	_place(_name_plate, 602.0 / 1280.0, 626.0 / 720.0, 360, 24)
 	_name_plate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_name_plate.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
-	_name_plate.add_theme_constant_override("shadow_offset_x", 1)
-	_name_plate.add_theme_constant_override("shadow_offset_y", 2)
-	_rank_label = _mk_label(s, "", 15, Color(1, 1, 1, 0.75))
-	_place(_rank_label, 0.5, 0.782, 460, 24)
+	_name_plate.add_theme_constant_override("shadow_offset_y", 1)
+	_rank_label = _mk_label(s, "", 12, Color(1, 1, 1, 0.72))
+	_place(_rank_label, 602.0 / 1280.0, 646.0 / 720.0, 360, 20)
 	_rank_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_rank_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
 	_rank_label.add_theme_constant_override("shadow_offset_y", 1)
 	_swatch_row = HBoxContainer.new()
-	_swatch_row.add_theme_constant_override("separation", 8)
+	_swatch_row.add_theme_constant_override("separation", 6)
 	_swatch_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_place(_swatch_row, 0.5, 0.838, 460, 44)
+	_place(_swatch_row, 602.0 / 1280.0, 672.0 / 720.0, 340, 32)
 	s.add_child(_swatch_row)
 
-	# ---- bottom navigation bar (icon + label, HOME active)
-	var nav_panel := PanelContainer.new()
-	nav_panel.add_theme_stylebox_override("panel",
-		UiKit.style(Color(0.03, 0.05, 0.07, 0.88), 0, Color(1, 1, 1, 0.16), 1))
-	nav_panel.anchor_top = 1.0
-	nav_panel.anchor_right = 1.0
-	nav_panel.anchor_bottom = 1.0
-	nav_panel.offset_top = -66
-	s.add_child(nav_panel)
+	# ---- bottom nav: floating text tabs centre-right, no bar panel
 	var nav := HBoxContainer.new()
-	nav.alignment = BoxContainer.ALIGNMENT_CENTER
-	nav.add_theme_constant_override("separation", 6)
-	nav_panel.add_child(nav)
-	_nav_item(nav, "home", "LOBBY", "lobby", true)
-	_nav_item(nav, "gun", "ARMORY", "armory", false)
-	_nav_item(nav, "backpack", "INVENTORY", "inventory", false)
-	_nav_item(nav, "users", "FRIENDS", "friends", false)
-	_nav_item(nav, "person", "PROFILE", "profile", false)
-	_nav_item(nav, "gear", "SETTINGS", "settings", false)
+	nav.alignment = BoxContainer.ALIGNMENT_END
+	nav.add_theme_constant_override("separation", 2)
+	_place(nav, 1014.0 / 1280.0, 699.0 / 720.0, 500, 28)
+	s.add_child(nav)
+	_nav_item(nav, "SEASON 1", "lobby", true)
+	_nav_item(nav, "ARMORY", "armory", false)
+	_nav_item(nav, "INVENTORY", "inventory", false)
+	_nav_item(nav, "FRIENDS", "friends", false)
+	_nav_item(nav, "PROFILE", "profile", false)
+	_nav_item(nav, "SETTINGS", "settings", false)
 	_refresh_lobby_header()
 	_refresh_mode_card()
 	_refresh_swatches()
-
 func _currency_chip(parent: Control, ax: float, glyph: String, col: Color) -> Label:
-	var chip := PanelContainer.new()
-	chip.add_theme_stylebox_override("panel",
-		UiKit.style(Color(0.05, 0.07, 0.10, 0.72), 18, Color(1, 1, 1, 0.22), 1))
-	_place(chip, ax, 0.062, 150, 42)
-	parent.add_child(chip)
-	var l := _mk_label(chip, glyph + " 0  +", 20, col)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var l := _mk_label(parent, glyph + " 0  +", 18, col)
+	_place(l, ax, 26.0 / 720.0, 150, 34)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	l.add_theme_constant_override("shadow_offset_y", 1)
 	return l
 
-func _nav_item(nav: HBoxContainer, icon: String, text: String, target: String, active: bool) -> void:
+func _nav_item(nav: HBoxContainer, text: String, target: String, active: bool) -> void:
 	var b := Button.new()
-	b.text = "\n" + text
-	b.custom_minimum_size = Vector2(168, 58)
-	b.add_theme_font_size_override("font_size", 14)
-	b.add_theme_color_override("font_color", ACCENT if active else Color(1, 1, 1, 0.85))
+	b.text = text
+	b.custom_minimum_size = Vector2(82, 28)
+	b.add_theme_font_size_override("font_size", 13)
+	b.add_theme_color_override("font_color", Color.WHITE if active else Color(1, 1, 1, 0.72))
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_color_override("font_pressed_color", AMBER)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.98, 0.55, 0.15, 0.20) if active else Color(0, 0, 0, 0)
-	sb.set_corner_radius_all(8)
-	sb.set_content_margin_all(0)
+	sb.bg_color = Color(0, 0, 0, 0)
+	sb.border_color = AMBER if active else Color(0, 0, 0, 0)
+	sb.border_width_bottom = 2
+	sb.set_content_margin_all(2)
 	b.add_theme_stylebox_override("normal", sb)
 	var sb2 := sb.duplicate() as StyleBoxFlat
-	sb2.bg_color = Color(1, 1, 1, 0.16)
+	sb2.bg_color = Color(1, 1, 1, 0.10)
 	b.add_theme_stylebox_override("hover", sb2)
 	b.add_theme_stylebox_override("pressed", sb2)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.focus_mode = Control.FOCUS_NONE
 	nav.add_child(b)
-	var ic := UiKit.make_icon(icon)
-	ic.anchor_left = 0.5
-	ic.anchor_right = 0.5
-	ic.offset_left = -17
-	ic.offset_right = 17
-	ic.offset_top = 3
-	ic.offset_bottom = 37
-	if active:
-		ic.modulate = Color(1.0, 0.72, 0.40)
-	b.add_child(ic)
 	b.pressed.connect(func(): show_screen(target))
 
 func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float, backdrop := false) -> Node3D:
@@ -522,12 +563,12 @@ func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float, ba
 	container.add_child(vp)
 	var cam := Camera3D.new()
 	if backdrop:
-		cam.position = Vector3(0.0, 1.38, 3.55)  # v2.5 character centre
+		cam.position = Vector3(0.0, 1.30, 2.78)  # v3.0 measured: char 85%H, feet 92%H
 		cam.fov = 42.0
 	else:
 		cam.position = Vector3(0.10, 1.30, 2.05)
 	vp.add_child(cam)
-	cam.look_at(Vector3(0.0, 0.94, 0))
+	cam.look_at(Vector3(0.14 if backdrop else 0.0, 0.90 if backdrop else 0.94, 0))  # char centre ~47%W
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-40, -30, 0)
 	light.light_energy = 1.55
@@ -557,7 +598,7 @@ func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float, ba
 	env.ambient_light_energy = 0.42
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.02  # v1.6 was 1.10: barrel/crate clipped cartoon
+	env.adjustment_saturation = 0.85 if backdrop else 1.02  # v3.0 lobby scene desaturated (mature)
 	env.adjustment_contrast = 1.05
 	if backdrop:
 		# v1.5 depth: backdrop hazes with distance, hero stays crisp
@@ -595,18 +636,18 @@ func _build_lobby_backdrop(vp: SubViewport) -> void:
 	plane.size = Vector2(90, 45)
 	ground.mesh = plane
 	ground.position = Vector3(0, -0.10, -10)
-	ground.material_override = _pbr_mat("asphalt", Color(0.68, 0.66, 0.62), Vector3(16, 8, 1))  # v1.5 sunlit yard, not dark brown
+	ground.material_override = _pbr_mat("asphalt", Color(0.48, 0.46, 0.43), Vector3(16, 8, 1))  # v1.5 sunlit yard, not dark brown
 	root.add_child(ground)
 	# warehouse block + roof, left-rear
-	_tex_box(root, Vector3(-13, 2.6, -21), Vector3(22, 5.2, 5), "corrugated", Color(0.38, 0.46, 0.52))
+	_tex_box(root, Vector3(-13, 2.6, -21), Vector3(22, 5.2, 5), "corrugated", Color(0.22, 0.25, 0.27))
 	var roof := _tex_box(root, Vector3(-13, 5.45, -21), Vector3(22.6, 0.35, 5.8), "metal_roof", Color(0.32, 0.35, 0.38))
 	roof.rotation.z = 0.045
-	_tex_box(root, Vector3(14, 2.1, -22), Vector3(17, 4.2, 5), "brick", Color(0.62, 0.55, 0.52))
+	_tex_box(root, Vector3(14, 2.1, -22), Vector3(17, 4.2, 5), "brick", Color(0.34, 0.31, 0.29))
 	# stacked shipping containers right + left
-	_tex_box(root, Vector3(9.4, 1.30, -16.5), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.58, 0.34, 0.26), 0.10)  # v1.5 pushed back for depth
-	_tex_box(root, Vector3(9.1, 3.92, -16.8), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.30, 0.46, 0.50), 0.06)
-	_tex_box(root, Vector3(-9.8, 1.30, -15.5), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.40, 0.48, 0.36), -0.14)
-	_tex_box(root, Vector3(-4.2, 1.05, -15.5), Vector3(6.0, 2.1, 2.4), "corrugated", Color(0.32, 0.40, 0.50), 0.35)
+	_tex_box(root, Vector3(9.4, 1.30, -16.5), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.30, 0.23, 0.19), 0.10)  # v1.5 pushed back for depth
+	_tex_box(root, Vector3(9.1, 3.92, -16.8), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.19, 0.25, 0.27), 0.06)
+	_tex_box(root, Vector3(-9.8, 1.30, -15.5), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.22, 0.27, 0.21), -0.14)
+	_tex_box(root, Vector3(-4.2, 1.05, -15.5), Vector3(6.0, 2.1, 2.4), "corrugated", Color(0.21, 0.24, 0.29), 0.35)
 	# props at mid distance
 	for spec in [["prop_military_crate", Vector3(3.1, 0, -3.4), 0.4],
 			["prop_wooden_crate", Vector3(-3.6, 0, -3.0), -0.3],
@@ -636,7 +677,9 @@ func _build_lobby_backdrop(vp: SubViewport) -> void:
 			elif "forklift" in spec[0]:
 				_mute_prop(n, Color(0.52, 0.52, 0.52), 0.60)
 			elif "crate" in spec[0]:
-				_mute_prop(n, Color(0.68, 0.65, 0.60), 0.0)
+				_mute_prop(n, Color(0.58, 0.55, 0.50), 0.0)
+			else:
+				_mute_prop(n, Color(0.52, 0.51, 0.49), 0.35)
 
 ## v1.6.0: desaturate/darken a GLB prop's materials in place.
 ## Textured surfaces take the warm-grey tint as an albedo multiplier;
@@ -682,15 +725,15 @@ func _mute_prop(root: Node, tint: Color, desat: float) -> void:
 	# painted ring + glossy puddle on the yard floor
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
-	torus.inner_radius = 1.55
+	torus.inner_radius = 1.63
 	torus.outer_radius = 1.72
 	ring.mesh = torus
 	ring.position = Vector3(0.1, -0.085, 0)
 	var ring_mat := StandardMaterial3D.new()
-	ring_mat.albedo_color = Color(0.98, 0.55, 0.15, 0.85)
+	ring_mat.albedo_color = Color(0.60, 0.50, 0.22, 0.08)
 	ring_mat.emission_enabled = true
-	ring_mat.emission = Color(0.98, 0.45, 0.10)
-	ring_mat.emission_energy_multiplier = 0.32  # v1.5 ring was garish yellow
+	ring_mat.emission = Color(0.72, 0.50, 0.12)
+	ring_mat.emission_energy_multiplier = 0.0  # v1.5 ring was garish yellow
 	ring.material_override = ring_mat
 	root.add_child(ring)
 	var puddle := MeshInstance3D.new()
@@ -775,32 +818,40 @@ func _refresh_lobby_header() -> void:
 		_rank_label.text = "Lv." + str(GS.profile["level"]) + "  ·  TDM 4v4  ·  K/D %.2f" % kd
 	if _daily_btn:
 		var claimed := String(GS.profile.get("daily_claim", "")) == Time.get_date_string_from_system()
-		_daily_btn.text = "DAILY ✓" if claimed else "DAILY  ⬢ 500"
+		_daily_btn.text = "DAILY\n✓" if claimed else "DAILY\n⬢ 500"
 		_daily_btn.modulate = Color(0.75, 0.75, 0.75) if claimed else Color.WHITE
 	if _friends_strip:
 		for c in _friends_strip.get_children():
+			_friends_strip.remove_child(c)  # immediate: queue_free left strip expanded/clipped
 			c.queue_free()
-		if GS.friends.is_empty():
-			var none := _mk_label(_friends_strip, "NO FRIENDS", 15, Color(1, 1, 1, 0.45))
-			none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		for fr in GS.friends.slice(0, 5):
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 8)
-			_friends_strip.add_child(row)
-			var dot := _mk_label(row, "●", 13, Color(0.45, 0.95, 0.55))
-			dot.custom_minimum_size.x = 18
-			var fn := _mk_label(row, String(fr.get("name", "")), 17)
-			fn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			fn.clip_text = true
-			var lan_tag := _mk_label(row, "LAN", 13, Color(1, 1, 1, 0.5))
-			lan_tag.custom_minimum_size.x = 36
-			lan_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		var count := _mk_label(_friends_strip, str(GS.friends.size()) + "\nFRIENDS", 10, Color(1, 1, 1, 0.75))
+		count.offset_right = 62
+		count.offset_bottom = 40
+		count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		count.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+		count.add_theme_constant_override("shadow_offset_y", 1)
+		var fi := 0
+		for fr in GS.friends.slice(0, 3):
+			var sq := _dark_button(_friends_strip, String(fr.get("name", "?")).left(1).to_upper(), 16)
+			sq.offset_left = 67 + fi * 45
+			sq.offset_right = sq.offset_left + 40
+			sq.offset_bottom = 40
+			fi += 1
+			sq.tooltip_text = String(fr.get("name", ""))
+			sq.pressed.connect(func(): show_screen("friends"))
+		var invite := _dark_button(_friends_strip, "+", 20)
+		invite.offset_left = 67 + fi * 45
+		invite.offset_right = invite.offset_left + 40
+		invite.offset_bottom = 40
+		invite.add_theme_color_override("font_color", AMBER)
+		invite.tooltip_text = "INVITE / ADD"
+		invite.pressed.connect(func(): show_screen("friends"))
 
 func _refresh_mode_card() -> void:
 	var mode: Dictionary = MODES[_mode_idx]
 	_mode_title.text = String(mode["title"])
 	_mode_sub.text = String(mode["sub"])
-	_fpp_chip.text = "CAMERA · " + ("FPP" if bool(GS.settings.get("fpp", false)) else "TPP") + "  ⇄"
+	_fpp_chip.text = ("FPP" if bool(GS.settings.get("fpp", false)) else "TPP") + "  ⇄"
 
 func _refresh_swatches() -> void:
 	# v2.4: character select — the 4 approved characters (persisted in
@@ -814,16 +865,16 @@ func _refresh_swatches() -> void:
 	var selected := clampi(int(GS.profile.get("character", 1)), 1, 4)
 	for ch in [1, 2, 3, 4]:
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(104, 44)
+		b.custom_minimum_size = Vector2(78, 32)
 		b.text = "%d · %s" % [ch, CharacterLook.CHARACTERS[ch]]
-		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_font_size_override("font_size", 12)
 		var sel: bool = ch == selected
 		var col: Color = chips[ch]
 		b.add_theme_stylebox_override("normal", UiKit.style(
-			col.darkened(0.15), 10, Color.WHITE if sel else Color(0, 0, 0, 0.4),
+			col.darkened(0.15), 3, Color.WHITE if sel else Color(0, 0, 0, 0.4),
 			3 if sel else 1))
-		b.add_theme_stylebox_override("hover", UiKit.style(col, 10, Color.WHITE, 2))
-		b.add_theme_stylebox_override("pressed", UiKit.style(col.lightened(0.1), 10, Color.WHITE, 3))
+		b.add_theme_stylebox_override("hover", UiKit.style(col, 3, Color.WHITE, 2))
+		b.add_theme_stylebox_override("pressed", UiKit.style(col.lightened(0.1), 3, Color.WHITE, 3))
 		b.add_theme_color_override("font_color",
 			Color(0.08, 0.08, 0.08) if ch in [1, 4] else Color.WHITE)
 		b.focus_mode = Control.FOCUS_NONE

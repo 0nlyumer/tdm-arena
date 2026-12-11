@@ -33,7 +33,7 @@ built centres/sizes/yaws (train icon now at (15.7,−4.3)).
 ## Boundary / ground
 | Element | Measured | Built |
 |---|---|---|
-| Arena outline | elongated hexagon, straight spawn ends ≈46% of max width, widest points offset rotationally (E point north of centre, W point south) | polygon (x,z): (36,±10.5) (24,14.5) (9,23) (−4,21) (−21,13) (−36,±10.5) (−24,−14.5) (−9,−23) (4,−21) (21,−13); low wall h2.6 + fence, tall invisible collision on same polygon |
+| Arena outline | elongated hexagon, straight spawn ends ≈46% of max width, widest points offset rotationally (E point north of centre, W point south) | v3.0.0 polygon (x,z): (39,±12.5) (27,16) (10,23) (−4,21) (−24,14.5) (−39,±12.5) (−27,−16) (−10,−23) (4,−21) (24,−14.5) — 78×46 m; low wall h2.6 + fence, tall invisible collision on same polygon |
 | Ground | grey concrete centre, green/worn edges outside lanes | concrete polygon slab = boundary shape, grass/dirt apron outside, asphalt centre lane, flank lanes shortened to polygon |
 
 ## Centre warehouse
@@ -47,7 +47,7 @@ built centres/sizes/yaws (train icon now at (15.7,−4.3)).
 ## Per half (north/+x listed; twin at 180°)
 | Element | Measured centre (x,z), size | Built centre, size, height |
 |---|---|---|
-| Spawn compound | x 29–36, width z ±10.5; container-type walls, centre + side openings, corner structures | hut x 26.5–35.5, z ±6.5, corrugated container walls h3.2, exits z=0 (2.2) & ±4.5 (1.8), side doors; container blocks at (33,±8.8) 5×2.4×2.6; spawns x=33.5 z=−4.5..4.5 |
+| Spawn compound | ~~x 29–36 container-type compound~~ SUPERSEDED v3.0.0 (see below): strip ~5.5 m deep × ~25 m wide, simple front wall, 3 exits | open strip wall \|x\|=33.5 to back \|x\|=39, z ±12.5, wall z −11..11 h2.7 centre gap 3 m + end passages z=±11.8; spawns x=±36.6 z=−6..6 |
 | Spawn-exit container | (25.3,−1.8), 8.1×2.8, long axis across lane | (25.3,−1.8) exact since v2.6, 8.1×2.8×2.6 axis z, pale cream; step crates beside |
 | Train carriage | (15.7,−4.3), ≈10.8×2.8, diagonal ≈14° off flank axis, dark roof/light ends | (15.7,−4.3) exact since v2.6, 10.8×2.6, body h2.9 on bed, rot ≈14° from z axis; step crates at side; minimap icon moved to the same spot v2.7 |
 | L-wall (container L) | bar (19,7.5) + leg toward centre at z≈5, overall ≈6×6 | bar (19.5,7.5) 6.4×2.6×2.6 axis z; leg (16.5,4.8) 5.4×2.6×2.6 axis x |
@@ -68,3 +68,42 @@ built centres/sizes/yaws (train icon now at (15.7,−4.3)).
   — reference only, no assets extracted.
 - Text guides listed in `../MAP-RESEARCH.md` (symmetry, 4 entrances,
   2 indoor containers, train sniping, lumber houses, centre LMG).
+
+## v3.0.0 spawn re-measure (Omer 11 Dec 14:56: spawn bohat bara/lamba)
+Re-measured off the same top-down image with the warehouse as scale
+anchor: warehouse roof 140 px = 17.3 m -> 8.09 px/m. Arena outline
+y 78..708 px = 630 px = **77.9 m long** (was built 72 m — the map
+WAS chhota), max width x 175..525 px = 43.3 m (built 46, kept).
+Spawn strip: back edge y~78 (top) / y~708 (bottom), front wall line
+y~122 / y~660 -> depth 44..48 px = **5.4..5.9 m**, width
+x 250..460 px = **~25.6 m**. Front wall is ONE straight thin line
+~22..23 m long (x 280..465 top), shorter than the strip width, with
+small blocks on the spawn side (segment buttresses, bottom crop) and
+a centre gap where the player marker stands; the other two exits are
+the passages around the wall ends — **3 exits** total (Omer).
+Distances from the wall line: spawn-exit container centre
+(x 295..375, y 172..195 px) = **7.5 m** in front of the wall
+(edge ~6.1 m); train centre ~16.5 m; L-wall bar ~13.5 m;
+warehouse face ~24.9 m; centre 33.3 m. The old build had the hut
+front wall 1.2 m from the spawn-exit container (joined) because the
+9 m deep roofed compound ate the yard of a too-short arena.
+
+Built v3.0.0: arena 78x46 m, boundary ends x=+-39 z=+-12.5;
+spawn strip 5.5 m deep (wall |x|=33.5 to back |x|=39) x 25 m wide,
+open air, no roof/compound/racks; simple front wall z -11..11,
+h2.7, centre gap 3 m at z=0, side exits around the ends at
+z=+-11.8 (~2.7 m clear to the boundary slope); spawns |x|=36.6,
+z=-6,-2,2,6. Yard element centres/sizes unchanged (measured spots),
+so wall->container edge gap is now 6.8 m, wall->train ~15 m,
+wall->L-wall ~14 m, spawn->warehouse door 27.9 m, spawn->centre
+36.6 m. Extra non-reference clutter removed (yard GLB props,
+crouch covers/sandbags/tyres/cones on push lines, warehouse-wall
+sandbags/barrels/pallets, shed-mouth cover/barrels, floodlights,
+spool, gas cylinders, floating signs) — element count now matches
+the reference set and the ground between elements is open.
+Bot routes: lane 0/1/2 use the z=-11.5 / centre / z=+11.5 exits
+(rotational twins), detouring around the spawn-side block by the
+one side exit per end. Minimap boundary/strips/wall updated.
+Uncertainty: wall length/gap widths ±0.5 m (thin line at this
+resolution); exit interpretation (centre gap + around the ends)
+matches Omer's 3 exits and the wall being shorter than the strip.

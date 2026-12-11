@@ -1,6 +1,6 @@
 {
-  "versionCode": 29,
-  "versionName": "2.9.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v2.9.0/TDM-Arena.apk",
-  "notes": "v2.9.0: MakeHuman CC0 strand hair on all 4 characters, LAN join retry, refreshed morning report/README."
+  "versionCode": 30,
+  "versionName": "3.0.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v3.0.0/TDM-Arena.apk",
+  "notes": "v3.0.0: map spawn fixed (small spawn strip, simple wall, 3 exits, arena 78m open spacing), lobby rebuilt to researched PUBG sizes/positions mature colours."
 }

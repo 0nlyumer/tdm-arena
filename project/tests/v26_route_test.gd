@@ -1,6 +1,7 @@
 extends Node3D
-# v2.6.0 route/map validation: bot routes vs the exact-spot measured
-# yard elements. Head-height sphere sweep (r=0.34 at y=1.35, so low
+# Route/map validation (v2.6 exact-spot yard, v3.0.0 small spawn
+# strip + simple front wall + 3 exits): bot routes vs the measured
+# yard elements and the spawn wall. Head-height sphere sweep (r=0.34 at y=1.35, so low
 # crouch cover the bots vault does not count) along every route
 # segment, both teams, all lanes + roof route, jittered samples;
 # waypoint + cover-point clearance; measured element centres occupied.
@@ -49,7 +50,7 @@ func _sweep(pts: Array, label: String) -> void:
 
 func _ready() -> void:
 	_sphere.radius = 0.34
-	MapBuilder.build(self)
+	var info: Dictionary = MapBuilder.build(self)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_space = get_world_3d().direct_space_state
@@ -87,6 +88,33 @@ func _ready() -> void:
 			var pos := Vector3(s * spec[0], 1.35, s * spec[1])
 			check("element at measured (%.1f,%.1f)" % [pos.x, pos.z],
 				_blocked(pos))
+	# v3.0.0 spawn strip: small + simple wall + exactly 3 exits.
+	# Wall segments solid, centre gap + both end passages clear,
+	# spawns inside the 5.5 m strip, bounds match the strip.
+	for sx in [1.0, -1.0]:
+		for wz in [-6.25, 6.25]:
+			check("spawn wall solid (%.0f,%.1f)" % [sx * 33.5, wz],
+				_blocked(Vector3(sx * 33.5, 1.55, wz)))
+		for ez in [-11.8, 0.0, 11.8]:
+			check("spawn exit clear (%.0f,%.1f)" % [sx * 33.5, ez],
+				not _blocked(Vector3(sx * 33.5, 1.55, ez)))
+	for team in [0, 1]:
+		var strip_ok := true
+		for sp in info["spawns"][team]:
+			if absf(sp.x) < 33.5 or absf(sp.x) > 39.0 or absf(sp.z) > 12.5:
+				strip_ok = false
+			if _blocked(Vector3(sp.x, 1.55, sp.z)):
+				strip_ok = false
+		check("team%d spawns in open strip" % team, strip_ok)
+		var b: AABB = info["hut_bounds"][team]
+		check("team%d strip bounds 5.5 deep" % team,
+			absf(b.size.x - 5.5) < 0.01 and absf(b.size.z - 25.0) < 0.01,
+			str(b))
+	# open ground in front of the wall: no joined element within
+	# 5 m of the wall on the centre line (container edge is 6.8 m)
+	for sx in [1.0, -1.0]:
+		check("open gap wall->container x=%.0f" % sx,
+			not _blocked(Vector3(sx * 30.0, 1.55, 0.0)))
 	# roof route raised tail sits over the indoor container
 	var roof: Array = m._make_roof_route(0, 2)
 	var tail: Vector3 = roof[roof.size() - 1]

@@ -15,10 +15,10 @@ func _ready() -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.06, 0.09, 0.11, 0.78))
 	# v2.5: hexagon boundary polygon (map_builder BOUNDARY, x/z)
-	var boundary := [Vector2(36, -10.5), Vector2(36, 10.5), Vector2(24, 14.5),
-		Vector2(9, 23), Vector2(-4, 21), Vector2(-21, 13), Vector2(-36, 10.5),
-		Vector2(-36, -10.5), Vector2(-24, -14.5), Vector2(-9, -23),
-		Vector2(4, -21), Vector2(21, -13)]
+	var boundary := [Vector2(39, -12.5), Vector2(39, 12.5), Vector2(27, 16),
+		Vector2(10, 23), Vector2(-4, 21), Vector2(-24, 14.5), Vector2(-39, 12.5),
+		Vector2(-39, -12.5), Vector2(-27, -16), Vector2(-10, -23),
+		Vector2(4, -21), Vector2(24, -14.5)]
 	var poly := PackedVector2Array()
 	for v in boundary:
 		poly.append(_map(v))
@@ -34,7 +34,7 @@ func _draw() -> void:
 	for z in [-14.0, 14.0]:
 		draw_line(_map(Vector2(-22, z)), _map(Vector2(22, z)),
 			Color(1, 1, 1, 0.10), 5.0)
-	# warehouse block (v2.7 measured 17.3 square) + spawn compounds
+	# warehouse block (v2.7 measured 17.3 square) + spawn strips
 	draw_rect(Rect2(_map(Vector2(-8.65, -8.65)),
 		_map(Vector2(8.65, 8.65)) - _map(Vector2(-8.65, -8.65))),
 		Color(1, 1, 1, 0.18))
@@ -48,8 +48,15 @@ func _draw() -> void:
 		var dp := _map(d)
 		draw_rect(Rect2(dp - Vector2(2.2, 2.2), Vector2(4.4, 4.4)),
 			Color(0.06, 0.09, 0.11, 0.9))
-	draw_rect(Rect2(_map(Vector2(-35.5, -6.5)), _map(Vector2(-26.5, 6.5)) - _map(Vector2(-35.5, -6.5))), Color(0.25, 0.55, 1.0, 0.30))
-	draw_rect(Rect2(_map(Vector2(26.5, -6.5)), _map(Vector2(35.5, 6.5)) - _map(Vector2(26.5, -6.5))), Color(1.0, 0.35, 0.30, 0.30))
+	# v3.0 spawn strips: 5.5 m deep behind the front wall x=+-33.5,
+	# wall drawn as two segments (centre gap = middle exit, the
+	# passages around its ends are the other two exits)
+	draw_rect(Rect2(_map(Vector2(-39, -12.5)), _map(Vector2(-33.5, 12.5)) - _map(Vector2(-39, -12.5))), Color(0.25, 0.55, 1.0, 0.30))
+	draw_rect(Rect2(_map(Vector2(33.5, -12.5)), _map(Vector2(39, 12.5)) - _map(Vector2(33.5, -12.5))), Color(1.0, 0.35, 0.30, 0.30))
+	for wx in [-33.5, 33.5]:
+		for seg in [[-11.0, -1.5], [1.5, 11.0]]:
+			draw_line(_map(Vector2(wx, seg[0])), _map(Vector2(wx, seg[1])),
+				Color(1, 1, 1, 0.75), 2.0)
 	# exact-spot yard elements (map_builder _stage_yards/_stage_sheds;
 	# each entry drawn for both rotational twins). Dims are (x, z) m.
 	var cream := Color(0.85, 0.82, 0.72, 0.50)
@@ -131,7 +138,7 @@ func _draw() -> void:
 			draw_circle(pos, 3.5, col)
 
 func _map(world: Vector2) -> Vector2:
-	return Vector2((world.x + 36.0) / 72.0 * size.x, (world.y + 23.0) / 46.0 * size.y)
+	return Vector2((world.x + 39.0) / 78.0 * size.x, (world.y + 23.0) / 46.0 * size.y)
 
 func _draw_rot_rect(centre: Vector2, dims: Vector2, rot: float,
 		col: Color) -> void:

@@ -429,45 +429,51 @@ func _physics_process(_delta: float) -> void:
     if is_authority():
         for p in players:
             if p.alive and p.mode != "remote" and (p.global_position.y < -3.0
-                    or absf(p.global_position.x) > 38.0
+                    or absf(p.global_position.x) > 41.0
                     or absf(p.global_position.z) > 25.0):
                 print("[MATCH] boundary rescue ", p.pname, " from ", p.global_position)
                 p.global_position = _pick_spawn(p.team)
                 p.velocity = Vector3.ZERO
 
-## v2.6.0 bot routes for the measured hexagon layout. The map is
-## 180-degree ROTATIONAL (not mirror), so routes are authored once in
-## the team-0 frame (spawn -x, free side exit z=-4.5 because the
-## measured spawn-exit container at (-25.3,1.8) blocks the centre and
-## z=+4.5 exits) and rotated (-x,-z) for team 1. Every lane weaves
-## around the exact-spot yard elements: spawn-exit containers, diagonal
-## trains (ends reach z=+-0.9), flank containers across z=+-14,
-## diagonal containers at (+-5.6,-+12). Corridors are >=~0.9 m clear of
-## hard cover; jitter is small (+-0.3, mid-route only) so a jittered
-## waypoint can never land inside an element. Low crouch cover on the
-## centre corridor is vaulted by the bot probe as before.
-## Validated headless by tests/v26_route_test.gd (capsule-head sweep).
+## v3.0.0 bot routes for the small spawn strip + simple front wall
+## (Omer spawn fix). Spawn wall at |x|=33.5 with THREE exits: centre
+## gap z=0 and the passages around the wall ends z=+-11.8. Each lane
+## uses its own exit (lane 0 -> z=-11.8, lane 1 -> centre, lane 2 ->
+## z=+11.8) and finishes at the matching enemy exit. The map is
+## 180-degree ROTATIONAL, so routes are authored in the team-0 frame
+## (spawn -x) and rotated (-x,-z) for team 1; lane 0/2 swap flanks
+## per team, both flanks covered. The rotational spawn-side small
+## block sits by ONE side exit per end ((-26,-11) / (26,11)), so
+## that exit's route detours around its outer side (z=+-14.5); the
+## centre route rounds the spawn-exit container end. Mid-yard
+## waypoints keep the v2.6 weave around the measured elements
+## (trains, flank/diagonal containers, L-walls). Jitter +-0.3
+## mid-route only. Validated by tests/v26_route_test.gd.
 const ROUTE_LANES := [
-    # lane 0: z=-14 flank. Outer detour around the (-13.9,-12) flank
-    # container, inner detour around the (5.6,-12) diagonal container,
-    # then round the enemy spawn-exit container end to the free exit.
-    [[-28.0, -4.5], [-24.5, -4.5], [-22.4, -9.5], [-19.6, -13.8],
-     [-17.5, -16.8], [-11.0, -16.8], [-8.5, -14.0], [0.0, -14.0],
-     [1.5, -15.4], [10.0, -15.4], [12.5, -14.0], [18.6, -12.6],
-     [21.9, -7.0], [21.9, 4.5], [25.5, 4.5]],
-    # lane 1: centre. Free exit -> corridor between train end and
-    # L-wall leg (z=-2.5) -> warehouse door -> between the indoor
-    # containers -> mirrored corridor -> round the container end.
-    [[-28.0, -4.5], [-24.5, -4.5], [-20.5, -1.7], [-13.5, -2.4],
-     [-10.5, 0.0], [-5.0, 0.0], [0.0, 0.0], [5.0, 0.0], [10.5, 0.0],
-     [13.5, 2.4], [20.5, 1.7], [22.2, 4.5], [25.5, 4.5]],
-    # lane 2: z=+14 flank. Crosses behind the spawn-exit container,
-    # outer detour around the (-5.6,12) diagonal container and the
-    # (13.9,12) flank container, shed mouth kept clear.
-    [[-28.0, -4.5], [-22.5, -4.5], [-20.8, 0.8], [-18.5, 8.0],
+    # lane 0: z=-11.8 exit -> outer detour around the (-26,-11)
+    # spawn-side block -> z=-14 flank (outer detour around the
+    # (-13.9,-12) flank container, inner around the (5.6,-12)
+    # diagonal) -> enemy z=-11.8 exit.
+    [[-36.6, -11.8], [-32.0, -11.8], [-29.0, -14.5], [-23.0, -14.5],
+     [-19.6, -13.8], [-17.5, -16.8], [-11.0, -16.8], [-8.5, -14.0],
+     [0.0, -14.0], [1.5, -15.4], [10.0, -15.4], [12.5, -14.0],
+     [18.6, -12.6], [24.0, -12.5], [32.0, -11.8]],
+    # lane 1: centre exit -> round the spawn-exit container end
+    # (z=-3.8) -> corridor between train end and L-wall leg ->
+    # warehouse door -> between the indoor containers -> round the
+    # enemy container end -> enemy centre exit.
+    [[-36.6, 0.0], [-32.0, 0.0], [-28.0, -4.6], [-20.5, -2.2],
+     [-13.5, -2.4], [-10.5, 0.0], [-5.0, 0.0], [0.0, 0.0], [5.0, 0.0],
+     [10.5, 0.0], [13.5, 2.4], [20.5, 1.7], [23.0, 4.4], [28.0, 4.2],
+     [32.0, 0.0]],
+    # lane 2: z=+11.8 exit -> z=+14 flank (outer detour around the
+    # (-5.6,12) diagonal and (13.9,12) flank containers, shed mouth
+    # clear) -> outer detour around the (26,11) spawn-side block ->
+    # enemy z=+11.8 exit.
+    [[-36.6, 11.8], [-32.0, 11.8], [-26.0, 12.3], [-20.0, 13.8],
      [-15.0, 13.5], [-10.5, 15.4], [-0.5, 15.4], [3.0, 14.0],
      [9.0, 14.0], [11.0, 16.9], [17.0, 16.9], [20.0, 14.0],
-     [22.2, 9.0], [22.2, 4.5], [25.5, 4.5]],
+     [23.0, 14.5], [29.0, 14.5], [32.0, 11.8]],
 ]
 
 func _route_pts(team: int, xz: Array, jitter := true) -> Array:
@@ -503,10 +509,10 @@ func _make_roof_route(team: int, lane: int) -> Array:
         else (1.0 if randf() < 0.5 else -1.0))
     # v1.6 fix kept: enter through the door (z=0) and only then turn
     # toward the step crate -- a diagonal across the warehouse wall
-    # stuck-jumped forever. v2.6: approach via the free exit corridor
-    # (centre exit is blocked by the measured spawn-exit container).
-    var pts := _route_pts(team, [[-28.0, -4.5], [-24.5, -4.5],
-        [-20.5, -1.7], [-13.5, -2.4], [-10.5, 0.0]], false)
+    # stuck-jumped forever. v3.0: approach via the centre spawn exit,
+    # rounding the spawn-exit container end like lane 1.
+    var pts := _route_pts(team, [[-36.6, 0.0], [-32.0, 0.0],
+        [-28.0, -4.6], [-20.5, -2.2], [-13.5, -2.4], [-10.5, 0.0]], false)
     var tail := [Vector3(-6.4, 0, 0), Vector3(-6.4, 0, sz * 3.2),
         Vector3(-4.0, 1.3, sz * 3.2), Vector3(-1.8, 2.6, sz * 3.2),
         Vector3(0.8, 2.62, sz * 3.2)]
@@ -561,7 +567,11 @@ const COVER_POINTS := [
     Vector3(8.2, 0, 15.0), Vector3(-8.2, 0, -15.0),
     Vector3(14.5, 0, -15.2), Vector3(-14.5, 0, 15.2),
     Vector3(-14.0, 0, -16.8), Vector3(14.0, 0, 16.9),
-    Vector3(-24.0, 0, -4.5), Vector3(24.0, 0, 4.5),
+    # spawn-wall exit corners (v3.0 three exits, both ends)
+    Vector3(-32.6, 0, -9.6), Vector3(32.6, 0, 9.6),
+    Vector3(-32.6, 0, 9.6), Vector3(32.6, 0, -9.6),
+    Vector3(-32.6, 0, 2.4), Vector3(32.6, 0, -2.4),
+    Vector3(-32.6, 0, -2.4), Vector3(32.6, 0, 2.4),
 ]
 
 func bot_cover_point(bot: Player, target: Player) -> Vector3:
@@ -1820,7 +1830,7 @@ func _process(delta: float) -> void:
         feedback.set_health_frac(maxf(0.0, local_player.health) / 100.0)
     _update_pickups()
     if is_authority() and not match_over:
-        # spawn protection ends on leaving hut
+        # spawn protection ends on leaving the spawn strip
         for p in players:
             if p.alive and p.is_invincible():
                 var bounds: AABB = map_info["hut_bounds"][p.team]

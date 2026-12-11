@@ -1,12 +1,13 @@
 class_name MapBuilder
 extends RefCounted
-# Original "Depot Yard" arena: 72 x 46 m, 3 lanes, spawn huts, central warehouse.
+# Original "Depot Yard" arena: 78 x 46 m, 3 lanes, small open spawn
+# strips behind a simple front wall (3 exits), central warehouse.
 # v2.4.0: layout rebuilt to the measured reference proportions
 # (reference/MEASUREMENTS.md): hexagonal boundary, rotational (180 deg)
 # symmetry, diagonal train carriages, L-walls, flank lumber sheds at the
 # widest points, container-type spawn compounds. Own models/colours
 # (minor changes), no ripped geometry. Route frame kept: lanes z=0/+-14,
-# hut exits, warehouse doors x=+-8.65 (17.3 square, v2.7), indoor
+# spawn-wall exits, warehouse doors x=+-8.65 (17.3 square, v2.7), indoor
 # containers z=+-3.2.
 # v0.4.0: layout rebuilt to researched TDM-Warehouse gameplay dimensions
 # (see MAP-RESEARCH.md): 4 warehouse entrances, 2 indoor containers flanking
@@ -20,13 +21,26 @@ extends RefCounted
 # from v0.1 so bot routes / LAN sync are unaffected; new props are decorative
 # or sit against walls, clear of the bot route corridors.
 
-const W := 72.0
+const W := 78.0
 const D := 46.0
 ## v2.4.0 hexagonal boundary polygon (x,z), 180-degree rotational.
-const BOUNDARY := [Vector2(36, -10.5), Vector2(36, 10.5), Vector2(24, 14.5),
-    Vector2(9, 23), Vector2(-4, 21), Vector2(-21, 13), Vector2(-36, 10.5),
-    Vector2(-36, -10.5), Vector2(-24, -14.5), Vector2(-9, -23),
-    Vector2(4, -21), Vector2(21, -13)]
+## v3.0.0 (Omer spawn fix): arena lengthened 72 -> 78 m (measured
+## ~77.9 m at warehouse scale) so the spawn strip can shrink to the
+## measured ~5.5 m depth WITHOUT eating the yard distances; spawn
+## ends widened to the measured ~25 m. Yard element centres keep
+## their measured spots, so every gap in front of the spawn wall
+## opens up (wall -> spawn-exit container 1.2 m joined -> 6.8 m).
+const BOUNDARY := [Vector2(39, -12.5), Vector2(39, 12.5), Vector2(27, 16),
+    Vector2(10, 23), Vector2(-4, 21), Vector2(-24, 14.5), Vector2(-39, 12.5),
+    Vector2(-39, -12.5), Vector2(-27, -16), Vector2(-10, -23),
+    Vector2(4, -21), Vector2(24, -14.5)]
+## Spawn strip (per end): front wall at |x|=33.5, back boundary |x|=39
+## (5.5 m deep, z +-12.5 wide, open air, no roof/compound). The simple
+## front wall spans z -11..11 with a 3 m centre gap; the other two
+## exits are the passages around its ends (z ~ +-11.5) -- 3 exits.
+const SPAWN_WALL_X := 33.5
+const SPAWN_WALL_HALF := 11.0
+const SPAWN_EXIT_Z := [-11.8, 0.0, 11.8]
 const TEAM_COLOURS := [Color(0.30, 0.45, 0.62), Color(0.62, 0.36, 0.28)]
 const TEX := "res://assets/textures/"
 
@@ -1406,7 +1420,7 @@ static func _stages() -> Array:
 
 static func stage_labels() -> Array:
     return ["Zameen taiyaar…", "Deewaren khari…", "Background saj raha hai…",
-        "Props lag rahe hain…", "Spawn huts…", "Racks saj rahe hain…",
+        "Props lag rahe hain…", "Spawn deewaar…", "Spawn taiyaar…",
         "Warehouse…",
         "Container yard…", "Sheds aur props…", "Detail saj raha hai…",
         "Map finalize…"]
@@ -1562,115 +1576,19 @@ static func _stage_detail(parent: Node3D, st: Dictionary) -> void:
         _scar_cluster(Vector3(s * 8.87, 1.25, -3.4), s * PI / 2, 3.4, 1.6, 6)
         _scar_cluster(Vector3(-3.6, 1.25, s * 8.87), 0.0 if s > 0 else PI,
             3.6, 1.6, 6)
-    # ---------- spawn huts: racks, lockers, boards, table kit -------
+    # ---------- spawn strips: wall-base grime + floor scuffs only ----
+    # v3.0.0: the roofed compound (racks/lockers/table kit) is gone;
+    # the measured spawn is a small open strip behind a simple wall,
+    # so detail here is flat wear only, nothing standing in the strip.
     for side in [-1, 1]:
-        var cx: float = side * 31.0
-        var team := 0 if side < 0 else 1
-        var team_col: Color = TEAM_COLOURS[team]
-        var inner_x: float = cx - side * 4.5
-        var outer_x: float = cx + side * 4.5
-        for rz in [-3.5, 3.5]:  # rack pegboard, shelves, contents
-            add_box(parent, Vector3(outer_x - side * 1.13, 1.02, rz),
-                Vector3(0.06, 1.72, 4.9), Color(0.30, 0.26, 0.20), 0, false)
-            for sy in [0.46, 1.18]:
-                add_tex_box(parent, Vector3(outer_x - side * 1.34, sy, rz),
-                    Vector3(0.44, 0.05, 4.9), "wood_plank",
-                    Color(0.80, 0.74, 0.66), 0, false, 0.5)
-                for bz2 in [-2.2, 0.0, 2.2]:
-                    add_box(parent, Vector3(outer_x - side * 1.30, sy - 0.14, rz + bz2),
-                        Vector3(0.36, 0.24, 0.05), steel, 0, false)
-            for az in [-0.82, 0.82]:  # ammo boxes between the guns
-                add_box(parent, Vector3(outer_x - side * 1.34, 0.60, rz + az),
-                    Vector3(0.30, 0.23, 0.52), Color(0.32, 0.40, 0.26),
-                    side * 0.06, false)
-                add_box(parent, Vector3(outer_x - side * 1.34, 1.32, rz + az),
-                    Vector3(0.24, 0.20, 0.40), Color(0.38, 0.36, 0.30),
-                    -side * 0.08, false)
-            for mz in [-1.95, -1.78, 1.78, 1.95]:  # spare magazines
-                var mag := add_box(parent,
-                    Vector3(outer_x - side * 1.30, 0.62, rz + mz),
-                    Vector3(0.07, 0.30, 0.11), dark, 0, false)
-                mag.rotation.x = 0.18
-            var helm := MeshInstance3D.new()  # helmet on the top shelf
-            var hm := SphereMesh.new()
-            hm.radius = 0.17; hm.height = 0.34
-            hm.radial_segments = 10; hm.rings = 5
-            hm.material = _mat(Color(0.36, 0.42, 0.30), 0.7)
-            helm.mesh = hm
-            helm.scale = Vector3(1.0, 0.52, 1.12)
-            helm.position = Vector3(outer_x - side * 1.34, 1.30, rz + 2.15)
-            _stamp_detail(helm, false)
-            parent.add_child(helm)
-            add_cyl(parent, Vector3(outer_x - side * 1.34, 1.235, rz + 2.15),
-                0.20, 0.03, _mat(Color(0.32, 0.38, 0.27), 0.7),
-                Vector3.ZERO, false, 12)  # helmet brim
-            _sign(parent, "RIFLES" if rz < 0 else "SMG / SHOTGUN",
-                Vector3(outer_x - side * 1.16, 2.18, rz), -side * PI / 2, 1.9,
-                dark, team_col.lightened(0.45), 0.26)
-        for lz in [-6.02, 6.02]:  # locker banks on the side walls
-            var lx: float = cx + side * 2.9
-            add_tex_box(parent, Vector3(lx, 0.98, lz), Vector3(2.4, 1.96, 0.42),
-                "corrugated", Color(0.42, 0.50, 0.48), 0, true, 0.5, 0.55, 0.4)
-            var face_z: float = lz - signf(lz) * 0.23
-            for d in range(4):
-                var dx2: float = lx - 0.9 + float(d) * 0.6
-                add_box(parent, Vector3(dx2, 0.98, face_z),
-                    Vector3(0.54, 1.86, 0.03), Color(0.36, 0.44, 0.42), 0, false)
-                for v in range(3):
-                    add_box(parent, Vector3(dx2, 1.62 - float(v) * 0.09, face_z - signf(lz) * 0.02),
-                        Vector3(0.34, 0.035, 0.02), dark, 0, false)
-                add_box(parent, Vector3(dx2 + 0.19, 1.02, face_z - signf(lz) * 0.03),
-                    Vector3(0.035, 0.20, 0.035), Color(0.62, 0.64, 0.66), 0, false)
-        # yard-plan board + team banner + hanging vests (inner wall)
-        add_box(parent, Vector3(inner_x + side * 0.24, 1.72, 2.25),
-            Vector3(0.06, 1.15, 1.75), Color(0.20, 0.24, 0.26), 0, false)
-        for i in range(4):
-            add_box(parent, Vector3(inner_x + side * 0.28, 1.42 + float(i) * 0.20, 2.25),
-                Vector3(0.02, 0.045, 1.45 - float(i % 2) * 0.35),
-                Color(0.78, 0.80, 0.74), 0, false)
-        _label(parent, "YARD PLAN", Vector3(inner_x + side * 0.30, 2.42, 2.25),
-            side * PI / 2, 0.24, Color(0.95, 0.92, 0.82))
-        add_box(parent, Vector3(inner_x + side * 0.24, 2.30, -2.25),
-            Vector3(0.06, 0.62, 2.1), team_col.darkened(0.15), 0, false)
-        _label(parent, "ALPHA" if team == 0 else "BRAVO",
-            Vector3(inner_x + side * 0.30, 2.30, -2.25), side * PI / 2, 0.42,
-            Color.WHITE)
-        for vz in [-2.85, -2.25, -1.65]:
-            add_box(parent, Vector3(inner_x + side * 0.30, 1.28, vz),
-                Vector3(0.16, 0.66, 0.46), Color(0.34, 0.40, 0.28), 0, false)
-            add_box(parent, Vector3(inner_x + side * 0.40, 1.12, vz),
-                Vector3(0.06, 0.22, 0.34), Color(0.28, 0.33, 0.23), 0, false)
-        _sign(parent, "CHECK YOUR KIT", Vector3(cx - side * 2.2, 2.05, 6.28),
-            PI, 2.3, dark, Color(0.96, 0.90, 0.72), 0.26)
-        # ceiling beams + lamp cable + wall-base grime + floor scuffs
-        for bx in [-3.0, 0.0, 3.0]:
-            add_box(parent, Vector3(cx + bx, 3.10, 0), Vector3(0.18, 0.22, 12.9),
-                Color(0.34, 0.26, 0.18), 0, false)
-        _cable(parent, Vector3(cx, 3.16, 0), Vector3(outer_x - side * 0.3, 2.9, -3.5), 0.18)
-        _mm_add("ao_strip", Vector3(outer_x - side * 0.22, 0.28, 0),
-            Vector3(0, -side * PI / 2, 0), Vector3(12.6, 0.56, 1),
-            Color(1, 1, 1, 0.85))
-        for wz in [-6.28, 6.28]:
-            _mm_add("ao_strip", Vector3(cx, 0.28, wz),
-                Vector3(0, 0 if wz < 0 else PI, 0), Vector3(8.6, 0.56, 1),
-                Color(1, 1, 1, 0.8))
-        for sp in [Vector3(cx - side * 3.4, 0.055, 0), Vector3(cx, 0.055, 2.6),
-                Vector3(cx + side * 2.6, 0.055, -3.2)]:
+        var wall_x: float = side * SPAWN_WALL_X
+        _mm_add("ao_strip", Vector3(wall_x + side * 0.24, 0.28, 0),
+            Vector3(0, side * PI / 2, 0), Vector3(21.6, 0.56, 1),
+            Color(1, 1, 1, 0.8))
+        for sp in [Vector3(side * 35.2, 0.055, -4.0),
+                Vector3(side * 37.4, 0.055, 3.0)]:
             _mm_add("splat", sp, Vector3(0, sp.x, 0), Vector3(2.2, 1, 1.5),
                 Color(0.12, 0.11, 0.10, 0.42))
-        # centre-table kit: medkit, radio, map sheet, magazines
-        add_box(parent, Vector3(cx - 0.95, 1.10, -0.42), Vector3(0.52, 0.20, 0.36),
-            Color(0.90, 0.89, 0.86), 0.12, false)
-        add_box(parent, Vector3(cx - 0.95, 1.21, -0.42), Vector3(0.30, 0.02, 0.09),
-            Color(0.72, 0.18, 0.14), 0.12, false)
-        add_box(parent, Vector3(cx - 0.95, 1.21, -0.42), Vector3(0.09, 0.02, 0.26),
-            Color(0.72, 0.18, 0.14), 0.12, false)
-        add_box(parent, Vector3(cx + 0.35, 1.14, 0.48), Vector3(0.34, 0.28, 0.16),
-            Color(0.24, 0.28, 0.22), -0.2, false)
-        add_cyl(parent, Vector3(cx + 0.46, 1.62, 0.42), 0.012, 0.72,
-            _mat(dark, 0.5), Vector3(0, 0, 0.16), false, 5)
-        add_box(parent, Vector3(cx - 0.15, 1.015, 0.05), Vector3(0.85, 0.015, 0.60),
-            Color(0.88, 0.86, 0.78), 0.3, false)
     # ---------- perimeter detail on the hexagon (v2.4.0) ----------
     for i in range(BOUNDARY.size()):
         var a: Vector2 = BOUNDARY[i]
@@ -1690,29 +1608,22 @@ static func _stage_detail(parent: Node3D, st: Dictionary) -> void:
                 Vector3(0.42, 0.14, 0.12), Color(1.0, 0.90, 0.68), face, false)
             wl.material_override = _emit_mat(Color(1.0, 0.88, 0.62), 0.8)
             wl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    _sign(parent, "NO PARKING", Vector3(20.5, 1.9, 12.2), -2.55, 2.2,
-        Color(0.55, 0.18, 0.14), Color(0.97, 0.94, 0.88), 0.28)
-    _sign(parent, "SPEED 5", Vector3(-20.5, 1.9, -12.2), 0.59, 1.8,
-        dark, Color(0.96, 0.90, 0.72), 0.28)
+    # v3.0.0: floating yard signs removed (extra clutter, no posts).
     # ---------- yard wear: oil, bay brackets, crossings, corners ----
     for op in [Vector3(10.5, 0.05, -14.8), Vector3(-10.5, 0.05, 14.8),
             Vector3(15.7, 0.05, -4.3), Vector3(-15.7, 0.05, 4.3)]:
         _mm_add("splat", op, Vector3(0, op.x * 0.7, 0), Vector3(3.4, 1, 2.4),
             Color(0.07, 0.07, 0.08, 0.52))
-    for s in [1, -1]:
-        _scar_cluster(Vector3(s * 20.0, 0.62, s * 2.5), s * 0.3 + (0.0 if s > 0 else PI),
-            2.8, 0.85, 6, 0.30)
-        _pallet(parent, Vector3(s * 27.5, 0, -s * 8.6), s * 0.15, 3)
-        _crate(parent, Vector3(s * 27.5, 0.5, -s * 8.6), 1.05, s * 0.2)
     for s in [-1, 1]:  # pedestrian crossings outside the E/W doors
         for i in range(5):
             add_box(parent, Vector3(s * 10.9, 0.045, -1.6 + float(i) * 0.8),
                 Vector3(1.7, 0.02, 0.42), Color(0.62, 0.61, 0.57), 0, false)
-        for chev in [-1, 1]:  # direction chevrons at the spawn exits
-            var ch := add_box(parent, Vector3(-s * 24.6, 0.045,
-                    -s * 4.5 + chev * 0.42),
-                Vector3(1.15, 0.02, 0.20), Color(0.70, 0.57, 0.27), 0, false)
-            ch.rotation.y = s * chev * 0.62
+        for ez in SPAWN_EXIT_Z:  # direction chevrons at the 3 exits
+            for chev in [-1, 1]:
+                var ch := add_box(parent, Vector3(s * 32.1, 0.045,
+                        ez + chev * 0.42),
+                    Vector3(1.15, 0.02, 0.20), Color(0.70, 0.57, 0.27), 0, false)
+                ch.rotation.y = -s * chev * 0.62
     _ctx_min_tier = 0
     _ctx_shadow_off = false
 
@@ -1771,7 +1682,7 @@ static func _stage_ground(parent: Node3D, st: Dictionary) -> void:
             tongue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     # asphalt lanes: centre full length, flanks clipped to the polygon
     for z in [-14.0, 0.0, 14.0]:
-        var lane_len := 53.0 if z == 0.0 else 32.0
+        var lane_len := 65.0 if z == 0.0 else 32.0
         if z == 0.0:
             add_tex_box(parent, Vector3(0, 0.015, z), Vector3(lane_len, 0.03, 4.2), "asphalt",
                 Color(0.60, 0.60, 0.58), 0, false, 0.25, 0.97, 0, Vector3(20, 1.4, 1))
@@ -1890,9 +1801,9 @@ static func _stage_perimeter(parent: Node3D, st: Dictionary) -> void:
         var om := mid + out * 0.45
         _collide(parent, Vector3(om.x, 7, om.y), Vector3(seg_len + 1.0, 14, 0.5), rot_y)
     _collide(parent, Vector3(0, -0.52, 0), Vector3(240, 1.0, 240))
-    _label(parent, "DEPOT YARD", Vector3(35.7, 2.0, 0), -PI / 2, 0.7,
+    _label(parent, "DEPOT YARD", Vector3(38.7, 2.0, 0), -PI / 2, 0.7,
         Color(0.96, 0.80, 0.28))
-    _label(parent, "DEPOT YARD", Vector3(-35.7, 2.0, 0), PI / 2, 0.7,
+    _label(parent, "DEPOT YARD", Vector3(-38.7, 2.0, 0), PI / 2, 0.7,
         Color(0.96, 0.80, 0.28))
 
 static func _stage_backdrop(parent: Node3D, st: Dictionary) -> void:
@@ -1925,109 +1836,62 @@ static func _stage_huts(parent: Node3D, st: Dictionary) -> bool:
     var hut_bounds: Dictionary = st["hut_bounds"]
     var hut_idx: int = st.get("hut_idx", 0)
     st["hut_idx"] = hut_idx + 1
-    # ---- spawn huts --------------------------------------------------------
+    # ---- v3.0.0 spawn strip (Omer): chhota sa peeche, aage sirf
+    # simple deewaar, 3 exits. Measured off the reference top-down
+    # (reference/MEASUREMENTS.md): strip ~5.5 m deep x ~25 m wide,
+    # open air (no roof, no compound walls, no racks/table clutter),
+    # one straight front wall z -11..11 h2.7 with a 3 m centre gap;
+    # exits 2+3 are the passages around the wall ends (z ~ +-11.8,
+    # ~2.7 m clear to the boundary slope). The old 9x13 m roofed hut
+    # ate the yard: its front wall sat 1.2 m from the spawn-exit
+    # container (joined/tang). Now wall -> container is 6.8 m of
+    # open ground, wall -> train ~15 m, wall -> L-wall ~14 m.
     for side in [[-1, 1][hut_idx]]:
-        var cx: float = side * 31.0
         var team := 0 if side < 0 else 1
         var team_col: Color = TEAM_COLOURS[team]
-        var inner_x: float = cx - side * 4.5
-        var outer_x: float = cx + side * 4.5
-        # v2.4.0 spawn compound walls are container-type (corrugated
-        # steel, muted team-adjacent tint), footprint/exits unchanged.
-        var hut_tint := Color(0.52, 0.58, 0.60) if team == 0 else Color(0.62, 0.52, 0.44)
-        _wall_with_gaps(parent, Vector3(inner_x, 0, -6.5), Vector3(inner_x, 0, 6.5), 3.2,
-            [[2.0, 1.8], [6.5, 2.2], [11.0, 1.8]], "container_side", hut_tint, 0.30, 0.64, 0.16)
-        _wall_with_gaps(parent, Vector3(outer_x, 0, -6.5), Vector3(outer_x, 0, 6.5), 3.2,
-            [], "container_side", hut_tint, 0.30, 0.64, 0.16)
-        _wall_with_gaps(parent, Vector3(cx - 4.5, 0, -6.5), Vector3(cx + 4.5, 0, -6.5), 3.2,
-            [[4.5, 1.8]], "container_side", hut_tint, 0.30, 0.64, 0.16)
-        _wall_with_gaps(parent, Vector3(cx - 4.5, 0, 6.5), Vector3(cx + 4.5, 0, 6.5), 3.2,
-            [[4.5, 1.8]], "container_side", hut_tint, 0.30, 0.64, 0.16)
-        # container door panels on the outer wall + corner container
-        # blocks widening the compound to the measured spawn width
-        for dz in [-3.4, 3.4]:
-            add_tex_box(parent, Vector3(outer_x + side * 0.22, 1.5, dz),
-                Vector3(0.08, 2.9, 3.2), "container_door", hut_tint.darkened(0.12),
-                0, false, 0.4, 0.62, 0.16, Vector3(1, 1, 1))
-        for bz in [-8.8, 8.8]:
-            _container(parent, Vector3(cx + side * 2.0, 0, bz),
-                Vector3(5.0, 2.6, 2.4), hut_tint.lightened(0.08), -side)
-        # roof + team trim + corner posts
-        add_tex_box(parent, Vector3(cx, 3.35, 0), Vector3(9.6, 0.3, 13.6), "corrugated",
-            hut_tint.darkened(0.42), 0, true, 0.35, 0.72, 0.14, Vector3(4.5, 5, 1))
-        for rib in range(7):  # container roof ribs, top-down read
-            add_box(parent, Vector3(cx - 3.9 + rib * 1.3, 3.53, 0),
-                Vector3(0.22, 0.07, 13.2), hut_tint.darkened(0.52), 0, false)
-        add_box(parent, Vector3(inner_x - side * 0.1, 3.05, 0), Vector3(0.18, 0.34, 13.2),
-            team_col, 0, false)
-        for px in [-4.5, 4.5]:
-            for pz in [-6.5, 6.5]:
-                add_box(parent, Vector3(cx + px, 1.6, pz), Vector3(0.34, 3.2, 0.34),
-                    Color(0.34, 0.26, 0.18), 0, false)
-        # team-coloured spawn floor + border + floor text
+        var wall_x: float = side * SPAWN_WALL_X
+        var wall_tint := Color(1.08, 1.04, 0.96)
+        _wall_with_gaps(parent, Vector3(wall_x, 0, -SPAWN_WALL_HALF),
+            Vector3(wall_x, 0, SPAWN_WALL_HALF), 2.7,
+            [[SPAWN_WALL_HALF, 3.0]], "concrete", wall_tint, 0.30, 0.92)
+        # coping + team stripe along the wall top (both segments)
+        for seg_c in [-6.25, 6.25]:
+            add_tex_box(parent, Vector3(wall_x, 2.78, seg_c),
+                Vector3(0.55, 0.16, 9.5), "concrete",
+                wall_tint.lightened(0.10), 0, false, 0.4)
+            add_box(parent, Vector3(wall_x + side * 0.21, 2.42, seg_c),
+                Vector3(0.05, 0.30, 9.5), team_col, 0, false)
+        # pillars at the gap + wall ends, buttress blocks on the
+        # spawn side at the segment centres (reference wall blocks)
+        for pz in [-11.0, -1.5, 1.5, 11.0]:
+            add_tex_box(parent, Vector3(wall_x, 1.45, pz),
+                Vector3(0.62, 2.9, 0.62), "concrete",
+                wall_tint.darkened(0.08), 0, true, 0.5)
+        for bz in [-6.25, 6.25]:
+            add_tex_box(parent, Vector3(wall_x + side * 0.45, 0.55, bz),
+                Vector3(0.55, 1.1, 1.4), "concrete",
+                wall_tint.darkened(0.14), 0, true, 0.5)
+        # team-coloured spawn floor strip + floor text (flat only)
         var floor_mat := StandardMaterial3D.new()
-        floor_mat.albedo_color = Color(team_col.r * 0.45 + 0.3, team_col.g * 0.45 + 0.3, team_col.b * 0.45 + 0.3, 0.22)
+        floor_mat.albedo_color = Color(team_col.r * 0.45 + 0.3, team_col.g * 0.45 + 0.3, team_col.b * 0.45 + 0.3, 0.10)
         floor_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
         floor_mat.roughness = 0.8
-        var sfloor := add_box(parent, Vector3(cx, 0.035, 0), Vector3(8.6, 0.03, 12.6),
-            team_col, 0, false)
+        var sfloor := add_box(parent, Vector3(side * 36.25, 0.035, 0),
+            Vector3(5.3, 0.03, 24.6), team_col, 0, false)
         sfloor.material_override = floor_mat
         sfloor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         _label(parent, "ALPHA" if team == 0 else "BRAVO",
-            Vector3(cx - side * 2.5, 0.07, 0), side * PI / 2, 1.5,
+            Vector3(side * 36.6, 0.07, 0), side * PI / 2, 1.5,
             Color(team_col.r, team_col.g, team_col.b, 0.85), true)
         _label(parent, ("ALPHA SPAWN" if team == 0 else "BRAVO SPAWN"),
-            Vector3(inner_x - side * 0.28, 2.72, 0), -side * PI / 2, 0.52, Color.WHITE)
-        # loadout racks with displayed rifles + centre table
-        var gun_paths := ["res://assets/models_v03/gun_m4a1_world.glb",
-            "res://assets/models_v03/gun_ak47_world.glb",
-            "res://assets/models_v03/gun_mp5_world.glb",
-            "res://assets/models_v03/gun_bolt_rifle_ph.glb",
-            "res://assets/models_v03/gun_shotgun_world.glb",
-            "res://assets/models_v03/gun_scarl_world.glb"]
-        var gi := 0
-        for rz in [-3.5, 3.5]:
-            add_tex_box(parent, Vector3(outer_x - side * 0.8, 0.9, rz),
-                Vector3(0.6, 1.8, 5.0), "wood_plank", Color(0.92, 0.88, 0.80), 0, true,
-                0.4, 0.7, 0.05)  # low metallic: 0.6 read near-black indoors
-            add_box(parent, Vector3(outer_x - side * 1.25, 1.86, rz), Vector3(0.5, 0.08, 5.0),
-                team_col, 0, false)
-            for k in range(3):
-                if not st.has("rack_jobs"):
-                    st["rack_jobs"] = []
-                st["rack_jobs"].append([gun_paths[gi % gun_paths.size()],
-                    Vector3(outer_x - side * 1.28, 0.62 + (k % 2) * 0.72, rz - 1.6 + k * 1.6),
-                    side * PI / 2])
-                gi += 1
-        add_tex_box(parent, Vector3(cx, 0.5, 0), Vector3(3.0, 1.0, 1.6), "wood_plank",
-            Color(0.85, 0.78, 0.70), 0, true, 0.5)
-        _crate(parent, Vector3(cx - 2.6, 0, 1.9), 0.85, 0.25, Color(0.62, 0.68, 0.50))
-        _crate(parent, Vector3(cx + 2.6, 0, -1.9), 0.85, -0.2, Color(0.62, 0.68, 0.50))
-        add_model(parent, "res://assets/grenade.glb", Vector3(cx - 0.7, 1.0, 0.3),
-            Vector3(0.22, 0.30, 0.22), 0.4, false)
-        add_model(parent, "res://assets/grenade.glb", Vector3(cx + 0.1, 1.0, -0.35),
-            Vector3(0.22, 0.30, 0.22), 1.2, false)
-        add_box(parent, Vector3(cx + 0.85, 1.12, 0.25), Vector3(0.7, 0.24, 0.45),
-            Color(0.32, 0.40, 0.26), 0.15, false)  # ammo box
-        # poster + hanging lamp
-        var poster := MeshInstance3D.new()
-        var pq := QuadMesh.new()
-        pq.size = Vector2(1.15, 1.72)
-        var pm := StandardMaterial3D.new()
-        pm.albedo_texture = load(TEX + "poster.png")
-        pm.roughness = 0.85
-        pq.material = pm
-        poster.mesh = pq
-        poster.position = Vector3(cx, 1.75, -6.28)
-        parent.add_child(poster)
-        _hanging_lamp(parent, Vector3(cx, 2.85, 0), true, 0)
-        # sandbags flanking the exits (clear of the exit corridors)
-        _sandbag_wall(parent, Vector3(inner_x - side * 1.5, 0, -2.6), 2.3, PI / 2)
-        _sandbag_wall(parent, Vector3(inner_x - side * 1.5, 0, 2.6), 2.3, PI / 2)
+            Vector3(wall_x + side * 0.28, 2.05, 6.25), -side * PI / 2, 0.52,
+            Color.WHITE)
         for i in range(4):
-            spawns[team].append(Vector3(cx + side * 2.5, 0.1, -4.5 + i * 3.0))
-        hut_bounds[team] = AABB(Vector3(cx - 4.5, 0, -6.5), Vector3(9, 3.2, 13))
-
+            spawns[team].append(Vector3(side * 36.6, 0.1, -6.0 + i * 4.0))
+        # spawn-protection bounds = the strip behind the wall
+        hut_bounds[team] = AABB(
+            Vector3(SPAWN_WALL_X if side > 0 else -39.0, 0, -12.5),
+            Vector3(5.5, 3.0, 25.0))
     return hut_idx >= 1
 
 static func _stage_rack_guns(parent: Node3D, st: Dictionary) -> bool:
@@ -2257,17 +2121,9 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
     for p in [Vector3(-2.2, 0, -1.9), Vector3(2.2, 0, 1.9), Vector3(-2.2, 0, 1.9),
             Vector3(2.2, 0, -1.9)]:
         _cone(p)
-    # sandbags + barrels flanking warehouse E/W walls (clear of doors)
-    for sx in [-1, 1]:
-        for sz in [-1, 1]:
-            _sandbag_wall(parent, Vector3(sx * 9.25, 0, sz * 4.2), 2.2, PI / 2)
-            _barrel(parent, Vector3(sx * 9.3, 0, sz * 2.2), Color(0.40, 0.52, 0.68))
-            _barrel(parent, Vector3(sx * 9.3, 0, sz * 3.15), Color(0.62, 0.45, 0.32))
-    _pallet(parent, Vector3(-5, 0, -10.1), 0.12, 3)
-    _pallet(parent, Vector3(5, 0, 10.1), -0.08, 2)
-    _crate(parent, Vector3(-5, 0.5, -10.1), 1.1, 0.2)
-    _crate(parent, Vector3(5, 0.34, 10.1), 1.0, -0.15)
-
+    # v3.0.0: warehouse-wall sandbags/barrels/pallets removed --
+    # not in the reference, they read as joined to the wall and
+    # filled the open ring around the warehouse.
 static func _stage_yards(parent: Node3D, st: Dictionary) -> void:
     var concrete_tint: Color = st["concrete_tint"]
     # v2.4.0 measured yard (reference/MEASUREMENTS.md). North half
@@ -2305,7 +2161,6 @@ static func _stage_yards(parent: Node3D, st: Dictionary) -> void:
         _container(parent, Vector3(s * 16.5, 0, s * 4.8), Vector3(5.4, 2.6, 2.6),
             rust, -s, r)
         _crate(parent, Vector3(s * 20.8, 0, s * 4.6), 1.2, 0.3)
-        _barrel(parent, Vector3(s * 20.9, 0, s * 6.4), rust)  # clear of bot corridor x=22.2
         # flank container at the measured spot (13.9,12), across the
         # flank lane; bot flank route detours around its outer end
         _container(parent, Vector3(s * 13.9, 0, s * 12.0), Vector3(6.6, 2.6, 2.6),
@@ -2316,8 +2171,6 @@ static func _stage_yards(parent: Node3D, st: Dictionary) -> void:
         # diagonal container by the warehouse flank
         _container(parent, Vector3(s * 5.6, 0, -s * 12.0), Vector3(5.4, 2.6, 2.4),
             sage.darkened(0.08), s, r + 0.61)
-        _barrel(parent, Vector3(s * 8.8, 0, -s * 13.8), slate)
-        _barrel(parent, Vector3(s * 9.6, 0, -s * 13.0), rust)
         # spawn-side small block + boundary crate stack
         _container(parent, Vector3(s * 26.0, 0, s * 11.0), Vector3(3.2, 2.6, 2.4),
             slate.darkened(0.05), s, r)
@@ -2325,20 +2178,10 @@ static func _stage_yards(parent: Node3D, st: Dictionary) -> void:
         _crate(parent, Vector3(s * 14.5, 1.4, -s * 17.2), 1.2, -0.2,
             Color(0.72, 0.68, 0.62))
         _barrel(parent, Vector3(s * 13.1, 0, -s * 16.5), sage)
-        # crouch cover on the push lines (clear of lane centres)
-        add_tex_box(parent, Vector3(s * 20.0, 0.55, s * 2.5), Vector3(3.4, 1.1, 0.5),
-            "concrete", concrete_tint, r + 0.3, true, 0.45)
-        _bevel(parent, Vector3(s * 20.0, 1.08, s * 2.5), 3.4, r + 0.3,
-            concrete_tint.lightened(0.18))
-        add_tex_box(parent, Vector3(s * 11.0, 0.55, s * 5.5), Vector3(3.2, 1.1, 0.5),
-            "concrete", concrete_tint, r - 0.25, true, 0.45)
-        _sandbag_wall(parent, Vector3(s * 10.5, 0, -s * 4.6), 2.6, r + PI / 2)
-        _crate(parent, Vector3(s * 23.0, 0, s * 3.2), 1.2, -0.25,
-            Color(0.72, 0.68, 0.62))
-        _tire_stack(parent, Vector3(s * 18.0, 0, -s * 11.5), 3)
-        _cone(Vector3(s * 21.5, 0, -s * 2.2))
-        _cone(Vector3(s * 12.0, 0, s * 12.6))
-
+        # v3.0.0: crouch covers / sandbags / tire stack / cones /
+        # loose crate on the push lines removed -- extra elements
+        # not in the reference; the yard between the measured
+        # elements stays khula (open) like the reference.
 static func _stage_sheds(parent: Node3D, st: Dictionary) -> void:
     # v2.4.0 flank lumber sheds at the boundary widest points, rotated,
     # open front facing the warehouse (gameplay reference), dark tiled
@@ -2375,29 +2218,9 @@ static func _stage_sheds(parent: Node3D, st: Dictionary) -> void:
         var c2 := Vector3(2.2, 0, 1.2).rotated(Vector3.UP, root.rotation.y) + root.position
         _crate(parent, c1, 1.5, root.rotation.y + 0.1)
         _crate(parent, c2, 1.5, root.rotation.y - 0.2, Color(0.72, 0.68, 0.62))
-        var mouth := Vector3(0, 0, -3.6).rotated(Vector3.UP, root.rotation.y) + root.position
-        add_tex_box(parent, mouth + Vector3(0, 0.55, 0), Vector3(4.0, 1.1, 0.5),
-            "concrete", Color(0.84, 0.80, 0.72), root.rotation.y, true, 0.45)
-        var b1 := Vector3(-4.6, 0, -1.5).rotated(Vector3.UP, root.rotation.y) + root.position
-        var b2 := Vector3(4.6, 0, -1.5).rotated(Vector3.UP, root.rotation.y) + root.position
-        _barrel(parent, b1, Color(0.40, 0.52, 0.38))
-        _barrel(parent, b2, Color(0.66, 0.44, 0.30))
-    # floodlights inside the polygon + yard props clear of lanes
-    for p in [Vector3(12, 0, 18), Vector3(-12, 0, -18),
-            Vector3(24, 0, -11.5), Vector3(-24, 0, 11.5)]:
-        _floodlight_pole(parent, p, true)
-    _tire_stack(parent, Vector3(-29, 0, -8.5), 4)
-    _tire_stack(parent, Vector3(29, 0, 8.5), 4)
-    _spool(parent, Vector3(-3.5, 0, 18.3))  # clear of flank detour
-    _spool(parent, Vector3(3.5, 0, -18.3))
-    for p in [Vector3(-9.3, 0, -6), Vector3(9.3, 0, 6)]:
-        for k in range(3):
-            add_cyl(parent, p + Vector3(k * 0.42 - 0.42, 0.55, (k % 2) * 0.3), 0.17, 1.1,
-                _tex_mat("barrel", [Color(0.45, 0.58, 0.66), Color(0.70, 0.45, 0.30),
-                    Color(0.50, 0.58, 0.42)][k], 0.45, 0.6), Vector3.ZERO, true, 14)
-            add_cyl(parent, p + Vector3(k * 0.42 - 0.42, 1.16, (k % 2) * 0.3), 0.07, 0.14,
-                _mat(Color(0.30, 0.31, 0.33), 0.4), Vector3.ZERO, false, 10)
-
+        # v3.0.0: shed-mouth crouch cover, side barrels, floodlights,
+        # tire stacks, spool and gas cylinders removed (not in the
+        # reference; they crowded the flank). Crates inside stay.
 static func _forklift(parent: Node3D, pos: Vector3, rot_y: float) -> void:
     var root := Node3D.new()
     root.position = pos
@@ -2878,26 +2701,13 @@ static func _prop(parent: Node3D, path: String, pos: Vector3, rot_y := 0.0,
 
 static func _prop_jobs() -> Array:
     var jobs: Array = []
-    # v2.4.0: CC0 props dressing the measured yard, rotational twins,
-    # all inside the hexagonal boundary and clear of lane centres.
+    # v3.0.0: GLB yard props (crates/barrels/tyres/forklift/...)
+    # removed -- extra elements beyond the reference count, several
+    # sitting joined against containers/walls. The measured yard
+    # elements in _stage_yards/_stage_sheds are the full set; the
+    # ground between them stays open. Grass tufts inside the
+    # boundary stay (reference edges read grassy).
     var M := "res://assets/models_v03/"
-    for s in [1, -1]:
-        jobs.append([M + "prop_military_crate.glb", Vector3(s * 10.8, 0, s * 7.6), s * 0.3])
-        jobs.append([M + "prop_barrel_rusty.glb", Vector3(s * 17.8, 0, -s * 3.4)])
-        jobs.append([M + "prop_barrel_03.glb", Vector3(s * 18.6, 0, -s * 4.2)])
-        jobs.append([M + "prop_ammo_box.glb", Vector3(s * 10.8, 0.72, s * 7.6), 0.4])
-        jobs.append([M + "prop_jerrycan_green.glb", Vector3(s * 21.8, 0, s * 9.8), s])
-        jobs.append([M + "prop_wooden_crate.glb", Vector3(s * 2.5, 0, s * 16.8), s * 0.2])
-        jobs.append([M + "prop_tyre.glb", Vector3(s * 27.8, 0.30, s * 5.8)])
-        jobs.append([M + "prop_tyre.glb", Vector3(s * 27.8, 0.88, s * 5.8)])
-        jobs.append([M + "prop_sandbag_wall.glb", Vector3(s * 6.8, 0, s * 13.2), 0.0])
-        jobs.append([M + "prop_concrete_barrier.glb", Vector3(s * 22.5, 0, -s * 10.6), PI / 2])
-        jobs.append([M + "prop_forklift.glb", Vector3(0.0, 0, -s * 19.5), s * 0.7])
-        jobs.append([M + "prop_generator.glb", Vector3(s * 9.8, 0, s * 11.8), s * 0.3])
-        jobs.append([M + "prop_pallet.glb", Vector3(s * 4.2, 0, s * 15.6), s * 0.2])
-        jobs.append([M + "prop_propane_tank.glb", Vector3(s * 13.5, 0, s * 18.6)])
-        jobs.append([M + "prop_traffic_cone.glb", Vector3(s * 2.5, 0, -s * 10.5)])
-    # grass tufts just inside the boundary segments
     var rng := RandomNumberGenerator.new()
     rng.seed = 777
     for i in range(24):
