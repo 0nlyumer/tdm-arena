@@ -156,7 +156,9 @@ func _run() -> void:
         "pos=%s" % str(_a.global_position.round()))
 
     # 8) floor: drop from height lands on slab, never falls through
-    _place(_a, Vector3(-20, 6, -14))
+    # v4.3: (-20,-14) now has a ~0.9 m crate (landed y=0.899, solid);
+    # drop on the clear centre lane instead.
+    _place(_a, Vector3(-20, 6, 0))
     await _frames(3)
     await _drive(_a, Vector3.ZERO, 2.0)
     check("floor landing", _a.global_position.y > -0.05 and _a.global_position.y < 0.2,

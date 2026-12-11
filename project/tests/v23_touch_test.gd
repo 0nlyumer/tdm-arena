@@ -398,16 +398,22 @@ func _run() -> void:
 	# both halves at once: camera + aim simultaneously
 	cam_p = vp * Vector2(0.25, 0.35)
 	aim_p = vp * Vector2(0.68, 0.35)
+	# v4.3: stepped drags with frames between (real Android cadence);
+	# one same-frame 80px batch lost the aim finger in the harness.
 	_finger(5, cam_p, true)
+	await _wait(0.1)
 	_finger(4, aim_p, true)
-	cam_p += Vector2(-80, 0)
-	_finger_drag(5, cam_p, Vector2(-80, 0))
-	aim_p += Vector2(80, 0)
-	_finger_drag(4, aim_p, Vector2(80, 0))
-	await _wait(0.2)
+	await _wait(0.1)
+	for i in range(4):
+		cam_p += Vector2(-20, 0)
+		_finger_drag(5, cam_p, Vector2(-20, 0))
+		aim_p += Vector2(20, 0)
+		_finger_drag(4, aim_p, Vector2(20, 0))
+		await _wait(0.05)
 	check("halves: camera+aim together",
 		absf(local.cam_orbit.x) > 0.15 and absf(local.yaw) > 0.15,
-		"orbit=%s yaw=%.3f" % [local.cam_orbit, local.yaw])
+		"orbit=%s yaw=%.3f cam_id=%d aim_id=%d" % [local.cam_orbit,
+			local.yaw, m._cam_touch_id, m._look_touch_id])
 	check("halves: both drags still no fire",
 		not local.touch_fire and local.shots_fired == shots4)
 	_finger(5, cam_p, false)

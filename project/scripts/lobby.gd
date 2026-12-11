@@ -23,7 +23,6 @@ var _coins_label: Label
 var _gems_label: Label
 var _friends_strip: Control
 var _mode_map: Label
-var _name_plate: Label
 var _preview: Node3D
 # v4.2 dost lobby saath: 2 friend slots (right pehla dost, left doosra)
 var _friend_previews: Array = []
@@ -828,8 +827,6 @@ func _refresh_lobby_header() -> void:
 		_xp_label.text = _fmt_num(int(xp["xp"])) + " / " + _fmt_num(int(xp["needed"])) + " XP"
 	_coins_label.text = "⬢ " + _fmt_num(int(GS.profile["coins"])) + "  +"
 	_gems_label.text = "◆ " + _fmt_num(int(GS.profile["gems"])) + "  +"
-	if _name_plate:
-		_name_plate.text = display_name
 	if _rank_label:
 		var kd := float(GS.profile["kills"]) / maxf(1.0, float(GS.profile["deaths"]))
 		_rank_label.text = "Lv." + str(GS.profile["level"]) + "  ·  TDM 4v4  ·  K/D %.2f" % kd

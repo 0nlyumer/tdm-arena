@@ -1,6 +1,6 @@
 {
-  "versionCode": 42,
-  "versionName": "4.2.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v4.2.0/TDM-Arena.apk",
-  "notes": "v4.2.0: APK trim anim dedup/textures/audio, friend lobby together exact look roster, enemy drop LAN sync, loadout host validate."
+  "versionCode": 43,
+  "versionName": "4.3.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v4.3.0/TDM-Arena.apk",
+  "notes": "v4.3.0: Vitruvian sheet4 face/hair beard mouth window honest ~80-85% not 100, QA harness fix full sweep route waypoint fix."
 }

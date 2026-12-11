@@ -344,7 +344,16 @@ func _run_ui() -> void:
 	GS.profile["name"] = ""
 	GS.save()
 	lobby._refresh_lobby_header()
-	info("empty profile name header='" + lobby._profile_name.text + "' plate='" + lobby._name_plate.text + "'")
+	# v4.3: feet nameplate removed in v4.1 (Omer) — _name_plate is gone,
+	# header _profile_name is the only name label. Old QA dereferenced the
+	# stale plate (Nil .text) and died before _finish/SUMMARY.
+	var header_label: Label = lobby.get("_profile_name")
+	var header_text := header_label.text if header_label else "<nil>"
+	info("empty profile name header='" + header_text + "' plate=<removed v4.1>")
+	check("empty profile name header falls back to Player",
+		header_text == "Player", header_text)
+	check("lobby feet nameplate removed (no stale _name_plate)",
+		lobby.get("_name_plate") == null)
 	GS.profile["name"] = "VeryLongPlayerNameThatOverflowsEverywhere123456789"
 	lobby._refresh_lobby_header()
 	await _wait(0.3)

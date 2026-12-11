@@ -490,10 +490,11 @@ func _physics_process(_delta: float) -> void:
 ## mid-route only. Validated by tests/v26_route_test.gd.
 const ROUTE_LANES := [
     # lane 0: z=-11.8 exit -> outer detour around the (-26,-11)
+    # (v4.3: (-29,-14.5) jitter clipped that block's corner, pulled in)
     # spawn-side block -> z=-14 flank (outer detour around the
     # (-13.9,-12) flank container, inner around the (5.6,-12)
     # diagonal) -> enemy z=-11.8 exit.
-    [[-36.6, -11.8], [-32.0, -11.8], [-29.0, -14.5], [-23.0, -14.5],
+    [[-36.6, -11.8], [-32.0, -11.8], [-28.6, -13.8], [-23.0, -14.5],
      [-19.6, -13.8], [-17.5, -16.8], [-11.0, -16.8], [-8.5, -14.0],
      [0.0, -14.0], [1.5, -15.4], [10.0, -15.4], [12.5, -14.0],
      [18.6, -12.6], [24.0, -12.5], [32.0, -11.8]],

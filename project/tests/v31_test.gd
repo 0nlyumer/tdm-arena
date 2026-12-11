@@ -59,17 +59,26 @@ func _finish() -> void:
 func _pure_checks() -> void:
 	# ---- reload timings: tactical < empty, ext slower, QD -30% ----
 	for wid in Weapons.DATA:
+		if String(Weapons.DATA[wid]["kind"]) == "Melee":
+			continue  # v3.9 melee: no reload/mag attachments
 		var tac := Weapons.reload_time(wid, {}, 3)
 		var emp := Weapons.reload_time(wid, {}, 0)
 		var ext := Weapons.reload_time(wid, {"mag": "extended"}, 3)
 		var qd := Weapons.reload_time(wid, {"mag": "quickdraw"}, 3)
+		var eqd := Weapons.reload_time(wid, {"mag": "ext_quickdraw"}, 3)
 		print("[V31] RELOAD ", wid, " tac=", tac, " empty=", emp,
-			" ext=", ext, " qd=", snappedf(qd, 0.01))
-		check(wid + " empty slower than tactical", emp > tac)
+			" ext=", ext, " qd=", snappedf(qd, 0.01),
+			" ext_qd=", snappedf(eqd, 0.01))
+		# crossbow: single bolt, empty == tactical is correct
+		check(wid + " empty slower than tactical",
+			emp > tac or wid == "crossbow")
 		check(wid + " extended mag slower (+0.30)",
 			absf(ext - tac - 0.30) < 0.001)
+		# v3.9 attachments: quickdraw alone -45%, ext-quickdraw -30%
+		check(wid + " quickdraw -45%",
+			absf(qd - tac * 0.55) < 0.001)
 		check(wid + " ext-quickdraw -30%",
-			absf(qd - tac * 0.70) < 0.001)
+			absf(eqd - tac * 0.70) < 0.001)
 	check("shotgun 1 shell left = 2.0s",
 		absf(Weapons.reload_time("twin", {}, 1) - 2.0) < 0.001)
 	check("shotgun empty = 3.0s",
@@ -89,7 +98,12 @@ func _pure_checks() -> void:
 		"viper": [2, 4, 5, 5], "bear": [2, 4, 4, 4],
 		"falcon": [2, 4, 5, 5], "wasp": [4, 6, 7, 5],
 		"marksman": [1, 2, 2, 3], "longshot": [1, 1, 1, 1],
-		"twin": [5, 7, 8, 7], "buzzsaw": [2, 4, 4, 4]}
+		"twin": [5, 7, 8, 7], "buzzsaw": [2, 4, 4, 4],
+		"ridge": [1, 2, 2, 2], "kite": [2, 3, 4, 3],
+		"hornet": [4, 6, 7, 4], "pistol": [3, 5, 6, 4],
+		"pump": [6, 7, 8, 8], "crossbow": [1, 2, 2, 2],
+		"pan": [2, 3, 3, 2], "machete": [2, 3, 4, 2],
+		"crowbar": [2, 3, 3, 2], "sickle": [3, 3, 4, 3]}
 	for wid in Weapons.DATA:
 		var row: Array = []
 		for zone in ["head", "torso", "lower", "limbs"]:
@@ -100,7 +114,10 @@ func _pure_checks() -> void:
 			" lower=", snappedf(Weapons.damage_for(wid, "lower", 0), 0.1),
 			" limbs=", snappedf(Weapons.damage_for(wid, "limbs", 0), 0.1),
 			" STK=", row)
-		check(wid + " STK table", row == expect[wid], str(row))
+		if expect.has(wid):
+			check(wid + " STK table", row == expect[wid], str(row))
+		else:
+			print("[V31] STK-NEW ", wid, " ", row)  # fill expect above
 	check("Kar98 chest Lv2 = 67.7 (bolt torso coeff)",
 		absf(Weapons.damage_for("marksman", "torso", 0) - 67.7) < 0.15)
 	check("Kar98 head Lv3 survives (88.9)",

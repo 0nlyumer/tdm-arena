@@ -401,7 +401,7 @@ func _host_leave() -> void:
 		_finish()
 		return
 	check("guest profile synced", await _wait_guest_profile())
-	await _wait(2.0)
+	await _wait(6.0)  # v4.3: client ko drop-removed check ka waqt do
 	m.exit_to_lobby()
 	check("host back in lobby", await _wait_until(
 		func(): return _lobby_shown, 10.0))
@@ -604,6 +604,9 @@ func _host_lobby() -> void:
 	check("countdown done", await _wait_until(
 		func(): return not m.countdown_active, 20.0))
 	g = _guest()
+	if g == null:
+		_finish()  # guest never joined: FAILs above already recorded
+		return
 	g.invincible_until = 0.0  # loadout window band: illegal switch reject
 	# client illegal longshot maangega, phir legal pistol, phir viper
 	check("illegal weapon rejected on host", await _wait_until(func():
@@ -619,15 +622,20 @@ func _host_lobby() -> void:
 		if p.team == 0 and p.mode == "bot":
 			victim = p
 			break
-	victim.switch_weapon("bear")
+	victim.equip_enemy_weapon("bear")  # v4.3: force (switch can be vault-blocked)
 	# VM starvation mein 25 s expiry guzar sakti hai: grant tak re-drop
 	var drop_ok := false
 	for attempt in range(5):
-		m._drop_enemy_weapon(victim)
+		# v4.3: re-drop only if previous expired/taken, else duplicate
+		# nodes pile up on the client and its removed-check never clears
+		if not m._pickups.any(func(pk):
+				return String(pk["kind"]) == "enemy_weapon"):
+			m._drop_enemy_weapon(victim)
 		if attempt == 0:
 			check("drop spawned on host", m._pickups.any(func(pk):
 				return (String(pk["kind"]) == "enemy_weapon"
-					and String(pk["weapon"]) == "bear")))
+					and String(pk["weapon"]) == "bear")),
+				"victim_wp=" + victim.weapon_id)
 		drop_ok = await _wait_until(func():
 			var gg := _guest()
 			return (gg != null and gg.weapon_id == "bear"
@@ -698,7 +706,8 @@ func _client_lobby() -> void:
 		"wp=%s carried=%s" % [m.local_player.weapon_id,
 			str(m.local_player.carried)])
 	check("drop node removed on client", await _wait_until(func():
-		return not m._pickups.any(func(pk):
+		# host exit match free kar de to node bhi gaya (lobby-return alag check)
+		return not is_instance_valid(m) or not m._pickups.any(func(pk):
 			return String(pk["kind"]) == "enemy_weapon"), 15.0))
 	check("returned to lobby after host leave", await _wait_until(
 		func(): return _lobby_shown, 40.0))

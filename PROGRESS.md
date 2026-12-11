@@ -506,3 +506,8 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - Trim anim dedup char6-9 shared library, textures lossy/ETC2 mips, audio QOA, mesh flags. APK 116.2MB -> 83,435,592 code42 sha256 5581b3f0...
 - Friend lobby together roster exact look/loadout/attachments/skin, host start broadcast, enemy drop LAN sync host validate, loadout host validate anti-cheat switch/shoot. LAN harness host10/10 client11/11.
 - Verify import sim FINAL 3-2. Pending Omer bag/bg/lobby placement/carry confirm.
+
+## v4.3.0 (12 Dec 2026, ~03:45 PKT)
+- Vitruvian sheet4 beard mouth window, hair fringe/gaps, face morphs, tee taper, shoes. Honest ~80-85% gate NOT met.
+- QA harness stale nameplate fix, route waypoint real fix, sweep QA34 touch64 collision33 route73 guns46+105 long sim FINAL5-3.
+- Verify sim FINAL2-3 APK 83,718,216 code43 sha256 c7504dc5...
