@@ -45,6 +45,7 @@ func _ready() -> void:
 		"ui": _run_ui()
 		"match": _run_match()
 		"perf": _run_perf()
+		"hudperf": _run_hudperf()
 		"shots": _run_shots()
 		"sim": _run_sim()
 		"lan-host": _run_lan(true)
@@ -204,7 +205,7 @@ func _run_ui() -> void:
 	lobby._mode_idx = 0
 	lobby._refresh_mode_card()
 	lobby._on_start()
-	await _wait(8.0)  # chunked loading (v1.3) can exceed 2.2s headless
+	await _wait(14.0)  # v2.1: loading ~11s under VM load (was 8s, flaky)
 	check("START bots -> start_match(bots)", _started_mode == "bots", _started_mode)
 	check("loading overlay hidden after start or shown during",
 		true, "loading_visible=" + str(lobby._loading.visible))
@@ -649,6 +650,73 @@ func _run_perf() -> void:
 		frames += 1
 	info("5s window frames=%d avg_frame_ms=%.2f (headless/Xvfb software render, not phone)" % [
 		frames, 5000.0 / maxf(1.0, float(frames))])
+	_finish()
+
+# ------------------------------------------------- v2.1 HUD draw census --
+# Isolates HUD canvas draws: total draws with HUD visible minus hidden,
+# same frozen frame conditions; then HUD-only screenshot on black for
+# before/after pixel comparison. --tag=before|after
+func _draws() -> int:
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	return int(RenderingServer.get_rendering_info(
+		RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+
+func _run_hudperf() -> void:
+	GS.match_target_score = 40
+	var m := _make_match("bots")
+	await _skip_countdown(m)
+	await _wait(1.2)  # icon rasterize + team list settle
+	for p in m.players:
+		p.set_physics_process(false)
+		p.set_process(false)
+	# steady state: no transient kill feed in the draw count or shot
+	for c in m.hud._killfeed.get_children():
+		c.queue_free()
+	await _wait(0.2)
+	info("geom team=" + str(m.hud._team_list_ctrl.get_global_rect())
+		+ " score=" + str(m.hud._score_strip.get_global_rect())
+		+ " health=" + str(m.hud._health_cluster.get_global_rect()))
+	var tag := String(_opts.get("--tag", "run"))
+	var with_hud := await _draws()
+	(m.hud as CanvasLayer).visible = false
+	var no_hud := await _draws()
+	(m.hud as CanvasLayer).visible = true
+	var again := await _draws()
+	info("hudperf tag=%s total=%d no_hud=%d hud_draws=%d repeat=%d" % [
+		tag, with_hud, no_hud, with_hud - no_hud, again])
+	# visible-control census under the HUD layer
+	var counts := {}
+	var stack: Array = [m.hud]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is Control and (n as Control).is_visible_in_tree():
+			var cls := n.get_class()
+			counts[cls] = int(counts.get(cls, 0)) + 1
+		for c in n.get_children():
+			stack.append(c)
+	var keys: Array = counts.keys()
+	keys.sort_custom(func(a, b): return counts[a] > counts[b])
+	for k in keys:
+		info("hud_visible %s = %d" % [k, counts[k]])
+	check("hud draws measured", with_hud > no_hud, str(with_hud - no_hud))
+	# HUD-only shot: hide every 3D child of the match, black backdrop
+	for c in m.get_children():
+		if c is Node3D:
+			(c as Node3D).visible = false
+	if m.feedback:
+		(m.feedback as CanvasLayer).visible = false
+	var bg := ColorRect.new()
+	bg.color = Color(0.05, 0.06, 0.08)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var bgl := CanvasLayer.new()
+	bgl.layer = -10
+	bgl.add_child(bg)
+	add_child(bgl)
+	m.hud.set_process(false)
+	m.hud._fps_label.text = "60 FPS"
+	await _wait(0.4)
+	await _shot("v21b-" + tag + "-hud.png")
 	_finish()
 
 # ------------------------------------------------------------------- sim --

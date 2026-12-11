@@ -366,3 +366,9 @@ names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code
 - **Perf census:** top costs characters (−48% prims hidden), shadows −19%, HUD 25% of draw calls — documented for future rounds.
 - **Kill-streak banners:** FIRST BLOOD/DOUBLE/TRIPLE/RAMPAGE centre-top, voice-synced, LAN-wired. **Results:** VICTORY/DEFEAT, big team score, MVP card, REMATCH (bots) + BACK TO LOBBY. **Countdown:** title/ring/objective + spawn camera sweep high-wide → shoulder. **Kill feed:** structured killer → weapon chip → HEADSHOT badge → victim, local marks, centred.
 - Verify: import clean, harness 13/13, sim FINAL 3-0, SFX 87/87. QA UI 31/32 — START-bots wait too short under VM load (probe: loading completes ~11s vs 8s wait; not a break, bump wait later).
+
+### v2.1.0 (11 Dec 2026 ~10:30 PKT) — draw-call cuts + LAN hardening
+- **Character draws:** vest+backpack merged, gun LOD bands split (4.8/13m — bot AK 80k tris no longer paid at 5m), head gear 10→7 surfaces, shield/disc out of shadow pass. Lane players 205→160 draws; 30m band draws 87→42, prims −27%, shadow draws 43→8. Face/beard material lift (brown beard, skin visible under goggles), cloth sway +25%.
+- **HUD draws 147→85–89 (−40%):** baked button/slot art atlas, single-draw team list/score/health/crosshair clusters, alpha-0 hitmarker hidden. HUD visually identical (pixel diff ≤1.1).
+- **LAN reconnect spam fixed:** 496+492 errors → 0 (immediate-free stale players + sync visibility gating until peer acks nodes). **LAN host rematch** implemented + tested (host 7/7, client 8/8). QA UI wait bumped → 32/32, match 33/33.
+- Verify: import clean, sim FINAL 3-0, SFX 87/87. APK 75,133,300 bytes code 21, sha256 `00c5f76a…`. Remaining prim ceiling: body/AK LOD0 near — Blender decimate pass candidate.

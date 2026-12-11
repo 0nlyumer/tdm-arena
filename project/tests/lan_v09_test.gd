@@ -5,6 +5,7 @@ extends Node
 #   --v09=host-leave|client-leave      graceful host goodbye -> lobby
 #   --v09=host-reconnect|client-reconnect  K/D + meds restore by token
 #   --v09=host-crash|client-crash      host killed -> retries -> lobby
+#   --v09=host-rematch|client-rematch  v2.1 host LAN rematch re-sync
 # Prints [V09] PASS/FAIL; exit code = failures. Save backed up/restored.
 
 const MatchScript := preload("res://scripts/match.gd")
@@ -53,6 +54,8 @@ func _ready() -> void:
 		"client-leave": _client_leave()
 		"host-reconnect": _host_reconnect()
 		"client-reconnect": _client_reconnect()
+		"host-rematch": _host_rematch()
+		"client-rematch": _client_rematch()
 		"host-crash": _host_crash()
 		"client-crash": _client_crash()
 		_: _finish()
@@ -460,6 +463,81 @@ func _client_reconnect() -> void:
 		func(): return (int(m.hud.get("_bandages")) == 2
 			and int(m.hud.get("_medkits")) == 0), 20.0),
 		"%s/%s" % [m.hud.get("_bandages"), m.hud.get("_medkits")])
+	check("returned to lobby after host leave", await _wait_until(
+		func(): return _lobby_shown, 40.0))
+	_finish()
+
+# ------------------------------------------------- v2.1 LAN rematch ----
+func _any_moved(start_pos: Dictionary) -> bool:
+	for p in m.players:
+		if start_pos.has(p.name) and p.global_position.distance_to(start_pos[p.name]) > 0.5:
+			return true
+	return false
+
+func _host_rematch() -> void:
+	if not _start_host():
+		_finish()
+		return
+	var prof_t := 0.0
+	var prof_ok := false
+	while prof_t < 120.0 and not prof_ok:
+		for p in m.players:
+			if p.mode == "bot":
+				p.frozen = true
+		var g0 := _guest()
+		prof_ok = g0 != null and g0.pname == "GuestAli"
+		if not prof_ok:
+			await _wait(0.5)
+			prof_t += 0.5
+	check("guest joined for rematch", prof_ok)
+	check("host can_rematch", m.can_rematch())
+	# stage a finished-looking state, then host-triggered rematch
+	m.score = [3, 2]
+	var g := _guest()
+	if g:
+		g.kills = 2
+		g.health = 40.0
+	await _wait(2.0)  # let client stage its local copy
+	m.rematch()
+	check("rematch score reset", m.score == [0, 0], str(m.score))
+	g = _guest()
+	check("rematch guest reset", g != null and g.kills == 0
+		and g.health == 100.0 and g.alive,
+		"K%d hp%.0f" % [g.kills if g else -1, g.health if g else -1.0])
+	check("rematch countdown", m.countdown_active)
+	# GO: bots unfreeze and move; client verifies sync resumed
+	check("rematch GO", await _wait_until(func(): return not m.countdown_active, 30.0))
+	await _wait(25.0)  # client observes bot movement (sync resumed)
+	m.exit_to_lobby()
+	await _wait_until(func(): return _lobby_shown, 10.0)
+	_finish()
+
+func _client_rematch() -> void:
+	if not _start_client():
+		_finish()
+		return
+	check("roster 8", await _wait_roster())
+	check("guest cannot rematch", not m.can_rematch())
+	# stage local pre-rematch state; host rematch must wipe it
+	m.score = [3, 2]
+	if m.local_player:
+		m.local_player.kills = 2
+		m.local_player.health = 40.0
+	check("rematch roster reset received", await _wait_until(func(): return (m.score == [0, 0] and m.local_player != null and m.local_player.kills == 0 and m.local_player.health == 100.0 and m.players.size() == 8), 60.0),
+		"score=%s K%d hp%.0f" % [str(m.score),
+			m.local_player.kills if m.local_player else -1,
+			m.local_player.health if m.local_player else -1.0])
+	check("rematch meds reset", int(m.hud.get("_bandages")) == 3
+		and int(m.hud.get("_medkits")) == 1,
+		"%s/%s" % [m.hud.get("_bandages"), m.hud.get("_medkits")])
+	check("rematch GO on client", await _wait_until(func(): return not m.countdown_active, 30.0))
+	# synchronizer packets resumed after gating ack: a host bot moves
+	var start_pos := {}
+	for p in m.players:
+		if p.team == 0 and p.mode == "remote":
+			start_pos[p.name] = p.global_position
+	var moved := await _wait_until(func(): return _any_moved(start_pos), 30.0)
+	check("bot sync resumed after rematch", moved, "bots=" + str(start_pos.size()))
 	check("returned to lobby after host leave", await _wait_until(
 		func(): return _lobby_shown, 40.0))
 	_finish()

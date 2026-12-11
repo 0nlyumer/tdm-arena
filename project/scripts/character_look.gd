@@ -465,20 +465,20 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Soldier_Clothes": _mat(Color(0.95, 1.00, 0.88), 0.94, camo, 3.1, 0.0, cloth_n, 1.25),
         "Soldier_Fabric": _mat(Color(0.84, 0.89, 0.78), 0.94, camo, 3.1, 0.0, cloth_n, 1.25),
         "Soldier_Armor": _mat(Color(0.42, 0.50, 0.36), 0.86, camo, 3.0, 0.0, cloth_n, 0.6),
-        "Soldier_Flesh": _mat(Color(1.0, 0.94, 0.88), 0.50, skin_paint, 1.0, 0.0, skin_n, 0.65),
+        "Soldier_Flesh": _mat(Color(1.20, 1.06, 0.94), 0.50, skin_paint, 1.0, 0.0, skin_n, 0.65),  # v2.1 lift: face under helmet shadow
         # hands/forearms: painted tactical-glove panel of the atlas
         "Soldier_Skin": _mat(Color(0.93, 0.88, 0.83), 0.58, skin_paint, 1.0, 0.0, skin_n, 0.65),
-        "Soldier_Iron": _mat(Color(0.32, 0.36, 0.30), 0.58, null, 2.0, 0.35),  # v1.8 matte helmet (was shiny blue-grey dome)
-        "Soldier_Metal": _mat(Color(0.42, 0.44, 0.42), 0.36, null, 1.0, 0.78),  # v1.5 gun-metal
+        "Soldier_Iron": _mat(Color(0.32, 0.36, 0.30), 0.55, null, 2.0, 0.40),  # v2.1 params aligned w/ Metal: one merge bucket  # v1.8 matte helmet (was shiny blue-grey dome)
+        "Soldier_Metal": _mat(Color(0.42, 0.44, 0.42), 0.50, null, 1.0, 0.55),  # v2.1 params aligned w/ Iron: one merge bucket  # v1.5 gun-metal
         "Soldier_Elements": _mat(accent.darkened(0.2), 0.8),
         "Soldier_Shoes": _mat(Color(0.16, 0.13, 0.10), 0.85),
         "Soldier_Boots": _mat(Color(0.13, 0.11, 0.09), 0.85),
         # visor surface is the face itself -> skin, beard/eyes added below
-        "Soldier_Glass": _mat(Color(1.0, 0.94, 0.88), 0.50, skin_paint, 1.0, 0.0, skin_n, 0.65),
+        "Soldier_Glass": _mat(Color(1.20, 1.06, 0.94), 0.50, skin_paint, 1.0, 0.0, skin_n, 0.65),  # v2.1 lift: face under helmet shadow
         # baked Blender beard/hair geometry: strand texture, dark brown
         # (v0.8 darkened — v0.7 read light ginger in close-ups)
-        "Soldier_Beard": _mat(Color(0.88, 0.74, 0.62), 0.92, _tex("res://assets/textures/hair_strands.jpg"), 5.0),  # v1.8 strand tex mean is 0.21: old tint multiplied beard to black blob
-        "Soldier_Hair": _mat(Color(0.74, 0.62, 0.52), 0.90, _tex("res://assets/textures/hair_strands.jpg"), 5.5),  # v1.8 hair sheen/strand read
+        "Soldier_Beard": _mat(Color(0.97, 0.83, 0.69), 0.92, _tex("res://assets/textures/hair_strands.jpg"), 5.0),  # v1.8 strand tex mean is 0.21: old tint multiplied beard to black blob
+        "Soldier_Hair": _mat(Color(0.82, 0.70, 0.59), 0.90, _tex("res://assets/textures/hair_strands.jpg"), 5.5),  # v1.8 hair sheen/strand read
         # v0.8 equip-variant geometry (cap/boonie take the equipped tint)
         "Soldier_Cap": _mat(_helm_tint(lk, Color(0.34, 0.38, 0.30)), 0.94, camo, 2.6, 0.0, cloth_n, 0.6),
         "Soldier_Boonie": _mat(_helm_tint(lk, Color(0.40, 0.42, 0.32)), 0.95, camo, 2.6, 0.0, cloth_n, 0.65),
@@ -634,11 +634,11 @@ static func _helmet_dressing(head: Node3D, camo: Texture2D,
         _mat(Color(0.72, 0.74, 0.68), 0.94, camo, 3.0, 0.0, cloth_n, 0.6),
         Vector3(1.0, 0.62, 1.10))
     _part(head, _box(Vector3(0.046, 0.036, 0.030)), Vector3(0, 0.194, 0.114),
-        _mat(Color(0.20, 0.21, 0.20), 0.45, null, 1.0, 0.55),
+        _mat(Color(0.20, 0.21, 0.20), 0.88, null, 2.0, 0.0, cloth_n, 0.4),  # v2.1 matte: merges w/ rails
         Vector3.ONE, Vector3(0.35, 0, 0))
     # v1.1: side accessory rails + ear covers so the dome reads as a
     # ballistic helmet, not a smooth cap (PUBG Lv2/3 silhouette)
-    var rail_mat := _mat(Color(0.16, 0.17, 0.15), 0.6, null, 2.0, 0.25, cloth_n, 0.4)
+    var rail_mat := _mat(Color(0.16, 0.17, 0.15), 0.88, null, 2.0, 0.0, cloth_n, 0.4)  # v2.1 matte polymer: one cloth bucket
     for side in [-1.0, 1.0]:
         _part(head, _box(Vector3(0.018, 0.030, 0.150)),
             Vector3(side * 0.112, 0.168, 0.010), rail_mat,
@@ -669,7 +669,7 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
     var skin_tex := _tex("res://assets/textures/skin.jpg")
     # --- eyes on Head bone (holder +z = forward, +y = up). Beard, hair,
     # moustache, nose, brows and ears are baked Blender geometry (v0.6).
-    var skin_shadow := _mat(Color(0.76, 0.60, 0.48), 0.62, skin_tex, 1.0, 0.0, skin_n, 0.5)
+    var skin_shadow := _mat(Color(0.86, 0.70, 0.57), 0.62, skin_tex, 1.0, 0.0, skin_n, 0.5)
     var head := _attach(skel, "mixamorig_Head", "GearBeard")
     for side in [-1.0, 1.0]:
         # eye: smaller + inset into the sculpted socket (was googly in v0.5)
@@ -689,19 +689,19 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
             skin_shadow, Vector3(0.033, 0.011, 0.018))
         lid.set_meta("perf_keep", true)  # blinking: stays its own mesh
         lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        lid.visibility_range_end = 14.0
+        lid.visibility_range_end = 11.0  # v2.1 blink unreadable past 11 m
         gear["eyelids"].append([lid, lid.position, lid.scale])
         # helmet chin strap, outside the baked beard (dome/visor only)
         if helm_style in ["dome", "visor"]:
             _part(head, _box(Vector3(0.014, 0.125, 0.030)),
                 Vector3(side * 0.105, 0.058, 0.060),
-                _mat(Color(0.14, 0.15, 0.13), 0.9, null, 2.0, 0.0, cloth_n, 0.4),
+                _mat(Color(0.14, 0.15, 0.13), 0.88, null, 2.0, 0.0, cloth_n, 0.4),
                 Vector3.ONE, Vector3(0.10, 0, side * 0.05))
     # v1.1 beard shape: darker tapered cheek/jaw wedges over the baked
     # beard so it reads as a shaped beard with a jaw line, not a blob;
     # sideburn strips connect beard to helmet edge.
     if String(lk.get("beard_style", "full")) != "clean":
-        var beard_mat := _mat(Color(0.58, 0.46, 0.38), 0.94,  # v1.8 wedges match baked beard, not black boxes
+        var beard_mat := _mat(Color(0.68, 0.55, 0.45), 0.94,  # v1.8 wedges match baked beard, not black boxes
             _tex("res://assets/textures/hair_strands.jpg"), 5.0)
         for side in [-1.0, 1.0]:
             _part(head, _box(Vector3(0.030, 0.110, 0.070)),
@@ -724,7 +724,7 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
         var lens_mat := _mat(Color(0.16, 0.13, 0.09, 0.90), 0.06)
         lens_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
         lens_mat.metallic = 0.25
-        var frame_mat := _mat(Color(0.10, 0.11, 0.10), 0.85, null, 2.0, 0.0, cloth_n, 0.5)
+        var frame_mat := _mat(Color(0.10, 0.11, 0.10), 0.88, null, 2.0, 0.0, cloth_n, 0.4)  # v2.1 one cloth bucket
         var arc_r := 0.118  # lens arc radius around the eye line
         for i in range(-2, 3):
             var ang := float(i) * 0.42  # -0.84..0.84 rad of wrap
@@ -791,7 +791,7 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
         _mat(Color(0.10, 0.10, 0.10), 0.6), Vector3.ONE, Vector3(-0.05, 0, 0.07))
     antenna.set_meta("perf_keep", true)  # whip sway stays independent
     antenna.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    antenna.visibility_range_end = LOD2_BEGIN
+    antenna.visibility_range_end = 13.0  # v2.1 whip sub-pixel past 13 m
     gear["sway"].append([antenna, 1.6, 38.0, 2.2])
     # --- belt + jacket hem panels (Spine = waist)
     var belt := _attach(skel, "mixamorig_Spine", "GearBelt")
@@ -1348,34 +1348,51 @@ static func _add_body_lods(inst: Node, lk: Dictionary, mats: Dictionary,
                 applied.append(dup)
         skel.add_child(mi)
 
-## Merge each gear holder's parts (head/vest/belt/backpack) into one
-## MeshInstance3D per holder. Sway becomes one rigid sway per holder
-## (vest/belt/pack move as attached units; eyelids + antenna keep
-## their own meshes via perf_keep). Head gear is culled past 18 m and
-## out of the shadow pass - the merged body+helmet carry the shadow.
+## Merge gear holders into one MeshInstance3D per holder. Sway
+## becomes one rigid sway per holder (eyelids + antenna keep their
+## own meshes via perf_keep). Head gear is culled past 14 m and out
+## of the shadow pass - the merged body+helmet carry the shadow.
+## v2.1.0: vest + backpack share the Spine2 bone, so they merge into
+## ONE mesh (shared camo/cloth buckets collapse: ~7 surfaces -> ~4,
+## one rigid cloth sway for the whole torso kit). Culled past 25 m
+## (pack silhouette + vest detail sub-pixel; LOD2 torso carries the
+## read) and player.gd drops it from the shadow pass at body LOD2.
 static func _merge_gear(gear: Dictionary, cache_key := "") -> void:
     if not gear.has("holders"):
         return
     var holders: Dictionary = gear["holders"]
-    var sway_specs := {"vest": [0.8, 95.0, 0.0], "belt": [0.9, 75.0, 0.5],
-        "pack": [0.6, 70.0, 0.7]}
-    for hname in holders:
-        var holder: Node3D = holders[hname]
+    var sway_specs := {"vestpack": [0.7, 80.0, 0.35],
+        "belt": [0.9, 75.0, 0.5]}
+    # [merge_name, [holder names...]] - vest+pack first (same bone)
+    var jobs: Array = [["vestpack", ["vest", "pack"]],
+        ["belt", ["belt"]], ["head", ["head"]]]
+    for job in jobs:
+        var hname: String = job[0]
         var parts: Array = []
-        var stack: Array = [[holder, Transform3D.IDENTITY]]
-        while not stack.is_empty():
-            var item = stack.pop_back()
-            var n: Node = item[0]
-            var xf: Transform3D = item[1]
-            if n != holder and n is Node3D:
-                xf = xf * (n as Node3D).transform
-            if n is MeshInstance3D and n != holder \
-                    and not n.has_meta("perf_keep"):
-                parts.append([n, xf])
+        var anchor: Node3D = null
+        for src_name in job[1]:
+            if not holders.has(src_name):
                 continue
-            for c in n.get_children():
-                stack.append([c, xf])
-        if parts.size() < 2:
+            var holder: Node3D = holders[src_name]
+            if anchor == null:
+                anchor = holder
+            # part transforms re-based into the anchor holder's space
+            var rebase: Transform3D = anchor.transform.affine_inverse() \
+                * holder.transform
+            var stack: Array = [[holder, rebase]]
+            while not stack.is_empty():
+                var item = stack.pop_back()
+                var n: Node = item[0]
+                var xf: Transform3D = item[1]
+                if n != holder and n is Node3D:
+                    xf = xf * (n as Node3D).transform
+                if n is MeshInstance3D and n != holder \
+                        and not n.has_meta("perf_keep"):
+                    parts.append([n, xf])
+                    continue
+                for c in n.get_children():
+                    stack.append([c, xf])
+        if anchor == null or parts.size() < 2:
             continue
         var gkey: String = cache_key + "|" + hname if cache_key != "" else ""
         var merged: MeshInstance3D = null
@@ -1397,19 +1414,18 @@ static func _merge_gear(gear: Dictionary, cache_key := "") -> void:
             mi.get_parent().remove_child(mi)
             mi.free()
         merged.name = "PerfMergedGear"
-        if hname in ["vest", "belt"]:
+        merged.set_meta("gear_kind", hname)
+        if hname == "belt":
             # inside the body shadow silhouette already; pouches/hem
-            # are sub-pixel past LOD2 range (backpack silhouette stays)
+            # are sub-pixel past LOD2 range
             merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             merged.visibility_range_end = LOD2_BEGIN
         if hname == "head":
             merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             merged.visibility_range_end = 14.0
-        if hname == "pack":
-            # backpack silhouette matters to ~30 m; past that the
-            # LOD2 torso carries the read (overview culls all packs)
-            merged.visibility_range_end = 32.0
-        holder.add_child(merged)
+        if hname == "vestpack":
+            merged.visibility_range_end = 25.0
+        anchor.add_child(merged)
         if sway_specs.has(hname):
             var sp: Array = sway_specs[hname]
             gear["sway"].append([merged, sp[0], sp[1], sp[2]])
@@ -1765,11 +1781,11 @@ class LifeRig:
             var phase: float = spec[3]
             var target := Vector3(
                 clampf(-fwd_acc * 0.014, -0.17, 0.17) * amp
-                    + sin(_step + phase) * 0.055 * move_f * amp
+                    + sin(_step + phase) * 0.070 * move_f * amp  # v2.1 sprint cloth read
                     + sin(_t * 1.7 + phase) * 0.006 * idle_f * amp,
                 clampf(_yaw_rate * 0.030, -0.12, 0.12) * amp,
                 clampf(side_acc * 0.014 + _yaw_rate * 0.055, -0.19, 0.19) * amp
-                    + cos(_step + phase) * 0.040 * move_f * amp)
+                    + cos(_step + phase) * 0.052 * move_f * amp)
             if stance == "prone":
                 target *= 0.45
             var offset: Vector3 = spec[6]
@@ -1780,7 +1796,7 @@ class LifeRig:
             spec[6] = offset
             spec[7] = svel
             node.rotation = spec[5] + offset
-            node.position = spec[4] + Vector3(0, bounce * 0.009 * amp, 0)
+            node.position = spec[4] + Vector3(0, bounce * 0.012 * amp, 0)
 
 # ---------------- upper-body animation layer (v0.7.0) ----------------
 class UpperBodyLayer:

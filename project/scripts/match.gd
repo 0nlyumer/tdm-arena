@@ -367,6 +367,37 @@ func _add_synchronizer(p: Player, authority: int) -> void:
     p.add_child(hp_sync)
     hp_sync.set_multiplayer_authority(1)  # host owns health, always
 
+## v2.1 reconnect fix: queue_free() leaves the stale node in the tree
+## until frame end, so the respawned same-name player was auto-renamed
+## (@B_0_0@2) and every synchronizer packet for Players/B_0_0/SyncPos
+## missed its node ("Node not found" + "Failed to get cached node"
+## spam, ~500 lines in the v1.8 reconnect log, bots frozen on the
+## rejoined client). Free immediately so names are reusable at once.
+func _free_player_now(p: Player) -> void:
+    if p == null or not is_instance_valid(p):
+        return
+    if p.get_parent():
+        p.get_parent().remove_child(p)
+    p.free()
+
+## v2.1: synchronizer packets must not reach a peer before that peer
+## has built the matching player node. A sync packet that arrives
+## first poisons Godot's scene cache for that node path (every later
+## packet fails the cached-node lookup, even after the node exists).
+## Host hides syncs from a joining/spawning peer; the peer acks once
+## its nodes exist (net_roster_ready / net_spawn_ready) and the host
+## shows them again. Only the authority peer's visibility counts, so
+## this gates host/bot SyncPos + every SyncHealth (host-owned).
+func _set_sync_visibility(p: Player, peer_id: int, on: bool) -> void:
+    for sync_name in ["SyncPos", "SyncHealth"]:
+        var sync := p.get_node_or_null(sync_name) as MultiplayerSynchronizer
+        if sync:
+            sync.set_visibility_for(peer_id, on)
+
+func _hide_all_syncs_from(peer_id: int) -> void:
+    for p in players:
+        _set_sync_visibility(p, peer_id, false)
+
 ## Spawn point with nobody standing on it (spawn-overlap prevention):
 ## prefer a point >1.4 m from every alive player, else the farthest point.
 func _pick_spawn(team: int) -> Vector3:
@@ -1832,14 +1863,19 @@ func net_heal_result(full: bool, ok: bool, hp: float,
     print("[NETTEST] HEAL_RESULT full=", full, " ok=", ok, " hp=", int(hp),
         " meds=", bandages, "/", medkits)
 
-## v2.0 results REMATCH (bots matches): back through the lobby's
-## loading screen so the map rebuild is chunked, not a sync freeze.
-## LAN rematch needs host/peer re-sync — button hidden there.
+## v2.0 results REMATCH (bots): back through the lobby's loading
+## screen so the map rebuild is chunked, not a sync freeze.
+## v2.1 LAN rematch (host-triggered): in-place reset + roster re-sync
+## through the same net_roster path as a (re)join, syncs gated until
+## each guest acks its rebuilt roster. Guests cannot trigger it.
 func can_rematch() -> bool:
-    return mode == "bots"
+    return mode == "bots" or mode == "lan_host"
 
 func rematch() -> void:
     if _exiting or not can_rematch():
+        return
+    if mode == "lan_host":
+        _lan_rematch()
         return
     _exiting = true
     Sfx.stop_ambient()
@@ -1850,6 +1886,85 @@ func rematch() -> void:
     if lob and lob.has_method("begin_rematch"):
         lob.begin_rematch(target)
     print("[MATCH] rematch target=", target)
+
+## Roster snapshot for net_roster (join + LAN rematch share the shape).
+func _roster_array() -> Array:
+    var roster: Array = []
+    for p in players:
+        var prof := _profile_of(p)
+        roster.append({"node": p.name, "pname": p.pname, "team": p.team,
+            "peer": p.peer_id, "pos": p.global_position, "yaw": p.yaw,
+            "weapon": p.weapon_id, "look": prof["look"],
+            "attach": prof["attach"], "kills": p.kills,
+            "deaths": p.deaths, "assists": p.assists,
+            "health": p.health, "alive": p.alive})
+    return roster
+
+## v2.1 host-triggered LAN rematch: reset score/stats/players/pickups
+## in place (map + nodes keep their names, so synchronizer paths stay
+## valid), then re-sync every guest through net_roster with syncs
+## hidden until each guest acks (net_roster_ready).
+func _lan_rematch() -> void:
+    score = [0, 0]
+    match_over = false
+    _profile_recorded = false
+    _streak_count = 0
+    _first_blood_done = false
+    _departed.clear()
+    _med_state.clear()
+    _net_weapon_sent.clear()
+    for g in _grenades:
+        if is_instance_valid(g["node"]):
+            (g["node"] as Node).queue_free()
+    _grenades.clear()
+    for pk in _pickups:
+        _set_pickup_available(pk, true)
+    var spawns_used := {0: 0, 1: 0}
+    for p in players:
+        p.kills = 0
+        p.deaths = 0
+        p.assists = 0
+        p.headshots = 0
+        p.damage_dealt = 0.0
+        p.shots_fired = 0
+        p.shots_hit = 0
+        p.health = 100.0
+        p.alive = true
+        p.visible = true
+        p.collision_layer = 2
+        p.grenades = 2
+        for wid in p.ammo:
+            p.ammo[wid] = p.mag_size(wid)
+        p.switch_weapon("viper")
+        if p.ammo.has("buzzsaw"):
+            p.ammo["buzzsaw"] = 0  # centre LMG is a pickup again
+        p.on_respawn()
+        var team_spawns: Array = map_info["spawns"][p.team]
+        p.global_position = team_spawns[spawns_used[p.team] % team_spawns.size()]
+        spawns_used[p.team] += 1
+        p.yaw = -PI / 2.0 if p.team == 0 else PI / 2.0
+        p.rotation.y = p.yaw
+        p.velocity = Vector3.ZERO
+        p.invincible_until = Time.get_ticks_msec() / 1000.0 + 8.0
+        if p.mode == "bot":
+            bot_new_route(p)
+    _end_killcam()
+    if hud.has_method("reset_for_rematch"):
+        hud.reset_for_rematch()
+    hud.set_score(0, 0)
+    hud.set_health(100.0)
+    hud.set_weapon()
+    if hud.has_method("set_meds"):
+        hud.set_meds(MED_START_BANDAGES, MED_START_MEDKITS)
+    Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+    Sfx.start_ambient()
+    _begin_countdown(3.0)
+    var roster := _roster_array()
+    for peer_id in multiplayer.get_peers():
+        _hide_all_syncs_from(peer_id)
+        rpc_id(peer_id, "net_roster", roster, 0, 0, target_score, 3.0,
+            MED_START_BANDAGES, MED_START_MEDKITS)
+    print("[NETTEST] LAN_REMATCH peers=", multiplayer.get_peers().size())
 
 func exit_to_lobby() -> void:
     if _exiting:
@@ -2066,6 +2181,8 @@ func net_pong(sent_msec: int) -> void:
     Net.ping_ms = Time.get_ticks_msec() - sent_msec
 func _on_peer_joined(peer_id: int) -> void:
     print("[NETTEST] PEER_JOINED id=", peer_id)
+    # no sync packets to the new peer until its roster is built + acked
+    _hide_all_syncs_from(peer_id)
     # replace one enemy bot with the joining human
     var replaced: Player = null
     for p in players:
@@ -2092,11 +2209,15 @@ func _on_peer_joined(peer_id: int) -> void:
     if replaced:
         players.erase(replaced)
         rpc("net_remove_player", replaced.name)
-        replaced.queue_free()
+        _free_player_now(replaced)
     var guest := _spawn_player(1, "Guest-" + str(peer_id % 1000),
         "remote", peer_id, "P_" + str(peer_id))
     guest.global_position = map_info["spawns"][1][0]
     guest.frozen = countdown_active
+    # guest SyncHealth (host-owned) must not race net_spawn_player to
+    # the other clients, nor the roster to the guest itself
+    for peer_id2 in multiplayer.get_peers():
+        _set_sync_visibility(guest, peer_id2, false)
     # med counts: fresh guest starts full; a reconnecting guest's real
     # counts arrive with its profile token (net_meds_sync corrects)
     rpc_id(peer_id, "net_roster", roster, score[0], score[1], target_score,
@@ -2126,10 +2247,15 @@ func _on_peer_left(peer_id: int) -> void:
                     " D", p.deaths)
             players.erase(p)
             rpc("net_remove_player", p.name)
-            p.queue_free()
-            var bot := _spawn_player(1, BOT_NAMES[1][randi() % 4], "bot", 1, "B_1_" + str(randi() % 10000))
+            _free_player_now(p)
+            var bot_name := "B_1_" + str(randi() % 10000)
+            while _players_node.has_node(bot_name):
+                bot_name = "B_1_" + str(randi() % 10000)
+            var bot := _spawn_player(1, BOT_NAMES[1][randi() % 4], "bot", 1, bot_name)
             bot.bot_difficulty = bot_difficulty
             bot_new_route(bot)
+            for peer_id2 in multiplayer.get_peers():
+                _set_sync_visibility(bot, peer_id2, false)
             rpc("net_spawn_player", bot.name, bot.pname, 1, 1,
                 bot.global_position, {}, {})
 
@@ -2140,10 +2266,20 @@ func net_roster(roster: Array, s0: int, s1: int, target: int,
     score = [s0, s1]
     target_score = target
     match_over = false
-    # reconnect: drop the stale roster before rebuilding it
+    _profile_recorded = false
+    _streak_count = 0
+    _first_blood_done = score[0] + score[1] > 0
+    for g in _grenades:
+        if is_instance_valid(g["node"]):
+            (g["node"] as Node).queue_free()
+    _grenades.clear()
+    # reconnect/rematch: drop the stale roster before rebuilding it.
+    # Immediate free (v2.1): queue_free left same-name stale nodes in
+    # the tree, the respawns were auto-renamed and synchronizer
+    # packets missed them (error spam + frozen bots).
     for p in players.duplicate():
         players.erase(p)
-        p.queue_free()
+        _free_player_now(p)
     local_player = null
     for entry in roster:
         var is_me: bool = int(entry["peer"]) == multiplayer.get_unique_id()
@@ -2167,8 +2303,10 @@ func net_roster(roster: Array, s0: int, s1: int, target: int,
             local_player = p
             local_team = p.team
     if hud.get("_built") == true:
-        # reconnect: HUD closures captured the old local player; rebuild it
-        hud.queue_free()
+        # reconnect: HUD closures captured the old local player; rebuild
+        # it (immediate free: same-name CanvasLayer collision otherwise)
+        remove_child(hud)
+        hud.free()
         hud = CanvasLayer.new()
         hud.set_script(HudScript)
         add_child(hud)
@@ -2186,6 +2324,9 @@ func net_roster(roster: Array, s0: int, s1: int, target: int,
     # The host validates, applies, broadcasts to other clients, and
     # restores K/D + meds if this token departed earlier (v0.9.0).
     if Net.is_online and not Net.is_host:
+        # nodes exist with host-matching names now: host may start
+        # sending synchronizer packets to us (v2.1 gating)
+        rpc_id(1, "net_roster_ready")
         rpc_id(1, "net_profile", local_profile_payload())
 
 ## Guest identity sync (host-validated): name/look/attachments/token.
@@ -2315,21 +2456,53 @@ func net_player_weapon(node_name: String, weapon_id: String) -> void:
             p.switch_weapon(weapon_id)
             return
 
+## v2.1 sync gating acks: guest built its roster / a spawned player,
+## so the host can show that peer the synchronizers (see
+## _set_sync_visibility). Sender-validated against live peers.
+@rpc("any_peer", "call_remote", "reliable")
+func net_roster_ready() -> void:
+    if not Net.is_host:
+        return
+    var sender := multiplayer.get_remote_sender_id()
+    if sender in multiplayer.get_peers():
+        for p in players:
+            _set_sync_visibility(p, sender, true)
+        print("[NETTEST] SYNC_ON peer=", sender, " (roster)")
+
+@rpc("any_peer", "call_remote", "reliable")
+func net_spawn_ready(node_name: String) -> void:
+    if not Net.is_host:
+        return
+    var sender := multiplayer.get_remote_sender_id()
+    if sender in multiplayer.get_peers():
+        for p in players:
+            if p.name == node_name:
+                _set_sync_visibility(p, sender, true)
+                print("[NETTEST] SYNC_ON peer=", sender, " node=", node_name)
+
 @rpc("authority", "call_remote", "reliable")
 func net_spawn_player(node_name: String, pname: String, team: int,
         peer: int, pos: Vector3, look := {}, attach := {}) -> void:
-    if _players_node.has_node(node_name):
-        return
+    var existing := _players_node.get_node_or_null(node_name)
+    if existing:
+        if existing in players and not existing.is_queued_for_deletion():
+            return  # genuine duplicate spawn
+        # stale same-name node (queued free / not in roster): drop it
+        # now or the spawn below is auto-renamed and sync misses it
+        players.erase(existing)
+        _free_player_now(existing)
     var p := _spawn_player(team, pname, "remote", peer, node_name,
         look, attach)
     p.global_position = pos
+    if Net.is_online and not Net.is_host:
+        rpc_id(1, "net_spawn_ready", node_name)
 
 @rpc("authority", "call_remote", "reliable")
 func net_remove_player(node_name: String) -> void:
     for p in players.duplicate():
         if p.name == node_name:
             players.erase(p)
-            p.queue_free()
+            _free_player_now(p)
 
 @rpc("any_peer", "call_remote", "reliable")
 func net_shoot(origin: Vector3, dir: Vector3, weapon_id: String) -> void:

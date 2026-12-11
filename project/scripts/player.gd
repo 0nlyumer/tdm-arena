@@ -174,8 +174,15 @@ static var _prewarmed_keys := {}  # cache keys built during loading (never evict
 # player). Hysteresis bands stop boundary flicker, a per-player
 # jitter spreads squad switches over ~1.6 m, and switches crossfade
 # via GeometryInstance transparency over LOD_FADE_TIME.
-var _lod_state := -1  # 0/1/2, -1 = not yet resolved
+var _lod_state := -1  # body 0/1/2, -1 = not yet resolved
 var _lod_from := -1
+# v2.1.0: gun LOD bands split from body (4.8/13 m vs 7/16 m). The
+# bear/AK LOD0 is ~80k tris - 10x every other gun - so a bot gun at
+# 5 m must not pay LOD0; own TPP gun (~3.9 m cam distance, no jitter
+# for the human) stays LOD0.
+var _lod_gun_state := -1
+var _lod_gun_from := -1
+var _lod_gear_shadow: Array = []  # vest+pack merged gear (shadow toggle)
 var _lod_fade_t := 1.0
 var _lod_jitter := 0.0
 var _lod_body: Array = []  # [LOD0, LOD1, LOD2] MeshInstance3D or null
@@ -387,6 +394,7 @@ func _ready() -> void:
     disc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
     cyl.material = disc_mat
     _disc.mesh = cyl
+    _disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     _disc.position.y = 0.03
     add_child(_disc)
 
@@ -394,8 +402,8 @@ func _ready() -> void:
     var sphere := SphereMesh.new()
     sphere.radius = 0.85
     sphere.height = 1.9
-    sphere.radial_segments = 20
-    sphere.rings = 12
+    sphere.radial_segments = 14  # v2.1: translucent bubble, 768->~340 tris
+    sphere.rings = 9
     var shield_mat := StandardMaterial3D.new()
     shield_mat.albedo_color = Color(TEAM_COLORS[team].lightened(0.35), 0.16)
     shield_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -403,6 +411,7 @@ func _ready() -> void:
     shield_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
     sphere.material = shield_mat
     _shield.mesh = sphere
+    _shield.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     _shield.position.y = 0.95
     _shield.visible = false
     add_child(_shield)
@@ -746,11 +755,14 @@ static func _remap_gun_materials(inst: Node, lod0_mats: Dictionary) -> void:
             stack.append(c)
 
 ## Merge a held gun instance into [[group_name, ArrayMesh], ...]:
-## one group for the gun body, one per visible attach_* node (name
-## preserved). Invisible attachments are dropped (selection changes
-## rebuild the gun via refresh_attachments). Transforms are baked
-## relative to the gun instance root.
-static func _merge_held_gun(inst: Node3D) -> Array:
+## LOD0: one group for the gun body, one per visible attach_* node
+## (name preserved). v2.1.0: LOD1+ folds attachments into the body
+## group (selection is baked per cache entry, toggles rebuild) and
+## LOD2 drops small attachments outright (red dot/laser/grip/mag are
+## sub-pixel past 13 m; scope + suppressor keep the silhouette).
+## Invisible attachments are dropped. Transforms are baked relative
+## to the gun instance root.
+static func _merge_held_gun(inst: Node3D, level := 0) -> Array:
     var groups := {}
     var order: Array = []
     var stack: Array = [[inst, Transform3D.IDENTITY, "GunBody"]]
@@ -764,7 +776,11 @@ static func _merge_held_gun(inst: Node3D) -> Array:
             if not (n as Node3D).visible:
                 continue  # toggled-off attachment / hidden part
             if String(n.name).begins_with("attach_"):
-                group = String(n.name)
+                if level >= 2 and not String(n.name) in ["attach_scope_2x",
+                        "attach_scope_4x", "attach_scope_8x",
+                        "attach_suppressor"]:
+                    continue
+                group = String(n.name) if level == 0 else "GunBody"
         if n is MeshInstance3D and n != inst:
             if not groups.has(group):
                 groups[group] = []
@@ -840,7 +856,7 @@ static func _gun_cache_entry(host: Node3D, wid: String,
             lod0_mats = _gun_material_map(inst)
         else:
             _remap_gun_materials(inst, lod0_mats)
-        lod_groups.append(_merge_held_gun(inst))
+        lod_groups.append(_merge_held_gun(inst, level))
         host.remove_child(orient0)
         orient0.free()
     var entry := {"aabb": aabb, "lods": lod_groups}
@@ -920,6 +936,7 @@ func _lod_collect_body() -> void:
                 _lod_body[i] = mi
     # gear cull ranges get the same jitter so pouches/pack do not
     # pop in lockstep with the body switch
+    _lod_gear_shadow = []
     if _model_inst:
         var stack: Array = [_model_inst]
         while not stack.is_empty():
@@ -929,6 +946,8 @@ func _lod_collect_body() -> void:
                 if g.visibility_range_end > 0.0:
                     g.visibility_range_end = maxf(4.0,
                         g.visibility_range_end + _lod_jitter)
+                if String(g.get_meta("gear_kind", "")) == "vestpack":
+                    _lod_gear_shadow.append(g)
             for c in n.get_children():
                 stack.append(c)
     _lod_apply()
@@ -950,13 +969,25 @@ func _lod_collect_gun() -> void:
                                     _lod_gun[level].append(mi)
     _lod_apply()
 
-func _lod_nodes(level: int) -> Array:
-    var out: Array = []
-    if level >= 0 and level < 3:
-        if _lod_body.size() == 3 and _lod_body[level] != null:
-            out.append(_lod_body[level])
-        out.append_array(_lod_gun[level])
-    return out
+## v2.1.0 gun LOD bands (m): tighter than body - see _lod_gun_state.
+const GUN_LOD1_BEGIN := 4.8
+const GUN_LOD2_BEGIN := 13.0
+
+func _lod_apply_level(nodes: Array, level: int, state: int,
+        from: int, eased: float, t: float) -> void:
+    for mi in nodes:
+        if not is_instance_valid(mi):
+            continue
+        if level == state:
+            (mi as MeshInstance3D).visible = true
+            (mi as GeometryInstance3D).transparency = \
+                0.0 if from < 0 else 1.0 - eased
+        elif level == from and t < 1.0:
+            (mi as MeshInstance3D).visible = true
+            (mi as GeometryInstance3D).transparency = eased
+        else:
+            (mi as MeshInstance3D).visible = false
+            (mi as GeometryInstance3D).transparency = 0.0
 
 ## Apply current state/fade to node visibility + transparency.
 func _lod_apply() -> void:
@@ -971,68 +1002,79 @@ func _lod_apply() -> void:
                 cam.global_position), 0.0, true)
             return
         _lod_state = 0 if mode == "human" else 2
+        _lod_gun_state = _lod_state
         _lod_from = -1
+        _lod_gun_from = -1
         _lod_fade_t = 1.0
     var t := clampf(_lod_fade_t, 0.0, 1.0)
     var eased := t * t * (3.0 - 2.0 * t)
     for level in range(3):
-        var nodes := _lod_nodes(level)
-        for mi in nodes:
-            if not is_instance_valid(mi):
-                continue
-            if level == _lod_state:
-                (mi as MeshInstance3D).visible = true
-                (mi as GeometryInstance3D).transparency = \
-                    0.0 if _lod_from < 0 else 1.0 - eased
-            elif level == _lod_from and t < 1.0:
-                (mi as MeshInstance3D).visible = true
-                (mi as GeometryInstance3D).transparency = eased
-            else:
-                (mi as MeshInstance3D).visible = false
-                (mi as GeometryInstance3D).transparency = 0.0
+        if _lod_body.size() == 3 and _lod_body[level] != null:
+            _lod_apply_level([_lod_body[level]], level, _lod_state,
+                _lod_from, eased, t)
+        _lod_apply_level(_lod_gun[level], level, _lod_gun_state,
+            _lod_gun_from, eased, t)
+    # v2.1.0 shadow audit: vest+pack gear leaves the shadow pass at
+    # body LOD2 (merged body + team disc carry the far shadow read)
+    for g in _lod_gear_shadow:
+        if is_instance_valid(g):
+            (g as MeshInstance3D).cast_shadow = \
+                GeometryInstance3D.SHADOW_CASTING_SETTING_OFF \
+                if _lod_state >= 2 \
+                else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+func _lod_next(state: int, dist: float, b1: float, b2: float,
+        jitter: float) -> int:
+    var h1 := CharacterLook.LOD_HYSTERESIS
+    var h2 := CharacterLook.LOD_HYSTERESIS + 0.2
+    match state:
+        0:
+            if dist > b2 + h2 + jitter:
+                return 2
+            if dist > b1 + h1 + jitter:
+                return 1
+        1:
+            if dist > b2 + h2 + jitter:
+                return 2
+            if dist < b1 - h1 + jitter:
+                return 0
+        2:
+            if dist < b1 - h1 + jitter:
+                return 0
+            if dist < b2 - h2 + jitter:
+                return 1
+    return state
 
 ## Distance-driven LOD state. force = test hook (ignore throttle).
 func _lod_update(dist: float, delta: float, force := false) -> void:
+    var gun_jitter := 0.0 if mode == "human" else _lod_jitter
     if _lod_state < 0:
         # first resolve: centre bands + jitter, no fade (spawn)
-        if dist < CharacterLook.LOD1_BEGIN + _lod_jitter:
-            _lod_state = 0
-        elif dist < CharacterLook.LOD2_BEGIN + _lod_jitter:
-            _lod_state = 1
-        else:
-            _lod_state = 2
+        _lod_state = 0 if dist < CharacterLook.LOD1_BEGIN + _lod_jitter \
+            else (1 if dist < CharacterLook.LOD2_BEGIN + _lod_jitter else 2)
+        _lod_gun_state = 0 if dist < GUN_LOD1_BEGIN + gun_jitter \
+            else (1 if dist < GUN_LOD2_BEGIN + gun_jitter else 2)
         _lod_from = -1
+        _lod_gun_from = -1
         _lod_fade_t = 1.0
         _lod_apply()
         return
-    var next := _lod_state
-    var h1 := CharacterLook.LOD_HYSTERESIS
-    var h2 := CharacterLook.LOD_HYSTERESIS + 0.2
-    match _lod_state:
-        0:
-            if dist > CharacterLook.LOD2_BEGIN + h2 + _lod_jitter:
-                next = 2
-            elif dist > CharacterLook.LOD1_BEGIN + h1 + _lod_jitter:
-                next = 1
-        1:
-            if dist > CharacterLook.LOD2_BEGIN + h2 + _lod_jitter:
-                next = 2
-            elif dist < CharacterLook.LOD1_BEGIN - h1 + _lod_jitter:
-                next = 0
-        2:
-            if dist < CharacterLook.LOD1_BEGIN - h1 + _lod_jitter:
-                next = 0
-            elif dist < CharacterLook.LOD2_BEGIN - h2 + _lod_jitter:
-                next = 1
-    if next != _lod_state:
-        _lod_from = _lod_state
+    var next := _lod_next(_lod_state, dist, CharacterLook.LOD1_BEGIN,
+        CharacterLook.LOD2_BEGIN, _lod_jitter)
+    var gun_next := _lod_next(_lod_gun_state, dist, GUN_LOD1_BEGIN,
+        GUN_LOD2_BEGIN, gun_jitter)
+    if next != _lod_state or gun_next != _lod_gun_state:
+        _lod_from = _lod_state if next != _lod_state else -1
+        _lod_gun_from = _lod_gun_state if gun_next != _lod_gun_state else -1
         _lod_state = next
+        _lod_gun_state = gun_next
         _lod_fade_t = 0.0
     if _lod_fade_t < 1.0:
         _lod_fade_t = minf(1.0,
             _lod_fade_t + delta / CharacterLook.LOD_FADE_TIME)
         if _lod_fade_t >= 1.0:
             _lod_from = -1
+            _lod_gun_from = -1
         _lod_apply()
 
 func _update_lod(delta: float) -> void:
@@ -1041,6 +1083,7 @@ func _update_lod(delta: float) -> void:
             _lod_fade_t + delta / CharacterLook.LOD_FADE_TIME)
         if _lod_fade_t >= 1.0:
             _lod_from = -1
+            _lod_gun_from = -1
         _lod_apply()
     _lod_check_t -= delta
     if _lod_check_t > 0.0:

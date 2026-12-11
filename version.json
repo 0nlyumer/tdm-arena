@@ -1,6 +1,6 @@
 {
-  "versionCode": 20,
-  "versionName": "2.0.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v2.0.0/TDM-Arena.apk",
-  "notes": "v2.0.0: APK much smaller (texture caps, OGG loops, export exclusions), kill-streak banners, victory/defeat results with MVP + rematch, countdown spawn camera sweep, structured kill feed."
+  "versionCode": 21,
+  "versionName": "2.1.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v2.1.0/TDM-Arena.apk",
+  "notes": "v2.1.0: character + HUD draw-call cuts (lane 701->~610 draws), LAN reconnect error spam fixed (988 errors -> 0), LAN host rematch, face/beard lift, cloth sway stronger."
 }

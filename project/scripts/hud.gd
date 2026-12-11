@@ -61,6 +61,13 @@ var _bag_label: Label
 var _fire_held := false
 var _peek_fire_held := false
 var _last_buzz_ammo := 0  # pick-up auto-equip edge detect
+var _team_list_ctrl: Control  # v2.1 single-draw team list
+var _score_strip: Control  # v2.1 single-draw score strip
+var _health_cluster: Control  # v2.1 single-draw health bar + number
+var _baked_tex := {}  # v2.1 Button -> baked-art TextureRect
+var _slot_tex := {}  # v2.1 weapon id -> [normal, selected] textures
+var _fps_t := 0.0
+var _throw_last := ""
 # HUD-side backpack counts (display only). Healing itself is match.gd
 # request_heal(): host-validated in LAN (v0.9.0), so health is never
 # written here and the host sync cannot overwrite a guest heal.
@@ -99,6 +106,121 @@ class CountdownRing:
 		var col := Color(0.45, 1.0, 0.50) if go else Color(1.0, 0.78, 0.25)
 		if frac > 0.003:
 			draw_arc(c, r, -PI / 2.0, -PI / 2.0 + TAU * frac, 64, col, 7.0, true)
+
+# v2.1 HUD draw-call cut: static clusters that used to be 4-24 nested
+# Controls (panel+labels+progress bars, each breaking canvas batching)
+# are now ONE Control each. _draw emits all untextured shapes first,
+# then strings grouped by font size, so Godot's canvas batcher merges
+# each cluster into ~2-4 draws. Geometry/colours copied 1:1 from the
+# old container layouts (verified by before/after screenshot diff).
+class _Cluster:
+	extends Control
+	func _baseline(font: Font, fs: int, rect_y: float, rect_h: float) -> float:
+		return rect_y + font.get_ascent(fs) + (rect_h - font.get_height(fs)) / 2.0
+	func _sb(bg: Color, radius: int, border := Color(0, 0, 0, 0), bw := 0) -> StyleBoxFlat:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = bg
+		sb.border_color = border
+		sb.set_border_width_all(bw)
+		sb.set_corner_radius_all(radius)
+		return sb
+
+class TeamList:
+	extends _Cluster
+	var rows: Array = []  # {chip, chip_col, name, alive, hp}
+	var _panel_sb: StyleBoxFlat
+	var _bar_bg_sb: StyleBoxFlat
+	var _fill_ok: StyleBoxFlat
+	var _fill_low: StyleBoxFlat
+	func _init() -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+		_panel_sb = _sb(Color(0.10, 0.13, 0.16, 0.30), 5, Color(1, 1, 1, 0.13), 1)
+		_bar_bg_sb = _sb(Color(0, 0, 0, 0.6), 4)
+		_fill_ok = _sb(Color(0.45, 0.95, 0.55), 4)
+		_fill_low = _sb(Color(0.95, 0.35, 0.25), 4)
+	func _draw() -> void:
+		var font := get_theme_default_font()
+		for i in range(rows.size()):
+			var y := float(i * 34)
+			draw_style_box(_panel_sb, Rect2(0, y, 290, 30))
+			draw_style_box(_bar_bg_sb, Rect2(148, y + 10, 74, 9))
+			var hp := float(rows[i]["hp"])
+			if hp > 0.0:
+				draw_style_box(_fill_ok if hp > 35.0 else _fill_low,
+					Rect2(148, y + 10, 74.0 * clampf(hp / 100.0, 0.0, 1.0), 9))
+		for i in range(rows.size()):
+			draw_string(font, Vector2(8, _baseline(font, 15, i * 34 + 4, 21)),
+				str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 22, 15, rows[i]["chip_col"])
+		for i in range(rows.size()):
+			var col := Color.WHITE if rows[i]["alive"] else Color(1, 1, 1, 0.45)
+			draw_string(font, Vector2(37, _baseline(font, 16, i * 34 + 3, 23)),
+				String(rows[i]["name"]), HORIZONTAL_ALIGNMENT_LEFT, 104, 16, col)
+		for i in range(rows.size()):
+			var hp := float(rows[i]["hp"])
+			draw_string(font, Vector2(229, _baseline(font, 14, i * 34 + 4, 21)),
+				str(int(ceil(hp))) if rows[i]["alive"] else "\u2715",
+				HORIZONTAL_ALIGNMENT_LEFT, 53, 14, Color.WHITE)
+
+class ScoreStrip:
+	extends _Cluster
+	var score_a := 0
+	var score_b := 0
+	var target := 40
+	var _blue: StyleBoxFlat
+	var _mid: StyleBoxFlat
+	var _red: StyleBoxFlat
+	func _init() -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+		_blue = _sb(Color(0.22, 0.44, 0.76, 0.62), 0, Color(1, 1, 1, 0.25), 1)
+		_mid = _sb(Color(0.10, 0.13, 0.16, 0.42), 0, Color(1, 1, 1, 0.16), 1)
+		_red = _sb(Color(0.76, 0.28, 0.20, 0.62), 0, Color(1, 1, 1, 0.25), 1)
+	func _draw() -> void:
+		var font := get_theme_default_font()
+		draw_style_box(_blue, Rect2(39, 0, 72, 42))
+		draw_style_box(_mid, Rect2(111, 0, 118, 42))
+		draw_style_box(_red, Rect2(229, 0, 72, 42))
+		var base := _baseline(font, 28, 0, 42)
+		draw_string(font, Vector2(39, base), str(score_a),
+			HORIZONTAL_ALIGNMENT_CENTER, 72, 28, Color.WHITE)
+		draw_string(font, Vector2(229, base), str(score_b),
+			HORIZONTAL_ALIGNMENT_CENTER, 72, 28, Color.WHITE)
+		draw_string(font, Vector2(111, _baseline(font, 15, 0, 42)),
+			"FIRST TO " + str(target), HORIZONTAL_ALIGNMENT_CENTER, 118, 15,
+			Color(1, 1, 1, 0.85))
+
+class HealthCluster:
+	extends _Cluster
+	var hp := 100.0
+	var _bg: StyleBoxFlat
+	var _fill_ok: StyleBoxFlat
+	var _fill_low: StyleBoxFlat
+	func _init() -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+		_bg = _sb(Color(0, 0, 0, 0.55), 6, Color(1, 1, 1, 0.45), 1)
+		_fill_ok = _sb(Color(0.92, 0.92, 0.92), 6)
+		_fill_low = _sb(Color(0.95, 0.30, 0.22), 6)
+	func _draw() -> void:
+		var font := get_theme_default_font()
+		draw_style_box(_bg, Rect2(10, 8, 380, 18))
+		if hp > 0.0:
+			draw_style_box(_fill_ok if hp > 35.0 else _fill_low,
+				Rect2(10, 8, 380.0 * clampf(hp / 100.0, 0.0, 1.0), 18))
+		var txt := str(int(ceil(hp)))
+		var base := _baseline(font, 20, 28, 30)
+		draw_string(font, Vector2(151, base + 1), txt,
+			HORIZONTAL_ALIGNMENT_CENTER, 100, 20, Color(0, 0, 0, 0.8))
+		draw_string(font, Vector2(150, base), txt,
+			HORIZONTAL_ALIGNMENT_CENTER, 100, 20, Color.WHITE)
+
+class Crosshair:
+	extends _Cluster
+	var rects: Array = []
+	var col := Color.GREEN
+	func _init() -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		for r in rects:
+			draw_rect(r, col)
 
 const MinimapScript := preload("res://scripts/minimap.gd")
 const HudEditorScript := preload("res://scripts/hud_editor.gd")
@@ -338,92 +460,176 @@ class FastCompass:
 			Vector2(cx - 6, 0), Vector2(cx + 6, 0), Vector2(cx, 9)]), Color(0.98, 0.55, 0.15, 0.95))
 		draw_line(Vector2(cx, 9), Vector2(cx, size.y), Color(0.98, 0.55, 0.15, 0.55), 1.0)
 
-# v0.9.0 canvas draw calls: HudIcon controls draw 3-9 primitives each
-# (~17 buttons + 7 weapon slots = ~50 canvas draws). Rasterize each
-# icon id once into a cached texture and swap the vector control for a
-# TextureRect (1 draw); pressed-state amber becomes a modulate.
-static var _icon_tex_cache := {}
+# v2.1 HUD draw-call cut (was v0.9 icon rasterize): every round button
+# cost stylebox + icon texture (2 draws) and every weapon slot cost
+# stylebox + icon + text (3). Now the whole static art (circle/panel +
+# icon + slot name) is baked once into atlas textures; each button is
+# a single TextureRect over an empty stylebox (1 draw). Pressed/active
+# feedback = warm tint + TouchButton's own modulate brighten. Baked
+# textures are cached statically, so HUD rebuilds (reconnect/rematch)
+# reuse them. If baking is interrupted the vector icons stay visible
+# as fallback (nothing is hidden until its texture exists).
+static var _baked_cache := {}
 
 func _rasterize_icons() -> void:
-	var targets: Array = []  # [icon_control, button]
-	var roots: Array = []
+	# tile specs: {key, w, h, make: Callable -> Control replica}
+	var tiles: Array = []
+	tiles.append({"key": "icon:gun", "w": 192, "h": 192,
+		"make": func() -> Control:
+			var ic := UiKit.make_icon("gun")
+			ic.size = Vector2(192, 192)
+			return ic})
+	var round_btns := {}  # element id -> Button
 	for id in _elements:
-		roots.append(_elements[id])
+		if _elements[id] is Button:
+			round_btns[id] = _elements[id]
+			var d: float = maxf(40.0, (_elements[id] as Control).size.x)
+			var tile := int(clampf(d * 2.0, 96.0, 320.0))
+			var icon_id := String(UiKit.ICON_FOR_ELEMENT.get(id, "fire"))
+			tiles.append({"key": "btn:" + id + ":" + str(tile),
+				"w": tile, "h": tile,
+				"make": func() -> Control:
+					var root := Control.new()
+					var panel := Panel.new()
+					panel.size = Vector2(tile, tile)
+					var sb := StyleBoxFlat.new()
+					sb.bg_color = Color(0.04, 0.06, 0.08, 0.42)
+					sb.border_color = Color(1, 1, 1, 0.55)
+					sb.set_border_width_all(4)
+					sb.set_corner_radius_all(tile / 2)
+					panel.add_theme_stylebox_override("panel", sb)
+					root.add_child(panel)
+					var ic := UiKit.make_icon(icon_id)
+					ic.size = Vector2(tile, tile)
+					root.add_child(ic)
+					return root})
 	for wid in _weapon_buttons:
-		roots.append(_weapon_buttons[wid])
-	for r in roots:
-		for c in (r as Node).get_children():
-			if c is Control and c.get("icon_id") != null:
-				targets.append([c, r if r is Button else null])
-	if targets.is_empty():
-		return
-	# render missing icon ids
-	var missing := {}
-	for t in targets:
-		var iid := String((t[0] as Control).get("icon_id"))
-		if not _icon_tex_cache.has(iid):
-			missing[iid] = true
+		for variant in range(2):
+			var sel := variant == 1
+			var wname: String = Weapons.get_data(wid)["name"].split(" ")[0]
+			tiles.append({"key": "slot:" + wid + ":" + str(variant),
+				"w": 152, "h": 88,
+				"make": func() -> Control:
+					var root := Control.new()
+					var panel := Panel.new()
+					panel.size = Vector2(152, 88)
+					var sb := StyleBoxFlat.new()
+					sb.bg_color = Color(0.98, 0.55, 0.15, 0.30) if sel \
+						else Color(0.04, 0.06, 0.08, 0.45)
+					sb.border_color = UiKit.ACCENT if sel \
+						else Color(1, 1, 1, 0.40)
+					sb.set_border_width_all(4 if sel else 2)
+					sb.set_corner_radius_all(12)
+					panel.add_theme_stylebox_override("panel", sb)
+					root.add_child(panel)
+					var l := Label.new()
+					l.text = "\n" + wname
+					l.position = Vector2(0, -8)
+					l.size = Vector2(152, 88)
+					l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+					l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+					l.add_theme_font_size_override("font_size", 26)
+					l.add_theme_color_override("font_color",
+						Color(1, 1, 1, 0.9))
+					root.add_child(l)
+					# gun over the name, sized like the old atlas
+					# TextureRect overflow (glyph ~61x21 design px)
+					var ic := UiKit.make_icon("gun")
+					ic.position = Vector2(14, -14)
+					ic.size = Vector2(124, 124)
+					if sel:
+						ic.modulate = Color(1.25, 1.12, 0.85)
+					root.add_child(ic)
+					return root})
+	var missing: Array = tiles.filter(
+		func(t): return not _baked_cache.has(t["key"]))
 	if not missing.is_empty():
-		# one atlas render (4 cols x 192px tiles), sliced per icon id
-		var ids: Array = missing.keys()
-		var cols := 4
-		var rows := int(ceil(ids.size() / float(cols)))
+		# shelf-pack missing tiles into one atlas render
+		var max_w := 1024
+		var x := 0
+		var y := 0
+		var row_h := 0
+		for t in missing:
+			if x + int(t["w"]) > max_w and x > 0:
+				x = 0
+				y += row_h
+				row_h = 0
+			t["x"] = x
+			t["y"] = y
+			x += int(t["w"])
+			row_h = maxi(row_h, int(t["h"]))
 		var vp := SubViewport.new()
-		vp.size = Vector2i(cols * 192, rows * 192)
+		vp.size = Vector2i(max_w, y + row_h)
 		vp.transparent_bg = true
 		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		add_child(vp)  # root is busy during match setup; hud works
-		for i in range(ids.size()):
-			var ic := UiKit.make_icon(ids[i])
-			ic.size = Vector2(192, 192)
-			ic.position = Vector2((i % cols) * 192, int(i / cols) * 192)
-			vp.add_child(ic)
+		for t in missing:
+			var replica: Control = t["make"].call()
+			replica.position = Vector2(t["x"], t["y"])
+			replica.size = Vector2(t["w"], t["h"])
+			vp.add_child(replica)
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 		if not is_instance_valid(vp):
 			return
 		var atlas := ImageTexture.create_from_image(vp.get_texture().get_image())
-		for i in range(ids.size()):
+		for t in missing:
 			var at := AtlasTexture.new()
 			at.atlas = atlas
-			at.region = Rect2((i % cols) * 192, int(i / cols) * 192, 192, 192)
-			_icon_tex_cache[ids[i]] = at
+			at.region = Rect2(t["x"], t["y"], t["w"], t["h"])
+			_baked_cache[t["key"]] = at
 		vp.queue_free()
 		if not is_inside_tree():
 			return
-	for t in targets:
-		var icon: Control = t[0]
-		if not is_instance_valid(icon) or not icon.is_inside_tree():
+	var empty := StyleBoxEmpty.new()
+	for id in round_btns:
+		var b: Button = round_btns[id]
+		if not is_instance_valid(b):
 			continue
-		var iid := String(icon.get("icon_id"))
-		if not _icon_tex_cache.has(iid):
+		var d2: float = maxf(40.0, b.size.x)
+		var key: String = "btn:" + id + ":" + str(int(clampf(d2 * 2.0, 96.0, 320.0)))
+		if not _baked_cache.has(key):
 			continue
-		var tr := TextureRect.new()
-		tr.texture = _icon_tex_cache[iid]
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
-		# weapon-slot icons sit in a short wide rect, not full button
-		if icon.anchor_right == 1.0 and icon.offset_bottom <= 26.0 and icon.offset_top == 0.0:
-			tr.anchor_right = 1.0
-			tr.offset_left = icon.offset_left
-			tr.offset_right = icon.offset_right
-			tr.offset_top = icon.offset_top
-			tr.offset_bottom = icon.offset_bottom
-		icon.get_parent().add_child(tr)
-		icon.visible = false
-		var b: Button = t[1]
-		if b:
-			var set_col := func() -> void:
-				if is_instance_valid(tr) and is_instance_valid(b):
-					var active := b.is_pressed() or b.button_pressed \
-						or bool(b.get_meta("hud_active", false))
-					tr.modulate = Color(1.0, 0.82, 0.45) if active else Color.WHITE
-			b.button_down.connect(set_col)
-			b.button_up.connect(set_col)
-			b.toggled.connect(func(_on): set_col.call())
+		_apply_baked(b, _baked_cache[key], empty)
+		b.button_down.connect(func(): _refresh_baked_tint(b))
+		b.button_up.connect(func(): _refresh_baked_tint(b))
+		b.toggled.connect(func(_on): _refresh_baked_tint(b))
+	for wid in _weapon_buttons:
+		var b2: Button = _weapon_buttons[wid]
+		var nkey: String = "slot:" + wid + ":0"
+		var skey: String = "slot:" + wid + ":1"
+		if not is_instance_valid(b2) or not _baked_cache.has(nkey):
+			continue
+		_slot_tex[wid] = [_baked_cache[nkey], _baked_cache[skey]]
+		b2.text = ""
+		_apply_baked(b2, _baked_cache[nkey], empty)
+	if _built:
+		set_weapon()
 
+func _apply_baked(b: Button, tex: Texture2D, empty: StyleBoxEmpty) -> void:
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, empty)
+	for c in b.get_children():
+		if c is Control and c.get("icon_id") != null:
+			(c as Control).visible = false
+	var tr := TextureRect.new()
+	tr.texture = tex
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	b.add_child(tr)
+	b.set_meta("baked_art", true)
+	_baked_tex[b] = tr
+	_refresh_baked_tint(b)
+
+func _refresh_baked_tint(b: Button) -> void:
+	if not _baked_tex.has(b) or not is_instance_valid(_baked_tex[b]):
+		return
+	var active := b.is_pressed() or b.button_pressed \
+		or bool(b.get_meta("hud_active", false))
+	(_baked_tex[b] as TextureRect).modulate = \
+		Color(1.0, 0.82, 0.45) if active else Color.WHITE
 # Position/size/opacity every registered element from the saved layout.
 func _apply_layout() -> void:
 	var layout := GS.hud_layout()
@@ -451,7 +657,8 @@ func _apply_layout() -> void:
 			c.offset_top = -d / 2
 			c.offset_right = d / 2
 			c.offset_bottom = d / 2
-			UiKit.style_hud_button(c as Button, d)
+			if not c.has_meta("baked_art"):
+				UiKit.style_hud_button(c as Button, d)
 			if c is TouchButton:
 				var pad := clampf((84.0 - d) / 2.0, 0.0, 14.0)
 				(c as TouchButton).hit_pad = Vector2(pad, pad)
@@ -487,22 +694,20 @@ func build(p_match: Node) -> void:
 	var ch_rects := [[-14, -ht, 10, 2 * ht], [4, -ht, 10, 2 * ht],
 		[-ht, -14, 2 * ht, 10], [-ht, 4, 2 * ht, 10]] \
 		if ch_style == "cross" or ch_style == "cross_dot" else []
-	for rect in ch_rects:
-		var c := ColorRect.new()
-		c.color = ch_col
-		c.anchor_left = 0.5
-		c.anchor_top = 0.5
-		c.anchor_right = 0.5
-		c.anchor_bottom = 0.5
-		c.offset_left = rect[0] * ch_size
-		c.offset_top = rect[1] * ch_size
-		c.offset_right = (rect[0] + rect[2]) * ch_size
-		c.offset_bottom = (rect[1] + rect[3]) * ch_size
-		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(c)
-	_hitmarker = _label("✕", 0.5, 0.5, 30, Color(1, 0.3, 0.2))
+	if not ch_rects.is_empty():
+		var ch := Crosshair.new()
+		ch.col = ch_col
+		for rect in ch_rects:
+			ch.rects.append(Rect2(rect[0] * ch_size, rect[1] * ch_size,
+				rect[2] * ch_size, rect[3] * ch_size))
+		ch.anchor_left = 0.5
+		ch.anchor_top = 0.5
+		ch.anchor_right = 0.5
+		ch.anchor_bottom = 0.5
+		add_child(ch)
+	_hitmarker = _label("\u2715", 0.5, 0.5, 30, Color(1, 0.3, 0.2))
 	_hitmarker.modulate.a = 0.0
-
+	_hitmarker.visible = false  # alpha-0 labels still cost a draw
 	# scope overlay (sniper ADS)
 	_scope = Control.new()
 	_scope.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -530,16 +735,13 @@ func build(p_match: Node) -> void:
 	add_child(_compass)
 	_build_score()
 
-	# top-left team list (number chip + name + health bar) + kill feed
-	_team_rows = VBoxContainer.new()
-	_team_rows.anchor_left = 0.0
-	_team_rows.anchor_top = 0.0
-	_team_rows.offset_left = 10
-	_team_rows.offset_top = 10
-	_team_rows.offset_right = 300
-	_team_rows.add_theme_constant_override("separation", 4)
-	_team_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_team_rows)
+	# top-left team list (single-draw cluster, v2.1) + kill feed
+	_team_list_ctrl = TeamList.new()
+	_team_list_ctrl.offset_left = 10
+	_team_list_ctrl.offset_top = 10
+	_team_list_ctrl.offset_right = 300
+	_team_list_ctrl.offset_bottom = 142
+	add_child(_team_list_ctrl)
 	_killfeed = VBoxContainer.new()
 	# PUBG TDM position: top-centre under the score, clear of team list/fire
 	_killfeed.anchor_left = 0.5
@@ -677,40 +879,10 @@ func build(p_match: Node) -> void:
 	health_group.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(health_group)
 	_elements["health"] = health_group
-	_health_bar = ProgressBar.new()
-	_health_bar.min_value = 0
-	_health_bar.max_value = 100
-	_health_bar.value = 100
-	_health_bar.show_percentage = false
-	_health_bar.offset_left = 10
-	_health_bar.offset_right = 390
-	_health_bar.offset_top = 8
-	_health_bar.offset_bottom = 26
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0, 0, 0, 0.55)
-	bg.border_color = Color(1, 1, 1, 0.45)
-	bg.set_border_width_all(1)
-	bg.set_corner_radius_all(6)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color(0.92, 0.92, 0.92)
-	fill.set_corner_radius_all(6)
-	_health_bar.add_theme_stylebox_override("background", bg)
-	_health_bar.add_theme_stylebox_override("fill", fill)
-	_health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	health_group.add_child(_health_bar)
-	_health_label = Label.new()
-	_health_label.text = "100"
-	_health_label.offset_left = 150
-	_health_label.offset_right = 250
-	_health_label.offset_top = 28
-	_health_label.offset_bottom = 58
-	_health_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_health_label.add_theme_font_size_override("font_size", 20)
-	_health_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
-	_health_label.add_theme_constant_override("shadow_offset_x", 1)
-	_health_label.add_theme_constant_override("shadow_offset_y", 1)
-	health_group.add_child(_health_label)
-
+	_health_cluster = HealthCluster.new()
+	_health_cluster.offset_right = 400
+	_health_cluster.offset_bottom = 58
+	health_group.add_child(_health_cluster)
 	# weapon name/ammo (fixed) + slot row group (layout element)
 	_weapon_label = _label("", 0.47, 0.900, 19, Color(1, 0.9, 0.5))
 	_ammo_label = _label("", 0.615, 0.898, 26, Color.WHITE)
@@ -900,8 +1072,8 @@ func build(p_match: Node) -> void:
 	_rematch_btn = UiKit.button(btn_row, "REMATCH", 25, UiKit.ACCENT)
 	_rematch_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rematch_btn.custom_minimum_size.y = 52
-	# LAN rematch needs host/peer re-sync — bots matches only for now
-	_rematch_btn.visible = String(match_ref.mode) == "bots"
+	# v2.1: LAN host can rematch too (in-place reset + roster re-sync)
+	_rematch_btn.visible = match_ref.has_method("can_rematch") and match_ref.can_rematch()
 	_rematch_btn.pressed.connect(func():
 		if match_ref.has_method("rematch"):
 			match_ref.rematch())
@@ -919,118 +1091,31 @@ func build(p_match: Node) -> void:
 	set_score(0, 0)
 
 func _build_score() -> void:
-	# PUBG TDM style: blue score | FIRST TO n | red score under the compass
-	var row := HBoxContainer.new()
-	row.anchor_left = 0.5
-	row.anchor_right = 0.5
-	row.offset_left = -170
-	row.offset_right = 170
-	row.offset_top = 46
-	row.offset_bottom = 88
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 0)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(row)
-	_score_a = _score_cell(row, Color(0.22, 0.44, 0.76, 0.62))
-	var mid := PanelContainer.new()
-	mid.add_theme_stylebox_override("panel", UiKit.style(Color(0.10, 0.13, 0.16, 0.42), 0, Color(1, 1, 1, 0.16), 1))
-	mid.custom_minimum_size = Vector2(118, 42)
-	row.add_child(mid)
-	var mid_l := Label.new()
-	mid_l.text = "FIRST TO " + str(match_ref.target_score)
-	mid_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mid_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	mid_l.add_theme_font_size_override("font_size", 15)
-	mid_l.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
-	mid.add_child(mid_l)
-	_score_b = _score_cell(row, Color(0.76, 0.28, 0.20, 0.62))
-	_score_label = mid_l
-
-func _score_cell(row: HBoxContainer, col: Color) -> Label:
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UiKit.style(col, 0, Color(1, 1, 1, 0.25), 1))
-	panel.custom_minimum_size = Vector2(72, 42)
-	row.add_child(panel)
-	var l := Label.new()
-	l.text = "0"
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 28)
-	panel.add_child(l)
-	return l
-
+	# PUBG TDM style: blue score | FIRST TO n | red score under the
+	# compass — one single-draw cluster (v2.1, was 3 panels + 3 labels)
+	_score_strip = ScoreStrip.new()
+	_score_strip.anchor_left = 0.5
+	_score_strip.anchor_right = 0.5
+	_score_strip.offset_left = -170
+	_score_strip.offset_right = 170
+	_score_strip.offset_top = 46
+	_score_strip.offset_bottom = 88
+	_score_strip.target = int(match_ref.target_score)
+	add_child(_score_strip)
 # Team list rows built from live player state (name + health bar + HP).
 # set_team_list() text from match.gd is kept as a fallback trigger only.
 func _refresh_team_list() -> void:
-	if match_ref == null:
+	if match_ref == null or _team_list_ctrl == null:
 		return
-	var mates: Array = []
+	var rows: Array = []
 	for pl in match_ref.players:
 		if pl.team == match_ref.local_team:
-			mates.append(pl)
-	if _team_panel_sb == null:
-		_team_panel_sb = UiKit.style(Color(0.10, 0.13, 0.16, 0.30), 5, Color(1, 1, 1, 0.13), 1)
-		_team_panel_sb.content_margin_left = 8
-		_team_panel_sb.content_margin_right = 8
-		_team_panel_sb.content_margin_top = 3
-		_team_panel_sb.content_margin_bottom = 3
-		_team_bar_bg_sb = StyleBoxFlat.new()
-		_team_bar_bg_sb.bg_color = Color(0, 0, 0, 0.6)
-		_team_bar_bg_sb.set_corner_radius_all(4)
-	while _team_row_data.size() < mates.size():
-		var panel := PanelContainer.new()
-		panel.add_theme_stylebox_override("panel", _team_panel_sb)
-		panel.custom_minimum_size = Vector2(252, 30)
-		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_team_rows.add_child(panel)
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 7)
-		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		panel.add_child(h)
-		var chip := Label.new()
-		chip.add_theme_font_size_override("font_size", 15)
-		chip.custom_minimum_size.x = 22
-		chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		h.add_child(chip)
-		var name_l := Label.new()
-		name_l.add_theme_font_size_override("font_size", 16)
-		name_l.custom_minimum_size.x = 104
-		name_l.clip_text = true
-		h.add_child(name_l)
-		var bar := ProgressBar.new()
-		bar.min_value = 0
-		bar.max_value = 100
-		bar.show_percentage = false
-		bar.custom_minimum_size = Vector2(74, 9)
-		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var bfill := StyleBoxFlat.new()
-		bfill.bg_color = Color(0.45, 0.95, 0.55)
-		bfill.set_corner_radius_all(4)
-		bar.add_theme_stylebox_override("background", _team_bar_bg_sb)
-		bar.add_theme_stylebox_override("fill", bfill)
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_child(bar)
-		var hp := Label.new()
-		hp.add_theme_font_size_override("font_size", 14)
-		h.add_child(hp)
-		_team_row_data.append({"panel": panel, "chip": chip, "name": name_l, "bar": bar, "hp": hp})
-	for i in range(_team_row_data.size()):
-		var row: Dictionary = _team_row_data[i]
-		(row["panel"] as Control).visible = i < mates.size()
-		if i >= mates.size():
-			continue
-		var pl = mates[i]
-		var chip_col: Color = Player.TEAM_COLORS[pl.team].lightened(0.25)
-		(row["chip"] as Label).text = str(i + 1)
-		(row["chip"] as Label).add_theme_color_override("font_color", chip_col)
-		(row["name"] as Label).text = pl.pname
-		(row["name"] as Label).modulate = Color.WHITE if pl.alive else Color(1, 1, 1, 0.45)
-		var hpv := maxf(0.0, pl.health)
-		(row["bar"] as ProgressBar).value = hpv
-		var fill := (row["bar"] as ProgressBar).get_theme_stylebox("fill") as StyleBoxFlat
-		fill.bg_color = Color(0.45, 0.95, 0.55) if hpv > 35.0 else Color(0.95, 0.35, 0.25)
-		(row["hp"] as Label).text = str(int(ceil(hpv))) if pl.alive else "✕"
-
+			rows.append({"chip_col": Player.TEAM_COLORS[pl.team].lightened(0.25),
+				"name": pl.pname, "alive": pl.alive,
+				"hp": maxf(0.0, pl.health)})
+	if rows != _team_list_ctrl.rows:
+		_team_list_ctrl.rows = rows
+		_team_list_ctrl.queue_redraw()
 func _update_fire(p: Player) -> void:
 	p.touch_fire = _fire_held or _peek_fire_held
 
@@ -1222,10 +1307,14 @@ func _process(delta: float) -> void:
 	_set_active("ads", p.ads)
 	_set_active("crouch", p.stance == "crouch")
 	_set_active("prone", p.stance == "prone")
-	if _fps_label.visible:
-		_fps_label.text = str(Engine.get_frames_per_second()) + " FPS"
+	_fps_t -= delta
+	if _fps_label.visible and _fps_t <= 0.0:
+		_fps_t = 0.25  # v2.1: text relayout 4x/s, not every frame
+		var fps_txt := str(Engine.get_frames_per_second()) + " FPS"
 		if Net.is_online and Net.ping_ms >= 0:
-			_fps_label.text += " · " + str(Net.ping_ms) + " ms"
+			fps_txt += " · " + str(Net.ping_ms) + " ms"
+		if _fps_label.text != fps_txt:
+			_fps_label.text = fps_txt
 	if _fuse_arc:
 		var cooking: bool = p.is_cooking()
 		_fuse_arc.visible = cooking
@@ -1240,8 +1329,10 @@ func _process(delta: float) -> void:
 		mm.queue_redraw()
 	_update_scoreboard(delta)
 	_update_shield_pill(p)
-	if _hitmarker.modulate.a > 0.0:
+	if _hitmarker.visible and _hitmarker.modulate.a > 0.0:
 		_hitmarker.modulate.a = maxf(0.0, _hitmarker.modulate.a - delta * 3.0)
+		if _hitmarker.modulate.a <= 0.0:
+			_hitmarker.visible = false
 
 # Pill label = selected mode; colour = effective throw right now
 # (AUTO follows aim), matching the arc dots in match.gd.
@@ -1250,6 +1341,10 @@ func _refresh_throw_toggle(p: Player) -> void:
 		return
 	var mode := p.throw_mode()
 	var under := p.throw_underhand()
+	var key := mode + ("|u" if under else "|o")
+	if key == _throw_last:
+		return  # v2.1: was restyling the pill every frame
+	_throw_last = key
 	var col := Color(0.35, 0.9, 1.0) if under else Color(1.0, 0.85, 0.3)
 	_throw_toggle.text = mode.to_upper()
 	_throw_toggle.add_theme_color_override("font_color", col)
@@ -1263,8 +1358,11 @@ func _set_active(id: String, on: bool) -> void:
 	var b := _elements[id] as Button
 	if bool(b.get_meta("hud_active", false)) != on:
 		b.set_meta("hud_active", on)
-		for child in b.get_children():
-			(child as Control).queue_redraw()
+		if _baked_tex.has(b):
+			_refresh_baked_tint(b)
+		else:
+			for child in b.get_children():
+				(child as Control).queue_redraw()
 
 # Enemy gunfire -> compass bearing markers (polls each enemy's last-shot
 # timestamp; no match.gd/player.gd changes needed). Range-gated like PUBG.
@@ -1282,13 +1380,11 @@ func _poll_gunfire(p: Player) -> void:
 				_compass.add_gunfire(rad_to_deg(atan2(d.x, -d.z)))
 
 func set_health(h: float) -> void:
-	if not _built:
+	if not _built or _health_cluster == null:
 		return
-	_health_bar.value = h
-	_health_label.text = str(int(ceil(h)))
-	var fill := _health_bar.get_theme_stylebox("fill") as StyleBoxFlat
-	fill.bg_color = Color(0.92, 0.92, 0.92) if h > 35 else Color(0.95, 0.30, 0.22)
-
+	if _health_cluster.hp != h:
+		_health_cluster.hp = h
+		_health_cluster.queue_redraw()
 func set_weapon() -> void:
 	if not _built:
 		return
@@ -1301,19 +1397,25 @@ func set_weapon() -> void:
 	for wid in _weapon_buttons:
 		var wb := _weapon_buttons[wid] as Button
 		var sel: bool = wid == p.weapon_id
+		if _slot_tex.has(wid) and _baked_tex.has(wb):
+			# v2.1 baked slot art: swap texture, no stylebox mutation
+			(_baked_tex[wb] as TextureRect).texture = \
+				_slot_tex[wid][1] if sel else _slot_tex[wid][0]
+			wb.modulate = Color.WHITE if sel else Color(1, 1, 1, 0.85)
+			continue
 		wb.modulate = Color(1.25, 1.12, 0.85) if sel else Color(1, 1, 1, 0.85)
 		var sb := wb.get_theme_stylebox("normal") as StyleBoxFlat
 		if sb:
 			sb.border_color = UiKit.ACCENT if sel else Color(1, 1, 1, 0.40)
 			sb.set_border_width_all(2 if sel else 1)
 			sb.bg_color = Color(0.98, 0.55, 0.15, 0.30) if sel else Color(0.04, 0.06, 0.08, 0.45)
-
 func set_score(a: int, b: int) -> void:
-	if not _built:
+	if not _built or _score_strip == null:
 		return
-	_score_a.text = str(a)
-	_score_b.text = str(b)
-
+	if _score_strip.score_a != a or _score_strip.score_b != b:
+		_score_strip.score_a = a
+		_score_strip.score_b = b
+		_score_strip.queue_redraw()
 func set_team_list(_text: String) -> void:
 	if not _built:
 		return
@@ -1442,9 +1544,9 @@ func add_kill_entry(killer: String, killer_team: int, wname: String,
 	chip_row.add_theme_constant_override("separation", 4)
 	chip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chip.add_child(chip_row)
-	if _icon_tex_cache.has("gun"):
+	if _baked_cache.has("icon:gun"):
 		var tr := TextureRect.new()
-		tr.texture = _icon_tex_cache["gun"]
+		tr.texture = _baked_cache["icon:gun"]
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tr.custom_minimum_size = Vector2(32, 18)
@@ -1537,6 +1639,7 @@ func add_killfeed(text: String, color: Color) -> void:
 func show_hitmarker(kill: bool) -> void:
 	if not bool(GS.settings.get("hitmarker", true)):
 		return
+	_hitmarker.visible = true
 	_hitmarker.modulate = Color(1, 0.25, 0.15, 1) if kill else Color(1, 1, 1, 1)
 
 func show_pickup_prompt(text: String) -> void:
@@ -1904,6 +2007,30 @@ func _update_shield_pill(p: Player) -> void:
 		_shield_label.text = "🛡 SPAWN PROTECTION %.1f" % left
 		_shield_bar.value = clampf(left, 0.0, 5.0)
 
+## v2.1 LAN rematch (host): hide results, clear transient feed/banner
+## so the new countdown starts on a clean HUD. Score/health/weapon/
+## meds are re-fed by match.gd right after this.
+func reset_for_rematch() -> void:
+	if _end_dim:
+		_end_dim.visible = false
+	if _end_panel:
+		_end_panel.visible = false
+	if _banner_panel:
+		_banner_panel.visible = false
+	if _pause_panel:
+		_pause_panel.visible = false
+	if _bag_panel:
+		_bag_panel.visible = false
+	_sb_touch_open = false
+	if _scoreboard:
+		_scoreboard.visible = false
+	if _killfeed:
+		for c in _killfeed.get_children():
+			_killfeed.remove_child(c)
+			c.queue_free()
+	if _respawn_label:
+		_respawn_label.visible = false
+	_team_refresh_t = 0.0
 ## QA/dev hook: force the scoreboard open/closed.
 func set_scoreboard_open(open: bool) -> void:
 	_sb_touch_open = open
