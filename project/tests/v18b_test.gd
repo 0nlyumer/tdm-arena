@@ -187,12 +187,12 @@ func _run() -> void:
 	m.add_child(hud2)
 	hud2.build(m)
 	await _wait(0.1)
+	# v2.8: crosshair is a single-draw Crosshair control (v2.1), not
+	# ColorRects -- check its colour field directly
 	var magenta := false
-	for c in hud2.get_children():
-		if c is ColorRect and absf((c as ColorRect).anchor_left - 0.5) < 0.01:
-			var col := (c as ColorRect).color
-			if col.r > 0.9 and col.g < 0.4 and col.b > 0.8:
-				magenta = true
+	if hud2.get("_crosshair") != null:
+		var col: Color = hud2.get("_crosshair").get("col")
+		magenta = col.r > 0.9 and col.g < 0.4 and col.b > 0.8
 	check("crosshair colour setting changes HUD crosshair", magenta)
 	hud2.queue_free()
 	await _wait(0.1)

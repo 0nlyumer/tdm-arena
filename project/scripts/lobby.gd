@@ -2480,6 +2480,7 @@ const CREDITS_LINES := [
 	["SHOTGUN — CC-BY", "Harry_L — shotgun world model"],
 	["SCAR-L — CC-BY 3.0", "AdamKokrito — SCAR-L world model"],
 	["CC0 ASSETS (no attribution required)", "Poly Haven + ambientCG PBR textures & props · Quaternius\nguns / characters · Kenney props · 3DAssets.dev props"],
+	["CHARACTER HEADS — CC0 1.0", "MakeHuman Community hm08 base mesh, morph targets\nand skin texture (makehumancommunity.org)"],
 	["PROCEDURAL / ORIGINAL", "Camo, skin, map textures, all 73 sound effects, weapon\nattachments, character variants, icon & splash — generated\nfor this project (project/tools_src/)."],
 	["LICENSES", "CC-BY 4.0: creativecommons.org/licenses/by/4.0\nCC-BY 3.0: creativecommons.org/licenses/by/3.0\nFull list: CREDITS.md in the project repository."],
 ]

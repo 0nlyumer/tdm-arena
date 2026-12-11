@@ -458,6 +458,7 @@ func _run_match() -> void:
 		if pk["kind"] == "lmg":
 			m._set_pickup_available(pk, true)
 	GS.settings["auto_pickup"] = true
+	GS.settings["pickup_style"] = "auto"  # v2.8: isolate from save
 	GS.settings["pickup_range"] = 2.0
 	GS.settings["pickup_auto_equip"] = true
 	mate.global_position = lmg_pos + Vector3(1.8, 0, 0)   # in radius, farther

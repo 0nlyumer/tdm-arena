@@ -25,6 +25,7 @@ func _ready() -> void:
 
 func _run() -> void:
 	GS.match_target_score = 40
+	GS.settings["hitmarker"] = true  # v2.8: isolate from save
 	var m := Node3D.new()
 	m.name = "Match"
 	m.set_script(MatchScript)
@@ -98,7 +99,7 @@ func _run() -> void:
 
 	# --- grenade falloff bands (open ground, explosion at origin-ish)
 	# revive enemy, keep local far away
-	var blast := Vector3(-20, 0.1, -18)
+	var blast := Vector3(-6, 0.1, 6.5)
 	for spec in [[2.0, 100.0], [6.0, 40.0], [9.5, 5.0]]:
 		enemy.alive = true
 		enemy.health = 200.0

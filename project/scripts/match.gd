@@ -2194,6 +2194,18 @@ func _look_sensitivity() -> float:
         return float(GS.settings.get("sens_" + Weapons.scope_bucket(local_player.weapon_id, local_player.attach_selection(local_player.weapon_id)), 0.55))
     return float(GS.settings.get("sens_tpp", 1.25))
 
+## Aim acceleration curve (v2.8.0, PUBG-like): fine aim slow, flick
+## fast. Multiplier on the slider sensitivity by per-event drag
+## magnitude (px). Normalised to 1.0 at a normal 15px touch drag, so
+## existing slider values keep their meaning: touch (knee 25) gives
+## 0.64x at 2px, 0.88x at 10px, 1.0x at 15px, 1.48x at 80px flick
+## table; mouse events are smaller, knee 12. Direction preserved
+## (both axes scaled by the same factor).
+static func aim_curve_mult(mag_px: float, knee_px: float) -> float:
+    var raw := 0.45 + 0.75 * (1.0 - exp(-maxf(mag_px, 0.0) / knee_px))
+    var norm := 0.45 + 0.75 * (1.0 - exp(-15.0 / 25.0))  # 1.0 @ 15px touch
+    return raw / norm
+
 func _aim_assist_target() -> Player:
     # Nearest visible enemy inside a soft cone around the crosshair.
     if local_player == null or local_player.mode != "human" or not local_player.alive:
@@ -2257,8 +2269,9 @@ func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventMouseMotion and event.device >= 0 \
             and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
         var mm := event as InputEventMouseMotion
-        local_player.yaw -= mm.relative.x * 0.0035 * sens
-        local_player.pitch = clampf(local_player.pitch - mm.relative.y * 0.0035 * sens, -1.25, 1.25)
+        var mcurve := aim_curve_mult(mm.relative.length(), 12.0)
+        local_player.yaw -= mm.relative.x * 0.0035 * sens * mcurve
+        local_player.pitch = clampf(local_player.pitch - mm.relative.y * 0.0035 * sens * mcurve, -1.25, 1.25)
     elif event is InputEventScreenTouch:
         # Claim a look finger only when the touch STARTS on empty
         # right-side screen: touches starting on a HUD button are
@@ -2276,8 +2289,9 @@ func _unhandled_input(event: InputEvent) -> void:
     elif event is InputEventScreenDrag:
         var d := event as InputEventScreenDrag
         if d.index == _look_touch_id:
-            local_player.yaw -= d.relative.x * 0.0070 * sens
-            local_player.pitch = clampf(local_player.pitch - d.relative.y * 0.0070 * sens, -1.25, 1.25)
+            var tcurve := aim_curve_mult(d.relative.length(), 25.0)
+            local_player.yaw -= d.relative.x * 0.0070 * sens * tcurve
+            local_player.pitch = clampf(local_player.pitch - d.relative.y * 0.0070 * sens * tcurve, -1.25, 1.25)
     elif event is InputEventMouseButton and event.device >= 0 \
             and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

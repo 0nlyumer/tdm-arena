@@ -42,15 +42,15 @@ const DATA := {
         "reload": 2.1, "auto": true, "pellets": 1, "spread": 0.020, "ads_spread": 0.003,
         "recoil": 0.55, "range": 220.0, "model": "res://assets/models_v03/gun_m4a1_world.glb", "zoom_fov": 50.0,
         "scope": "reddot", "recoil_v": 0.0105, "recoil_h": 0.0022, "climb": 0.045,
-        "pattern": [0.2, 0.4, 0.7, 1.0, 1.2, 1.0, 0.6, 0.9, 1.3, 1.1],
-        "ads_time": 0.22, "bloom": 0.055, "falloff": [50.0, 100.0, 0.75], "sound": "shot_ar", "reload_sound": "reload",
+        "pattern": [0.1, 0.3, 0.5, 0.8, 1.0, 0.9, 0.6, 0.8, 1.0, 0.9],
+        "ads_time": 0.22, "bloom": 0.065, "falloff": [50.0, 100.0, 0.75], "sound": "shot_ar", "reload_sound": "reload",
         "view_scale": 0.427, "view_rot_y": PI / 2.0, "grip_frac": 0.341, "fore_frac": 0.585, "head_mult": 2.35, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "red_dot", "label": "Red Dot", "mesh": "attach_red_dot", "model": "res://assets/models_v07/attach_red_dot.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "grip", "type": "foregrip", "label": "Foregrip", "mesh": "attach_foregrip", "model": "res://assets/models_v07/attach_foregrip.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
     "bear": {"name": "AK-7 Bear", "kind": "AR", "damage": 48.0, "interval": 0.100, "mag": 40, "base_mag": 30,
         "reload": 2.3, "auto": true, "pellets": 1, "spread": 0.028, "ads_spread": 0.007,
         "recoil": 0.95, "range": 220.0, "model": "res://assets/models_v03/gun_ak47_world.glb", "zoom_fov": 50.0,
         "scope": "reddot", "recoil_v": 0.0175, "recoil_h": 0.0060, "climb": 0.07,
-        "pattern": [0.6, -0.8, 1.2, -1.4, 0.9, 1.6, -1.1, 1.8, -1.6, 1.2],
-        "ads_time": 0.27, "bloom": 0.070, "falloff": [45.0, 95.0, 0.72], "sound": "shot_ak", "reload_sound": "reload_heavy",
+        "pattern": [0.3, 0.7, 1.1, 1.4, 1.2, 0.6, -0.2, -0.9, -1.3, -1.0],
+        "ads_time": 0.27, "bloom": 0.080, "falloff": [45.0, 95.0, 0.72], "sound": "shot_ak", "reload_sound": "reload_heavy",
         "view_scale": 0.594, "view_rot_y": PI / 2.0, "grip_frac": 0.26, "fore_frac": 0.579, "head_mult": 2.35, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "red_dot", "label": "Red Dot", "mesh": "attach_red_dot", "model": "res://assets/models_v07/attach_red_dot.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "grip", "type": "foregrip", "label": "Foregrip", "mesh": "attach_foregrip", "model": "res://assets/models_v07/attach_foregrip.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
     "marksman": {"name": "K-98 Marksman", "kind": "Sniper", "damage": 79.0, "interval": 1.9, "mag": 5, "base_mag": 5,
         "reload": 4.0, "auto": false, "pellets": 1, "spread": 0.045, "ads_spread": 0.0,
@@ -64,21 +64,21 @@ const DATA := {
         "recoil": 1.8, "range": 60.0, "model": "res://assets/models_v03/gun_shotgun_world.glb", "zoom_fov": 55.0,
         "scope": "reddot", "recoil_v": 0.045, "recoil_h": 0.004, "climb": 0.0,
         "pattern": [0.5, -0.5],
-        "ads_time": 0.24, "bloom": 0.0, "falloff": [10.0, 25.0, 0.30], "sound": "shot_shotgun", "reload_sound": "reload_heavy",
+        "ads_time": 0.20, "bloom": 0.0, "falloff": [10.0, 25.0, 0.30], "sound": "shot_shotgun", "reload_sound": "reload_heavy",
         "view_scale": 1.292, "view_rot_y": PI / 2.0, "grip_frac": 0.332, "fore_frac": 0.648, "head_mult": 1.5, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "red_dot", "label": "Red Dot", "mesh": "attach_red_dot", "model": "res://assets/models_v07/attach_red_dot.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Tube", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
     "falcon": {"name": "SC-16 Falcon", "kind": "AR", "damage": 41.0, "interval": 0.096, "mag": 40, "base_mag": 30,
         "reload": 2.2, "auto": true, "pellets": 1, "spread": 0.022, "ads_spread": 0.004,
         "recoil": 0.70, "range": 220.0, "model": "res://assets/models_v03/gun_scarl_world.glb", "zoom_fov": 50.0,
-        "scope": "2x", "recoil_v": 0.0125, "recoil_h": 0.0032, "climb": 0.05,
-        "pattern": [-0.3, -0.6, -1.0, -1.2, -0.8, -1.1, -0.5, -0.9, -1.3, -1.0],
-        "ads_time": 0.24, "bloom": 0.055, "falloff": [50.0, 100.0, 0.75], "sound": "shot_falcon", "reload_sound": "reload",
+        "scope": "2x", "recoil_v": 0.0125, "recoil_h": 0.0026, "climb": 0.05,
+        "pattern": [-0.2, -0.4, -0.7, -0.9, -0.6, -0.8, -0.4, -0.6, -0.9, -0.7],
+        "ads_time": 0.24, "bloom": 0.065, "falloff": [50.0, 100.0, 0.75], "sound": "shot_falcon", "reload_sound": "reload",
         "view_scale": 0.544, "view_rot_y": PI / 2.0, "grip_frac": 0.333, "fore_frac": 0.65, "head_mult": 2.35, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "scope_2x", "label": "2x Scope", "mesh": "attach_scope_2x", "model": "res://assets/models_v07/attach_scope_2x.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "grip", "type": "foregrip", "label": "Foregrip", "mesh": "attach_foregrip", "model": "res://assets/models_v07/attach_foregrip.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
     "wasp": {"name": "UZ-9 Wasp", "kind": "SMG", "damage": 26.0, "interval": 0.048, "mag": 35, "base_mag": 25,
         "reload": 2.2, "auto": true, "pellets": 1, "spread": 0.028, "ads_spread": 0.012,
         "recoil": 0.45, "range": 95.0, "model": "res://assets/models_v03/gun_mp5_world.glb", "zoom_fov": 58.0,
-        "scope": "reddot", "recoil_v": 0.0062, "recoil_h": 0.0042, "climb": 0.03,
-        "pattern": [1.0, -1.2, 0.8, -0.6, 1.4, -1.0, 0.5, -1.4, 1.1, -0.8],
-        "ads_time": 0.16, "bloom": 0.035, "falloff": [25.0, 50.0, 0.50], "sound": "shot_smg", "reload_sound": "reload_smg",
+        "scope": "reddot", "recoil_v": 0.0062, "recoil_h": 0.0028, "climb": 0.03,
+        "pattern": [0.4, 0.8, 0.5, -0.2, -0.7, -0.9, -0.5, 0.1, 0.6, 0.8],
+        "ads_time": 0.16, "bloom": 0.045, "falloff": [25.0, 50.0, 0.50], "sound": "shot_smg", "reload_sound": "reload_smg",
         "view_scale": 0.574, "view_rot_y": PI / 2.0, "grip_frac": 0.33, "fore_frac": 0.675, "head_mult": 1.8, "limb_mult": 0.95, "reserve": -1, "attachments": [{"slot": "optic", "type": "red_dot", "label": "Red Dot", "mesh": "attach_red_dot", "model": "res://assets/models_v07/attach_red_dot.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "grip", "type": "foregrip", "label": "Foregrip", "mesh": "attach_foregrip", "model": "res://assets/models_v07/attach_foregrip.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
     "longshot": {"name": "AW-300 Longshot", "kind": "Sniper", "damage": 105.0, "interval": 1.85, "mag": 5, "base_mag": 5, "tdm_oneshot": true,
         "reload": 4.6, "auto": false, "pellets": 1, "spread": 0.05, "ads_spread": 0.0,
@@ -92,7 +92,7 @@ const DATA := {
         "recoil": 0.8, "range": 240.0, "model": "res://assets/models_v03/gun_lmg.glb", "zoom_fov": 50.0,
         "scope": "2x", "recoil_v": 0.0135, "recoil_h": 0.0048, "climb": 0.035,
         "pattern": [0.4, 0.9, 1.3, 0.9, 0.2, -0.5, -1.1, -1.3, -0.8, -0.2],
-        "ads_time": 0.34, "bloom": 0.050, "falloff": [50.0, 100.0, 0.75], "sound": "shot_lmg", "reload_sound": "reload_heavy",
+        "ads_time": 0.34, "bloom": 0.055, "falloff": [50.0, 100.0, 0.75], "sound": "shot_lmg", "reload_sound": "reload_heavy",
         "view_scale": 0.868, "view_rot_y": PI / 2.0, "grip_frac": 0.326, "fore_frac": 0.696, "head_mult": 2.3, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "scope_2x", "label": "2x Scope", "mesh": "attach_scope_2x", "model": "res://assets/models_v07/attach_scope_2x.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Belt Box", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "grip", "type": "foregrip", "label": "Foregrip", "mesh": "attach_foregrip", "model": "res://assets/models_v07/attach_foregrip.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
 }
 
@@ -277,6 +277,28 @@ static func recoil_kick(id: String, shot_index: int) -> Vector2:
     var ramp := 1.0 + float(d["climb"]) * minf(float(shot_index), 14.0)
     return Vector2(h, float(d["recoil_v"]) * ramp)
 
+## Measured burst pattern (v2.8.0 weapon-feel finish): cumulative view
+## kick over `shots` rounds with no pull-down, degrees. pitch = total
+## climb that stays in the view, yaw_net/yaw_min/yaw_max = horizontal
+## drift envelope. Pure function of the table above -- the v28b
+## harness prints this for every gun and asserts the class ordering
+## (SMG < AR < AK < LMG climb, learnable one-sided drift phases).
+static func burst_pattern(id: String, shots := 10, ads := true) -> Dictionary:
+    var control := RECOIL_CONTROL_ADS if ads else RECOIL_CONTROL_HIP
+    var yaw_control := RECOIL_YAW_ADS if ads else RECOIL_YAW_HIP
+    var pitch := 0.0
+    var yaw := 0.0
+    var yaw_min := 0.0
+    var yaw_max := 0.0
+    for i in range(shots):
+        var kick := recoil_kick(id, i)
+        pitch += kick.y * control
+        yaw -= kick.x * yaw_control
+        yaw_min = minf(yaw_min, yaw)
+        yaw_max = maxf(yaw_max, yaw)
+    return {"pitch_deg": rad_to_deg(pitch), "yaw_net_deg": rad_to_deg(yaw),
+        "yaw_min_deg": rad_to_deg(yaw_min), "yaw_max_deg": rad_to_deg(yaw_max)}
+
 # ---------------- weapon feel (v2.3.0, PUBG comparison) ----------------
 # Recoil control: fraction of the pattern kick that STAYS in the view
 # (player pulls down against it); the rest is transient visual kick.
@@ -312,9 +334,9 @@ static func spread_mult_for(bloom: float, h_speed: float, ads: bool,
     if airborne:
         m += 1.1
     if stance == "crouch":
-        m *= 0.8
+        m *= 0.75
     elif stance == "prone":
-        m *= 0.65
+        m *= 0.55
     if not ads:
         m *= hip_mult
     return m

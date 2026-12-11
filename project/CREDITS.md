@@ -25,3 +25,4 @@
   (assets/icon/splash.png): original procedural drawing for this project
   (helmet/target motif, tools_src/gen_icon.py) — no third-party licence.
 - In-game CREDITS screen (lobby.gd) lists the CC-BY attributions above.
+- v2.8.0 character heads: MakeHuman Community hm08 base mesh + morph targets + system skin texture, CC0 1.0 (makehumancommunity.org; sources in tools/head_proto/, builder tools/character_v24/blender_mh_heads_v28.py). Eye texture + brow/hair/beard geometry original.

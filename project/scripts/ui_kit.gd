@@ -106,6 +106,7 @@ const ICON_FOR_ELEMENT := {
 	"peek_r": "peek_r", "jump": "jump", "crouch": "crouch", "prone": "prone",
 	"reload": "reload", "grenade": "grenade", "sprint": "sprint",
 	"backpack": "backpack", "gear": "gear", "joystick": "joystick",
+	"emote": "emote",
 }
 
 static func make_icon(icon_id: String) -> Control:
@@ -273,6 +274,14 @@ class HudIcon:
 					_line(cos(a) * 0.42, sin(a) * 0.42, cos(a) * 0.84, sin(a) * 0.84, 2.1)
 				_circ(0, 0, 0.56)
 				_circ(0, 0, 0.24, true, 1.0, _dark)
+			"emote":
+				# round smiley, same glyph as the in-match emote button
+				# (hud.gd EmoteIcon) so the HUD-editor proxy matches it
+				_circ(0, 0, 0.78, false, 1.0)
+				_circ(-0.30, -0.22, 0.10)
+				_circ(0.30, -0.22, 0.10)
+				draw_arc(_pt(0, 0.05), 0.42 * _u, deg_to_rad(25.0),
+					deg_to_rad(155.0), 32, _col, maxf(2.0, _u * 0.13), true)
 			"joystick":
 				_circ(0, 0, 0.88, false, 0.55)
 				_circ(0, 0, 0.42, false, 0.7)

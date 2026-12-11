@@ -1,6 +1,6 @@
 {
-  "versionCode": 27,
-  "versionName": "2.7.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v2.7.0/TDM-Arena.apk",
-  "notes": "v2.7.0: LAN emote sync, emote button in HUD editor, minimap exact icons, warehouse measured 17.3x17.3 square. Head-mesh research: MakeHuman CC0 prototype clearly better, adopting next round."
+  "versionCode": 28,
+  "versionName": "2.8.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v2.8.0/TDM-Arena.apk",
+  "notes": "v2.8.0: realistic MakeHuman CC0 heads on all 4 characters (per-character morphs, eyeballs, brow geometry), full QA sweep green, weapon recoil/ADS/spread measured tuning, aim sensitivity curve."
 }

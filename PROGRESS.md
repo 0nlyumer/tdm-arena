@@ -409,3 +409,9 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - **LAN emote sync:** host-validated relay, both directions start+cancel proven WebSocket pair. Emote button in HUD editor (size/opacity/placement). Minimap exact icons (train 15.7,-4.3, rotation sign fixed, all elements). **Warehouse 17.3x17.3 measured square** (was 16x14), route 57/57, collision 33/33. SFX indoor zone updated by coordinator.
 - **Head-mesh research** (`HEAD-MESH-RESEARCH.md`): MakeHuman/MPFB2 core **CC0** chosen; hm08 head prototyped on Char1 — clearly better anatomy, clips 50, decimate 0.5 indistinguishable. Proof `v27-head-composite.png`. Adopt for all 4 next round (~half face gap closes; hair/skin detail remains). FLAME Open CC-BY runner-up; RPM/MetaHuman/MB-Lab rejected license.
 - Verify: import clean, touch 48/48, QA UI 32/32, match 33/33, sim FINAL 3-0. APK 79,732,468 bytes code 27, sha256 `7fe8a47c…`.
+
+### v2.8.0 (11 Dec 2026 ~14:55 PKT) — MakeHuman heads all 4 + QA sweep + weapon feel
+- **hm08 CC0 heads adopted all 4 characters:** per-char morph recipes (handsome jaw / heavy beard / female / youthful), eyeballs in sockets, brow geometry, blinking lids at new socket, helmet/cap/mask refit, shared 512 skin JPEGs, credits line. Anatomy gap largely closed; hair clump shells now weakest, identity not photoreal. Proof `v28-charN-composite.png`, `v28-all4.png`. +873KB uncompressed.
+- **Full QA sweep green:** UI 32/32, match 33/33, collision 33/33, route 57/57, touch 48/48, account 24/24, v17b 20/20, v18b 24/24, v19 27/27, v28b 46/46, LAN rematch/reconnect/emote pairs. Test-rot fixes documented.
+- **Weapon feel measured:** recoil patterns per class (Bear S-drift learnable), bloom up, ADS ordering SMG<SG<AR<LMG<sniper, stance spread crouch x0.75 prone x0.55. **Sensitivity curve:** fine aim 0.61x, flick 1.52x, 15px drag = 1.0 normalization.
+- Verify: import clean, sim FINAL 0-3. APK 80,626,023 bytes code 28, sha256 `ac7de9c7…`.

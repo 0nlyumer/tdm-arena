@@ -65,6 +65,14 @@ extends RefCounted
 # LAN sync carries it in the look items. Soldier gear (helmet/vest/belt/
 # backpack) is NOT attached for characters.
 #
+# v2.8.0 MakeHuman hm08 heads (CC0 core mesh/targets/skin, see
+# HEAD-MESH-RESEARCH.md + tools/character_v24/blender_mh_heads_v28.py):
+# CharNMhHead/MhEyeL/R baked geometry replaces the painted face panel;
+# runtime eyes are skipped for characters (only repositioned blinking
+# lids + char3 lash stay), CharNMhSkin/MhEye materials below own the
+# shared 512 JPEG skin/eye textures so hit-flash + LOD merge/strip treat
+# them deliberately. Legacy soldier (character 0) keeps runtime eyes.
+#
 # Look resolution: explicit `look` (lobby preview) > local human in match
 # (equipped inventory via GS autoload — player.gd needs no change) >
 # bots/remotes get deterministic per-name variety.
@@ -101,8 +109,8 @@ static func prewarm_resources() -> void:
     _tex("res://assets/textures/cloth_folds_normal.png")
     _tex("res://assets/textures/skin_normal.png")
     _tex("res://assets/textures/hair_strands.jpg")
-    for t in ["char_face1", "char_face2", "char_face3", "char_face4"]:
-        _tex("res://assets/textures/" + t + ".png")  # v2.6 painted faces
+    for t in ["mh_skin", "mh_skin_female", "mh_eye"]:
+        _tex("res://assets/textures/" + t + ".jpg")  # v2.8 hm08 heads
     for t in ["char_denim", "char_check", "char_quilt", "char_hoodie",
             "char_cargo_olive", "char_navy", "char_khaki", "char_tee_white",
             "char_tee_black", "char_leather_brown", "char_sneaker_white",
@@ -589,7 +597,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char_HairDark": _mat(Color(0.34, 0.27, 0.22), 0.90, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
         "Char_HairBlack": _mat(Color(0.20, 0.17, 0.15), 0.92, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
         "Char_HairBrown": _mat(Color(0.55, 0.42, 0.32), 0.88, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
-        "Char_HairBrownLight": _mat(Color(0.72, 0.55, 0.41), 0.88, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char_HairBrownLight": _mat(Color(0.58, 0.44, 0.33), 0.88, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
         "Char_Beard": _mat(Color(0.26, 0.21, 0.17), 0.94, _tex("res://assets/textures/hair_strands.jpg"), 3.0),
         # v2.6 painted faces (sheet skin/brows/eyes/nose/lips/stubble/
         # beard-edge/makeup per character, mapped on the face-panel UV)
@@ -603,6 +611,17 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char2Skin": _mat(Color(0.91, 1.03, 1.17), 0.58, skin_tex, 1.6, 0.0, skin_n, 0.5),
         "Char3Skin": _mat(Color(1.04, 1.18, 1.34), 0.54, skin_tex, 1.6, 0.0, skin_n, 0.45),
         "Char4Skin": _mat(Color(1.02, 1.16, 1.32), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.5),
+        # v2.8 hm08 heads: shared 512 JPEG skin (male 1/2/4, female
+        # makeup grade 3), per-character tint = sheet tone; uv scale 1
+        # (hm08 atlas UVs are authored, not tiled)
+        "Char1MhSkin": _mat(Color(0.97, 0.89, 0.81), 0.52, _tex("res://assets/textures/mh_skin.jpg"), 1.0, 0.0, skin_n, 0.30),
+        "Char2MhSkin": _mat(Color(0.91, 0.83, 0.75), 0.54, _tex("res://assets/textures/mh_skin.jpg"), 1.0, 0.0, skin_n, 0.30),
+        "Char3MhSkin": _mat(Color(1.00, 0.93, 0.87), 0.48, _tex("res://assets/textures/mh_skin_female.jpg"), 1.0, 0.0, skin_n, 0.25),
+        "Char4MhSkin": _mat(Color(0.99, 0.91, 0.83), 0.52, _tex("res://assets/textures/mh_skin.jpg"), 1.0, 0.0, skin_n, 0.30),
+        "Char1MhEye": _mat(Color(0.95, 0.90, 0.85), 0.18, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
+        "Char2MhEye": _mat(Color(0.80, 0.72, 0.65), 0.18, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
+        "Char3MhEye": _mat(Color(1.0, 0.95, 0.90), 0.16, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
+        "Char4MhEye": _mat(Color(1.05, 0.98, 0.90), 0.18, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
     }
     for hn in ["Char_HairDark", "Char_HairBlack", "Char_HairBrown",
             "Char_HairBrownLight", "Char_Beard"]:
@@ -799,45 +818,45 @@ static func _attach_cosmetics(skel: Skeleton3D, head: Node3D,
             hc = Color(0.42, 0.46, 0.40)
         var hm := _mat(hc, 0.55, null, 2.0, 0.25, cloth_n, 0.3)
         if helm_style in ["dome", "visor"]:
-            _part(head, _sphere(20, 14), Vector3(0, 0.185, 0.005), hm,
-                Vector3(0.262, 0.205, 0.272))
+            _part(head, _sphere(20, 14), Vector3(0, 0.197, 0.005), hm,
+                Vector3(0.274, 0.208, 0.284))
             var brim := CylinderMesh.new()
             brim.top_radius = 0.148
             brim.bottom_radius = 0.152
             brim.height = 0.022
             brim.radial_segments = 24
-            _part(head, brim, Vector3(0, 0.138, 0.008), hm,
+            _part(head, brim, Vector3(0, 0.150, 0.008), hm,
                 Vector3(1.0, 1.0, 1.06))
             _part(head, _box(Vector3(0.050, 0.040, 0.030)),
-                Vector3(0, 0.205, 0.128), _mat(Color(0.16, 0.17, 0.15), 0.7),
+                Vector3(0, 0.217, 0.128), _mat(Color(0.16, 0.17, 0.15), 0.7),
                 Vector3.ONE, Vector3(0.3, 0, 0))
         else:  # cap / boonie helmet items read as a soft cap
-            _part(head, _sphere(20, 14), Vector3(0, 0.195, 0.0), hm,
-                Vector3(0.238, 0.140, 0.248))
+            _part(head, _sphere(20, 14), Vector3(0, 0.205, 0.0), hm,
+                Vector3(0.250, 0.142, 0.260))
             var bw := 0.20 if helm_style == "boonie" else 0.155
             _part(head, _box(Vector3(bw, 0.014, 0.115)),
-                Vector3(0, 0.162, 0.155), hm, Vector3.ONE, Vector3(0.16, 0, 0))
+                Vector3(0, 0.172, 0.155), hm, Vector3.ONE, Vector3(0.16, 0, 0))
     elif String(lk.get("cap_style", "none")) != "none":
         var cc: Color = lk.get("cap_color", Color.GRAY)
         var cm := _mat(cc, 0.94, null, 2.4, 0.0, cloth_n, 0.6)
-        _part(head, _sphere(20, 14), Vector3(0, 0.198, 0.0), cm,
-            Vector3(0.240, 0.142, 0.250))
+        _part(head, _sphere(20, 14), Vector3(0, 0.208, 0.0), cm,
+            Vector3(0.252, 0.144, 0.262))
         _part(head, _box(Vector3(0.155, 0.014, 0.120)),
-            Vector3(0, 0.164, 0.158), cm, Vector3.ONE, Vector3(0.16, 0, 0))
+            Vector3(0, 0.174, 0.158), cm, Vector3.ONE, Vector3(0.16, 0, 0))
         _part(head, _box(Vector3(0.155, 0.030, 0.012)),
-            Vector3(0, 0.175, -0.118), cm)
+            Vector3(0, 0.185, -0.118), cm)
     if String(lk.get("mask_style", "none")) != "none":
         var mc: Color = lk.get("mask_color", Color.GRAY)
         var mm := _mat(mc, 0.92, null, 2.4, 0.0, cloth_n, 0.6)
         for i in range(-1, 2):
             var ang := float(i) * 0.55
             _part(head, _box(Vector3(0.075, 0.095, 0.014)),
-                Vector3(sin(ang) * 0.105, 0.028, 0.030 + cos(ang) * 0.095),
+                Vector3(sin(ang) * 0.108, 0.028, 0.038 + cos(ang) * 0.098),
                 mm, Vector3.ONE, Vector3(0.10, -ang, 0))
         _part(head, _box(Vector3(0.012, 0.030, 0.150)),
-            Vector3(0.108, 0.055, 0.010), mm)
+            Vector3(0.098, 0.055, 0.010), mm)
         _part(head, _box(Vector3(0.012, 0.030, 0.150)),
-            Vector3(-0.108, 0.055, 0.010), mm)
+            Vector3(-0.098, 0.055, 0.010), mm)
     var pack_style := String(lk.get("backpack_style", "none"))
     if pack_style != "none":
         var pc := backpack_color
@@ -916,27 +935,41 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
     var eye_h := 0.026 if character == 3 else 0.024
     var skin_shadow := _mat(lid_col, 0.62, skin_tex, 1.0, 0.0, skin_n, 0.5)
     var head := _attach(skel, "mixamorig_Head", "GearBeard")
+    # v2.8: characters have baked hm08 eyeballs in real sockets — the old
+    # runtime eye stack sat on the cheeks, so only the blinking lid (and
+    # char3 lash) is kept, repositioned to the hm08 socket (eye centre
+    # ~x+-0.037 y0.131 z0.113 in holder metres). Soldier keeps full stack.
+    var mh := character >= 1 and character <= 4
+    var eye_x := 0.037 if mh else 0.037
+    var eye_y := 0.131 if mh else 0.128
+    var eye_z := 0.113 if mh else 0.1215
     for side in [-1.0, 1.0]:
-        # eye: smaller + inset into the sculpted socket (was googly in v0.5)
-        _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.1215),
-            _mat(Color(0.90, 0.87, 0.82), 0.16), Vector3(eye_w, eye_h, 0.018))  # v1.8 eye spec
-        _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.1315),
-            _mat(iris_col, 0.12), Vector3(0.0155, 0.0155, 0.009))  # v1.8 iris reads at lobby distance
+        if not mh:
+            # eye: smaller + inset into the sculpted socket (was googly in v0.5)
+            _part(head, _sphere(), Vector3(side * eye_x, eye_y, eye_z),
+                _mat(Color(0.90, 0.87, 0.82), 0.16), Vector3(eye_w, eye_h, 0.018))  # v1.8 eye spec
+            _part(head, _sphere(), Vector3(side * eye_x, eye_y, eye_z + 0.010),
+                _mat(iris_col, 0.12), Vector3(0.0155, 0.0155, 0.009))  # v1.8 iris reads at lobby distance
+            _part(head, _sphere(), Vector3(side * eye_x, eye_y, eye_z + 0.015),
+                _mat(Color(0.02, 0.015, 0.015), 0.12), Vector3(0.008, 0.008, 0.005))
+            var hl := _mat(Color(1, 1, 1), 0.1)
+            hl.emission_enabled = true
+            hl.emission = Color(1, 1, 1)
+            hl.emission_energy_multiplier = 0.85
+            _part(head, _sphere(), Vector3(side * (eye_x - 0.004), eye_y + 0.005, eye_z + 0.0175), hl,
+                Vector3(0.004, 0.004, 0.0025))
         if character == 3:
             # lash line: thin dark crescent over the upper eye (sheet makeup)
-            _part(head, _sphere(), Vector3(side * 0.037, 0.1395, 0.1285),
+            _part(head, _sphere(), Vector3(side * eye_x, eye_y + 0.0115, eye_z + 0.014),
                 _mat(Color(0.10, 0.07, 0.06), 0.7),
                 Vector3(0.036, 0.0075, 0.014), Vector3(0.25, 0, side * -0.10))
-        _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.1365),
-            _mat(Color(0.02, 0.015, 0.015), 0.12), Vector3(0.008, 0.008, 0.005))
-        var hl := _mat(Color(1, 1, 1), 0.1)
-        hl.emission_enabled = true
-        hl.emission = Color(1, 1, 1)
-        hl.emission_energy_multiplier = 0.85
-        _part(head, _sphere(), Vector3(side * 0.033, 0.133, 0.139), hl,
-            Vector3(0.004, 0.004, 0.0025))
-        var lid := _part(head, _sphere(), Vector3(side * 0.037, 0.136, 0.119),
-            skin_shadow, Vector3(0.033, 0.008, 0.015))
+        var lid := _part(head, _sphere(),
+            Vector3(side * eye_x, eye_y + 0.0070, eye_z + 0.011),
+            skin_shadow, Vector3(0.034, 0.011, 0.016))
+        if mh:
+            _part(head, _sphere(),
+                Vector3(side * eye_x, eye_y - 0.0115, eye_z + 0.009),
+                skin_shadow, Vector3(0.032, 0.007, 0.014))
         lid.set_meta("perf_keep", true)  # blinking: stays its own mesh
         lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         lid.visibility_range_end = 11.0  # v2.1 blink unreadable past 11 m
@@ -977,11 +1010,11 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
         lens_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
         lens_mat.metallic = 0.25
         var frame_mat := _mat(Color(0.10, 0.11, 0.10), 0.88, null, 2.0, 0.0, cloth_n, 0.4)  # v2.1 one cloth bucket
-        var arc_r := 0.118  # lens arc radius around the eye line
+        var arc_r := 0.110  # lens arc radius around the eye line (v2.8 hm08 fit)
         for i in range(-2, 3):
             var ang := float(i) * 0.42  # -0.84..0.84 rad of wrap
             var lx := sin(ang) * arc_r
-            var lz := 0.038 + cos(ang) * arc_r
+            var lz := 0.032 + cos(ang) * arc_r
             var seg_w := 0.052 if i == 0 else 0.047
             _part(head, _box(Vector3(seg_w, 0.054, 0.010)),
                 Vector3(lx, 0.130, lz), lens_mat, Vector3.ONE,
@@ -999,7 +1032,7 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
         for i in range(-1, 2):
             var gang := float(i) * 0.42
             _part(head, _box(Vector3(0.046, 0.006, 0.012)),
-                Vector3(sin(gang) * arc_r, 0.152, 0.040 + cos(gang) * arc_r),
+                Vector3(sin(gang) * arc_r, 0.152, 0.034 + cos(gang) * arc_r),
                 glint, Vector3.ONE, Vector3(0.12, -gang, 0))
         for side in [-1.0, 1.0]:
             # strap from the wing corner back along the helmet side,
@@ -1506,6 +1539,10 @@ static func _strip_part_textures(parts: Array) -> void:
                 var tp := sm.albedo_texture.resource_path
                 if "camo" in tp:
                     avg = Color(0.42, 0.46, 0.36)
+                elif "mh_eye" in tp:
+                    avg = Color(0.40, 0.30, 0.22)
+                elif "mh_skin" in tp:
+                    avg = Color(0.80, 0.63, 0.51)
                 elif "char_face" in tp:
                     avg = Color(0.82, 0.66, 0.54)
                 elif "skin_paint" in tp:
@@ -2047,7 +2084,7 @@ class LifeRig:
             var lid: Node3D = spec[0]
             if is_instance_valid(lid):
                 lid.scale = Vector3(spec[2].x, lerpf(spec[2].y, 0.023, _lid_close), spec[2].z)
-                lid.position = Vector3(spec[1].x, lerpf(spec[1].y, 0.128, _lid_close), spec[1].z)
+                lid.position = Vector3(spec[1].x, lerpf(spec[1].y, spec[1].y - 0.008, _lid_close), spec[1].z)
         # ---- cloth / gear secondary motion (spring lag)
         if speed > 0.35 and alive:
             _step += delta * (3.1 + speed * 1.30)
