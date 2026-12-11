@@ -372,3 +372,9 @@ names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code
 - **HUD draws 147→85–89 (−40%):** baked button/slot art atlas, single-draw team list/score/health/crosshair clusters, alpha-0 hitmarker hidden. HUD visually identical (pixel diff ≤1.1).
 - **LAN reconnect spam fixed:** 496+492 errors → 0 (immediate-free stale players + sync visibility gating until peer acks nodes). **LAN host rematch** implemented + tested (host 7/7, client 8/8). QA UI wait bumped → 32/32, match 33/33.
 - Verify: import clean, sim FINAL 3-0, SFX 87/87. APK 75,133,300 bytes code 21, sha256 `00c5f76a…`. Remaining prim ceiling: body/AK LOD0 near — Blender decimate pass candidate.
+
+### v2.2.0 (11 Dec 2026 ~10:55 PKT) — decimate + lobby screens + real XP
+- **Blender decimate:** AK-7 Bear LOD0 79,844→27,221 tris (−66%), body heaviest 33,008→23,560 (−29%), 50 animations/118 nodes/skin weights intact, pixel diff ≤1.1. Near band (8 players LOD0) prims 480k→321k (−33%). Originals backed up `assets_src/`, repro `tools_src/decimate_lod0_v22.py`. APK 75.1→73.3MB.
+- **Profile rebuilt:** identity card (avatar/ID/Lv/XP bar/tier/currency), 4 stat tiles (K/D, matches, win rate, headshot), mini-stat grid, collections progress, WIN/LOSS history cards. **Armory:** gun cards with DPS/DMG sub-lines, selected highlight, roster-scale stat bars with attachment delta segments, chips. **Friends:** cards + bare empty state. Short-label copy sweep (no story sentences).
+- **Real XP:** was fake formula, level never awarded. `profile.xp` + add_xp/xp_needed/xp_progress; match-end hook wired by coordinator (100 base + 150 win + 10/kill + 5/assist).
+- Verify: import clean, QA UI 32/32, equip+persist restart test PASS, sim FINAL 1-3. APK 73,331,066 bytes code 22, sha256 `73e71df0…`.

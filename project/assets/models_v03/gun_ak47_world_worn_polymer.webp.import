@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dnlbf5iiialk4"
-path="res://.godot/imported/gun_ak47_world_worn_polymer.jpg-74a9ed84ca744611d15d42d8194bbad0.ctex"
+uid="uid://cpjnjlv0oy1td"
+path="res://.godot/imported/gun_ak47_world_worn_polymer.webp-733dd368b04aff55257e4978b22de4cf.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "cf1f216721804c8a1b71e16c026ebb62"
+"md5": "eec811d532f934fe631069cd22984dd5"
 }
 
 [deps]
 
-source_file="res://assets/models_v03/gun_ak47_world_worn_polymer.jpg"
-dest_files=["res://.godot/imported/gun_ak47_world_worn_polymer.jpg-74a9ed84ca744611d15d42d8194bbad0.ctex"]
+source_file="res://assets/models_v03/gun_ak47_world_worn_polymer.webp"
+dest_files=["res://.godot/imported/gun_ak47_world_worn_polymer.webp-733dd368b04aff55257e4978b22de4cf.ctex"]
 
 [params]
 

@@ -971,6 +971,10 @@ func _record_local_result(won: bool, kills: int, deaths: int,
         "accuracy": int(roundf(100.0 * float(shots_hit)
             / maxf(1.0, float(shots_fired))))})
     GS.profile["history"] = history.slice(0, 10)
+    var xp_gain := 100 + (150 if won else 0) + kills * 10 + assists * 5
+    var levels := GS.add_xp(xp_gain)
+    if levels > 0:
+        print("[MATCH] level up x", levels, " xp +", xp_gain)
     GS.save()
     var acc = get_node_or_null("/root/Account")
     if acc and acc.has_method("record_match_result"):

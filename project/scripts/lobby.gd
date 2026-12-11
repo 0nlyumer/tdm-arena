@@ -18,6 +18,7 @@ var _profile_btn: Button
 var _profile_name: Label
 var _profile_sub: Label
 var _xp_bar: ProgressBar
+var _xp_label: Label
 var _coins_label: Label
 var _gems_label: Label
 var _friends_strip: VBoxContainer
@@ -35,6 +36,7 @@ var _rank_label: Label
 var _inv_loadout: Label
 
 # profile / friends rebuild containers
+var _profile_head: VBoxContainer
 var _profile_rows: VBoxContainer
 var _history_rows: VBoxContainer
 var _friends_rows: VBoxContainer
@@ -46,6 +48,7 @@ var _crosshair_preview: Control
 var _slot_label: Label
 
 # armory
+var _armory_cards := {}
 var _armory_gun_root: Node3D
 var _armory_detail: VBoxContainer
 var _armory_selected := "viper"
@@ -83,7 +86,7 @@ const PANEL := UiKit.PANEL
 const MODES := [
 	{"id": "bots", "title": "TDM 4v4 — Depot Yard", "sub": "First to 40 · vs Bots", "target": 40},
 	{"id": "training", "title": "TRAINING — Depot Yard", "sub": "First to 10 · vs Bots · practice", "target": 10},
-	{"id": "lan", "title": "OFFLINE ROOM — LAN", "sub": "Doston ke saath · same Wi-Fi / hotspot", "target": 40},
+	{"id": "lan", "title": "OFFLINE ROOM — LAN", "sub": "Same Wi-Fi / hotspot", "target": 40},
 ]
 const TIPS := [
 	"Peek & Fire on karke corner se bina poora nikle fire karo.",
@@ -106,6 +109,15 @@ func _mk_label(parent: Node, text: String, font := 20, color := Color.WHITE) -> 
 
 func _place(c: Control, ax: float, ay: float, w: float, h: float) -> void:
 	UiKit.place(c, ax, ay, w, h)
+
+# 15500 -> "15,500" (currency / big stat numbers)
+func _fmt_num(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.right(3) + out
+		s = s.left(s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
 
 func build(p_main: Node) -> void:
 	main_ref = p_main
@@ -267,6 +279,13 @@ func _build_lobby() -> void:
 	_xp_bar.add_theme_stylebox_override("fill", UiKit.style(ACCENT, 4))
 	_xp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_profile_btn.add_child(_xp_bar)
+	_xp_label = _mk_label(_profile_btn, "", 11, Color(1, 1, 1, 0.85))
+	_xp_label.offset_left = 88
+	_xp_label.offset_top = 58
+	_xp_label.offset_right = 280
+	_xp_label.offset_bottom = 72
+	_xp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_xp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	# ---- currency + settings top-right
 	_coins_label = _currency_chip(s, 0.735, "⬢", Color(1, 0.80, 0.30))
@@ -286,13 +305,13 @@ func _build_lobby() -> void:
 		var today := Time.get_date_string_from_system()
 		if String(GS.profile.get("daily_claim", "")) == today:
 			Sfx.play_ui("ui_error", -11.0)
-			UiKit.toast(self, "Daily reward mil chuka — kal phir aana.")
+			UiKit.toast(self, "DAILY ✓ CLAIMED")
 		else:
 			GS.profile["daily_claim"] = today
 			GS.profile["coins"] = int(GS.profile["coins"]) + 500
 			GS.save()
 			Sfx.play_ui("ui_buy", -8.0)
-			UiKit.toast(self, "Daily reward: +500 coins ✓")
+			UiKit.toast(self, "DAILY ✓  +500 ⬢")
 			_refresh_lobby_header())
 
 	# ---- left column: big START, mode/map selector, camera, rooms
@@ -727,9 +746,12 @@ func _refresh_lobby_header() -> void:
 		display_name = "Player"
 	_profile_name.text = display_name
 	_profile_sub.text = "Lv." + str(GS.profile["level"]) + "   ·   ID " + String(GS.profile["id"])
-	_xp_bar.value = float((int(GS.profile["wins"]) * 37 + int(GS.profile["kills"]) * 3) % 100)
-	_coins_label.text = "⬢ " + str(GS.profile["coins"]) + "  +"
-	_gems_label.text = "◆ " + str(GS.profile["gems"]) + "  +"
+	var xp := GS.xp_progress()
+	_xp_bar.value = float(xp["frac"]) * 100.0
+	if _xp_label:
+		_xp_label.text = _fmt_num(int(xp["xp"])) + " / " + _fmt_num(int(xp["needed"])) + " XP"
+	_coins_label.text = "⬢ " + _fmt_num(int(GS.profile["coins"])) + "  +"
+	_gems_label.text = "◆ " + _fmt_num(int(GS.profile["gems"])) + "  +"
 	_name_plate.text = display_name
 	if _rank_label:
 		var kd := float(GS.profile["kills"]) / maxf(1.0, float(GS.profile["deaths"]))
@@ -742,7 +764,8 @@ func _refresh_lobby_header() -> void:
 		for c in _friends_strip.get_children():
 			c.queue_free()
 		if GS.friends.is_empty():
-			_mk_label(_friends_strip, "No friends yet —\ndost add karo!", 15, Color(1, 1, 1, 0.6))
+			var none := _mk_label(_friends_strip, "NO FRIENDS", 15, Color(1, 1, 1, 0.45))
+			none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		for fr in GS.friends.slice(0, 5):
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 8)
@@ -759,8 +782,8 @@ func _refresh_lobby_header() -> void:
 func _refresh_mode_card() -> void:
 	var mode: Dictionary = MODES[_mode_idx]
 	_mode_title.text = String(mode["title"])
-	_mode_sub.text = String(mode["sub"]) + " · tap = mode badlo"
-	_fpp_chip.text = "Camera:  TPP  ⇄  FPP   (abhi " + ("FPP" if bool(GS.settings.get("fpp", false)) else "TPP") + ")"
+	_mode_sub.text = String(mode["sub"])
+	_fpp_chip.text = "CAMERA · " + ("FPP" if bool(GS.settings.get("fpp", false)) else "TPP") + "  ⇄"
 
 func _refresh_swatches() -> void:
 	if _swatch_row == null:
@@ -793,7 +816,7 @@ func _refresh_swatches() -> void:
 				_refresh_swatches()
 			else:
 				Sfx.play_ui("ui_error", -11.0)
-				UiKit.toast(self, "Ye outfit locked hai — INVENTORY se unlock karo."))
+				UiKit.toast(self, "LOCKED · INVENTORY"))
 
 func _outfit_item(outfit_name: String) -> Dictionary:
 	for it in InventoryData.items_in("outfit"):
@@ -1024,39 +1047,97 @@ func _scroll(parent: VBoxContainer) -> VBoxContainer:
 	return vb
 
 # --------------------------------------------------------------- profile ----
+# v2.2: PUBG-style presentation — identity header (avatar/name/XP/tier),
+# 4 big stat tiles (K/D, matches, win%, headshot%), mini-stat grid,
+# collections bars, recent-match cards. Labels only, no story copy.
 func _build_profile() -> void:
-	var vb := _panel_screen("profile", "PROFILE", 980, 640)
+	var s := _new_screen("profile")
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UiKit.style(PANEL, 16, TEAL))
+	_place(panel, 0.5, 0.52, 1060, 664)
+	s.add_child(panel)
+	var back := _mk_button(s, "◀ BACK", 20)
+	_place(back, 0.08, 0.07, 150, 52)
+	back.pressed.connect(func(): show_screen("lobby"))
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	panel.add_child(vb)
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 14)
+	vb.add_child(title_row)
+	var spacer := Control.new()
+	spacer.custom_minimum_size.x = 64
+	title_row.add_child(spacer)
+	var t := _mk_label(title_row, "PROFILE", 32, TEAL)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_account_status_label = _mk_label(title_row, "", 16, Color(1, 1, 1, 0.6))
+	_account_status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var acc_b := _mk_button(title_row, "ACCOUNT", 17)
+	acc_b.custom_minimum_size = Vector2(150, 44)
+	acc_b.pressed.connect(func(): show_screen("login"))
+	_profile_head = VBoxContainer.new()
+	vb.add_child(_profile_head)
 	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 28)
+	cols.add_theme_constant_override("separation", 22)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(cols)
-	var left_scroll := ScrollContainer.new()
-	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	left_scroll.custom_minimum_size.x = 410
-	cols.add_child(left_scroll)
 	_profile_rows = VBoxContainer.new()
-	_profile_rows.add_theme_constant_override("separation", 6)
-	_profile_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_scroll.add_child(_profile_rows)
+	_profile_rows.add_theme_constant_override("separation", 10)
+	_profile_rows.custom_minimum_size.x = 540
+	cols.add_child(_profile_rows)
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 8)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(right)
-	_mk_label(right, "CAREER HISTORY (recent)", 20, TEAL)
+	_mk_label(right, "RECENT MATCHES", 19, TEAL)
 	var hist_scroll := ScrollContainer.new()
 	hist_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	hist_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(hist_scroll)
 	_history_rows = VBoxContainer.new()
-	_history_rows.add_theme_constant_override("separation", 6)
+	_history_rows.add_theme_constant_override("separation", 8)
 	_history_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hist_scroll.add_child(_history_rows)
-	_account_status_label = _mk_label(vb, "", 18, Color(1, 1, 1, 0.7))
-	_mk_button(vb, "ACCOUNT / LOGIN", 20).pressed.connect(func(): show_screen("login"))
+
+# Big stat tile: value / label / sub, centred.
+func _stat_tile(parent: Node, value: String, label: String, sub: String, col: Color) -> void:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel",
+		UiKit.style(Color(0.13, 0.18, 0.25, 0.95), 10, Color(1, 1, 1, 0.16), 1))
+	card.custom_minimum_size = Vector2(124, 92)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(card)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 0)
+	card.add_child(vb)
+	var v := _mk_label(vb, value, 32, col)
+	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var l := _mk_label(vb, label, 13, Color(1, 1, 1, 0.6))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var sb := _mk_label(vb, sub, 13, Color(1, 1, 1, 0.45))
+	sb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+# Small label:value row in a flat chip.
+func _mini_stat(parent: Node, label: String, value: String) -> void:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel",
+		UiKit.style(Color(0.10, 0.14, 0.20, 0.9), 8, Color(1, 1, 1, 0.10), 1))
+	card.custom_minimum_size = Vector2(0, 40)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(card)
+	var h := HBoxContainer.new()
+	card.add_child(h)
+	var l := _mk_label(h, label, 15, Color(1, 1, 1, 0.6))
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var v := _mk_label(h, value, 18, Color.WHITE)
+	v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 func _refresh_profile() -> void:
 	if _profile_rows == null:
 		return
+	for c in _profile_head.get_children():
+		c.queue_free()
 	for c in _profile_rows.get_children():
 		c.queue_free()
 	for c in _history_rows.get_children():
@@ -1065,12 +1146,12 @@ func _refresh_profile() -> void:
 	var kills := int(p["kills"])
 	var deaths := int(p["deaths"])
 	var matches := int(p["matches"])
+	var wins := int(p["wins"])
 	var kd := float(kills) / float(maxi(deaths, 1))
-	var win_pct := minf(100.0, 100.0 * float(int(p["wins"])) / float(maxi(matches, 1)))  # QA: clamp, inconsistent saves showed 800%
+	var win_pct := minf(100.0, 100.0 * float(wins) / float(maxi(matches, 1)))  # QA: clamp, inconsistent saves showed 800%
 	var hs_pct := minf(100.0, 100.0 * float(int(p["headshots"])) / float(maxi(kills, 1)))
 	var history: Array = p.get("history", [])
-	# Career depth: totals from profile, falling back to history entries
-	# (match.gd hook for assists/damage/shots accumulation is next round).
+	# Career depth: totals from profile, falling back to history entries.
 	var assists := int(p.get("assists", 0))
 	var damage_total := int(p.get("damage_total", 0))
 	var shots_fired := int(p.get("shots_fired", 0))
@@ -1097,47 +1178,120 @@ func _refresh_profile() -> void:
 	var accuracy := minf(100.0, 100.0 * float(shots_hit) / float(maxi(shots_fired, 1)))
 	var avg_damage := float(damage_total) / float(maxi(matches, 1))
 	var tier := "Bronze"
-	if int(p["wins"]) >= 25:
+	var tier_col := Color(0.80, 0.55, 0.35)
+	if wins >= 25:
 		tier = "Diamond"
-	elif int(p["wins"]) >= 10:
+		tier_col = Color(0.55, 0.85, 1.0)
+	elif wins >= 10:
 		tier = "Platinum"
-	elif int(p["wins"]) >= 4:
+		tier_col = Color(0.75, 0.90, 0.92)
+	elif wins >= 4:
 		tier = "Gold"
-	elif int(p["wins"]) >= 1:
+		tier_col = Color(1.0, 0.80, 0.30)
+	elif wins >= 1:
 		tier = "Silver"
-	var rows := [
-		["Name", String(p["name"])], ["ID", String(p["id"])], ["Level", str(p["level"])],
-		["Tier", tier], ["Matches", str(matches)], ["Wins", str(p["wins"])],
-		["Win %", "%.0f%%" % win_pct], ["Win streak", str(streak)],
-		["Kills", str(kills)], ["Deaths", str(deaths)], ["Assists", str(assists)],
-		["K/D", "%.2f" % kd], ["Headshots", str(p["headshots"])],
-		["Headshot %", "%.0f%%" % hs_pct],
-		["Accuracy", ("%.0f%%" % accuracy) if shots_fired > 0 else "—"],
-		["Avg damage", ("%.0f" % avg_damage) if damage_total > 0 else "—"],
-		["Best match kills", str(best_kills) if best_kills > 0 else "—"],
-		["Coins / Gems", str(p["coins"]) + " / " + str(p["gems"])],
-	]
-	for r in rows:
-		var h := HBoxContainer.new()
-		_profile_rows.add_child(h)
-		var a := _mk_label(h, r[0], 19, Color(1, 1, 1, 0.65))
-		a.custom_minimum_size.x = 190
-		_mk_label(h, r[1], 19, Color.WHITE)
-	# Collections: owned/total per category + rarity counts
-	_mk_label(_profile_rows, "COLLECTIONS", 19, TEAL)
+		tier_col = Color(0.80, 0.83, 0.88)
+	var display_name := String(p["name"]).strip_edges()
+	if display_name == "":
+		display_name = "Player"
+	# ---- identity header card
+	var head := PanelContainer.new()
+	head.add_theme_stylebox_override("panel",
+		UiKit.style(Color(0.10, 0.16, 0.22, 0.95), 12, Color(1, 1, 1, 0.18), 1))
+	_profile_head.add_child(head)
+	var hh := HBoxContainer.new()
+	hh.add_theme_constant_override("separation", 16)
+	head.add_child(hh)
+	var avatar := PanelContainer.new()
+	avatar.add_theme_stylebox_override("panel", UiKit.style(Color(0.10, 0.35, 0.38, 0.95), 10, TEAL, 2))
+	avatar.custom_minimum_size = Vector2(76, 76)
+	hh.add_child(avatar)
+	var avatar_ic := UiKit.make_icon("person")
+	avatar_ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	avatar.add_child(avatar_ic)
+	var id_box := VBoxContainer.new()
+	id_box.add_theme_constant_override("separation", 2)
+	id_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hh.add_child(id_box)
+	_mk_label(id_box, display_name, 30, Color.WHITE)
+	_mk_label(id_box, "ID " + String(p["id"]) + "   ·   Lv." + str(p["level"]), 16, Color(1, 1, 1, 0.65))
+	var xp := GS.xp_progress()
+	var xp_row := HBoxContainer.new()
+	xp_row.add_theme_constant_override("separation", 10)
+	id_box.add_child(xp_row)
+	var xp_bar := ProgressBar.new()
+	xp_bar.min_value = 0
+	xp_bar.max_value = 100
+	xp_bar.value = float(xp["frac"]) * 100.0
+	xp_bar.show_percentage = false
+	xp_bar.custom_minimum_size = Vector2(300, 14)
+	xp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	xp_bar.add_theme_stylebox_override("background", UiKit.style(Color(0, 0, 0, 0.6), 5))
+	xp_bar.add_theme_stylebox_override("fill", UiKit.style(ACCENT, 5))
+	xp_row.add_child(xp_bar)
+	_mk_label(xp_row, _fmt_num(int(xp["xp"])) + " / " + _fmt_num(int(xp["needed"])) + " XP", 15, Color(1, 1, 1, 0.75))
+	var tier_box := VBoxContainer.new()
+	tier_box.add_theme_constant_override("separation", 0)
+	hh.add_child(tier_box)
+	var tier_l := _mk_label(tier_box, tier.to_upper(), 28, tier_col)
+	tier_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var tier_sub := _mk_label(tier_box, "TIER", 13, Color(1, 1, 1, 0.55))
+	tier_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var cur_l := _mk_label(tier_box, "⬢ " + _fmt_num(int(p["coins"])) + "    ◆ " + _fmt_num(int(p["gems"])), 16, Color(1, 0.85, 0.45))
+	cur_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	# ---- big stat tiles
+	var tiles := HBoxContainer.new()
+	tiles.add_theme_constant_override("separation", 10)
+	_profile_rows.add_child(tiles)
+	_stat_tile(tiles, "%.2f" % kd, "K/D", str(kills) + " K · " + str(deaths) + " D", ACCENT)
+	_stat_tile(tiles, str(matches), "MATCHES", str(wins) + " wins", Color.WHITE)
+	_stat_tile(tiles, "%.0f%%" % win_pct, "WIN RATE", "streak " + str(streak), Color(0.45, 0.95, 0.55))
+	_stat_tile(tiles, "%.0f%%" % hs_pct, "HEADSHOT", str(p["headshots"]) + " kills", Color(1, 0.85, 0.45))
+	# ---- mini stats grid
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 8)
+	_profile_rows.add_child(grid)
+	_mini_stat(grid, "KILLS", _fmt_num(kills))
+	_mini_stat(grid, "DEATHS", _fmt_num(deaths))
+	_mini_stat(grid, "ASSISTS", _fmt_num(assists))
+	_mini_stat(grid, "ACCURACY", ("%.0f%%" % accuracy) if shots_fired > 0 else "—")
+	_mini_stat(grid, "AVG DAMAGE", _fmt_num(int(round(avg_damage))) if damage_total > 0 else "—")
+	_mini_stat(grid, "BEST KILLS", str(best_kills) if best_kills > 0 else "—")
+	# ---- collections bars
+	_mk_label(_profile_rows, "COLLECTIONS", 17, TEAL)
 	var owned: Array = GS.inventory_owned()
 	var rarity_counts := {}
+	var col_grid := GridContainer.new()
+	col_grid.columns = 2
+	col_grid.add_theme_constant_override("h_separation", 18)
+	col_grid.add_theme_constant_override("v_separation", 6)
+	_profile_rows.add_child(col_grid)
 	for cat in InventoryData.CATEGORIES:
 		var items := InventoryData.items_in(String(cat["id"]))
 		var have := 0
 		for it in items:
 			if owned.has(String(it["id"])):
 				have += 1
-		var h := HBoxContainer.new()
-		_profile_rows.add_child(h)
-		var a := _mk_label(h, String(cat["label"]).capitalize(), 17, Color(1, 1, 1, 0.65))
-		a.custom_minimum_size.x = 190
-		_mk_label(h, "%d / %d" % [have, items.size()], 17,
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col_grid.add_child(row)
+		var a := _mk_label(row, String(cat["label"]), 14, Color(1, 1, 1, 0.65))
+		a.custom_minimum_size.x = 104
+		var bar := ProgressBar.new()
+		bar.min_value = 0
+		bar.max_value = maxi(items.size(), 1)
+		bar.value = have
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(88, 12)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.add_theme_stylebox_override("background", UiKit.style(Color(0, 0, 0, 0.55), 5))
+		bar.add_theme_stylebox_override("fill", UiKit.style(TEAL, 5))
+		row.add_child(bar)
+		_mk_label(row, "%d/%d" % [have, items.size()], 14,
 			TEAL if have == items.size() else Color.WHITE)
 	for id in owned:
 		var it := InventoryData.get_item(String(id))
@@ -1148,27 +1302,53 @@ func _refresh_profile() -> void:
 	for r in ["legend", "shahi", "khas", "aam"]:
 		if int(rarity_counts.get(r, 0)) > 0:
 			rarity_line += InventoryData.rarity_label(r) + " ×" + str(rarity_counts[r]) + "   "
-	_mk_label(_profile_rows, rarity_line.strip_edges(), 16, Color(1, 0.85, 0.45))
+	_mk_label(_profile_rows, rarity_line.strip_edges(), 15, Color(1, 0.85, 0.45))
+	# ---- recent match cards
 	if history.is_empty():
-		_mk_label(_history_rows, "Abhi koi match nahi khela.
-START dabao, pehla match khelo!", 18, Color(1, 1, 1, 0.6))
+		var none := _mk_label(_history_rows, "NO MATCHES", 18, Color(1, 1, 1, 0.45))
+		none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for entry in history:
 		if not (entry is Dictionary):
 			continue
 		var result := String(entry.get("result", "—"))
-		var col := Color(0.45, 0.95, 0.55) if result == "WIN" else Color(0.95, 0.45, 0.40)
-		var line := "%s   %s   K %d / D %d" % [result, String(entry.get("score", "")),
-			int(entry.get("kills", 0)), int(entry.get("deaths", 0))]
+		var win := result == "WIN"
+		var col := Color(0.45, 0.95, 0.55) if win else Color(0.95, 0.45, 0.40)
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel",
+			UiKit.style(Color(0.10, 0.14, 0.20, 0.92), 10, Color(col.r, col.g, col.b, 0.45), 1))
+		_history_rows.add_child(card)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 12)
+		card.add_child(h)
+		var chip := PanelContainer.new()
+		chip.add_theme_stylebox_override("panel",
+			UiKit.style(Color(col.r * 0.35, col.g * 0.35, col.b * 0.35, 0.95), 7, col, 1))
+		chip.custom_minimum_size = Vector2(62, 34)
+		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(chip)
+		var chip_l := _mk_label(chip, result, 16, col)
+		chip_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		chip_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var score_l := _mk_label(h, String(entry.get("score", "")), 24, Color.WHITE)
+		score_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var det := VBoxContainer.new()
+		det.add_theme_constant_override("separation", 0)
+		det.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(det)
+		var kda := "K %d · D %d" % [int(entry.get("kills", 0)), int(entry.get("deaths", 0))]
 		if int(entry.get("assists", 0)) > 0:
-			line += " / A %d" % int(entry["assists"])
+			kda += " · A %d" % int(entry["assists"])
+		_mk_label(det, kda, 16, Color(1, 1, 1, 0.9))
+		var sub := ""
 		if int(entry.get("damage", 0)) > 0:
-			line += "   DMG %d" % int(entry["damage"])
+			sub += "DMG " + _fmt_num(int(entry["damage"]))
 		if int(entry.get("accuracy", 0)) > 0:
-			line += "   ACC %d%%" % int(entry["accuracy"])
+			sub += ("   " if sub != "" else "") + "ACC %d%%" % int(entry["accuracy"])
+		_mk_label(det, sub if sub != "" else "—", 14, Color(1, 1, 1, 0.55))
 		if String(entry.get("date", "")) != "":
-			line += "   " + String(entry["date"])
-		_mk_label(_history_rows, line, 18, col)
-	_account_status_label.text = "Account: " + UiKit.account_status(get_tree())
+			var date_l := _mk_label(h, String(entry["date"]), 14, Color(1, 1, 1, 0.5))
+			date_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_account_status_label.text = UiKit.account_status(get_tree())
 
 # -------------------------------------------------------------- settings ----
 # Settings labels: "English|Roman Urdu" — language setting switches live.
@@ -1518,11 +1698,10 @@ func _build_friends() -> void:
 			Sfx.play_ui("ui_confirm", -10.0)
 			edit.text = ""
 			_refresh_friends()
-			UiKit.toast(self, "Friend add ho gaya.")
+			UiKit.toast(self, "ADDED ✓")
 		else:
 			Sfx.play_ui("ui_error", -11.0)
-			UiKit.toast(self, "Naam khali hai ya pehle se list mein hai."))
-	_mk_label(vb, "Online presence jald aa raha hai — abhi dost LAN room mein milte hain.", 15, Color(1, 1, 1, 0.55))
+			UiKit.toast(self, "NAME EMPTY / DUPLICATE"))
 
 func _refresh_friends() -> void:
 	if _friends_rows == null:
@@ -1531,28 +1710,45 @@ func _refresh_friends() -> void:
 	for c in _friends_rows.get_children():
 		c.queue_free()
 	if GS.friends.is_empty():
-		_mk_label(_friends_rows, "No friends yet.\nOffline room khelo aur dost yahan add karo.", 20, Color(1, 1, 1, 0.65))
+		# Bare empty state (standing UI rule): icon + label, nothing else.
+		var icon := _mk_label(_friends_rows, "◉", 54, Color(1, 1, 1, 0.25))
+		icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var none := _mk_label(_friends_rows, "NO FRIENDS", 20, Color(1, 1, 1, 0.45))
+		none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		return
-	_mk_label(_friends_rows, str(GS.friends.size()) + " friend(s)", 17, Color(1, 1, 1, 0.6))
+	_mk_label(_friends_rows, str(GS.friends.size()) + " FRIENDS", 15, Color(1, 1, 1, 0.55))
 	for fr in GS.friends:
 		var fname := String(fr.get("name", ""))
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel",
+			UiKit.style(Color(0.10, 0.14, 0.20, 0.92), 10, Color(1, 1, 1, 0.14), 1))
+		_friends_rows.add_child(card)
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 12)
-		_friends_rows.add_child(row)
-		var avatar := _mk_label(row, "◉", 30, TEAL)
-		avatar.custom_minimum_size.x = 44
-		var name_l := _mk_label(row, fname, 22)
-		name_l.custom_minimum_size.x = 280
-		var status := _mk_label(row, "○ Offline — LAN par milega", 17, Color(1, 1, 1, 0.55))
-		status.custom_minimum_size.x = 260
+		row.add_theme_constant_override("separation", 14)
+		card.add_child(row)
+		var avatar := PanelContainer.new()
+		avatar.add_theme_stylebox_override("panel", UiKit.style(Color(0.10, 0.35, 0.38, 0.95), 10, TEAL, 1))
+		avatar.custom_minimum_size = Vector2(52, 52)
+		row.add_child(avatar)
+		var initial := _mk_label(avatar, fname.left(1).to_upper(), 26, Color.WHITE)
+		initial.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		initial.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var name_box := VBoxContainer.new()
+		name_box.add_theme_constant_override("separation", 0)
+		name_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(name_box)
+		_mk_label(name_box, fname, 22)
+		_mk_label(name_box, "○ OFFLINE · LAN", 14, Color(1, 1, 1, 0.55))
 		var remove := _mk_button(row, "✕ REMOVE", 16, Color(0.45, 0.16, 0.14, 0.95))
+		remove.custom_minimum_size = Vector2(140, 48)
+		remove.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var n := fname
 		remove.set_meta("no_click", true)
 		remove.pressed.connect(func():
 			Sfx.play_ui("ui_back", -11.0)
 			GS.remove_friend(n)
 			_refresh_friends()
-			UiKit.toast(self, n + " friends se hata diya."))
+			UiKit.toast(self, "REMOVED · " + n))
 
 # ---------------------------------------------------------------- armory ----
 func _build_armory() -> void:
@@ -1566,9 +1762,32 @@ func _build_armory() -> void:
 	cols.add_child(list)
 	for id in Weapons.LOADOUT + ["buzzsaw"]:
 		var d := Weapons.get_data(id)
-		var b := _mk_button(list, String(d["name"]) + "  ·  " + String(d["kind"]), 19,
-			Color(0.35, 0.24, 0.08, 0.95) if id == "buzzsaw" else PANEL)
-		b.custom_minimum_size = Vector2(300, 52)
+		var b := _mk_button(list, "", 19, PANEL)
+		b.custom_minimum_size = Vector2(308, 54)
+		_armory_cards[id] = b
+		var name_l := _mk_label(b, String(d["name"]), 20, Color.WHITE)
+		name_l.offset_left = 16
+		name_l.offset_top = 4
+		name_l.offset_right = 300
+		name_l.offset_bottom = 30
+		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var dps_i := int(float(d["damage"]) * int(d["pellets"]) / float(d["interval"]))
+		var sub_l := _mk_label(b, String(d["kind"]).to_upper() + "   ·   DPS " + str(dps_i) +
+			"   ·   DMG " + str(int(d["damage"])) + (("×" + str(d["pellets"])) if int(d["pellets"]) > 1 else ""),
+			14, Color(1, 1, 1, 0.6))
+		sub_l.offset_left = 16
+		sub_l.offset_top = 29
+		sub_l.offset_right = 300
+		sub_l.offset_bottom = 52
+		sub_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if id == "buzzsaw":
+			var star := _mk_label(b, "★", 20, Color(1, 0.80, 0.30))
+			star.offset_left = 268
+			star.offset_top = 6
+			star.offset_right = 300
+			star.offset_bottom = 34
+			star.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			star.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var wid: String = id
 		b.set_meta("no_click", true)
 		b.pressed.connect(func():
@@ -1581,7 +1800,7 @@ func _build_armory() -> void:
 	# 3D gun preview
 	var container := SubViewportContainer.new()
 	container.stretch = true
-	container.custom_minimum_size = Vector2(0, 205)
+	container.custom_minimum_size = Vector2(0, 132)
 	right.add_child(container)
 	var vp := SubViewport.new()
 	vp.size = Vector2i(640, 240)
@@ -1613,12 +1832,20 @@ func _build_armory() -> void:
 	detail_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(detail_scroll)
 	_armory_detail = VBoxContainer.new()
-	_armory_detail.add_theme_constant_override("separation", 6)
+	_armory_detail.add_theme_constant_override("separation", 4)
 	_armory_detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail_scroll.add_child(_armory_detail)
 
 func _select_armory(wid: String) -> void:
 	_armory_selected = wid
+	for cid in _armory_cards:
+		var card := _armory_cards[cid] as Button
+		var sel: bool = cid == wid
+		var bg := Color(0.30, 0.20, 0.10, 0.97) if sel else (Color(0.35, 0.24, 0.08, 0.95) if cid == "buzzsaw" else PANEL)
+		card.add_theme_stylebox_override("normal",
+			UiKit.style(bg, 10, ACCENT if sel else Color(1, 1, 1, 0.18), 2 if sel else 1))
+		card.add_theme_stylebox_override("hover",
+			UiKit.style(bg.lightened(0.12), 10, ACCENT, 2))
 	if _armory_gun_root:
 		_armory_gun_root.rotation.y = 0.0  # start at side profile
 	if _armory_detail == null:
@@ -1657,8 +1884,8 @@ func _select_armory(wid: String) -> void:
 						dup.albedo_color = base.lerp(tint, 0.45)
 						mi.set_surface_override_material(surf, dup)
 	var dps := float(d["damage"]) * int(d["pellets"]) / float(d["interval"])
-	var title := _mk_label(_armory_detail, String(d["name"]) + "  ·  " + String(d["kind"]) +
-		("   ★ centre spawn" if wid == "buzzsaw" else ""), 26, Color(1, 0.85, 0.45) if wid == "buzzsaw" else Color.WHITE)
+	var title := _mk_label(_armory_detail, String(d["name"]) + "  ·  " + String(d["kind"]).to_upper() +
+		("   ★ CENTRE SPAWN" if wid == "buzzsaw" else ""), 26, Color(1, 0.85, 0.45) if wid == "buzzsaw" else Color.WHITE)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Attachment preview deltas (persisted per gun; in-match hook next round)
 	var fx := {"damage": 0.0, "range": 0.0, "control": 0.0, "mag": 0, "reload": 0.0}
@@ -1666,28 +1893,31 @@ func _select_armory(wid: String) -> void:
 		var opt := InventoryData.get_attachment_option(slot, GS.get_attachment(wid, slot))
 		for k in opt.get("effects", {}):
 			fx[k] = fx[k] + opt["effects"][k]
-	_stat_bar(_armory_detail, "Damage", float(d["damage"]) * int(d["pellets"]) / 225.0 + float(fx["damage"]),
+	# Bars share one scale per stat across the roster (PUBG-style);
+	# attachment delta = green/red segment at the fill end.
+	_stat_bar(_armory_detail, "Damage", float(d["damage"]) * int(d["pellets"]) / 120.0, float(fx["damage"]),
 		str(int(d["damage"])) + (("×" + str(d["pellets"])) if int(d["pellets"]) > 1 else ""))
-	_stat_bar(_armory_detail, "Fire rate", (1.0 / float(d["interval"])) / 21.0,
+	_stat_bar(_armory_detail, "Fire rate", (60.0 / float(d["interval"])) / 1250.0, 0.0,
 		str(int(round(60.0 / float(d["interval"])))) + " rpm")
-	_stat_bar(_armory_detail, "Range", float(d["range"]) / 450.0 + float(fx["range"]), str(int(d["range"])) + " m")
-	_stat_bar(_armory_detail, "Control", 1.0 - float(d["recoil"]) / 2.8 + float(fx["control"]), "recoil %.2f" % float(d["recoil"]))
-	_stat_bar(_armory_detail, "Magazine", float(int(d["mag"]) + int(fx["mag"])) / 100.0,
+	_stat_bar(_armory_detail, "Range", float(d["range"]) / 450.0, float(fx["range"]), str(int(d["range"])) + " m")
+	_stat_bar(_armory_detail, "Control", 1.0 - float(d["recoil"]) / 2.8, float(fx["control"]), "recoil %.2f" % float(d["recoil"]))
+	_stat_bar(_armory_detail, "Magazine", float(int(d["mag"])) / 100.0, float(int(fx["mag"])) / 100.0,
 		str(int(d["mag"]) + int(fx["mag"])) + ((" (+" + str(int(fx["mag"])) + ")") if int(fx["mag"]) != 0 else ""))
-	_mk_label(_armory_detail, "DPS ~%d · Reload %.1fs · %s" % [int(dps),
-		float(d["reload"]) + float(fx["reload"]),
-		"Full-auto" if bool(d["auto"]) else "Semi / bolt"], 17, Color(1, 1, 1, 0.7))
-	if wid == "buzzsaw":
-		_mk_label(_armory_detail, "LMG-249 Buzzsaw map ke centre mein spawn hota hai — contest karo!", 16, Color(1, 0.85, 0.45))
+	var chips := HBoxContainer.new()
+	chips.add_theme_constant_override("separation", 8)
+	_armory_detail.add_child(chips)
+	_mini_stat(chips, "DPS", "~" + str(int(dps)))
+	_mini_stat(chips, "RELOAD", "%.1fs" % (float(d["reload"]) + float(fx["reload"])))
+	_mini_stat(chips, "FIRE", "AUTO" if bool(d["auto"]) else "SEMI")
 	# --- attachments: tap slot to cycle options (saved per gun) ---
-	_mk_label(_armory_detail, "ATTACHMENTS (match mein lagte hain)", 16, TEAL)
+	_mk_label(_armory_detail, "ATTACHMENTS", 16, TEAL)
 	var att_row := HBoxContainer.new()
 	att_row.add_theme_constant_override("separation", 6)
 	_armory_detail.add_child(att_row)
 	for slot in InventoryData.ATTACHMENT_SLOTS:
 		var cur := InventoryData.get_attachment_option(slot, GS.get_attachment(wid, slot))
 		var ab := _mk_button(att_row, slot.capitalize() + "\n" + String(cur["name"]), 13)
-		ab.custom_minimum_size = Vector2(128, 52)
+		ab.custom_minimum_size = Vector2(128, 48)
 		ab.set_meta("no_click", true)
 		var sl: String = slot
 		ab.pressed.connect(func():
@@ -1716,7 +1946,7 @@ func _select_armory(wid: String) -> void:
 			label += "\n⬢ " + str(int(item["price"]))
 		var sb := _mk_button(skin_row, label, 13,
 			Color(0.10, 0.35, 0.30, 0.95) if iid == equipped_skin else PANEL)
-		sb.custom_minimum_size = Vector2(128, 52)
+		sb.custom_minimum_size = Vector2(128, 48)
 		sb.set_meta("no_click", true)
 		sb.pressed.connect(func():
 			if not GS.inventory_owned().has(iid):
@@ -1725,7 +1955,7 @@ func _select_armory(wid: String) -> void:
 					Sfx.play_ui("ui_error", -11.0)
 					UiKit.toast(self, err)
 					return
-				UiKit.toast(self, String(item["name"]) + " khareed liya!")
+				UiKit.toast(self, "BOUGHT ✓ " + String(item["name"]))
 			GS.equip_item(iid)
 			Sfx.play_ui("ui_equip", -11.0)
 			_refresh_lobby_header()
@@ -1752,23 +1982,40 @@ func _local_aabb(root: Node3D) -> AABB:
 			stack.append([c, xf])
 	return result
 
-func _stat_bar(parent: VBoxContainer, title: String, frac: float, value: String) -> void:
+func _stat_bar(parent: VBoxContainer, title: String, base_frac: float, delta_frac: float, value: String) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	parent.add_child(row)
 	var l := _mk_label(row, title, 18, Color(1, 1, 1, 0.75))
 	l.custom_minimum_size.x = 120
-	var bar := ProgressBar.new()
-	bar.min_value = 0
-	bar.max_value = 1
-	bar.value = clampf(frac, 0.02, 1.0)
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(320, 20)
-	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.add_theme_stylebox_override("background", UiKit.style(Color(0, 0, 0, 0.55), 6))
-	bar.add_theme_stylebox_override("fill", UiKit.style(TEAL, 6))
-	row.add_child(bar)
-	_mk_label(row, value, 17)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var track := Control.new()
+	track.custom_minimum_size = Vector2(330, 20)
+	track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(track)
+	var bg := Panel.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.add_theme_stylebox_override("panel", UiKit.style(Color(0, 0, 0, 0.55), 6))
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	track.add_child(bg)
+	var base := clampf(base_frac, 0.02, 1.0)
+	var fill := Panel.new()
+	fill.anchor_right = base
+	fill.anchor_bottom = 1.0
+	fill.add_theme_stylebox_override("panel", UiKit.style(TEAL, 6))
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	track.add_child(fill)
+	if absf(delta_frac) > 0.004:
+		var seg := Panel.new()
+		seg.anchor_left = clampf(base + minf(delta_frac, 0.0), 0.0, 1.0)
+		seg.anchor_right = clampf(base + maxf(delta_frac, 0.0), 0.0, 1.0)
+		seg.anchor_bottom = 1.0
+		seg.add_theme_stylebox_override("panel",
+			UiKit.style(Color(0.45, 0.95, 0.55) if delta_frac > 0.0 else Color(0.95, 0.45, 0.40, 0.9), 6))
+		seg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		track.add_child(seg)
+	var v := _mk_label(row, value, 17)
+	v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 # ------------------------------------------------------------- inventory ----
 func _build_inventory() -> void:
@@ -1800,7 +2047,6 @@ func _build_inventory() -> void:
 	preview_holder.custom_minimum_size = Vector2(320, 430)
 	left.add_child(preview_holder)
 	_inv_preview = _make_preview(preview_holder, 0.5, 0.5, 320, 430)
-	_mk_label(left, "Drag karke character ghumao", 14, Color(1, 1, 1, 0.55)).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_inv_loadout = _mk_label(left, "", 15, Color(1, 1, 1, 0.8))
 	_inv_loadout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_inv_loadout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1843,7 +2089,7 @@ func _build_inventory() -> void:
 func _refresh_inventory() -> void:
 	if _inv_grid == null:
 		return
-	_inv_coins.text = "⬢ " + str(GS.profile["coins"]) + " coins"
+	_inv_coins.text = "⬢ " + _fmt_num(int(GS.profile["coins"]))
 	for cid in _inv_tabs:
 		(_inv_tabs[cid] as Button).modulate = Color(1.3, 1.15, 0.8) if cid == _inv_category else Color.WHITE
 	for c in _inv_grid.get_children():
@@ -1952,7 +2198,7 @@ func _refresh_inv_detail() -> void:
 		InventoryData.rarity_label(String(item["rarity"])),
 		InventoryData.rarity_stars(String(item["rarity"]))], 22,
 		InventoryData.rarity_color(String(item["rarity"])))
-	_mk_label(info_box, String(item.get("desc", "")), 15, Color(1, 1, 1, 0.6))
+	_mk_label(info_box, "EQUIPPED ✓" if equipped else ("OWNED" if owned else "⬢ " + _fmt_num(int(item["price"]))), 15, Color(1, 1, 1, 0.6))
 	if equipped:
 		var unequip_b := _mk_button(row, "UNEQUIP", 19, Color(0.45, 0.16, 0.14, 0.95))
 		unequip_b.set_meta("no_click", true)
@@ -1963,7 +2209,7 @@ func _refresh_inv_detail() -> void:
 			if _preview:
 				_preview.apply_equipment()
 			_refresh_inventory()
-			UiKit.toast(self, String(item["name"]) + " unequip ho gaya."))
+			UiKit.toast(self, "UNEQUIPPED · " + String(item["name"])))
 	elif owned:
 		var equip_b := _mk_button(row, "EQUIP", 20, ACCENT)
 		equip_b.set_meta("no_click", true)
@@ -1977,7 +2223,7 @@ func _refresh_inv_detail() -> void:
 			_refresh_lobby_header()
 			if _inv_category == "emote":
 				_inv_preview.play_emote(String(item.get("style", "wave")))
-			UiKit.toast(self, String(item["name"]) + " equip ho gaya ✓"))
+			UiKit.toast(self, "EQUIPPED ✓ " + String(item["name"])))
 	else:
 		var buy := _mk_button(row, "BUY  ⬢ " + str(item["price"]), 20, ACCENT)
 		buy.set_meta("no_click", true)
@@ -1992,7 +2238,7 @@ func _refresh_inv_detail() -> void:
 					_preview.apply_equipment()
 				_refresh_inventory()
 				_refresh_lobby_header()
-				UiKit.toast(self, String(item["name"]) + " khareed liya aur equip kar diya ✓")
+				UiKit.toast(self, "BOUGHT + EQUIPPED ✓ " + String(item["name"]))
 			else:
 				Sfx.play_ui("ui_error", -10.0)
 				UiKit.toast(self, err))

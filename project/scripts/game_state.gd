@@ -76,6 +76,7 @@ var profile := {
 	"name": "Omer",
 	"id": "DY-1001",
 	"level": 12,
+	"xp": 0,  # v2.2: real XP toward next level (was a fake lobby formula)
 	"matches": 0,
 	"wins": 0,
 	"kills": 0,
@@ -207,7 +208,7 @@ func _coerce_types() -> void:
 	for slot in ["1", "2", "3"]:
 		if not (settings["hud_layouts"].get(slot) is Dictionary):
 			settings["hud_layouts"][slot] = {}
-	for k in ["level", "matches", "wins", "kills", "deaths", "headshots", "coins", "gems",
+	for k in ["level", "xp", "matches", "wins", "kills", "deaths", "headshots", "coins", "gems",
 			"assists", "damage_total", "shots_fired", "shots_hit"]:
 		profile[k] = int(profile.get(k, 0))
 	if not (profile.get("attachments") is Dictionary):
@@ -293,6 +294,30 @@ func set_all_button_opacity(opacity: float) -> void:
 		layout[id]["o"] = opacity
 	save_hud_layout(active_layout_slot(), layout)
 
+# ------------------------------------------------------------ level / XP ----
+# XP needed to leave `level` (default: current). Lobby header + profile
+# read xp_progress(); match end should call add_xp() (hook: coordinator).
+func xp_needed(level := -1) -> int:
+	if level < 0:
+		level = int(profile.get("level", 1))
+	return 400 + maxi(level, 1) * 100
+
+func xp_progress() -> Dictionary:
+	var needed := xp_needed()
+	var xp := clampi(int(profile.get("xp", 0)), 0, needed)
+	return {"xp": xp, "needed": needed, "frac": float(xp) / float(maxi(needed, 1))}
+
+# Adds XP, levelling up (possibly several times). Returns levels gained.
+func add_xp(amount: int) -> int:
+	var gained := 0
+	profile["xp"] = maxi(0, int(profile.get("xp", 0)) + amount)
+	while int(profile["xp"]) >= xp_needed():
+		profile["xp"] = int(profile["xp"]) - xp_needed()
+		profile["level"] = int(profile.get("level", 1)) + 1
+		gained += 1
+	save()
+	return gained
+
 # --------------------------------------------------------------- outfit ----
 func outfit_color() -> Color:
 	return OUTFITS.get(String(profile.get("outfit", "teal")), OUTFITS["teal"])
@@ -334,12 +359,12 @@ func unequip_category(category: String) -> void:
 func buy_item(item_id: String) -> String:
 	var item := InventoryData.get_item(item_id)
 	if item.is_empty():
-		return "Item nahi mila."
+		return "ITEM NAHI MILA"
 	if inventory_owned().has(item_id):
-		return "Pehle se owned hai."
+		return "ALREADY OWNED"
 	var price := int(item.get("price", 0))
 	if int(profile["coins"]) < price:
-		return "Coins kam hain (" + str(price) + " chahiye)."
+		return "COINS KAM · ⬢ " + str(price)
 	profile["coins"] = int(profile["coins"]) - price
 	inventory_owned().append(item_id)
 	save()
