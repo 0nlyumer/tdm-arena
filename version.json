@@ -1,6 +1,6 @@
 {
-  "versionCode": 22,
-  "versionName": "2.2.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v2.2.0/TDM-Arena.apk",
-  "notes": "v2.2.0: AK + body models decimated (near prims -33%), profile/armory/friends screens rebuilt PUBG-style, real XP system with match-end awards."
+  "versionCode": 23,
+  "versionName": "2.3.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v2.3.0/TDM-Arena.apk",
+  "notes": "v2.3.0 PHONE-TEST FIXES: tap-anywhere-fires bug fixed (fire only on fire button), ADS scope toggle reliable, hang fixes (physics cap, FX pooling, light caps, watchdog), map detail layer (HD+), weapon feel partial."
 }

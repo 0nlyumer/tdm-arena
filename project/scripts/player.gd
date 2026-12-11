@@ -61,6 +61,41 @@ var _buf_ads_until := 0.0
 var _buf_jump_until := 0.0
 var _ads_input_was := false
 var _fire_input_was := false
+# v2.3 phone-test fix: desktop mouse fire/ADS is TRACKED from real
+# mouse events only, never polled. Polling the left mouse button
+# also reports the emulated mouse twin of every screen touch
+# (emulate_mouse_from_touch=true, needed for menu Buttons), so
+# polling made ANY tap anywhere on the phone fire the gun.
+# Emulated events carry a negative device id (-1 observed, not -2
+# as the old HUD swallow assumed); accept_event() cannot clear the
+# polled state, hence this event-tracked replacement.
+var _mouse_fire := false
+var _mouse_ads := false
+
+func _input(event: InputEvent) -> void:
+    if mode != "human":
+        return
+    if event is InputEventMouseButton:
+        var mb := event as InputEventMouseButton
+        if mb.device < 0:
+            return  # emulated twin of a touch: HUD buttons own it
+        if not mb.pressed:
+            if mb.button_index == MOUSE_BUTTON_LEFT:
+                _mouse_fire = false
+            elif mb.button_index == MOUSE_BUTTON_RIGHT:
+                _mouse_ads = false
+        elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+            # uncaptured clicks (menus / click-to-capture) never fire
+            if mb.button_index == MOUSE_BUTTON_LEFT:
+                _mouse_fire = true
+            elif mb.button_index == MOUSE_BUTTON_RIGHT:
+                _mouse_ads = true
+
+func mouse_fire_held() -> bool:
+    return _mouse_fire and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+
+func mouse_ads_held() -> bool:
+    return _mouse_ads and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 
 func _queue_until(block_end: float) -> float:
     var now := Time.get_ticks_msec() / 1000.0
@@ -110,17 +145,20 @@ func press_ads() -> void:
 ## (touch_jump also used to latch forever until landing: an unbounded
 ## accidental buffer; now every jump press expires after 0.25 s).
 func _poll_buffered_presses(now: float) -> void:
+    if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+        _mouse_fire = false
+        _mouse_ads = false
     if Input.is_action_just_pressed("reload"):
         start_reload()
     if Input.is_action_just_pressed("jump") or touch_jump:
         touch_jump = false
         _buf_jump_until = now + INPUT_BUFFER
-    var fire_raw := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) \
+    var fire_raw := mouse_fire_held() \
         or touch_fire
     if fire_raw and not _fire_input_was:
         press_fire()
     _fire_input_was = fire_raw
-    var ads_raw := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) \
+    var ads_raw := mouse_ads_held() \
         or touch_ads
     if ads_raw and not _ads_input_was:
         press_ads()
@@ -161,6 +199,14 @@ var _bob_phase := 0.0
 var _step_accum := 0.0
 var _step_side := 1
 var _ads_blend := 0.0
+# v2.3 scoped sway + breath hold (human camera only; see _update_camera)
+var _sway_t := 0.0
+var _sway_pitch := 0.0
+var _sway_yaw := 0.0
+var _breath_left := Weapons.BREATH_HOLD_MAX
+var _exhale_t := 0.0
+var breath_frac := 1.0  # HUD scope overlay reads this
+var holding_breath := false
 var _peek_smooth := 0.0
 var _kb_peek_active := false
 var _equip_t := 0.0
@@ -1328,7 +1374,8 @@ func _physics_process(delta: float) -> void:
     _shoot_cooldown = maxf(0.0, _shoot_cooldown - delta)
     _kick_visual = lerpf(_kick_visual, 0.0, delta * 9.0)
     _flinch = lerpf(_flinch, 0.0, delta * 7.0)
-    _bloom = maxf(0.0, _bloom - delta * 2.6)
+    if now - _last_trigger_at > Weapons.BLOOM_DELAY:
+        _bloom = maxf(0.0, _bloom - delta * Weapons.BLOOM_DECAY)
     if now - _last_trigger_at > 0.38:
         _burst_index = 0
     # reload completion (refill even if the trigger is never touched again)
@@ -1359,9 +1406,9 @@ func _physics_process(delta: float) -> void:
         # countdown freeze: camera/look still work, body and trigger do not
         # presses during the countdown must not queue into GO
         clear_input_buffer()
-        _fire_input_was = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) \
+        _fire_input_was = mouse_fire_held() \
             or touch_fire
-        _ads_input_was = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) \
+        _ads_input_was = mouse_ads_held() \
             or touch_ads
         velocity = Vector3.ZERO
         rotation.y = yaw
@@ -1395,17 +1442,20 @@ func _physics_process(delta: float) -> void:
     _update_flash(now)
 
 func _update_spread(h_speed: float) -> void:
-    var m := 1.0 + _bloom
-    m += clampf(h_speed / 6.6, 0.0, 1.0) * (0.25 if ads else 0.55)
-    if not is_on_floor() or is_vaulting():
-        m += 1.1  # vaulting = airborne for spread (gun is one-handed)
-    if stance == "crouch":
-        m *= 0.8
-    elif stance == "prone":
-        m *= 0.65
-    if not ads:
-        m *= float(attach_fx().get("hip_spread_mult", 1.0))  # laser/stock
-    spread_mult = m
+    spread_mult = Weapons.spread_mult_for(_bloom, h_speed, ads, stance,
+        not is_on_floor() or is_vaulting(),
+        float(attach_fx().get("hip_spread_mult", 1.0)))
+
+## Live spread cone half-angle (radians) — HUD dynamic crosshair gap.
+func current_spread_rad() -> float:
+    var d := Weapons.get_data(weapon_id)
+    return float(d["ads_spread"] if ads else d["spread"]) * spread_mult
+
+func ads_blend() -> float:
+    return _ads_blend
+
+func bloom() -> float:
+    return _bloom
 
 func _surface_at() -> String:
     # zone heuristic matching Depot Yard: raised = containers/train (metal),
@@ -1687,8 +1737,11 @@ func _animate(delta: float, speed: float) -> void:
     _land_dip = move_toward(_land_dip, _land_dip_target, delta * 1.6)
     var data := Weapons.get_data(weapon_id)
     var ads_rate := 1.0 / maxf(0.05, float(data["ads_time"]) * float(attach_fx().get("ads_time_mult", 1.0)))
-    _ads_blend = move_toward(_ads_blend,
-        1.0 if (ads and now >= _switch_until) else 0.0, delta * ads_rate)
+    var ads_want := 1.0 if (ads and now >= _switch_until) else 0.0
+    # ADS-out is ~1.5x faster than ADS-in (PUBG); blend drives FOV,
+    # spring length and the scope overlay so they stay in sync.
+    _ads_blend = move_toward(_ads_blend, ads_want,
+        delta * ads_rate * (1.0 if ads_want > _ads_blend else 1.5))
     _equip_t = maxf(0.0, _equip_t - delta)
     var fpp := bool(GS.settings.get("fpp", false)) and mode == "human"
     _bob_phase += delta * speed * 1.9
@@ -1947,8 +2000,46 @@ func _update_camera(delta: float) -> void:
         Vector2(velocity.x, velocity.z).length() / 6.0, 0.0, 1.0) * (1.0 - _ads_blend)
     _cam_rig.position.y = _eye_h_smooth
     _cam_rig.position.x = _peek_smooth * 0.38
-    rotation.y = yaw
-    _spring.rotation.x = pitch + _kick_visual
+    # v2.3 scoped sway + breath hold (4x/8x only; red-dot/2x stay steady
+    # like PUBG). Figure-8 breath cycle scaled by ADS blend and stance;
+    # hold Sprint while scoped to hold breath (sprint itself needs move
+    # input, so this never fights locomotion). Sway moves the real aim:
+    # shots leave along the camera axis.
+    var scoped := ads and Weapons.scope_bucket(weapon_id,
+        attach_selection(weapon_id)) in ["4x", "8x"]
+    holding_breath = false
+    if scoped and _ads_blend > 0.5:
+        _sway_t += delta
+        var want_hold := (Input.is_action_pressed("sprint")
+            or touch_sprint) and _exhale_t <= 0.0
+        if want_hold and _breath_left > 0.0:
+            holding_breath = true
+            _breath_left -= delta
+            if _breath_left <= 0.0:
+                _exhale_t = Weapons.EXHALE_TIME  # forced exhale
+        else:
+            _breath_left = minf(Weapons.BREATH_HOLD_MAX,
+                _breath_left + delta * 0.8)
+        _exhale_t = maxf(0.0, _exhale_t - delta)
+        var mult := Weapons.BREATH_SWAY_MULT if holding_breath else \
+            (Weapons.EXHALE_SWAY_MULT if _exhale_t > 0.0 else 1.0)
+        var stance_mult := 0.45 if stance == "prone" else \
+            (0.7 if stance == "crouch" else 1.0)
+        var move_mult := 1.0 + clampf(Vector2(velocity.x,
+            velocity.z).length() / 2.35, 0.0, 1.0) * 0.8
+        var ph := _sway_t * TAU / Weapons.SWAY_PERIOD
+        var amp := _ads_blend * mult * stance_mult * move_mult
+        _sway_pitch = sin(ph) * Weapons.SWAY_PITCH * amp
+        _sway_yaw = sin(ph * 0.5) * Weapons.SWAY_YAW * amp
+    else:
+        _sway_pitch = lerpf(_sway_pitch, 0.0, delta * 8.0)
+        _sway_yaw = lerpf(_sway_yaw, 0.0, delta * 8.0)
+        _breath_left = minf(Weapons.BREATH_HOLD_MAX,
+            _breath_left + delta * 0.8)
+        _exhale_t = maxf(0.0, _exhale_t - delta)
+    breath_frac = clampf(_breath_left / Weapons.BREATH_HOLD_MAX, 0.0, 1.0)
+    rotation.y = yaw + _sway_yaw
+    _spring.rotation.x = pitch + _kick_visual + _sway_pitch
     var data := Weapons.get_data(weapon_id)
     var fpp := bool(GS.settings.get("fpp", false))
     _model.visible = not fpp
@@ -1964,10 +2055,22 @@ func _update_camera(delta: float) -> void:
     var room := clampf(hit_len / 2.4, 0.0, 1.0) if not fpp else 0.0
     if not fpp:
         _model.visible = hit_len > 0.85
+    # v2.3: fully scoped (4x/8x, overlay up) = through-the-optic view;
+    # the TPP body/gun otherwise fills the scope window as a silhouette.
+    var through_scope := ads and _ads_blend > 0.8 and Weapons.scope_bucket(
+        weapon_id, attach_selection(weapon_id)) in ["4x", "8x"]
+    if through_scope:
+        _model.visible = false
+    if _gun_mount:
+        _gun_mount.visible = not through_scope
     var base_fov := float(GS.settings.get("fov", 72.0))
     var hip_fov := base_fov + (6.0 if sprinting and not ads else 0.0)  # sprint FOV kick
-    _camera.fov = lerpf(_camera.fov, lerpf(hip_fov, Weapons.zoom_fov(weapon_id, attach_selection(weapon_id)), _ads_blend),
-        delta * 10.0)
+    # v2.3: FOV follows the ADS blend (per-gun ads_time) instead of its
+    # own exp lerp, which finished in ~0.23 s for every gun and left
+    # the sniper zoom done long before the gun/scope arrived.
+    _camera.fov = lerpf(_camera.fov, lerpf(hip_fov,
+        Weapons.zoom_fov(weapon_id, attach_selection(weapon_id)),
+        _ads_blend), delta * 22.0)
     _camera.position.x = lerpf(_camera.position.x,
         ((0.0 if fpp else 0.55) + _peek_smooth * 0.55) * (0.25 + 0.75 * room),
         delta * 14.0)
@@ -1992,7 +2095,7 @@ func _human_move(delta: float) -> void:
         _kb_peek_active = false
     sprinting = (Input.is_action_pressed("sprint") or touch_sprint or touch_move.y < -0.92) \
         and input_vec.y < -0.3 and stance == "stand" and peek == 0.0 \
-        and not (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or touch_fire)
+        and not (mouse_fire_held() or touch_fire)
     # v1.3 PUBG rule: breaking into a sprint cancels the reload (mag is
     # NOT refilled); reloading at jog speed is fine, sprinting is not
     if sprinting and is_reloading():
@@ -2002,7 +2105,7 @@ func _human_move(delta: float) -> void:
     # ADS engages only with the gun up (raise finished, not reloading);
     # a press during raise/reload is buffered (press_ads) and engages
     # when the window opens even if the hold was already released.
-    ads = (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or touch_ads
+    ads = (mouse_ads_held() or touch_ads
         or now_h <= _buf_ads_until) and not sprinting \
         and now_h >= _switch_until and now_h >= _reload_until
     if ads and not was_ads:
@@ -2116,7 +2219,7 @@ func _human_move(delta: float) -> void:
                 stance = "stand"
                 _apply_stance()
     # firing (peek & fire setting: holding peek also fires)
-    var firing := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or touch_fire
+    var firing := mouse_fire_held() or touch_fire
     if not firing and peek != 0.0 and bool(GS.settings.get("peek_fire", false)):
         firing = true
     var data := Weapons.get_data(weapon_id)
@@ -2667,26 +2770,32 @@ func try_shoot() -> void:
     _last_trigger_at = now
     if not bool(attach_fx().get("suppressed", false)):
         _last_shot_at = now  # suppressed: no minimap/compass gunfire dot
-    _bloom = minf(0.85, _bloom + 0.09)
+    _bloom = minf(Weapons.BLOOM_CAP, _bloom + float(data.get("bloom", 0.05)))
     # recoil pattern: climb mostly stays (pull down to control), part is visual
     var kick := Weapons.recoil_kick(weapon_id, _burst_index) \
         * float(attach_fx().get("recoil_mult", 1.0))  # grip/stock/muzzle
     _burst_index += 1
     if mode == "human":
-        var control := 0.72 if ads else 0.55
+        var control := Weapons.RECOIL_CONTROL_ADS if ads \
+            else Weapons.RECOIL_CONTROL_HIP
         pitch = clampf(pitch + kick.y * control, -1.25, 1.25)
-        yaw -= kick.x * (0.8 if ads else 0.6)
+        yaw -= kick.x * (Weapons.RECOIL_YAW_ADS if ads
+            else Weapons.RECOIL_YAW_HIP)
         _kick_visual += kick.y * 0.55
         if weapon_id in ["marksman", "longshot", "twin"]:
             add_shake(0.18)
     else:
         _kick_visual += kick.y * 0.4
     if _muzzle_flash:
-        _muzzle_flash.visible = true
+        # v2.3: unsuppressed flash is the fx_effects additive sprite +
+        # light (match.gd); this solid sphere doubled it into a blob.
+        # Keep it only as the small suppressed puff at the real muzzle.
+        var suppressed := bool(attach_fx().get("suppressed", false))
+        _muzzle_flash.visible = suppressed
         _muzzle_flash.rotation.z = randf() * TAU
-        var flash_scale := 0.35 if bool(attach_fx().get("suppressed", false)) else 1.0
-        _muzzle_flash.scale = Vector3.ONE * randf_range(0.85, 1.3) * Vector3(1, 1, 2.2) * flash_scale
-        _flash_t = 0.045
+        _muzzle_flash.scale = Vector3.ONE * randf_range(0.85, 1.3) \
+            * Vector3(1, 1, 2.6) * 0.35 * Weapons.flash_scale(weapon_id)
+        _flash_t = 0.04
     var origin: Vector3
     var dir: Vector3
     if mode == "human" and _camera:

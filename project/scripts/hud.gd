@@ -27,6 +27,9 @@ var _killfeed: VBoxContainer
 var _team_list: Label
 var _hitmarker: Label
 var _scope: Control
+var _crosshair: Control
+var _ch_dot: Control
+var _scope_reticle: Control
 var _respawn_label: Label
 var _pickup_prompt: Button
 var _end_panel: PanelContainer
@@ -58,7 +61,8 @@ var _shield_pill: PanelContainer  # v1.7 spawn-protection timer
 var _shield_label: Label
 var _shield_bar: ProgressBar
 var _bag_label: Label
-var _fire_held := false
+var _fire_held := false  # right fire button
+var _fire_left_held := false
 var _peek_fire_held := false
 var _last_buzz_ammo := 0  # pick-up auto-equip edge detect
 var _team_list_ctrl: Control  # v2.1 single-draw team list
@@ -216,11 +220,70 @@ class Crosshair:
 	extends _Cluster
 	var rects: Array = []
 	var col := Color.GREEN
+	# v2.3 dynamic gap: ticks ride the live spread cone (bloom /
+	# movement / stance / ADS), PUBG-style. gap<0 = legacy static rects.
+	var gap := -1.0
+	var tick_len := 10.0
+	var thick := 2.0
 	func _init() -> void:
 		mouse_filter = MOUSE_FILTER_IGNORE
 	func _draw() -> void:
-		for r in rects:
+		if gap < 0.0:
+			for r in rects:
+				draw_rect(r, col)
+			return
+		var ht := thick * 0.5
+		var g := gap
+		var l := tick_len
+		# dark outline pass first so ticks read on bright ground
+		for r in [Rect2(-g - l - 1, -ht - 1, l + 2, thick + 2),
+				Rect2(g - 1, -ht - 1, l + 2, thick + 2),
+				Rect2(-ht - 1, -g - l - 1, thick + 2, l + 2),
+				Rect2(-ht - 1, g - 1, thick + 2, l + 2)]:
+			draw_rect(r, Color(0, 0, 0, 0.55))
+		for r in [Rect2(-g - l, -ht, l, thick), Rect2(g, -ht, l, thick),
+				Rect2(-ht, -g - l, thick, l), Rect2(-ht, g, thick, l)]:
 			draw_rect(r, col)
+
+# v2.3 scope reticle: mil-dot cross inside the scope window + breath
+# bar (shows while breath is spent / held). Window matches the black
+# bars built in build(): x 0.30-0.70, y 0.18-0.82 of the screen.
+class ScopeReticle:
+	extends Control
+	var breath_frac := 1.0
+	var holding := false
+	func _init() -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+		set_anchors_preset(Control.PRESET_FULL_RECT)
+	func _draw() -> void:
+		var c := size * 0.5
+		var ink := Color(0.05, 0.05, 0.05, 0.92)
+		var x0 := size.x * 0.30
+		var x1 := size.x * 0.70
+		var y0 := size.y * 0.18
+		var y1 := size.y * 0.82
+		draw_line(Vector2(x0, c.y), Vector2(x1, c.y), ink, 2.0)
+		draw_line(Vector2(c.x, y0), Vector2(c.x, y1), ink, 2.0)
+		# heavier posts at the window edges (duplex reticle)
+		draw_line(Vector2(x0, c.y), Vector2(c.x - size.x * 0.09, c.y), ink, 6.0)
+		draw_line(Vector2(c.x + size.x * 0.09, c.y), Vector2(x1, c.y), ink, 6.0)
+		draw_line(Vector2(c.x, y1), Vector2(c.x, c.y + size.y * 0.13), ink, 6.0)
+		# mil dots
+		for i in range(1, 5):
+			var dx := size.x * 0.035 * float(i)
+			var dy := size.y * 0.055 * float(i)
+			draw_circle(Vector2(c.x - dx, c.y), 3.0, ink)
+			draw_circle(Vector2(c.x + dx, c.y), 3.0, ink)
+			draw_circle(Vector2(c.x, c.y + dy), 3.0, ink)
+		# breath bar under centre
+		if breath_frac < 0.999 or holding:
+			var w := 120.0
+			var top := c.y + size.y * 0.16
+			draw_rect(Rect2(c.x - w * 0.5, top, w, 5.0),
+				Color(0, 0, 0, 0.55))
+			draw_rect(Rect2(c.x - w * 0.5, top, w * breath_frac, 5.0),
+				Color(0.55, 0.85, 1.0, 0.95) if holding
+				else Color(1, 1, 1, 0.8))
 
 const MinimapScript := preload("res://scripts/minimap.gd")
 const HudEditorScript := preload("res://scripts/hud_editor.gd")
@@ -230,23 +293,44 @@ const UiKit := preload("res://scripts/ui_kit.gd")
 # v1.8 touch audit: small round buttons (gear 56px, peek 62px at the
 # 720p design size) are hard thumb targets. TouchButton expands the
 # HIT rect beyond the drawn circle (pad set in _apply_layout, hit
-# diameter >= ~84px) without changing the visual size/placement.
+# diameter >= ~92px) without changing the visual size/placement.
 class TouchButton:
 	extends Button
 	var hit_pad := Vector2.ZERO
+	var round_hit := false  # circular hit area matching the drawn disc
 	var _touch_id := -1
+	var _cancelled_id := -1  # finger that slid off; dead until release
+	var _is_down := false
+	var _mouse_down := false
+	var _last_touch_msec := -10000
 	var _base_modulate := Color.WHITE
 	func _has_point(point: Vector2) -> bool:
+		if round_hit:
+			# v2.3: square hit rects overlapped neighbours at the
+			# corners (fire/crouch) and fired from invisible corners
+			# outside the drawn circle. Hit = the disc + pad only.
+			var r := minf(size.x, size.y) * 0.5 + hit_pad.x
+			return point.distance_to(size * 0.5) <= r
 		return Rect2(-hit_pad, size + hit_pad * 2.0).has_point(point)
+	func _local_point(global_pos: Vector2) -> Vector2:
+		return get_global_transform_with_canvas().affine_inverse() * global_pos
 	# v1.8 multi-touch: BaseButton only reacts to the emulated mouse
 	# (emulate_mouse_from_touch), so while one finger holds the
-	# joystick the fire/ADS buttons never press — move+aim+fire at
-	# once was impossible. Handle real screen touches per-button
-	# (each tracks its own touch index) and swallow the emulated
-	# mouse twin (device -2) so nothing double-fires. Real mouse
-	# (desktop) still goes through the normal Button path.
-	var _mouse_down := false
+	# joystick the fire/ADS buttons never press. Handle real screen
+	# touches per-button (each tracks its own touch index) and
+	# swallow the emulated mouse twin (negative device id).
+	# v2.3 phone-test fix: press still comes through _gui_input (GUI
+	# picking = topmost button only, panels block), but RELEASE and
+	# slide-off are tracked in _input, which sees the finger wherever
+	# it ends. Before, a release outside the rect never reached
+	# _gui_input, _touch_id stuck forever, and the button (ADS!)
+	# never responded again -- scope opened once, then would not
+	# close. _is_down also makes a duplicate down (emulated twin
+	# slipping through) a no-op instead of a second toggle.
 	func _press_down() -> void:
+		if _is_down or disabled:
+			return
+		_is_down = true
 		_base_modulate = modulate
 		modulate = Color(1.25, 1.15, 0.9, modulate.a)
 		if toggle_mode:
@@ -254,32 +338,62 @@ class TouchButton:
 		button_down.emit()
 		pressed.emit()
 	func _press_up() -> void:
+		if not _is_down:
+			return
+		_is_down = false
 		modulate = _base_modulate
 		button_up.emit()
+	func force_release() -> void:
+		_touch_id = -1
+		_cancelled_id = -1
+		_mouse_down = false
+		_press_up()
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_VISIBILITY_CHANGED and not visible:
+			force_release()  # hidden mid-hold (left-fire in ADS) ends it
+		elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+			force_release()
+	func _input(event: InputEvent) -> void:
+		if event is InputEventScreenTouch:
+			var t := event as InputEventScreenTouch
+			if not t.pressed and t.index == _touch_id:
+				_touch_id = -1
+				_last_touch_msec = Time.get_ticks_msec()
+				_press_up()
+			elif not t.pressed and t.index == _cancelled_id:
+				_cancelled_id = -1
+		elif event is InputEventScreenDrag:
+			var d := event as InputEventScreenDrag
+			if d.index == _touch_id:
+				# slide-off cancels, with 22px hysteresis so thumb
+				# jitter on the rim does not drop fire/ADS-hold
+				var lp := _local_point(d.position)
+				var grown := Rect2(-hit_pad - Vector2(22, 22),
+					size + (hit_pad + Vector2(22, 22)) * 2.0)
+				if round_hit:
+					var r := minf(size.x, size.y) * 0.5 + hit_pad.x + 22.0
+					if lp.distance_to(size * 0.5) > r:
+						_cancelled_id = d.index
+						_touch_id = -1
+						_press_up()
+				elif not grown.has_point(lp):
+					_cancelled_id = d.index
+					_touch_id = -1
+					_press_up()
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventScreenTouch:
 			var t := event as InputEventScreenTouch
-			if t.pressed and _touch_id == -1:
+			_last_touch_msec = Time.get_ticks_msec()
+			if t.pressed and _touch_id == -1 and t.index != _cancelled_id:
 				_touch_id = t.index
 				_press_down()
-			elif not t.pressed and t.index == _touch_id:
-				_touch_id = -1
-				_press_up()
-			elif not t.pressed and t.index == -_touch_id - 100:
-				_touch_id = -1  # release after slide-off cancel
 			accept_event()
 		elif event is InputEventScreenDrag:
-			var d := event as InputEventScreenDrag
-			if d.index == _touch_id and not _has_point(
-					get_global_transform_with_canvas().affine_inverse()
-					* d.position):
-				# finger slid off the button: cancel like a real button
-				_touch_id = -d.index - 100
-				_press_up()
-			accept_event()
+			accept_event()  # button finger never becomes a look drag
 		elif event is InputEventMouseButton:
 			var mb := event as InputEventMouseButton
-			if mb.device == -2:
+			if mb.device < 0 or _touch_id != -1 or _cancelled_id != -1 \
+					or Time.get_ticks_msec() - _last_touch_msec < 200:
 				accept_event()  # emulated twin of a touch handled above
 			elif mb.button_index == MOUSE_BUTTON_LEFT:
 				# real mouse (desktop): same press semantics as touch.
@@ -292,7 +406,8 @@ class TouchButton:
 					_mouse_down = false
 					_press_up()
 				accept_event()
-		elif event is InputEventMouseMotion and _mouse_down:
+		elif event is InputEventMouseMotion and _mouse_down \
+				and event.device >= 0:
 			var mm := event as InputEventMouseMotion
 			if not _has_point(mm.position):
 				_mouse_down = false
@@ -302,6 +417,7 @@ func _btn(id: String, _text: String, _font := 20) -> Button:
 	# PUBG-style: circular, semi-transparent dark fill, thin light rim,
 	# white code-drawn icon (ui_kit HudIcon). No text glyphs.
 	var b := TouchButton.new()
+	b.round_hit = true
 	b.text = ""
 	b.focus_mode = Control.FOCUS_NONE
 	b.clip_contents = false
@@ -660,7 +776,7 @@ func _apply_layout() -> void:
 			if not c.has_meta("baked_art"):
 				UiKit.style_hud_button(c as Button, d)
 			if c is TouchButton:
-				var pad := clampf((84.0 - d) / 2.0, 0.0, 14.0)
+				var pad := clampf((92.0 - d) / 2.0, 0.0, 16.0)
 				(c as TouchButton).hit_pad = Vector2(pad, pad)
 		if id == "health" or id == "weapons":
 			# groups keep base size and scale as a whole around their centre
@@ -690,6 +806,7 @@ func build(p_match: Node) -> void:
 	if ch_style == "dot" or ch_style == "circle" or ch_style == "cross_dot":
 		var dot := _label("○" if ch_style == "circle" else "•", 0.5, 0.5, int(34 * ch_size), ch_col)
 		dot.offset_top = -24
+		_ch_dot = dot
 	var ht := ch_thick  # half-thickness in px at size 1
 	var ch_rects := [[-14, -ht, 10, 2 * ht], [4, -ht, 10, 2 * ht],
 		[-ht, -14, 2 * ht, 10], [-ht, 4, 2 * ht, 10]] \
@@ -704,7 +821,11 @@ func build(p_match: Node) -> void:
 		ch.anchor_top = 0.5
 		ch.anchor_right = 0.5
 		ch.anchor_bottom = 0.5
+		ch.tick_len = 10.0 * ch_size
+		ch.thick = 2.0 * ht * ch_size
+		ch.gap = 4.0 * ch_size
 		add_child(ch)
+		_crosshair = ch
 	_hitmarker = _label("\u2715", 0.5, 0.5, 30, Color(1, 0.3, 0.2))
 	_hitmarker.modulate.a = 0.0
 	_hitmarker.visible = false  # alpha-0 labels still cost a draw
@@ -723,6 +844,8 @@ func build(p_match: Node) -> void:
 		c.anchor_bottom = r[1] + r[3]
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_scope.add_child(c)
+	_scope_reticle = ScopeReticle.new()
+	_scope.add_child(_scope_reticle)
 
 	# top centre: compass strip (degrees/cardinals/ticks/gunfire) + score
 	_compass = FastCompass.new()  # v0.9.0 pre-rendered strip
@@ -774,8 +897,8 @@ func build(p_match: Node) -> void:
 	fire.button_down.connect(func(): _fire_held = true; _update_fire(p))
 	fire.button_up.connect(func(): _fire_held = false; _update_fire(p))
 	var lf := _btn("fire_left", "FIRE", 20)
-	lf.button_down.connect(func(): _fire_held = true; _update_fire(p))
-	lf.button_up.connect(func(): _fire_held = false; _update_fire(p))
+	lf.button_down.connect(func(): _fire_left_held = true; _update_fire(p))
+	lf.button_up.connect(func(): _fire_left_held = false; _update_fire(p))
 
 	# ADS / peek (peek & fire: holding peek also fires, if enabled)
 	var ads_b := _btn("ads", "ADS", 19)
@@ -1117,7 +1240,7 @@ func _refresh_team_list() -> void:
 		_team_list_ctrl.rows = rows
 		_team_list_ctrl.queue_redraw()
 func _update_fire(p: Player) -> void:
-	p.touch_fire = _fire_held or _peek_fire_held
+	p.touch_fire = _fire_held or _fire_left_held or _peek_fire_held
 
 # ---------------------------------------------------------------- pause ----
 func _build_pause() -> void:
@@ -1176,11 +1299,30 @@ func _build_pause() -> void:
 		editor.closed.connect(func(): _apply_layout()))
 	UiKit.button(vb, "BACK TO LOBBY", 21).pressed.connect(func(): match_ref.exit_to_lobby())
 
+# v2.3: opening a panel / rematch ends every held button, so fire
+# or ADS-hold can never stick on behind the panel.
+func _release_all_buttons() -> void:
+	for id in _elements:
+		if _elements[id] is TouchButton:
+			(_elements[id] as TouchButton).force_release()
+	for wid in _weapon_buttons:
+		if _weapon_buttons[wid] is TouchButton:
+			(_weapon_buttons[wid] as TouchButton).force_release()
+	if _pickup_prompt is TouchButton:
+		(_pickup_prompt as TouchButton).force_release()
+	_fire_held = false
+	_fire_left_held = false
+	_peek_fire_held = false
+	if match_ref and match_ref.local_player:
+		match_ref.local_player.touch_fire = false
+
 func _toggle_pause(on: bool) -> void:
+	if on:
+		_release_all_buttons()
 	_pause_panel.visible = on
 	if on:
 		_toggle_bag(false)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on or OS.has_feature("mobile") else Input.MOUSE_MODE_CAPTURED
 
 # ------------------------------------------------------------- backpack ----
 func _build_bag() -> void:
@@ -1206,11 +1348,13 @@ func _build_bag() -> void:
 	UiKit.button(vb, "CLOSE", 20, UiKit.ACCENT).pressed.connect(func(): _toggle_bag(false))
 
 func _toggle_bag(on: bool) -> void:
+	if on:
+		_release_all_buttons()
 	_bag_panel.visible = on
 	if on:
 		_pause_panel.visible = false
 		_refresh_bag()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on or OS.has_feature("mobile") else Input.MOUSE_MODE_CAPTURED
 
 func _refresh_bag() -> void:
 	var p: Player = match_ref.local_player
@@ -1296,7 +1440,29 @@ func _process(delta: float) -> void:
 			and p.alive and p.weapon_id != "buzzsaw":
 		p.switch_weapon("buzzsaw")
 	_last_buzz_ammo = buzz_ammo
-	_scope.visible = p.ads and (p.weapon_id == "marksman" or p.weapon_id == "longshot") and p.alive
+	# v2.3: scope overlay arrives with the ADS blend (was snapping on
+	# at button press, ~0.45 s before the zoom), hip crosshair hides
+	# under the reticle, and the crosshair gap tracks the live cone.
+	var scoped_now: bool = p.ads and p.alive and p.ads_blend() > 0.8 \
+		and Weapons.scope_bucket(p.weapon_id,
+			p.attach_selection(p.weapon_id)) in ["4x", "8x"]
+	_scope.visible = scoped_now
+	if _scope_reticle:
+		_scope_reticle.breath_frac = p.breath_frac
+		_scope_reticle.holding = p.holding_breath
+		if scoped_now:
+			_scope_reticle.queue_redraw()
+	if _crosshair:
+		_crosshair.visible = not scoped_now and p.alive
+		var cam := p.get_camera()
+		var fov := cam.fov if cam else 72.0
+		var gap_px := clampf(tan(p.current_spread_rad()) * 360.0
+			/ tan(deg_to_rad(fov * 0.5)), 2.5, 34.0)
+		_crosshair.gap = lerpf(_crosshair.gap, gap_px,
+			clampf(delta * 18.0, 0.0, 1.0))
+		_crosshair.queue_redraw()
+	if _ch_dot:
+		_ch_dot.visible = not scoped_now and p.alive
 	_compass.target_heading = fposmod(-rad_to_deg(p.yaw), 360.0)
 	_poll_gunfire(p)
 	_team_refresh_t -= delta
@@ -2011,6 +2177,9 @@ func _update_shield_pill(p: Player) -> void:
 ## so the new countdown starts on a clean HUD. Score/health/weapon/
 ## meds are re-fed by match.gd right after this.
 func reset_for_rematch() -> void:
+	_release_all_buttons()
+	if match_ref and match_ref.local_player:
+		match_ref.local_player.touch_ads = false
 	if _end_dim:
 		_end_dim.visible = false
 	if _end_panel:

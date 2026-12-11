@@ -28,6 +28,13 @@ func _draw() -> void:
 	# sprint marker
 	draw_circle(_centre + Vector2(0, -radius - 10), 7.0, Color(1, 0.85, 0.3, 0.8))
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _touch_id != -1:
+		_touch_id = -1
+		value = Vector2.ZERO
+		_knob = _centre
+		queue_redraw()
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch

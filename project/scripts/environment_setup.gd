@@ -24,6 +24,18 @@ var env: Environment
 var _sky_mat: ProceduralSkyMaterial
 var _poll_t := 0.0
 var _applied_key := ""
+# v2.3.0 phone hang watchdog: sustained slow frames auto-drop the
+# effective graphics tier one step at a time (session-only cap, the
+# saved setting is untouched; a manual tier change clears the cap).
+# A phone that cannot hold its tier otherwise spirals: long GPU frame
+# -> physics catch-up steps -> longer frame -> movement lockup.
+var _auto_tier_cap := 99
+var _last_user_tier := ""
+var _frame_ema_ms := 16.7
+var _slow_t := 0.0
+var _watch_age := 0.0
+var _last_drop_age := -999.0
+var _applied_ti := 1
 
 const TIERS := ["Smooth", "Balanced", "HD", "HDR", "Ultra HD"]
 
@@ -125,6 +137,7 @@ func _settings() -> Dictionary:
     return {}
 
 func _process(delta: float) -> void:
+    _watchdog(delta)
     _poll_t -= delta
     if _poll_t > 0.0:
         return
@@ -134,6 +147,62 @@ func _process(delta: float) -> void:
         s.get("shadows", true), s.get("brightness", 1.0), s.get("style", "Colorful")]
     if key != _applied_key:
         apply_settings()
+    else:
+        # Map detail/decor nodes are built AFTER install() first ran
+        # apply_settings (detail stage + merge finish later), so a
+        # settings-key check alone would leave them visible on tiers
+        # that should hide them. Re-assert visibility each poll.
+        _apply_decor_visibility(_applied_ti)
+
+## Tier visibility for lights/decor/clouds (meta min_tier). Split out
+## of apply_settings so the poll can re-assert it for nodes built
+## after the last settings change (map detail stage).
+func _apply_decor_visibility(ti: int) -> void:
+    if not is_inside_tree():
+        return
+    for n in get_tree().get_nodes_in_group("gfx_tier_light"):
+        (n as Node3D).visible = ti >= int(n.get_meta("min_tier", 1))
+    for n in get_tree().get_nodes_in_group("gfx_decor"):
+        (n as Node3D).visible = ti >= int(n.get_meta("min_tier", 1))
+    # Cloud billboards are decoration: hide on Smooth.
+    for n in get_tree().get_nodes_in_group("gfx_cloud"):
+        (n as Node3D).visible = ti > 0
+
+## Sustained-slow-frame tier drop. Conservative on purpose: 12 s
+## grace after install (loading/countdown/shader-compile hitches),
+## frame EMA must stay over threshold for 5 s, 25 s between drops,
+## never below Smooth. Threshold respects the FPS cap setting so a
+## deliberate 30 fps cap does not trigger it.
+func _watchdog(delta: float) -> void:
+    if delta <= 0.0 or delta > 0.25:
+        return  # hitch/loading frame: not evidence of a slow tier
+    _watch_age += delta
+    _frame_ema_ms = lerpf(_frame_ema_ms, delta * 1000.0, 0.05)
+    var s := _settings()
+    var user_tier := String(s.get("graphics_tier", "HD"))
+    if user_tier != _last_user_tier:
+        _last_user_tier = user_tier
+        _auto_tier_cap = 99  # manual choice wins over the watchdog
+        _slow_t = 0.0
+    var ti := maxi(0, TIERS.find(user_tier))
+    var eff := mini(ti, _auto_tier_cap)
+    if eff <= 0 or _watch_age < 12.0 or _watch_age - _last_drop_age < 25.0:
+        _slow_t = 0.0
+        return
+    var cap_ms := 1000.0 / maxf(15.0, float(s.get("fps_cap", 60)))
+    var threshold := maxf(26.0, cap_ms * 1.45)
+    if _frame_ema_ms > threshold:
+        _slow_t += delta
+        if _slow_t >= 5.0:
+            _slow_t = 0.0
+            _last_drop_age = _watch_age
+            _auto_tier_cap = eff - 1
+            print("[GFX] watchdog: frame EMA ", snappedf(_frame_ema_ms, 0.1),
+                " ms sustained, tier ", TIERS[eff], " -> ",
+                TIERS[_auto_tier_cap], " (session only)")
+            apply_settings()
+    else:
+        _slow_t = 0.0
 
 ## Apply graphics tier + explicit AA/shadows/brightness/style settings.
 ## Tier sets the defaults; the explicit AA and shadows settings then win,
@@ -143,7 +212,8 @@ func apply_settings() -> void:
         return
     var s := _settings()
     var tier := String(s.get("graphics_tier", "HD"))
-    var ti := maxi(0, TIERS.find(tier))
+    var ti := mini(maxi(0, TIERS.find(tier)), _auto_tier_cap)
+    _applied_ti = ti
     _applied_key = "%s|%s|%s|%s|%s" % [tier, s.get("aa", ""), s.get("shadows", true),
         s.get("brightness", 1.0), s.get("style", "Colorful")]
 
@@ -226,15 +296,7 @@ func apply_settings() -> void:
         env.sky.radiance_size = cfg[5]
     env.tonemap_exposure = 1.01 if ti >= 3 else 1.0
 
-    # Interior / accent lights declare the minimum tier they need via meta.
-    for n in (get_tree().get_nodes_in_group("gfx_tier_light") if is_inside_tree() else []):
-        var min_tier := int(n.get_meta("min_tier", 1))
-        (n as Node3D).visible = ti >= min_tier
-    for n in (get_tree().get_nodes_in_group("gfx_decor") if is_inside_tree() else []):
-        (n as Node3D).visible = ti >= int(n.get_meta("min_tier", 1))
-    # Cloud billboards are decoration: hide on Smooth.
-    for n in (get_tree().get_nodes_in_group("gfx_cloud") if is_inside_tree() else []):
-        (n as Node3D).visible = ti > 0
+    _apply_decor_visibility(ti)
 
     # ---- Colour style + brightness ---------------------------------------
     env.adjustment_brightness = clampf(float(s.get("brightness", 1.0)), 0.5, 1.6)

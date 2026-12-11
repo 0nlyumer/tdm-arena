@@ -56,6 +56,7 @@ var _intro_dur := 3.0
 var _intro_from := Vector3.ZERO
 var _ping_t := 0.0           # LAN ping probe timer (WebSocket transport)
 var _gyro_smooth := Vector3.ZERO
+var _look_touch_id := -1  # v2.3: finger claimed for camera drag
 var _glint_t := 0.0  # scope-glint scan throttle (v0.7.0)
 # LAN completeness (v0.9.0): host-owned med counts per guest token,
 # departed-guest stats for reconnect restore, host-leave flow state.
@@ -119,6 +120,7 @@ func _begin_countdown(seconds: float) -> void:
         p.frozen = true
         p.velocity = Vector3.ZERO
     _begin_intro_sweep(seconds)
+    FxEffects.prewarm(self)  # v2.3 hang fix: compile FX shaders under countdown
     print("[MATCH] countdown ", seconds, "s, players frozen")
 
 ## v2.0 spawn sweep: during the countdown the camera glides from a
@@ -278,7 +280,7 @@ func start(p_mode: String, prebuilt_map: Node3D = null,
     print("[MATCH] start_ms=", snappedf((Time.get_ticks_usec() - start_t0) / 1000.0, 0.1),
         " map_ms=", snappedf(map_ms, 0.1),
         " prebuilt=", prebuilt_map != null)
-    if mode != "sim":
+    if mode != "sim" and not OS.has_feature("mobile"):
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _fill_bots(all_bots := false) -> void:
@@ -1960,7 +1962,8 @@ func _lan_rematch() -> void:
     hud.set_weapon()
     if hud.has_method("set_meds"):
         hud.set_meds(MED_START_BANDAGES, MED_START_MEDKITS)
-    Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+    if not OS.has_feature("mobile"):
+        Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
     Sfx.start_ambient()
     _begin_countdown(3.0)
     var roster := _roster_array()
@@ -2098,6 +2101,9 @@ func _apply_aim_assist(delta: float) -> void:
         (desired_pitch - local_player.pitch) * pull, -1.25, 1.25)
 
 func _unhandled_input(event: InputEvent) -> void:
+    if event is InputEventScreenTouch and not event.pressed \
+            and event.index == _look_touch_id:
+        _look_touch_id = -1  # release always clears, even at match end
     if local_player == null or local_player.mode != "human" or match_over:
         return
     if event.is_action_pressed("interact"):
@@ -2108,22 +2114,36 @@ func _unhandled_input(event: InputEvent) -> void:
     # a visible enemy, so tracking does not overshoot.
     if _aim_assist_target() != null:
         sens *= 0.52 if local_player.ads else 0.68
-    if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+    # v2.3 phone-test fix: emulated mouse twins (negative device id) of real
+    # touches must never drive the desktop paths -- a tap used to
+    # capture the mouse, and its emulated motion then rotated the
+    # camera a second time on top of the ScreenDrag below.
+    if event is InputEventMouseMotion and event.device >= 0 \
+            and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
         var mm := event as InputEventMouseMotion
         local_player.yaw -= mm.relative.x * 0.0035 * sens
         local_player.pitch = clampf(local_player.pitch - mm.relative.y * 0.0035 * sens, -1.25, 1.25)
+    elif event is InputEventScreenTouch:
+        # Claim a look finger only when the touch STARTS on empty
+        # right-side screen: touches starting on a HUD button are
+        # consumed by that button and never reach _unhandled_input,
+        # so button fingers (fire/ADS/jump) can no longer rotate the
+        # camera when they slide, and the joystick finger (left zone)
+        # is never claimed even if it strays right.
+        var t := event as InputEventScreenTouch
+        if t.pressed:
+            if _look_touch_id == -1 and t.position.x \
+                    > get_viewport().get_visible_rect().size.x * 0.32:
+                _look_touch_id = t.index
+        elif t.index == _look_touch_id:
+            _look_touch_id = -1
     elif event is InputEventScreenDrag:
         var d := event as InputEventScreenDrag
-        # the joystick finger must never rotate the camera, even if it
-        # slides past the look zone while strafing (multi-touch audit)
-        var joy_id := -2
-        if hud and hud.get("_joystick") != null:
-            joy_id = int(hud.get("_joystick").get("_touch_id"))
-        if d.index != joy_id \
-                and d.position.x > get_viewport().get_visible_rect().size.x * 0.32:
+        if d.index == _look_touch_id:
             local_player.yaw -= d.relative.x * 0.0070 * sens
             local_player.pitch = clampf(local_player.pitch - d.relative.y * 0.0070 * sens, -1.25, 1.25)
-    elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+    elif event is InputEventMouseButton and event.device >= 0 \
+            and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
     elif event.is_action_pressed("ui_cancel"):
         Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
