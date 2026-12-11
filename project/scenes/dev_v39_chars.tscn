@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://devv39chars01"]
+
+[ext_resource type="Script" path="res://scripts/dev_v39_chars.gd" id="1"]
+
+[node name="DevV38Chars" type="Node"]
+script = ExtResource("1")

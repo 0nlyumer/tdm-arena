@@ -56,6 +56,7 @@ const SLIDE_END_SPEED := 3.2
 # assist +20; regen drains it 1:1. Kills/assists are match-written,
 # so the gauge tops up by watching those counters change.
 var boost_gauge := Weapons.BOOST_GAUGE_SPAWN
+var blind_until := 0.0  # stun grenade: white-out + slow turn
 var _gauge_kills_seen := 0
 var _gauge_assists_seen := 0
 var spread_mult := 1.0  # read by match.resolve_shot
@@ -69,6 +70,8 @@ var touch_jump := false
 var touch_sprint := false
 var _crouch_held := false  # HUD crouch button held (slide trigger)
 var grenades := 2
+var grenade_type := "frag"  # frag|smoke|stun|molotov (equipped item)
+var grenade_finish := "factory"
 
 # v1.8 input buffer: a press that lands while the action is blocked
 # (weapon raise / reload tail / airborne for jump) is queued instead
@@ -550,6 +553,10 @@ func setup(p_team: int, p_name: String, p_mode: String, p_peer: int, p_match: No
     mode = p_mode
     peer_id = p_peer
     match_ref = p_match
+    if mode == "human":
+        var gitem := GS.grenade_equipped()
+        grenade_type = String(gitem.get("gtype", "frag"))
+        grenade_finish = String(gitem.get("finish", "factory"))
     for id in Weapons.DATA:
         # ext-mag attachment included; LMG starts empty until picked up
         # at centre (full spawn ammo also tripped hud auto-equip)
@@ -889,11 +896,13 @@ static func _apply_attachment_meshes(inst: Node3D, data: Dictionary,
             "optic":
                 show = String(a.get("type", "")) == desired_optic
             "muzzle":
-                show = String(sel.get("muzzle", "none")) == "suppressor"
+                show = String(sel.get("muzzle", "none")) != "none"
             "mag":
-                show = String(sel.get("mag", "standard")) in ["extended", "ext_mag"]
+                show = String(sel.get("mag", "standard")) in ["extended",
+                    "ext_mag", "quickdraw", "ext_quickdraw"] \
+                    or String(sel.get("stock", "none")) == "bullet_loops"
             "grip":
-                show = String(sel.get("grip", "none")) in ["vertical", "foregrip"]
+                show = String(sel.get("grip", "none")) != "none"
             "laser":
                 show = bool(fx.get("laser", false))
         node.visible = show
@@ -931,7 +940,11 @@ func _equip_model() -> void:
     # toggles survive as rebuilds), switched by visibility range at
     # the same distances as the body LODs. LOD0 < 7 m covers TPP/ADS.
     var sel := attach_selection(weapon_id)
-    var cached := _gun_cache_entry(_gun_kick, weapon_id, sel)
+    # weapon skin: local player's equipped finish for this gun (bots and
+    # remote puppets stay factory until skins sync over LAN)
+    var skin := GS.weapon_skin_equipped(weapon_id) if mode == "human" \
+        else "factory"
+    var cached := _gun_cache_entry(_gun_kick, weapon_id, sel, skin)
     var aabb: AABB = cached.get("aabb", AABB())
     var lod_groups: Array = cached.get("lods", [])
     var grip := aabb.position + Vector3(
@@ -961,8 +974,12 @@ func _equip_model() -> void:
     var barrel := maxf(aabb.size.x, aabb.size.z) * (1.0 - float(data["grip_frac"])) * scale
     _muzzle.position = Vector3(0.0, 0.03, -barrel)
     var gun_len := maxf(aabb.size.x, aabb.size.z) * scale
+    # v3.9 grip recheck: measured raw fore distances run 0.130 (Wasp)
+    # to 0.391 (Buzzsaw); the old [0.16, 0.34] clamp left the support
+    # hand 3 cm ahead of the Wasp fore panel and ~5 cm behind the
+    # Longshot/Buzzsaw fore point. Bounds now only guard bad data.
     _fore_dist = clampf(gun_len * (float(data.get("fore_frac", 0.58))
-        - float(data["grip_frac"])), 0.16, 0.34)
+        - float(data["grip_frac"])), 0.12, 0.40)
     _lod_collect_gun()
 
 ## Material name -> material for every gun surface (LOD0 reference).
@@ -1070,8 +1087,8 @@ static func _model_aabb(root: Node3D) -> AABB:
 ## that was the first-equip / first-spawn hitch). host must be inside
 ## the tree: attachment-swap positioning reads global transforms.
 static func _gun_cache_entry(host: Node3D, wid: String,
-        sel: Dictionary) -> Dictionary:
-    var cache_key := wid + "|" + str(sel)
+        sel: Dictionary, skin := "factory") -> Dictionary:
+    var cache_key := wid + "|" + str(sel) + "|" + skin
     if _gun_mesh_cache.has(cache_key):
         return _gun_mesh_cache[cache_key]
     var data := Weapons.get_data(wid)
@@ -1100,6 +1117,7 @@ static func _gun_cache_entry(host: Node3D, wid: String,
         orient0.add_child(offset0)
         host.add_child(orient0)
         _apply_attachment_meshes(inst, data, wid, sel)
+        WeaponSkins.apply(inst, skin)  # before merge + LOD mat remap
         if level == 0:
             lod0_mats = _gun_material_map(inst)
         else:
@@ -1134,27 +1152,31 @@ static func prewarm_jobs() -> Array:
     if tree and tree.root:
         gs = tree.root.get_node_or_null("GS")
     for wid in Weapons.DATA:
-        var sels: Array = [{}]
+        var jobs_for_gun: Array = [[{}, "factory"]]  # bot default
         if gs and gs.has_method("get_attachment"):
             var sel := {}
             for slot in ["scope", "grip", "mag", "muzzle", "stock", "laser"]:
                 sel[slot] = gs.call("get_attachment", wid, slot)
-            sels.append(sel)
-        for sel in sels:
-            var key: String = wid + "|" + str(sel)
+            var skin := "factory"
+            if gs.has_method("weapon_skin_equipped"):
+                skin = String(gs.call("weapon_skin_equipped", wid))
+            jobs_for_gun.append([sel, skin])
+        for job in jobs_for_gun:
+            var key: String = wid + "|" + str(job[0]) + "|" + String(job[1])
             if not seen.has(key) and not _gun_mesh_cache.has(key):
                 seen[key] = true
-                jobs.append([wid, sel])
+                jobs.append([wid, job[0], job[1]])
     return jobs
 
-static func prewarm_one(host: Node3D, wid: String, sel: Dictionary) -> void:
-    _gun_cache_entry(host, wid, sel)
-    _prewarmed_keys[wid + "|" + str(sel)] = true
+static func prewarm_one(host: Node3D, wid: String, sel: Dictionary,
+        skin := "factory") -> void:
+    _gun_cache_entry(host, wid, sel, skin)
+    _prewarmed_keys[wid + "|" + str(sel) + "|" + skin] = true
 
 static func prewarm_caches(host: Node3D) -> int:
     var jobs := prewarm_jobs()
     for job in jobs:
-        prewarm_one(host, job[0], job[1])
+        prewarm_one(host, job[0], job[1], String(job[2]))
     MapBuilder.prewarm_materials()
     CharacterLook.prewarm_resources()
     # v1.2.0: body/gear/LOD merges for every look that will spawn

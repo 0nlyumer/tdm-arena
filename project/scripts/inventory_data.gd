@@ -31,6 +31,7 @@ const CATEGORIES := [
 	{"id": "helmet", "label": "HELMETS"},
 	{"id": "backpack", "label": "BACKPACKS"},
 	{"id": "gun_skin", "label": "FIREARMS"},
+	{"id": "grenade", "label": "GRENADES"},
 	{"id": "emote", "label": "EMOTES"},
 ]
 
@@ -88,6 +89,17 @@ const ITEMS := [
 	{"id": "helm_gold", "name": "Sunehra Taj", "category": "helmet", "rarity": "legend", "price": 12000, "style": "dome", "color": Color(0.62, 0.52, 0.30), "display": Color(1.00, 0.78, 0.20), "icon": "♛", "desc": "Sunehra taj — sirf legend ke liye"},
 	{"id": "helm_boonie", "name": "Jungle Boonie", "category": "helmet", "rarity": "khas", "price": 1600, "style": "boonie", "color": Color(0.40, 0.44, 0.30), "display": Color(0.45, 0.65, 0.30), "icon": "▲", "desc": "Chaudhi topi, dhoop se bachao"},
 	{"id": "helm_bare", "name": "Baal Style", "category": "helmet", "rarity": "aam", "price": 0, "style": "bare", "color": Color(0.30, 0.24, 0.18), "display": Color(0.55, 0.40, 0.28), "icon": "▲", "desc": "Bina helmet, sirf baal style"},
+	# --- helmets Lv1/Lv2/Lv3 shapes x finishes (own names/designs) ---
+	{"id": "helm1_steel", "name": "Loha Topi Lv1", "category": "helmet", "rarity": "aam", "price": 0, "style": "helm1", "finish": "factory", "color": Color(0.42, 0.46, 0.40), "display": Color(0.55, 0.60, 0.62), "icon": "▲", "desc": "Lv1 halki loha topi, khula chehra"},
+	{"id": "helm1_desert", "name": "Registaan Topi Lv1", "category": "helmet", "rarity": "khas", "price": 800, "style": "helm1", "finish": "desert", "color": Color(0.72, 0.62, 0.44), "display": Color(0.88, 0.70, 0.42), "icon": "▲", "desc": "Lv1 registaan camo topi"},
+	{"id": "helm1_jungle", "name": "Jungle Topi Lv1", "category": "helmet", "rarity": "khas", "price": 800, "style": "helm1", "finish": "jungle", "color": Color(0.36, 0.48, 0.30), "display": Color(0.25, 0.72, 0.35), "icon": "▲", "desc": "Lv1 jungle camo topi"},
+	{"id": "helm2_olive", "name": "Mazboot Helmet Lv2", "category": "helmet", "rarity": "khas", "price": 1500, "style": "helm2", "finish": "factory", "color": Color(0.36, 0.40, 0.32), "display": Color(0.45, 0.58, 0.38), "icon": "▲", "desc": "Lv2 kaan-dhakna helmet, rails ke saath"},
+	{"id": "helm2_black", "name": "Kaala Helmet Lv2", "category": "helmet", "rarity": "shahi", "price": 2800, "style": "helm2", "finish": "midnight_gold", "color": Color(0.10, 0.10, 0.12), "display": Color(0.95, 0.75, 0.25), "icon": "▲", "desc": "Lv2 kaala sunehra helmet"},
+	{"id": "helm2_crimson", "name": "Laal Helmet Lv2", "category": "helmet", "rarity": "shahi", "price": 2800, "style": "helm2", "finish": "crimson", "color": Color(0.62, 0.10, 0.14), "display": Color(0.92, 0.16, 0.20), "icon": "▲", "desc": "Lv2 laal carbon helmet"},
+	{"id": "helm3_blackgold", "name": "Qila Helmet Lv3", "category": "helmet", "rarity": "legend", "price": 6000, "style": "helm3", "finish": "midnight_gold", "color": Color(0.10, 0.10, 0.12), "display": Color(0.95, 0.75, 0.25), "icon": "♛", "desc": "Lv3 poora qila helmet, visor + jabda plate"},
+	{"id": "helm3_glacier", "name": "Barf Qila Lv3", "category": "helmet", "rarity": "legend", "price": 6500, "style": "helm3", "finish": "glacier", "color": Color(0.55, 0.78, 0.95), "display": Color(0.45, 0.80, 1.00), "icon": "♛", "desc": "Lv3 barf neela qila helmet"},
+	{"id": "helm3_dragon", "name": "Azdaha Qila Lv3", "category": "helmet", "rarity": "legend", "price": 8000, "style": "helm3", "finish": "dragon_flame", "color": Color(0.40, 0.14, 0.08), "display": Color(1.00, 0.42, 0.10), "icon": "♛", "desc": "Lv3 azdaha aag qila helmet"},
+	{"id": "helm3_gold", "name": "Sunehra Qila Lv3", "category": "helmet", "rarity": "legend", "price": 9000, "style": "helm3", "finish": "royal_gold", "color": Color(0.90, 0.70, 0.30), "display": Color(1.00, 0.80, 0.22), "icon": "♛", "desc": "Lv3 poora sunehra qila helmet"},
 	# --- backpacks ---
 	{"id": "bag_none", "name": "No Backpack", "category": "backpack", "rarity": "aam", "price": 0, "style": "none", "color": Color(0.45, 0.50, 0.32), "display": Color(0.55, 0.62, 0.35), "icon": "▣", "desc": "No backpack"},
 	{"id": "bag_canvas", "name": "Canvas Thaila", "category": "backpack", "rarity": "aam", "price": 0, "style": "box", "color": Color(0.45, 0.50, 0.32), "display": Color(0.55, 0.62, 0.35), "icon": "▣", "desc": "Canvas thaila, roz ka saathi"},
@@ -95,17 +107,38 @@ const ITEMS := [
 	{"id": "bag_carbon", "name": "Carbon Pack", "category": "backpack", "rarity": "shahi", "price": 5000, "style": "carbon", "color": Color(0.16, 0.17, 0.20), "display": Color(0.20, 0.22, 0.28), "icon": "▣", "desc": "Carbon pack, halka aur sakht"},
 	{"id": "bag_neon", "name": "Neon Jhalak Bag", "category": "backpack", "rarity": "legend", "price": 10000, "style": "neon", "color": Color(0.34, 0.42, 0.30), "display": Color(0.25, 0.95, 0.55), "icon": "▣", "desc": "Neon jhalak, raat mein chamke"},
 	{"id": "bag_assault", "name": "Assault Pack", "category": "backpack", "rarity": "khas", "price": 2200, "style": "assault", "color": Color(0.32, 0.36, 0.28), "display": Color(0.65, 0.45, 0.20), "icon": "▣", "desc": "Chhota assault pack, mag pouches peeche"},
+	# --- backpacks Lv1/Lv2/Lv3 shapes x finishes ---
+	{"id": "bag1_canvas", "name": "Chhota Thaila Lv1", "category": "backpack", "rarity": "aam", "price": 0, "style": "bag1", "finish": "factory", "color": Color(0.45, 0.50, 0.32), "display": Color(0.55, 0.62, 0.35), "icon": "▣", "desc": "Lv1 chhota thaila, halka saaman"},
+	{"id": "bag1_desert", "name": "Registaan Thaila Lv1", "category": "backpack", "rarity": "khas", "price": 700, "style": "bag1", "finish": "desert", "color": Color(0.72, 0.62, 0.44), "display": Color(0.88, 0.70, 0.42), "icon": "▣", "desc": "Lv1 registaan camo thaila"},
+	{"id": "bag2_olive", "name": "Fauji Bag Lv2", "category": "backpack", "rarity": "khas", "price": 1600, "style": "bag2", "finish": "factory", "color": Color(0.38, 0.44, 0.30), "display": Color(0.45, 0.58, 0.38), "icon": "▣", "desc": "Lv2 fauji bag, molle + pouches"},
+	{"id": "bag2_jungle", "name": "Jungle Bag Lv2", "category": "backpack", "rarity": "shahi", "price": 2600, "style": "bag2", "finish": "jungle", "color": Color(0.36, 0.48, 0.30), "display": Color(0.25, 0.72, 0.35), "icon": "▣", "desc": "Lv2 jungle camo bag"},
+	{"id": "bag2_crimson", "name": "Laal Bag Lv2", "category": "backpack", "rarity": "shahi", "price": 2600, "style": "bag2", "finish": "crimson", "color": Color(0.62, 0.10, 0.14), "display": Color(0.92, 0.16, 0.20), "icon": "▣", "desc": "Lv2 laal carbon bag"},
+	{"id": "bag3_assault", "name": "Qila Bag Lv3", "category": "backpack", "rarity": "shahi", "price": 4200, "style": "bag3", "finish": "factory", "color": Color(0.32, 0.36, 0.28), "display": Color(0.65, 0.45, 0.20), "icon": "▣", "desc": "Lv3 bara assault bag, poora saaman"},
+	{"id": "bag3_blackgold", "name": "Kaala Sunehra Bag Lv3", "category": "backpack", "rarity": "legend", "price": 6500, "style": "bag3", "finish": "midnight_gold", "color": Color(0.10, 0.10, 0.12), "display": Color(0.95, 0.75, 0.25), "icon": "♛", "desc": "Lv3 kaala sunehra qila bag"},
+	{"id": "bag3_glacier", "name": "Barf Bag Lv3", "category": "backpack", "rarity": "legend", "price": 7000, "style": "bag3", "finish": "glacier", "color": Color(0.55, 0.78, 0.95), "display": Color(0.45, 0.80, 1.00), "icon": "♛", "desc": "Lv3 barf neela qila bag"},
+	{"id": "bag3_dragon", "name": "Azdaha Bag Lv3", "category": "backpack", "rarity": "legend", "price": 8500, "style": "bag3", "finish": "dragon_flame", "color": Color(0.40, 0.14, 0.08), "display": Color(1.00, 0.42, 0.10), "icon": "♛", "desc": "Lv3 azdaha aag qila bag"},
 	# --- beard shapes (v0.8 geometry variants) ---
 	{"id": "beard_full", "name": "Full Daadhi", "category": "beard", "rarity": "aam", "price": 0, "style": "full", "color": Color(0.16, 0.12, 0.09), "display": Color(0.35, 0.26, 0.18), "icon": "▼", "desc": "Bhari full daadhi, asal pehchan"},
 	{"id": "beard_short", "name": "Short Boxed", "category": "beard", "rarity": "aam", "price": 0, "style": "short", "color": Color(0.16, 0.12, 0.09), "display": Color(0.45, 0.34, 0.22), "icon": "▼", "desc": "Chhoti saaf boxed daadhi"},
 	{"id": "beard_goatee", "name": "Goatee", "category": "beard", "rarity": "khas", "price": 1200, "style": "goatee", "color": Color(0.16, 0.12, 0.09), "display": Color(0.60, 0.42, 0.25), "icon": "▼", "desc": "Goatee style, gaal saaf"},
 	{"id": "beard_clean", "name": "Clean Shave", "category": "beard", "rarity": "aam", "price": 0, "style": "clean", "color": Color(0.72, 0.56, 0.44), "display": Color(0.85, 0.68, 0.52), "icon": "▼", "desc": "Clean shave, fresh chehra"},
-	# --- gun skins (tint on preview gun; in-match hook documented) ---
+	# --- legacy global gun skins (save compat; per-gun skins are
+	# synthesized by WeaponSkins via get_item/items_in below) ---
 	{"id": "skin_factory", "name": "Factory Finish", "category": "gun_skin", "rarity": "aam", "price": 0, "style": "tint", "color": Color(1, 1, 1), "display": Color(0.62, 0.65, 0.70), "icon": "✦", "desc": "Factory finish, asal rang"},
 	{"id": "skin_desert", "name": "Registaan Camo", "category": "gun_skin", "rarity": "aam", "price": 0, "style": "tint", "color": Color(0.72, 0.64, 0.48), "display": Color(0.88, 0.70, 0.42), "icon": "✦", "desc": "Registaan camo banduq par"},
 	{"id": "skin_jungle", "name": "Jungle Hara", "category": "gun_skin", "rarity": "khas", "price": 2500, "style": "tint", "color": Color(0.42, 0.52, 0.36), "display": Color(0.25, 0.72, 0.35), "icon": "✦", "desc": "Jungle hara camo"},
 	{"id": "skin_royal", "name": "Shahi Baingani", "category": "gun_skin", "rarity": "shahi", "price": 6000, "style": "tint", "color": Color(0.44, 0.40, 0.46), "display": Color(0.60, 0.35, 0.95), "icon": "✦", "desc": "Shahi baingani chamak"},
 	{"id": "skin_gold", "name": "Sunehri Banduq", "category": "gun_skin", "rarity": "legend", "price": 15000, "style": "tint", "color": Color(0.66, 0.56, 0.34), "display": Color(1.00, 0.80, 0.22), "icon": "✦", "desc": "Sunehri banduq — legend shaan"},
+	# --- grenades: type x finish (gtype drives match effect) ---
+	{"id": "gren_frag", "name": "Frag Grenade", "category": "grenade", "rarity": "aam", "price": 0, "style": "grenade", "gtype": "frag", "finish": "factory", "color": Color(0.30, 0.38, 0.26), "display": Color(0.45, 0.58, 0.35), "icon": "●", "desc": "Frag — dhamaka, lethal 3.5m"},
+	{"id": "gren_frag_gold", "name": "Sunehra Frag", "category": "grenade", "rarity": "legend", "price": 4000, "style": "grenade", "gtype": "frag", "finish": "royal_gold", "color": Color(0.90, 0.70, 0.30), "display": Color(1.00, 0.80, 0.22), "icon": "♛", "desc": "Sunehra frag grenade"},
+	{"id": "gren_frag_dragon", "name": "Azdaha Frag", "category": "grenade", "rarity": "legend", "price": 5000, "style": "grenade", "gtype": "frag", "finish": "dragon_flame", "color": Color(0.40, 0.14, 0.08), "display": Color(1.00, 0.42, 0.10), "icon": "♛", "desc": "Azdaha aag frag"},
+	{"id": "gren_smoke", "name": "Smoke Grenade", "category": "grenade", "rarity": "khas", "price": 1200, "style": "grenade", "gtype": "smoke", "finish": "factory", "color": Color(0.55, 0.58, 0.60), "display": Color(0.75, 0.80, 0.85), "icon": "●", "desc": "Dhuwan — nazar band, cover banao"},
+	{"id": "gren_smoke_glacier", "name": "Barf Smoke", "category": "grenade", "rarity": "legend", "price": 4500, "style": "grenade", "gtype": "smoke", "finish": "glacier", "color": Color(0.55, 0.78, 0.95), "display": Color(0.45, 0.80, 1.00), "icon": "♛", "desc": "Barf neela smoke"},
+	{"id": "gren_stun", "name": "Stun Grenade", "category": "grenade", "rarity": "shahi", "price": 2000, "style": "grenade", "gtype": "stun", "finish": "factory", "color": Color(0.70, 0.68, 0.55), "display": Color(1.00, 0.95, 0.60), "icon": "●", "desc": "Stun — chamak + awaz, dushman andha"},
+	{"id": "gren_stun_violet", "name": "Baingani Stun", "category": "grenade", "rarity": "legend", "price": 4500, "style": "grenade", "gtype": "stun", "finish": "violet", "color": Color(0.52, 0.36, 0.78), "display": Color(0.60, 0.35, 0.95), "icon": "♛", "desc": "Baingani sitaaray stun"},
+	{"id": "gren_molotov", "name": "Molotov", "category": "grenade", "rarity": "shahi", "price": 2200, "style": "grenade", "gtype": "molotov", "finish": "factory", "color": Color(0.45, 0.28, 0.14), "display": Color(1.00, 0.50, 0.12), "icon": "●", "desc": "Molotov — aag ka daira, jalata rahe"},
+	{"id": "gren_molotov_dragon", "name": "Azdaha Molotov", "category": "grenade", "rarity": "legend", "price": 5500, "style": "grenade", "gtype": "molotov", "finish": "dragon_flame", "color": Color(0.40, 0.14, 0.08), "display": Color(1.00, 0.42, 0.10), "icon": "♛", "desc": "Azdaha aag molotov"},
 	# --- emotes (preview animation) ---
 	{"id": "emote_wave", "name": "Salaam Wave", "category": "emote", "rarity": "aam", "price": 0, "style": "wave", "color": Color(0.9, 0.9, 0.9), "display": Color(0.95, 0.95, 0.95), "icon": "✋", "desc": "Salaam wave doston ke liye"},
 	{"id": "emote_dance", "name": "Bhangra Dance", "category": "emote", "rarity": "aam", "price": 0, "style": "dance", "color": Color(0.98, 0.50, 0.10), "display": Color(0.98, 0.50, 0.10), "icon": "♪", "desc": "Bhangra dance"},
@@ -118,10 +151,19 @@ static func get_item(item_id: String) -> Dictionary:
 	for it in ITEMS:
 		if String(it["id"]) == item_id:
 			return it
+	var parsed := WeaponSkins.parse_item(item_id)
+	if not parsed.is_empty():
+		return WeaponSkins.catalog_item(String(parsed[0]), String(parsed[1]))
 	return {}
 
 static func items_in(category: String) -> Array:
 	var out: Array = []
+	if category == "gun_skin":
+		# FIREARMS tab: every gun x every finish (72), gun-major order
+		for gun in WeaponSkins.GUNS:
+			for finish in WeaponSkins.FINISH_ORDER:
+				out.append(WeaponSkins.catalog_item(gun, finish))
+		return out
 	for it in ITEMS:
 		if String(it["category"]) == category:
 			out.append(it)
@@ -130,6 +172,9 @@ static func items_in(category: String) -> Array:
 static func default_owned() -> Array:
 	var out: Array = []
 	for it in ITEMS:
+		if int(it.get("price", 0)) == 0:
+			out.append(String(it["id"]))
+	for it in items_in("gun_skin"):
 		if int(it.get("price", 0)) == 0:
 			out.append(String(it["id"]))
 	return out
@@ -160,31 +205,49 @@ static func display_color(item: Dictionary) -> Color:
 # Slot -> options. Effects are preview deltas shown on armory stat bars:
 #   damage/range/control = fraction added to the bar, mag = rounds added,
 #   reload = seconds added (negative = faster), note = short label.
-const ATTACHMENT_SLOTS := ["scope", "grip", "mag", "muzzle", "stock"]
+const ATTACHMENT_SLOTS := ["scope", "grip", "mag", "muzzle", "stock", "laser"]
 const ATTACHMENTS := {
 	"scope": [
-		{"id": "none", "name": "Iron / Red Dot", "effects": {}, "note": "default nazar"},
+		{"id": "iron", "name": "Iron Sights", "effects": {}, "note": "koi optic nahi"},
+		{"id": "red_dot", "name": "Red Dot", "effects": {"range": 0.03}, "note": "tez nishana"},
+		{"id": "holo", "name": "Holo Sight", "effects": {"range": 0.03, "control": 0.02}, "note": "bara sheesha"},
 		{"id": "scope2", "name": "2x Scope", "effects": {"range": 0.08, "control": -0.03}, "note": "door ka nishana"},
+		{"id": "scope3", "name": "3x Scope", "effects": {"range": 0.12, "control": -0.05}, "note": "darmiyani door"},
 		{"id": "scope4", "name": "4x Scope", "effects": {"range": 0.16, "control": -0.07}, "note": "sniper nazar"},
+		{"id": "scope6", "name": "6x Scope", "effects": {"range": 0.20, "control": -0.09}, "note": "bohat door"},
+		{"id": "scope8", "name": "8x Scope", "effects": {"range": 0.24, "control": -0.11}, "note": "sniper only"},
 	],
 	"grip": [
 		{"id": "none", "name": "No Grip", "effects": {}, "note": "halki banduq"},
-		{"id": "vertical", "name": "Vertical Grip", "effects": {"control": 0.12}, "note": "recoil kam"},
-		{"id": "angled", "name": "Angled Grip", "effects": {"control": 0.06, "reload": -0.1}, "note": "tez ADS"},
+		{"id": "vertical", "name": "Vertical Grip", "effects": {"control": 0.12}, "note": "recoil -18%"},
+		{"id": "angled", "name": "Angled Grip", "effects": {"control": 0.06, "reload": -0.1}, "note": "ADS tez 15%"},
+		{"id": "thumb", "name": "Thumb Grip", "effects": {"control": 0.08}, "note": "recoil -10%, ADS tez"},
+		{"id": "half", "name": "Half Grip", "effects": {"control": 0.10}, "note": "recoil -14%"},
+		{"id": "light", "name": "Light Grip", "effects": {"control": 0.03}, "note": "ADS tez 12%"},
 	],
 	"mag": [
-		{"id": "standard", "name": "Standard Mag", "effects": {}, "note": "TDM size"},
-		{"id": "extended", "name": "Extended Mag", "effects": {"mag": 10, "reload": 0.3}, "note": "+10 goliyan"},
-		{"id": "quickdraw", "name": "Quickdraw Mag", "effects": {"reload": -0.5}, "note": "tez reload"},
+		{"id": "standard", "name": "Standard Mag", "effects": {}, "note": "asal size"},
+		{"id": "extended", "name": "Extended Mag", "effects": {"mag": 10, "reload": 0.3}, "note": "zyada goliyan, reload +0.3s"},
+		{"id": "quickdraw", "name": "Quickdraw Mag", "effects": {"reload": -0.8}, "note": "reload -45%"},
+		{"id": "ext_quickdraw", "name": "Ext-Quickdraw", "effects": {"mag": 10, "reload": -0.5}, "note": "zyada + reload -30%"},
 	],
 	"muzzle": [
 		{"id": "none", "name": "No Muzzle", "effects": {}, "note": "asal awaz"},
-		{"id": "compensator", "name": "Compensator", "effects": {"control": 0.10}, "note": "spray seedha"},
-		{"id": "suppressor", "name": "Suppressor", "effects": {"range": -0.05, "control": 0.04}, "note": "khamosh fire"},
+		{"id": "compensator", "name": "Compensator", "effects": {"control": 0.10}, "note": "spray seedha -12%"},
+		{"id": "muzzle_brake", "name": "Muzzle Brake", "effects": {"control": 0.13}, "note": "recoil -16%, awaz zyada"},
+		{"id": "flash_hider", "name": "Flash Hider", "effects": {"control": 0.04}, "note": "chamak kam"},
+		{"id": "suppressor", "name": "Suppressor", "effects": {"range": -0.05, "control": 0.04}, "note": "khamosh, damage -5%"},
+		{"id": "choke", "name": "Choke", "effects": {"range": 0.08}, "note": "shotgun pellet tight"},
 	],
 	"stock": [
 		{"id": "none", "name": "No Stock", "effects": {}, "note": "halka"},
 		{"id": "tactical", "name": "Tactical Stock", "effects": {"control": 0.08}, "note": "stable nishana"},
+		{"id": "cheek_pad", "name": "Cheek Pad", "effects": {"control": 0.06}, "note": "sniper ADS tez 10%"},
+		{"id": "bullet_loops", "name": "Bullet Loops", "effects": {"reload": -0.4}, "note": "shotgun reload tez"},
+	],
+	"laser": [
+		{"id": "none", "name": "No Laser", "effects": {}, "note": "band"},
+		{"id": "laser", "name": "Laser Sight", "effects": {"control": 0.10}, "note": "hip-fire sahi -28%"},
 	],
 }
 

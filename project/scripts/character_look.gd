@@ -137,12 +137,16 @@ static func bot_look(pname: String) -> Dictionary:
     # v2.4: bots are the 4 characters, mixed on both teams
     lk["character"] = {"Falcon": 1, "Raptor": 2, "Jawan": 4, "Sher": 3,
         "Viper": 4, "Cobra": 1, "Shaheen": 3, "Baaz": 2}.get(pname, h % 4 + 1)
-    lk["helmet_style"] = ["dome", "dome", "cap", "boonie",
-        "bare", "visor"][h % 6]
+    lk["helmet_style"] = ["helm2", "helm1", "helm3", "helm2",
+        "helm1", "helm3"][h % 6]
+    lk["helmet_finish"] = ["factory", "desert", "midnight_gold",
+        "jungle", "factory", "crimson"][h % 6]
     lk["beard_style"] = ["full", "short", "goatee",
         "clean"][int(h / 6) % 4]
-    lk["backpack_style"] = ["box", "trek", "assault",
-        "carbon"][int(h / 24) % 4]
+    lk["backpack_style"] = ["bag2", "bag3", "bag1",
+        "bag2"][int(h / 24) % 4]
+    lk["backpack_finish"] = ["factory", "jungle", "desert",
+        "crimson"][int(h / 24) % 4]
     # v2.5: bots wear helmet + backpack in match (PUBG kit read);
     # colours vary per bot. Human lobby default stays sheet look.
     lk["helmet_color"] = [Color(0.42, 0.46, 0.40), Color(0.22, 0.28, 0.30),
@@ -170,7 +174,8 @@ static func look_signature(variant: String, accent: Color,
                 "helmet_color"]:
             parts.append((lk.get(k, Color(0, 0, 0, 0)) as Color).to_html())
         for k in ["gloves_style", "mask_style", "cap_style",
-                "helmet_style", "backpack_style"]:
+                "helmet_style", "backpack_style", "helmet_finish",
+                "backpack_finish"]:
             parts.append(String(lk.get(k, "")))
         parts.append(backpack_color.to_html())
         return "|".join(parts)
@@ -367,6 +372,7 @@ static func _default_look() -> Dictionary:
     # (transparent colour = keep painted material; "none" = no gear).
     return {"character": 1,
         "helmet_style": "none", "helmet_color": Color(0, 0, 0, 0),
+        "helmet_finish": "factory", "backpack_finish": "factory",
         "backpack_style": "none", "beard_style": "full",
         "jacket": "closed", "sleeves": "long",
         "pads": false, "gloves": false, "boots": false,
@@ -418,10 +424,12 @@ static func look_from_items(items: Dictionary) -> Dictionary:
     if not helm.is_empty():
         lk["helmet_style"] = String(helm.get("style", "dome"))
         lk["helmet_color"] = helm.get("color", Color(0, 0, 0, 0))
+        lk["helmet_finish"] = String(helm.get("finish", "factory"))
     var pack: Dictionary = InventoryData.get_item(String(clean.get("backpack", "")))
     if not pack.is_empty():
         lk["backpack_style"] = String(pack.get("style", "box"))
         lk["backpack_color"] = pack.get("color", Color.GRAY).darkened(0.25)
+        lk["backpack_finish"] = String(pack.get("finish", "factory"))
     var beard: Dictionary = InventoryData.get_item(String(clean.get("beard", "")))
     if not beard.is_empty():
         lk["beard_style"] = String(beard.get("style", "full"))
@@ -895,6 +903,19 @@ static func _helmet_dressing(head: Node3D, camo: Texture2D,
         _part(head, _box(Vector3(0.014, 0.022, 0.060)),
             Vector3(side * 0.118, 0.190, -0.045), rail_mat)
 
+## Gear finish material: weapon-skin pattern at gear UV scale (primitive
+## UVs are 0..1 per face, so scale up), factory = plain coloured matte.
+static func _gear_mat(finish: String, role: String, base: Color,
+        cloth_n: Texture2D) -> StandardMaterial3D:
+    if finish == "factory" or not WeaponSkins.FINISHES.has(finish):
+        return _mat(base, 0.72 if role == "main" else 0.85, null, 2.0,
+            0.25 if role == "main" else 0.1, cloth_n, 0.35)
+    var m := WeaponSkins.material_for(finish, role).duplicate() \
+        as StandardMaterial3D
+    m.resource_name = "Gear_" + finish + "_" + role
+    m.uv1_scale = Vector3(2.4, 2.4, 2.4)
+    return m
+
 ## v2.5 equipped cosmetics on the 4 characters: cap / helmet / mask on
 ## the head holder, backpack on Spine2, gloves on the hand bones.
 ## Helmet wins over cap (never both). Colours come from the look dict.
@@ -902,24 +923,91 @@ static func _attach_cosmetics(skel: Skeleton3D, head: Node3D,
         lk: Dictionary, cloth_n: Texture2D, backpack_color: Color,
         holders: Dictionary) -> void:
     var helm_style := String(lk.get("helmet_style", "none"))
-    if helm_style in ["dome", "visor", "cap", "boonie"]:
+    # legacy styles map onto level shapes: dome=Lv2, visor=Lv3
+    var helm_level: int = {"helm1": 1, "helm2": 2, "helm3": 3,
+        "dome": 2, "visor": 3}.get(helm_style, 0)
+    if helm_level > 0 or helm_style in ["cap", "boonie"]:
         var hc: Color = lk.get("helmet_color", Color(0, 0, 0, 0))
         if hc.a <= 0.0:
             hc = Color(0.42, 0.46, 0.40)
-        var hm := _mat(hc, 0.55, null, 2.0, 0.25, cloth_n, 0.3)
-        if helm_style in ["dome", "visor"]:
-            _part(head, _sphere(20, 14), Vector3(0, 0.197, 0.005), hm,
-                Vector3(0.274, 0.208, 0.284))
-            var brim := CylinderMesh.new()
-            brim.top_radius = 0.148
-            brim.bottom_radius = 0.152
-            brim.height = 0.022
-            brim.radial_segments = 24
-            _part(head, brim, Vector3(0, 0.150, 0.008), hm,
+        var hfin := String(lk.get("helmet_finish", "factory"))
+        var hm := _gear_mat(hfin, "main", hc, cloth_n)
+        var ha := _gear_mat(hfin, "accent", hc.darkened(0.30), cloth_n)
+        var hd := _gear_mat(hfin, "dark", Color(0.13, 0.14, 0.13), cloth_n)
+        if helm_level == 1:
+            # Lv1 open steel pot: shallow dome + rolled brim, face bare
+            _part(head, _sphere(20, 14), Vector3(0, 0.212, 0.002), hm,
+                Vector3(0.262, 0.172, 0.272))
+            var brim1 := CylinderMesh.new()
+            brim1.top_radius = 0.140
+            brim1.bottom_radius = 0.146
+            brim1.height = 0.016
+            brim1.radial_segments = 24
+            _part(head, brim1, Vector3(0, 0.168, 0.006), ha,
+                Vector3(1.0, 1.0, 1.05))
+            _part(head, _box(Vector3(0.10, 0.012, 0.05)),
+                Vector3(0, 0.166, 0.150), ha, Vector3.ONE,
+                Vector3(0.22, 0, 0))  # front peak lip
+        elif helm_level == 2:
+            # Lv2 ballistic: deep dome, ear covers, side rails, NVG mount
+            _part(head, _sphere(22, 16), Vector3(0, 0.197, 0.005), hm,
+                Vector3(0.276, 0.212, 0.286))
+            var brim2 := CylinderMesh.new()
+            brim2.top_radius = 0.146
+            brim2.bottom_radius = 0.150
+            brim2.height = 0.020
+            brim2.radial_segments = 24
+            _part(head, brim2, Vector3(0, 0.152, 0.008), ha,
                 Vector3(1.0, 1.0, 1.06))
-            _part(head, _box(Vector3(0.050, 0.040, 0.030)),
-                Vector3(0, 0.217, 0.128), _mat(Color(0.16, 0.17, 0.15), 0.7),
-                Vector3.ONE, Vector3(0.3, 0, 0))
+            _part(head, _box(Vector3(0.052, 0.042, 0.032)),
+                Vector3(0, 0.220, 0.130), hd, Vector3.ONE,
+                Vector3(0.3, 0, 0))  # NVG mount
+            for side in [-1.0, 1.0]:
+                _part(head, _box(Vector3(0.020, 0.032, 0.150)),
+                    Vector3(side * 0.114, 0.172, 0.008), hd,
+                    Vector3.ONE, Vector3(0.06, 0, side * 0.10))  # rail
+                _part(head, _box(Vector3(0.022, 0.092, 0.108)),
+                    Vector3(side * 0.110, 0.108, 0.004), hm,
+                    Vector3.ONE, Vector3(0, 0, side * 0.06))  # ear cover
+                _part(head, _box(Vector3(0.016, 0.024, 0.062)),
+                    Vector3(side * 0.120, 0.194, -0.046), ha)
+            _part(head, _box(Vector3(0.150, 0.030, 0.020)),
+                Vector3(0, 0.176, -0.132), ha)  # rear counterweight pouch
+        elif helm_level == 3:
+            # Lv3 fortress: biggest shell, brow plate, visor slit guard,
+            # jaw plate, rails, rear pouch — full PUBG Lv3 read
+            _part(head, _sphere(24, 18), Vector3(0, 0.200, 0.002), hm,
+                Vector3(0.292, 0.228, 0.300))
+            var brim3 := CylinderMesh.new()
+            brim3.top_radius = 0.154
+            brim3.bottom_radius = 0.158
+            brim3.height = 0.024
+            brim3.radial_segments = 28
+            _part(head, brim3, Vector3(0, 0.150, 0.008), ha,
+                Vector3(1.0, 1.0, 1.06))
+            _part(head, _box(Vector3(0.190, 0.055, 0.026)),
+                Vector3(0, 0.190, 0.132), ha, Vector3.ONE,
+                Vector3(0.18, 0, 0))  # brow plate over the eyes
+            _part(head, _box(Vector3(0.150, 0.016, 0.014)),
+                Vector3(0, 0.162, 0.146), hd)  # visor slit shadow line
+            _part(head, _box(Vector3(0.056, 0.046, 0.034)),
+                Vector3(0, 0.238, 0.124), hd, Vector3.ONE,
+                Vector3(0.3, 0, 0))  # NVG mount
+            for side in [-1.0, 1.0]:
+                _part(head, _box(Vector3(0.024, 0.120, 0.120)),
+                    Vector3(side * 0.116, 0.096, 0.010), hm,
+                    Vector3.ONE, Vector3(0, 0, side * 0.05))  # cheek plate
+                _part(head, _box(Vector3(0.020, 0.034, 0.160)),
+                    Vector3(side * 0.122, 0.186, 0.002), hd,
+                    Vector3.ONE, Vector3(0.06, 0, side * 0.10))  # rail
+                _part(head, _box(Vector3(0.070, 0.085, 0.024)),
+                    Vector3(side * 0.062, 0.028, 0.118), ha,
+                    Vector3.ONE, Vector3(0.12, -side * 0.38, 0))  # jaw plate
+            _part(head, _box(Vector3(0.090, 0.060, 0.026)),
+                Vector3(0, 0.020, 0.128), ha, Vector3.ONE,
+                Vector3(0.15, 0, 0))  # chin plate
+            _part(head, _box(Vector3(0.160, 0.070, 0.030)),
+                Vector3(0, 0.150, -0.140), ha)  # rear pouch
         else:  # cap / boonie helmet items read as a soft cap
             _part(head, _sphere(20, 14), Vector3(0, 0.205, 0.0), hm,
                 Vector3(0.250, 0.142, 0.260))
@@ -948,28 +1036,58 @@ static func _attach_cosmetics(skel: Skeleton3D, head: Node3D,
         _part(head, _box(Vector3(0.012, 0.030, 0.150)),
             Vector3(-0.098, 0.055, 0.010), mm)
     var pack_style := String(lk.get("backpack_style", "none"))
-    if pack_style != "none":
+    # legacy styles map onto level shapes
+    var pack_level: int = {"bag1": 1, "bag2": 2, "bag3": 3, "box": 2,
+        "trek": 3, "assault": 3, "carbon": 2, "neon": 3}.get(pack_style, 0)
+    if pack_level > 0:
         var pc := backpack_color
         if pc.a <= 0.0:
             pc = lk.get("backpack_color", Color(0.45, 0.50, 0.32))
-        var pm := _mat(pc, 0.92, null, 2.6, 0.0, cloth_n, 0.7)
-        var pd := _mat(pc.darkened(0.28), 0.92, null, 2.6, 0.0, cloth_n, 0.7)
+        var pfin := String(lk.get("backpack_finish", "factory"))
+        var pm := _gear_mat(pfin, "main", pc, cloth_n)
+        var pa := _gear_mat(pfin, "accent", pc.darkened(0.28), cloth_n)
+        var pd := _gear_mat(pfin, "dark", Color(0.14, 0.15, 0.13), cloth_n)
         var pack := _attach(skel, "mixamorig_Spine2", "GearBackpack")
         pack.position = Vector3(0, -16.0, -15.0)  # cm in attachment space
         holders["pack"] = pack
-        var tall := 0.50 if pack_style == "trek" else 0.44
-        _part(pack, _box(Vector3(0.34, tall, 0.19)), Vector3(0, 0, -0.03), pm)
-        _part(pack, _box(Vector3(0.36, 0.13, 0.21)),
-            Vector3(0, tall * 0.5 - 0.03, -0.03), pd)
-        _part(pack, _box(Vector3(0.24, 0.26, 0.05)),
-            Vector3(0, -0.05, -0.145), pd)
-        _part(pack, _cyl(0.055, 0.30, 12), Vector3(0, tall * 0.5 + 0.05, -0.03),
-            pd, Vector3.ONE, Vector3(0, 0, PI / 2.0))
+        # level size ladder: Lv1 satchel < Lv2 fauji < Lv3 fortress
+        var dims := {1: Vector3(0.28, 0.36, 0.15),
+            2: Vector3(0.34, 0.46, 0.19), 3: Vector3(0.39, 0.55, 0.23)}
+        var dim: Vector3 = dims[pack_level]
+        var tall := dim.y
+        _part(pack, _box(dim), Vector3(0, 0, -0.03), pm)
+        _part(pack, _box(Vector3(dim.x + 0.02, 0.13, dim.z + 0.02)),
+            Vector3(0, tall * 0.5 - 0.03, -0.03), pa)  # top flap
+        _part(pack, _box(Vector3(dim.x * 0.70, tall * 0.52, 0.05)),
+            Vector3(0, -0.05, -0.03 - dim.z * 0.5 - 0.02), pa)  # rear pouch
+        # molle webbing rows on the rear pouch
+        var rows: int = pack_level + 1
+        for r in range(rows):
+            _part(pack, _box(Vector3(dim.x * 0.66, 0.022, 0.012)),
+                Vector3(0, 0.10 - float(r) * 0.085,
+                    -0.03 - dim.z * 0.5 - 0.048), pd)
+        # buckle straps over the flap
         for side in [-1.0, 1.0]:
-            _part(pack, _box(Vector3(0.07, 0.20, 0.14)),
-                Vector3(side * 0.20, -0.08, -0.03), pd)
+            _part(pack, _box(Vector3(0.045, tall * 0.72, 0.014)),
+                Vector3(side * dim.x * 0.30, 0.04,
+                    -0.03 - dim.z * 0.5 - 0.030), pd)
             _part(pack, _box(Vector3(0.055, 0.34, 0.02)),
-                Vector3(side * 0.10, 0.02, 0.085), pd)  # shoulder strap front
+                Vector3(side * 0.10, 0.02, 0.085), pd)  # shoulder strap
+        if pack_level >= 2:
+            for side in [-1.0, 1.0]:
+                _part(pack, _box(Vector3(0.07, 0.20, 0.14)),
+                    Vector3(side * (dim.x * 0.5 + 0.03), -0.08, -0.03), pa)
+            _part(pack, _cyl(0.055, 0.30, 12),
+                Vector3(0, tall * 0.5 + 0.05, -0.03),
+                pa, Vector3.ONE, Vector3(0, 0, PI / 2.0))  # bedroll
+        if pack_level >= 3:
+            for side in [-1.0, 1.0]:
+                _part(pack, _box(Vector3(0.09, 0.13, 0.05)),
+                    Vector3(side * 0.11, -tall * 0.34,
+                        -0.03 - dim.z * 0.5 - 0.035), pm)  # mag pouches
+            _part(pack, _box(Vector3(0.13, 0.09, 0.014)),
+                Vector3(0, tall * 0.30, -0.03 - dim.z * 0.5 - 0.052),
+                pa)  # patch panel
         if pack_style == "neon":
             var glow := _mat(Color(0.25, 0.95, 0.55), 0.4)
             glow.emission_enabled = true
@@ -1072,7 +1190,7 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
         gear["eyelids"].append([lid, lid.position, lid.scale,
             0.0185 if mh else 0.023, 0.002 if mh else 0.008])
         # helmet chin strap, outside the baked beard (dome/visor only)
-        if helm_style in ["dome", "visor"]:
+        if helm_style in ["dome", "visor", "helm2", "helm3"]:
             _part(head, _box(Vector3(0.014, 0.125, 0.030)),
                 Vector3(side * 0.105, 0.058, 0.060),
                 _mat(Color(0.14, 0.15, 0.13), 0.88, null, 2.0, 0.0, cloth_n, 0.4),

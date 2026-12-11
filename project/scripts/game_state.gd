@@ -102,6 +102,9 @@ var profile := {
 	# Inventory: equipped item id per category + owned item ids (see
 	# inventory_data.gd for the catalog). Empty owned = defaults granted.
 	"inventory": {"equipped": {}, "owned": []},
+	# Weapon skins: equipped finish per gun + owned per-gun item ids
+	# (weapon_skins.gd catalog; legacy global skins migrate in).
+	"weapon_skins": {"equipped": {}, "owned": [], "migrated": false},
 }
 var friends: Array = []  # [{name, note}]
 var match_target_score := 40
@@ -226,6 +229,12 @@ func _coerce_types() -> void:
 		profile["inventory"]["equipped"] = {}
 	if not (profile["inventory"].get("owned") is Array):
 		profile["inventory"]["owned"] = []
+	if not (profile.get("weapon_skins") is Dictionary):
+		profile["weapon_skins"] = {"equipped": {}, "owned": [], "migrated": false}
+	if not (profile["weapon_skins"].get("equipped") is Dictionary):
+		profile["weapon_skins"]["equipped"] = {}
+	if not (profile["weapon_skins"].get("owned") is Array):
+		profile["weapon_skins"]["owned"] = []
 	var clean_friends: Array = []
 	for fr in friends:
 		if fr is Dictionary and String(fr.get("name", "")).strip_edges() != "":
@@ -348,7 +357,12 @@ func inventory_equipped(category: String) -> String:
 
 func equip_item(item_id: String) -> bool:
 	var item := InventoryData.get_item(item_id)
-	if item.is_empty() or not inventory_owned().has(item_id):
+	if item.is_empty():
+		return false
+	if item.has("weapon"):  # per-gun skin: equipped per gun, not global
+		return equip_weapon_skin(String(item["weapon"]),
+			String(item["finish"]))
+	if not inventory_owned().has(item_id):
 		return false
 	profile["inventory"]["equipped"][String(item["category"])] = item_id
 	if String(item["category"]) == "outfit" and item.has("outfit"):
@@ -375,6 +389,68 @@ func buy_item(item_id: String) -> String:
 	save()
 	return ""
 
+# --------------------------------------------------------- weapon skins ----
+# Per-gun finishes (weapon_skins.gd): equipped finish per gun, owned
+# per-gun item ids in profile.weapon_skins + the shared inventory owned
+# list (buy_item appends there). Free finishes are always owned. Legacy
+# global skins (skin_desert/jungle/royal/gold) migrate once: an owned
+# legacy finish is granted on all 8 guns, the equipped one applies to
+# all 8, so nobody loses a purchase.
+func _weapon_skins() -> Dictionary:
+	if not (profile.get("weapon_skins") is Dictionary):
+		profile["weapon_skins"] = {"equipped": {}, "owned": [], "migrated": false}
+	var ws: Dictionary = profile["weapon_skins"]
+	if not (ws.get("equipped") is Dictionary):
+		ws["equipped"] = {}
+	if not (ws.get("owned") is Array):
+		ws["owned"] = []
+	if not bool(ws.get("migrated", false)):
+		ws["migrated"] = true
+		var legacy_owned := inventory_owned()
+		for legacy_id in WeaponSkins.LEGACY_FINISH:
+			if legacy_owned.has(legacy_id):
+				var fin := String(WeaponSkins.LEGACY_FINISH[legacy_id])
+				for gun in WeaponSkins.GUNS:
+					var iid := WeaponSkins.item_id(gun, fin)
+					if not ws["owned"].has(iid):
+						ws["owned"].append(iid)
+		var eq_fin := String(WeaponSkins.LEGACY_FINISH.get(
+			inventory_equipped("gun_skin"), "factory"))
+		for gun in WeaponSkins.GUNS:
+			if not ws["equipped"].has(gun):
+				ws["equipped"][gun] = eq_fin
+	return ws
+
+func weapon_skin_equipped(weapon_id: String) -> String:
+	var fin := String(_weapon_skins()["equipped"].get(weapon_id, "factory"))
+	return fin if WeaponSkins.FINISHES.has(fin) else "factory"
+
+func weapon_skin_owned(weapon_id: String, finish: String) -> bool:
+	if int(WeaponSkins.finish_data(finish)["price"]) == 0:
+		return true
+	var iid := WeaponSkins.item_id(weapon_id, finish)
+	return _weapon_skins()["owned"].has(iid) or inventory_owned().has(iid)
+
+func equip_weapon_skin(weapon_id: String, finish: String) -> bool:
+	if weapon_id not in WeaponSkins.GUNS \
+			or not WeaponSkins.FINISHES.has(finish) \
+			or not weapon_skin_owned(weapon_id, finish):
+		return false
+	_weapon_skins()["equipped"][weapon_id] = finish
+	# keep the legacy global slot in sync: character-preview gun tint
+	profile["inventory"]["equipped"]["gun_skin"] = \
+		String(WeaponSkins.finish_data(finish)["legacy"])
+	save()
+	return true
+
+func unequip_weapon_skin(weapon_id: String) -> void:
+	equip_weapon_skin(weapon_id, "factory")
+
+## Equipped grenade item (type + finish); default frag.
+func grenade_equipped() -> Dictionary:
+	var item := InventoryData.get_item(inventory_equipped("grenade"))
+	return item if not item.is_empty() else InventoryData.get_item("gren_frag")
+
 # ---------------------------------------------------------- attachments ----
 # Armory attachment choices per gun. v0.8.0 LIVE in-match: player.gd
 # builds the selection per equipped gun and Weapons.attachment_effects()
@@ -385,9 +461,7 @@ func get_attachment(weapon_id: String, slot: String) -> String:
 	if per_gun.has(slot):
 		return String(per_gun[slot])
 	if slot == "laser":
-		# No armory laser slot yet; the laser is fitted equipment on the
-		# v0.7.0 gun models, so it defaults ON (profile can set "none").
-		return "laser"
+		return "none"  # guns start simple; laser khud lagao (armory)
 	return InventoryData.default_attachment(slot)
 
 func set_attachment(weapon_id: String, slot: String, option_id: String) -> void:

@@ -58,7 +58,9 @@ extends Node
 const DIR := "res://assets/audio/"
 const NAMES := [
     "shot_ar", "shot_ak", "shot_smg", "shot_sniper", "shot_shotgun", "shot_lmg",
-    "shot_falcon", "shot_marksman", "shot_longshot",
+    "shot_falcon", "shot_marksman", "shot_longshot", "shot_pistol",
+    "shot_dmr", "shot_ridge", "shot_crossbow", "melee_swing", "pan_hit",
+    "grenade_smoke", "grenade_stun", "grenade_molotov",
     "shot_distant_ar", "shot_distant_heavy", "shot_distant_smg",
     "reload", "reload_smg", "reload_heavy", "reload_bolt",
     "reload_mag_out", "reload_mag_in", "reload_chamber",
@@ -87,6 +89,8 @@ const DISTANT_MAP := {
     "shot_ak": "shot_distant_heavy", "shot_shotgun": "shot_distant_heavy",
     "shot_sniper": "shot_distant_heavy", "shot_longshot": "shot_distant_heavy",
     "shot_marksman": "shot_distant_heavy", "shot_lmg": "shot_distant_heavy",
+    "shot_pistol": "shot_distant_smg", "shot_dmr": "shot_distant_heavy",
+    "shot_ridge": "shot_distant_heavy",
 }
 
 static var _inst: Sfx = null

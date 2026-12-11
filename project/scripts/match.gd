@@ -23,7 +23,9 @@ var _profile_recorded := false  # profile accumulation happens once
 var _pickup_req_at := 0.0  # LAN client pickup-request throttle
 var _team_list_t := 0.0
 var _started_at := 0.0
-var _grenades: Array = []  # {node, vel, fuse, thrower}
+var _grenades: Array = []  # {node, vel, fuse, thrower, gtype}
+var _fire_zones: Array = []  # molotov {pos, until, thrower, tick}
+var _smoke_clouds: Array = []  # smoke {node, until}
 var _arc_dots: Array = []  # grenade throw arc preview (local human, hold G)
 var feedback: CanvasLayer  # FeedbackOverlay: hitmarker/direction/vignette
 var bot_difficulty := 1.0  # from GS.settings "bot_difficulty" (easy/normal/hard)
@@ -1110,15 +1112,18 @@ func net_explode_in_hand() -> void:
 
 func _visual_grenade(origin: Vector3, dir: Vector3, thrower: Player,
         fuse := Weapons.GRENADE_FUSE) -> void:
-    var node := MeshInstance3D.new()
-    var sphere := SphereMesh.new()
-    sphere.radius = 0.09
-    sphere.height = 0.18
-    sphere.material = MapBuilder._mat(Color(0.22, 0.30, 0.20))
-    node.mesh = sphere
+    var gtype := thrower.grenade_type if thrower else "frag"
+    var node := Node3D.new()
+    var packed = load("res://assets/models_v03/grenade_" + gtype + ".glb")
+    if packed:
+        var inst: Node3D = packed.instantiate()
+        if thrower and thrower.mode == "human":
+            WeaponSkins.apply(inst, thrower.grenade_finish)
+        node.add_child(inst)
     add_child(node)
     node.global_position = origin
-    _grenades.append({"node": node, "vel": dir * 17.0, "fuse": fuse, "thrower": thrower})
+    _grenades.append({"node": node, "vel": dir * 17.0, "fuse": fuse,
+        "thrower": thrower, "gtype": gtype})
 
 func _update_grenades(delta: float) -> void:
     # substep at <=1/60 s so a 17 m/s grenade cannot tunnel through a
@@ -1128,7 +1133,7 @@ func _update_grenades(delta: float) -> void:
     var sub := delta / float(steps)
     for step_i in range(steps):
         for g in _grenades.duplicate():
-            var node: MeshInstance3D = g["node"]
+            var node: Node3D = g["node"]
             g["fuse"] = float(g["fuse"]) - sub
             var vel: Vector3 = g["vel"]
             vel.y -= 14.0 * sub
@@ -1176,11 +1181,82 @@ func _update_grenades(delta: float) -> void:
                             -24.0 + minf(6.0, roll_speed), randf_range(0.62, 0.72))
             g["vel"] = vel
             if float(g["fuse"]) <= 0.0:
-                _explode(node.global_position, g["thrower"])
+                _explode(node.global_position, g["thrower"],
+                    String(g.get("gtype", "frag")))
                 node.queue_free()
                 _grenades.erase(g)
 
-func _explode(pos: Vector3, thrower: Player) -> void:
+func _update_grenade_zones(delta: float) -> void:
+    var now := Time.get_ticks_msec() / 1000.0
+    for c in _smoke_clouds.duplicate():
+        var node: MeshInstance3D = c["node"]
+        var left := float(c["until"]) - now
+        if left <= 0.0:
+            node.queue_free()
+            _smoke_clouds.erase(c)
+        elif left < 3.0:
+            node.scale = Vector3.ONE * clampf(left / 3.0, 0.05, 1.0)
+    for z in _fire_zones.duplicate():
+        if now >= float(z["until"]):
+            _fire_zones.erase(z)
+            continue
+        z["tick"] = float(z["tick"]) - delta
+        if float(z["tick"]) <= 0.0:
+            z["tick"] = 0.5
+            FxEffects.blast(self, z["pos"] + Vector3(
+                randf_range(-1.2, 1.2), 0.25, randf_range(-1.2, 1.2)), 1.5)
+            if is_authority():
+                for p in players:
+                    if p.alive and p.global_position.distance_to(z["pos"]) < 2.6:
+                        if z["thrower"] and p != z["thrower"] \
+                                and p.team == z["thrower"].team:
+                            continue
+                        _apply_damage(p, 7.0, z["thrower"], "grenade", false)
+
+func _explode(pos: Vector3, thrower: Player, gtype := "frag") -> void:
+    if gtype == "smoke":
+        Sfx.play_at("grenade_smoke", pos, 0.0)
+        var cloud := MeshInstance3D.new()
+        var sm := SphereMesh.new()
+        sm.radius = 2.6
+        sm.height = 4.2
+        var smat := StandardMaterial3D.new()
+        smat.albedo_color = Color(0.78, 0.80, 0.82, 0.55)
+        smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+        smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+        sm.material = smat
+        cloud.mesh = sm
+        cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        add_child(cloud)
+        cloud.global_position = pos + Vector3(0, 1.1, 0)
+        _smoke_clouds.append({"node": cloud,
+            "until": Time.get_ticks_msec() / 1000.0 + 14.0})
+        print("[MATCH] smoke grenade at ", pos.round())
+        return
+    if gtype == "stun":
+        FxEffects.blast(self, pos + Vector3(0, 0.4, 0), 1.6)
+        Sfx.play_at("grenade_stun", pos, 2.0)
+        if is_authority():
+            for p in players:
+                if not p.alive:
+                    continue
+                var dist := pos.distance_to(
+                    p.global_position + Vector3(0, 0.9, 0))
+                if dist < 11.0 and has_los(pos + Vector3(0, 0.3, 0),
+                        p.global_position + Vector3(0, 1.4, 0), p):
+                    var dur := lerpf(3.2, 0.7,
+                        clampf(dist / 11.0, 0.0, 1.0))
+                    p.blind_until = Time.get_ticks_msec() / 1000.0 + dur
+                    p.add_shake(0.45)
+        print("[MATCH] stun grenade at ", pos.round())
+        return
+    if gtype == "molotov":
+        FxEffects.blast(self, pos + Vector3(0, 0.3, 0), 2.2)
+        Sfx.play_at("grenade_molotov", pos, 1.0)
+        _fire_zones.append({"pos": pos, "thrower": thrower, "tick": 0.0,
+            "until": Time.get_ticks_msec() / 1000.0 + 7.0})
+        print("[MATCH] molotov at ", pos.round())
+        return
     FxEffects.blast(self, pos + Vector3(0, 0.4, 0))  # FX-HOOK (graphics pass)
     Sfx.play_at("explosion", pos, 2.0)
     if local_player and local_player.alive:
@@ -1854,6 +1930,7 @@ func _process(delta: float) -> void:
     _update_emote_test(delta)
     _update_lan_ping(delta)
     _update_grenades(delta)
+    _update_grenade_zones(delta)
     _update_scope_glints(delta)
     _update_damage_numbers(delta)
     _update_killcam(delta)

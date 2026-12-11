@@ -1050,7 +1050,7 @@ func _start_with_loading(mode: String, target: int) -> void:
 	_loading_status.text = "Weapons taiyaar…"
 	var done := 0
 	for job in gun_jobs:
-		Player.prewarm_one(host, job[0], job[1])
+		Player.prewarm_one(host, job[0], job[1], String(job[2]))
 		done += 1
 		if done % 6 == 0:
 			tip_idx = (tip_idx + 1) % TIPS.size()
@@ -1853,13 +1853,16 @@ func _build_armory() -> void:
 	cols.add_theme_constant_override("separation", 20)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(cols)
+	var list_scroll := ScrollContainer.new()
+	list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	cols.add_child(list_scroll)
 	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 8)
-	cols.add_child(list)
+	list.add_theme_constant_override("separation", 6)
+	list_scroll.add_child(list)
 	for id in Weapons.LOADOUT + ["buzzsaw"]:
 		var d := Weapons.get_data(id)
 		var b := _mk_button(list, "", 19, PANEL)
-		b.custom_minimum_size = Vector2(308, 54)
+		b.custom_minimum_size = Vector2(308, 48)
 		_armory_cards[id] = b
 		var name_l := _mk_label(b, String(d["name"]), 20, Color.WHITE)
 		name_l.offset_left = 16
@@ -1965,20 +1968,13 @@ func _select_armory(wid: String) -> void:
 		orient.scale = Vector3.ONE * s
 		orient.add_child(offset)
 		_armory_gun_root.add_child(orient)
-		var skin := InventoryData.get_item(GS.inventory_equipped("gun_skin"))
-		var tint: Color = skin.get("color", Color.WHITE)
-		if true:  # always lighten a touch: model materials are near-black
-			for node in inst.find_children("*", "MeshInstance3D", true, false):
-				var mi := node as MeshInstance3D
-				if mi.mesh == null:
-					continue
-				for surf in range(mi.mesh.get_surface_count()):
-					var mat := mi.mesh.surface_get_material(surf)
-					if mat is StandardMaterial3D:
-						var dup := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
-						var base := dup.albedo_color
-						dup.albedo_color = base.lerp(tint, 0.45)
-						mi.set_surface_override_material(surf, dup)
+		# fitted attachments only (same selection the match builds) +
+		# this gun's equipped skin finish, full pattern not a tint
+		var sel := {}
+		for slot in ["scope", "grip", "mag", "muzzle", "stock", "laser"]:
+			sel[slot] = GS.get_attachment(wid, slot)
+		Player._apply_attachment_meshes(inst, d, wid, sel)
+		WeaponSkins.apply(inst, GS.weapon_skin_equipped(wid))
 	var dps := float(d["damage"]) * int(d["pellets"]) / float(d["interval"])
 	var title := _mk_label(_armory_detail, String(d["name"]) + "  ·  " + String(d["kind"]).to_upper() +
 		("   ★ CENTRE SPAWN" if wid == "buzzsaw" else ""), 26, Color(1, 0.85, 0.45) if wid == "buzzsaw" else Color.WHITE)
@@ -2026,33 +2022,38 @@ func _select_armory(wid: String) -> void:
 			GS.set_attachment(wid, sl, String(nxt["id"]))
 			Sfx.play_ui("ui_equip", -11.0)
 			_select_armory(wid))
-	# --- gun skins: equip owned / buy with coins, tint applies live above ---
-	_mk_label(_armory_detail, "GUN SKIN", 16, TEAL)
-	var skin_row := HBoxContainer.new()
-	skin_row.add_theme_constant_override("separation", 6)
-	_armory_detail.add_child(skin_row)
-	var equipped_skin := GS.inventory_equipped("gun_skin")
-	for item in InventoryData.items_in("gun_skin"):
+	# --- gun skins: this gun's finishes (equip owned / buy with coins;
+	# pattern applies live in the preview above and in-hand in match) ---
+	_mk_label(_armory_detail, "GUN SKIN · " + String(WeaponSkins.GUN_SHORT.get(wid, wid)).to_upper(), 16, TEAL)
+	var skin_grid := GridContainer.new()
+	skin_grid.columns = 3
+	skin_grid.add_theme_constant_override("h_separation", 6)
+	skin_grid.add_theme_constant_override("v_separation", 6)
+	_armory_detail.add_child(skin_grid)
+	var equipped_finish := GS.weapon_skin_equipped(wid)
+	for finish in WeaponSkins.FINISH_ORDER:
+		var item := WeaponSkins.catalog_item(wid, finish)
 		var iid := String(item["id"])
-		var owned_skin: bool = GS.inventory_owned().has(iid)
-		var label := String(item["name"])
-		if iid == equipped_skin:
+		var owned_skin: bool = GS.weapon_skin_owned(wid, finish)
+		var label := String(WeaponSkins.finish_data(finish)["name"])
+		if finish == equipped_finish:
 			label += "\n✓ EQUIPPED"
 		elif not owned_skin:
 			label += "\n⬢ " + str(int(item["price"]))
-		var sb := _mk_button(skin_row, label, 13,
-			Color(0.10, 0.35, 0.30, 0.95) if iid == equipped_skin else PANEL)
-		sb.custom_minimum_size = Vector2(128, 48)
+		var sb := _mk_button(skin_grid, label, 13,
+			Color(0.10, 0.35, 0.30, 0.95) if finish == equipped_finish else PANEL)
+		sb.custom_minimum_size = Vector2(140, 48)
 		sb.set_meta("no_click", true)
+		var fin: String = finish
 		sb.pressed.connect(func():
-			if not GS.inventory_owned().has(iid):
+			if not GS.weapon_skin_owned(wid, fin):
 				var err := GS.buy_item(iid)
 				if err != "":
 					Sfx.play_ui("ui_error", -11.0)
 					UiKit.toast(self, err)
 					return
 				UiKit.toast(self, "BOUGHT ✓ " + String(item["name"]))
-			GS.equip_item(iid)
+			GS.equip_weapon_skin(wid, fin)
 			Sfx.play_ui("ui_equip", -11.0)
 			_refresh_lobby_header()
 			_select_armory(wid))
@@ -2160,7 +2161,9 @@ func _build_inventory() -> void:
 		b.pressed.connect(func():
 			Sfx.play_ui("ui_tab", -11.0)
 			_inv_category = cid
-			_inv_selected = GS.inventory_equipped(cid)
+			_inv_selected = WeaponSkins.item_id("viper",
+				GS.weapon_skin_equipped("viper")) if cid == "gun_skin" \
+				else GS.inventory_equipped(cid)
 			_refresh_inventory())
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 10)
@@ -2203,6 +2206,11 @@ func _refresh_inventory() -> void:
 		var iid := String(item["id"])
 		var is_owned := owned.has(iid)
 		var is_equipped := equipped == iid
+		if item.has("weapon"):  # per-gun skin state
+			is_owned = GS.weapon_skin_owned(String(item["weapon"]),
+				String(item["finish"]))
+			is_equipped = GS.weapon_skin_equipped(
+				String(item["weapon"])) == String(item["finish"])
 		var rarity_col := InventoryData.rarity_color(String(item["rarity"]))
 		var status := "EQUIPPED ✓" if is_equipped else ("OWNED" if is_owned else "LOCKED  ⬢ " + str(item["price"]))
 		var card := Button.new()
@@ -2291,6 +2299,11 @@ func _refresh_inv_detail() -> void:
 	var iid := String(item["id"])
 	var owned := GS.inventory_owned().has(iid)
 	var equipped := GS.inventory_equipped(_inv_category) == iid
+	if item.has("weapon"):
+		owned = GS.weapon_skin_owned(String(item["weapon"]),
+			String(item["finish"]))
+		equipped = GS.weapon_skin_equipped(String(item["weapon"])) \
+			== String(item["finish"])
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	_inv_detail.add_child(row)
@@ -2307,7 +2320,10 @@ func _refresh_inv_detail() -> void:
 		unequip_b.set_meta("no_click", true)
 		unequip_b.pressed.connect(func():
 			Sfx.play_ui("ui_back", -10.0)
-			GS.unequip_category(_inv_category)
+			if item.has("weapon"):
+				GS.unequip_weapon_skin(String(item["weapon"]))
+			else:
+				GS.unequip_category(_inv_category)
 			_inv_preview.apply_equipment()
 			if _preview:
 				_preview.apply_equipment()

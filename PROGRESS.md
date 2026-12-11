@@ -479,3 +479,11 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - Guns final: Longshot AWM 1.253m thumbhole stock opening, cheek riser, 8x node; Buzzsaw M249 1.040m belt box+belt strip, folded bipod height 0.56->0.32, carry handle. All 8 unified metre view_scale=1, lineup v38-gun-all8-silhouette-lineup.png, harness 30/30.
 - Character body-first: hair flow smoothing/droop/fringe variation/ponytail S-wave, neck/jaw/traps/adam, hands finger spread/taper/nails sunk, feet/ankle, socket blend panda-ring gone, deltoid/calf, joint smoothing r2. Outfit rewearable intact. **Honest ~74-80% (v3.7 73-79) — 100% gate NOT met, bohat kaam baqi, reference se better dawa nahi.** Hair 69-75, hands 60-67, neck/jaw 72-76, feet 68-72, eyes 75-77, face 68-75, body 74-80. Next: hands geometry shard fingers, solid-hair helmet slab replace cards, char3 chin.
 - Verify import clean sim FINAL 3-1 clips 50. APK 80,513,254 code 38 sha256 e0b01f00...
+
+## v3.9.0 (11 Dec 2026, ~23:35 PKT) — skins/gear/categories/attachments + character
+- Skins 9 finishes x16 weapons=144 own procedural (wear/scratches/engraving normal/roughness/clearcoat/emission), armory grid+inventory, in-hand/ADS, per-gun persist. Forma tried: fast watertight hard parts but GLB no UVs/single material/no attach nodes — blockout only, production Blender, not shipped.
+- Helmets Lv1/2/3 + Backpacks Lv1/2/3 shapes+skins, bots rotating.
+- Categories new: Hornet SMG, Ridge mid sniper, Kite DMR, Pump shotgun, Pistol, Crossbow, Pan/Machete melee; grenades frag/smoke/stun/molotov + skins/effects. Crowbar/sickle not yet.
+- Attachments start simple none fitted; scopes/grips/mags/muzzle/stocks/laser equip/remove armory, real numbers recoil/ADS/reload/capacity/range/suppressor -9dB.
+- Character hair slab->cards, char3 chin, hands geometry/weights measured clean but posed shard remains IK/pose gap. **Honest ~75-81% — 100% gate NOT met.** Vitruvian CC0 verified but clone execution-risk check failed, pending Omer go-ahead; Kamden/Valery/Ellah account-gated.
+- Screenshots 55 skin/gear bari. Verify import clean sim FINAL 3-2. APK 93,142,871 code 39 sha256 cced1667...

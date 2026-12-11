@@ -1158,8 +1158,9 @@ func build(p_match: Node) -> void:
 		var b := TouchButton.new()
 		b.hit_pad = Vector2(2, 10)
 		b.text = "\n" + Weapons.get_data(wid)["name"].split(" ")[0]
-		b.offset_left = 4 + i * 79
-		b.offset_right = 4 + i * 79 + 76
+		var chip_w := minf(76.0, 780.0 / Weapons.LOADOUT.size())
+		b.offset_left = 4 + i * (chip_w + 3)
+		b.offset_right = 4 + i * (chip_w + 3) + chip_w
 		b.offset_top = 2
 		b.offset_bottom = 46
 		b.add_theme_font_size_override("font_size", 13)

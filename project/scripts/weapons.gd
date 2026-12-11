@@ -103,6 +103,56 @@ const DATA := {
         "pattern": [0.4, 0.9, 1.3, 0.9, 0.2, -0.5, -1.1, -1.3, -0.8, -0.2],
         "ads_time": 0.34, "bloom": 0.055, "falloff": [50.0, 100.0, 0.75], "sound": "shot_lmg", "reload_sound": "reload_heavy",
         "view_scale": 1.0, "view_rot_y": PI / 2.0, "grip_frac": 0.262, "fore_frac": 0.591, "grip_y_frac": 0.453, "head_mult": 2.3, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "scope_2x", "label": "2x Scope", "mesh": "attach_scope_2x", "model": "res://assets/models_v07/attach_scope_2x.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Belt Box", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "grip", "type": "foregrip", "label": "Foregrip", "mesh": "attach_foregrip", "model": "res://assets/models_v07/attach_foregrip.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
+    # ---- v4.0 categories: mid sniper / DMR / SMG / pistol / pump /
+    # crossbow / melee (own names, metre models build_guns_v40.py) ----
+    "ridge": {"name": "M-24 Ridge", "kind": "Sniper", "damage": 88.0, "interval": 1.65, "mag": 5, "base_mag": 5,
+        "reload": 3.8, "reload_empty": 4.3, "auto": false, "pellets": 1, "spread": 0.045, "ads_spread": 0.0,
+        "recoil": 2.0, "range": 420.0, "model": "res://assets/models_v03/gun_ridge_world.glb", "zoom_fov": 20.0,
+        "scope": "4x", "recoil_v": 0.048, "recoil_h": 0.005, "climb": 0.0, "pattern": [1.0],
+        "ads_time": 0.40, "bloom": 0.0, "falloff": [420.0, 421.0, 1.0], "sound": "shot_ridge", "reload_sound": "reload_bolt",
+        "view_scale": 1.0, "view_rot_y": PI / 2.0, "grip_frac": 0.30, "fore_frac": 0.56, "grip_y_frac": 0.45, "head_mult": 2.5, "limb_mult": 0.6, "torso_mult": 1.35, "lower_mult": 1.18, "reserve": -1, "attachments": [{"slot": "optic", "type": "scope_4x", "label": "4x Scope", "mesh": "attach_scope_4x", "model": "res://assets/models_v07/attach_scope_4x.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}]},
+    "kite": {"name": "DM-63 Kite", "kind": "DMR", "damage": 58.0, "interval": 0.28, "mag": 20, "base_mag": 10,
+        "reload": 2.6, "reload_empty": 3.1, "auto": false, "pellets": 1, "spread": 0.030, "ads_spread": 0.002,
+        "recoil": 1.1, "range": 320.0, "model": "res://assets/models_v03/gun_kite_world.glb", "zoom_fov": 26.0,
+        "scope": "4x", "recoil_v": 0.030, "recoil_h": 0.004, "climb": 0.02, "pattern": [0.4, 0.8, 0.6, 0.9],
+        "ads_time": 0.30, "bloom": 0.03, "falloff": [90.0, 180.0, 0.78], "sound": "shot_dmr", "reload_sound": "reload",
+        "view_scale": 1.0, "view_rot_y": PI / 2.0, "grip_frac": 0.33, "fore_frac": 0.63, "grip_y_frac": 0.47, "head_mult": 2.4, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "scope_4x", "label": "4x Scope", "mesh": "attach_scope_4x", "model": "res://assets/models_v07/attach_scope_4x.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
+    "hornet": {"name": "VZ-45 Hornet", "kind": "SMG", "damage": 27.0, "interval": 0.045, "mag": 35, "base_mag": 25,
+        "reload": 2.0, "reload_empty": 2.8, "auto": true, "pellets": 1, "spread": 0.026, "ads_spread": 0.011,
+        "recoil": 0.42, "range": 95.0, "model": "res://assets/models_v03/gun_hornet_world.glb", "zoom_fov": 56.0,
+        "scope": "reddot", "recoil_v": 0.0058, "recoil_h": 0.0026, "climb": 0.028, "pattern": [0.3, 0.7, 0.4, -0.3, -0.8, -0.5, 0.2],
+        "ads_time": 0.15, "bloom": 0.042, "falloff": [25.0, 50.0, 0.52], "sound": "shot_smg", "reload_sound": "reload_smg",
+        "view_scale": 1.0, "view_rot_y": PI / 2.0, "grip_frac": 0.33, "fore_frac": 0.65, "grip_y_frac": 0.52, "head_mult": 1.8, "limb_mult": 0.95, "reserve": -1, "attachments": [{"slot": "optic", "type": "red_dot", "label": "Red Dot", "mesh": "attach_red_dot", "model": "res://assets/models_v07/attach_red_dot.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
+    "pistol": {"name": "P-9 Sidearm", "kind": "Pistol", "damage": 34.0, "interval": 0.16, "mag": 15, "base_mag": 12,
+        "reload": 1.7, "reload_empty": 2.1, "auto": false, "pellets": 1, "spread": 0.024, "ads_spread": 0.008,
+        "recoil": 0.55, "range": 120.0, "model": "res://assets/models_v03/gun_pistol_world.glb", "zoom_fov": 58.0,
+        "scope": "reddot", "recoil_v": 0.016, "recoil_h": 0.003, "climb": 0.03, "pattern": [0.3, 0.6, 0.4, 0.7],
+        "ads_time": 0.14, "bloom": 0.05, "falloff": [30.0, 70.0, 0.55], "sound": "shot_pistol", "reload_sound": "reload_smg",
+        "view_scale": 1.0, "view_rot_y": PI / 2.0, "grip_frac": 0.20, "fore_frac": 0.42, "grip_y_frac": 0.55, "head_mult": 2.0, "limb_mult": 0.8, "reserve": -1, "attachments": [{"slot": "optic", "type": "red_dot", "label": "Red Dot", "mesh": "attach_red_dot", "model": "res://assets/models_v07/attach_red_dot.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
+    "pump": {"name": "P-12 Pump", "kind": "Shotgun", "damage": 22.0, "interval": 0.95, "mag": 5, "base_mag": 5,
+        "reload": 3.0, "reload_empty": 5.0, "auto": false, "pellets": 9, "spread": 0.052, "ads_spread": 0.034,
+        "recoil": 1.7, "range": 60.0, "model": "res://assets/models_v03/gun_pump_world.glb", "zoom_fov": 55.0,
+        "scope": "reddot", "recoil_v": 0.042, "recoil_h": 0.004, "climb": 0.0, "pattern": [0.5, -0.5],
+        "ads_time": 0.22, "bloom": 0.0, "falloff": [10.0, 26.0, 0.30], "sound": "shot_shotgun", "reload_sound": "reload_heavy",
+        "view_scale": 1.0, "view_rot_y": PI / 2.0, "grip_frac": 0.34, "fore_frac": 0.68, "grip_y_frac": 0.50, "head_mult": 1.5, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "muzzle", "type": "suppressor", "label": "Choke", "mesh": "attach_choke", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Bullet Loops", "mesh": "attach_bullet_loops", "model": "res://assets/models_v07/attach_ext_mag.glb"}]},
+    "crossbow": {"name": "XB-1 Crossbow", "kind": "Crossbow", "damage": 92.0, "interval": 2.4, "mag": 1, "base_mag": 1,
+        "reload": 3.2, "reload_empty": 3.2, "auto": false, "pellets": 1, "spread": 0.04, "ads_spread": 0.0,
+        "recoil": 0.8, "range": 160.0, "model": "res://assets/models_v03/gun_crossbow_world.glb", "zoom_fov": 22.0,
+        "scope": "4x", "recoil_v": 0.018, "recoil_h": 0.002, "climb": 0.0, "pattern": [0.5],
+        "ads_time": 0.34, "bloom": 0.0, "falloff": [60.0, 140.0, 0.72], "sound": "shot_crossbow", "reload_sound": "reload_bolt",
+        "view_scale": 1.0, "view_rot_y": PI / 2.0, "grip_frac": 0.36, "fore_frac": 0.66, "grip_y_frac": 0.50, "head_mult": 2.5, "limb_mult": 0.7, "reserve": -1, "attachments": [{"slot": "optic", "type": "scope_4x", "label": "4x Scope", "mesh": "attach_scope_4x", "model": "res://assets/models_v07/attach_scope_4x.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Quiver", "mesh": "attach_quiver", "model": "res://assets/models_v07/attach_ext_mag.glb"}]},
+    "pan": {"name": "Loha Pan", "kind": "Melee", "damage": 68.0, "interval": 0.62, "mag": 999, "base_mag": 999,
+        "reload": 0.1, "reload_empty": 0.1, "auto": false, "pellets": 1, "spread": 0.06, "ads_spread": 0.06,
+        "recoil": 0.3, "range": 2.4, "model": "res://assets/models_v03/gun_pan_world.glb", "zoom_fov": 58.0,
+        "scope": "reddot", "recoil_v": 0.010, "recoil_h": 0.004, "climb": 0.0, "pattern": [1.0, -1.0],
+        "ads_time": 0.18, "bloom": 0.0, "falloff": [2.4, 2.5, 1.0], "sound": "melee_swing", "reload_sound": "weapon_switch",
+        "view_scale": 1.0, "view_rot_y": PI / 2.0, "grip_frac": 0.06, "fore_frac": 0.30, "grip_y_frac": 0.50, "head_mult": 1.6, "limb_mult": 0.9, "reserve": -1, "attachments": []},
+    "machete": {"name": "Bara Machete", "kind": "Melee", "damage": 56.0, "interval": 0.48, "mag": 999, "base_mag": 999,
+        "reload": 0.1, "reload_empty": 0.1, "auto": false, "pellets": 1, "spread": 0.06, "ads_spread": 0.06,
+        "recoil": 0.25, "range": 2.6, "model": "res://assets/models_v03/gun_machete_world.glb", "zoom_fov": 58.0,
+        "scope": "reddot", "recoil_v": 0.008, "recoil_h": 0.004, "climb": 0.0, "pattern": [1.0, -1.0],
+        "ads_time": 0.16, "bloom": 0.0, "falloff": [2.6, 2.7, 1.0], "sound": "melee_swing", "reload_sound": "weapon_switch",
+        "view_scale": 1.0, "view_rot_y": PI / 2.0, "grip_frac": 0.10, "fore_frac": 0.35, "grip_y_frac": 0.50, "head_mult": 1.6, "limb_mult": 0.9, "reserve": -1, "attachments": []},
 }
 
 ## Fitted attachments for a weapon (v0.7.0): Array of
@@ -129,13 +179,16 @@ const ATTACHMENT_TYPES := ["red_dot", "scope_2x", "scope_4x", "scope_8x",
 # keeps the gun's fitted optic (red dot / 2x / 4x / 8x as built), so a
 # default profile never strips a sniper of its zoom; an explicit scope
 # choice sets that zoom level + sensitivity bucket instead.
-const SCOPE_ZOOM_FOV := {"reddot": 50.0, "2x": 36.0, "4x": 22.0, "8x": 14.0}
+const SCOPE_ZOOM_FOV := {"reddot": 50.0, "2x": 36.0, "3x": 29.0, "4x": 22.0, "6x": 17.0, "8x": 14.0}
 const SCOPE_OPTION_BUCKET := {"scope2": "2x", "scope_2x": "2x", "2x": "2x",
+    "scope3": "3x", "scope_3x": "3x", "3x": "3x",
     "scope4": "4x", "scope_4x": "4x", "4x": "4x",
+    "scope6": "6x", "scope_6x": "6x", "6x": "6x",
     "scope8": "8x", "scope_8x": "8x", "8x": "8x",
-    "red_dot": "reddot", "reddot": "reddot"}
+    "red_dot": "reddot", "reddot": "reddot", "holo": "reddot"}
 const BUCKET_OPTIC_TYPE := {"reddot": "red_dot", "2x": "scope_2x",
-    "4x": "scope_4x", "8x": "scope_8x"}
+    "3x": "scope_2x", "4x": "scope_4x", "6x": "scope_4x",
+    "8x": "scope_8x"}
 
 ## Extended-mag bonus rounds ON TOP of the TDM loadout mag. The TDM
 ## mag already IS the extended size (AR 30->40, UZI 25->35 fitted at
@@ -154,15 +207,22 @@ static func ext_mag_bonus(id: String) -> int:
 static func scope_options(id: String) -> Array:
     match String(get_data(id)["kind"]):
         "Sniper":
-            return ["iron", "red_dot", "scope2", "scope4", "scope8"]
-        "SMG", "Shotgun":
-            return ["iron", "red_dot"]
+            return ["iron", "red_dot", "holo", "scope2", "scope3",
+                "scope4", "scope6", "scope8"]
+        "SMG", "Shotgun", "Pistol":
+            return ["iron", "red_dot", "holo"]
+        "DMR", "Crossbow":
+            return ["iron", "red_dot", "holo", "scope2", "scope3",
+                "scope4", "scope6"]
+        "Melee":
+            return ["iron"]
         _:
-            return ["iron", "red_dot", "scope2", "scope4"]
+            return ["iron", "red_dot", "holo", "scope2", "scope3", "scope4"]
 
 const SCOPE_OPTION_LABEL := {"iron": "Iron Sights", "red_dot": "Red Dot",
-    "scope2": "2x Scope", "scope4": "4x Scope", "scope8": "8x Scope",
-    "none": "Fitted Optic"}
+    "holo": "Holo Sight", "scope2": "2x Scope", "scope3": "3x Scope",
+    "scope4": "4x Scope", "scope6": "6x Scope", "scope8": "8x Scope",
+    "none": "Iron Sights"}
 
 static func has_fitted(id: String, type: String) -> bool:
     for a in attachments(id):
@@ -182,8 +242,8 @@ static func attachment_effects(id: String, sel: Dictionary) -> Dictionary:
         "range_mult": 1.0, "suppressed": false, "sound_db_delta": 0.0,
         "zoom_fov": 0.0, "scope_bucket": "", "laser": false,
         "optic_type": ""}
-    var scope_opt := String(sel.get("scope", "none"))
-    if scope_opt == "iron":
+    var scope_opt := String(sel.get("scope", "iron"))
+    if scope_opt in ["iron", "none"]:  # start simple, optic khud lagao
         # optic removed (hataya): iron-sight ADS, red-dot sensitivity
         # bucket, no optic mesh. "none" keeps the fitted optic.
         fx["scope_bucket"] = "reddot"
@@ -196,10 +256,20 @@ static func attachment_effects(id: String, sel: Dictionary) -> Dictionary:
         fx["optic_type"] = String(BUCKET_OPTIC_TYPE[bucket])
     match String(sel.get("grip", "none")):
         "vertical", "foregrip":
-            fx["recoil_mult"] *= 0.82  # foregrip: recoil control
+            fx["recoil_mult"] *= 0.82  # vertical: recoil control
         "angled":
             fx["recoil_mult"] *= 0.92
-            fx["ads_time_mult"] *= 0.85  # faster ADS
+            fx["ads_time_mult"] *= 0.85  # angled: faster ADS
+        "thumb":
+            fx["recoil_mult"] *= 0.90
+            fx["ads_time_mult"] *= 0.92
+            fx["hip_spread_mult"] *= 0.94
+        "half":
+            fx["recoil_mult"] *= 0.86
+            fx["hip_spread_mult"] *= 1.05
+        "light":
+            fx["ads_time_mult"] *= 0.88
+            fx["recoil_mult"] *= 0.97
     match String(sel.get("mag", "standard")):
         "extended", "ext_mag":
             # v3.1 (Omer rule, DAMAGE-MATH.md): the longer/heavier
@@ -210,10 +280,10 @@ static func attachment_effects(id: String, sel: Dictionary) -> Dictionary:
             fx["mag_bonus"] = ext_mag_bonus(id)
             fx["reload_delta"] += EXT_MAG_RELOAD_DELTA
         "quickdraw":
-            # Extended-quickdraw: same TDM capacity, reload duration
-            # x0.70 (researched -30% reload duration for ext-QD mags;
-            # quickdraw-only is -60% in PUBG PC data but keeps the
-            # small mag, which TDM loadouts do not use).
+            fx["reload_mult"] = 0.55  # quickdraw only: -45% reload
+        "ext_quickdraw":
+            # Extended-quickdraw: capacity + reload x0.70
+            fx["mag_bonus"] = ext_mag_bonus(id)
             fx["reload_mult"] = EXT_QD_RELOAD_MULT
     match String(sel.get("muzzle", "none")):
         "suppressor":
@@ -225,10 +295,28 @@ static func attachment_effects(id: String, sel: Dictionary) -> Dictionary:
             fx["sound_db_delta"] -= 9.0
             fx["recoil_mult"] *= 0.96
         "compensator":
-            fx["recoil_mult"] *= 0.88
-    if String(sel.get("stock", "none")) == "tactical":
-        fx["recoil_mult"] *= 0.92
-        fx["hip_spread_mult"] *= 0.95
+            fx["recoil_mult"] *= 0.88  # vertical recoil control
+            fx["sound_db_delta"] += 1.5
+        "muzzle_brake":
+            fx["recoil_mult"] *= 0.84
+            fx["hip_spread_mult"] *= 1.06
+            fx["sound_db_delta"] += 2.5
+        "flash_hider":
+            fx["recoil_mult"] *= 0.96
+            fx["sound_db_delta"] -= 2.0  # flash/signature kam
+        "choke":
+            fx["hip_spread_mult"] *= 0.78  # shotgun pellet tight
+            fx["range_mult"] *= 1.12
+    match String(sel.get("stock", "none")):
+        "tactical":
+            fx["recoil_mult"] *= 0.92
+            fx["hip_spread_mult"] *= 0.95
+            fx["ads_time_mult"] *= 0.94
+        "cheek_pad":
+            fx["recoil_mult"] *= 0.94
+            fx["ads_time_mult"] *= 0.90  # sniper cheek weld, tez ADS
+        "bullet_loops":
+            fx["reload_mult"] *= 0.82  # shotgun shells haath par
     if String(sel.get("laser", "none")) in ["laser", "on", "equipped"] \
             and has_fitted(id, "laser"):
         fx["laser"] = true
@@ -299,7 +387,7 @@ static func damage_for_fx(id: String, zone: String, dist: float,
         dmg = maxf(dmg, MAX_HP)  # AWM-class: one shot, any zone, TDM
     return dmg
 
-const LOADOUT := ["viper", "bear", "falcon", "wasp", "marksman", "longshot", "twin"]
+const LOADOUT := ["viper", "bear", "falcon", "wasp", "hornet", "marksman", "ridge", "longshot", "kite", "twin", "pump", "pistol", "crossbow", "pan", "machete"]
 
 static func get_data(id: String) -> Dictionary:
     return DATA.get(id, DATA["viper"])
@@ -393,8 +481,10 @@ static func flash_scale(id: String) -> float:
     match String(get_data(id)["kind"]):
         "Sniper", "Shotgun":
             return 1.5
-        "SMG":
+        "SMG", "Pistol":
             return 0.8
+        "Melee", "Crossbow":
+            return 0.0
         "LMG":
             return 1.2
         _:
@@ -532,8 +622,12 @@ static func grenade_damage(dist: float) -> float:
 ## PUBG-like ordering: SMG fastest, LMG/sniper slowest.
 static func switch_time(id: String) -> float:
     match String(get_data(id)["kind"]):
-        "SMG":
+        "SMG", "Pistol", "Melee":
             return 0.45
+        "DMR":
+            return 0.60
+        "Crossbow":
+            return 0.70
         "AR":
             return 0.55
         "Shotgun":
