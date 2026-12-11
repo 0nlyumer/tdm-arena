@@ -240,6 +240,28 @@ func _host_full() -> void:
 		func():
 			var gg := _guest()
 			return gg != null and gg.weapon_id == "buzzsaw", 15.0))
+	# v1.8 staged assist kill: host damages an enemy bot, a teammate
+	# finishes it -> assister must gain an assist, and the guest's
+	# scoreboard copy must show it (assists never synced before v1.8)
+	var victim: Player = null
+	var killer: Player = null
+	for p in m.players:
+		if p.team == 1 and p.mode == "bot" and victim == null:
+			victim = p
+		if p.team == 0 and p.mode == "bot" and killer == null:
+			killer = p
+	if victim and killer:
+		victim.alive = true
+		victim.health = 100.0
+		victim.invincible_until = 0.0
+		m._apply_damage(victim, 30.0, m.local_player, "viper", false)
+		m._apply_damage(victim, 200.0, killer, "viper", false)
+		check("staged assist credited on host",
+			m.local_player.assists >= 1,
+			"A=" + str(m.local_player.assists))
+		info("STAGED_KDA host K%d D%d A%d killer K%d victim D%d" % [
+			m.local_player.kills, m.local_player.deaths,
+			m.local_player.assists, killer.kills, victim.deaths])
 	# release the match: full game to target 5
 	for p in m.players:
 		if p.mode == "bot":
@@ -250,6 +272,15 @@ func _host_full() -> void:
 	check("full match completed target 5", await _wait_until(
 		func(): return m.match_over, 240.0),
 		"score=%d-%d" % [m.score[0], m.score[1]])
+	var h_deaths := 0
+	var h_assists := 0
+	for p in m.players:
+		h_deaths += p.deaths
+		h_assists += p.assists
+	check("host deaths sum == score total",
+		h_deaths == m.score[0] + m.score[1],
+		"deaths=%d score=%d-%d assists=%d" % [h_deaths,
+			m.score[0], m.score[1], h_assists])
 	info("HOST FINAL score=%d-%d" % [m.score[0], m.score[1]])
 	await _wait(2.0)
 	_finish()
@@ -317,6 +348,30 @@ func _client_full() -> void:
 	check("full match completed target 5", await _wait_until(
 		func(): return m.match_over, 240.0),
 		"score=%d-%d" % [m.score[0], m.score[1]])
+	# v1.8 scoreboard sync: guest K/D/A copies must be internally
+	# consistent with the team score, and the staged assist (host
+	# player) must be visible on the guest scoreboard data
+	var c_deaths := 0
+	var c_assists := 0
+	var host_assists := 0
+	for p in m.players:
+		c_deaths += p.deaths
+		c_assists += p.assists
+		if p.pname == "HostOmer":
+			host_assists = p.assists
+	check("guest scoreboard deaths sum == score total",
+		c_deaths == m.score[0] + m.score[1],
+		"deaths=%d score=%d-%d" % [c_deaths, m.score[0], m.score[1]])
+	check("guest scoreboard shows staged assist",
+		host_assists >= 1 and c_assists >= 1,
+		"hostA=%d totalA=%d" % [host_assists, c_assists])
+	m.hud.set_scoreboard_open(true)
+	await _wait(0.2)
+	var sb_labels: int = m.hud._scoreboard.find_children(
+		"*", "Label", true, false).size()
+	check("guest scoreboard panel opens with rows",
+		m.hud._scoreboard.visible and sb_labels > 20,
+		"labels=" + str(sb_labels))
 	info("CLIENT FINAL score=%d-%d K%d D%d" % [m.score[0], m.score[1],
 		m.local_player.kills, m.local_player.deaths])
 	await _wait(1.0)
@@ -360,11 +415,11 @@ func _host_reconnect() -> void:
 	info("staged guest K3 D2 meds 2/0, waiting for drop+rejoin")
 	check("guest departed saved", await _wait_until(
 		func(): return not m._departed.is_empty(), 40.0))
-	check("guest rejoined with K/D restored", await _wait_until(
+	check("guest rejoined with K/D/A restored", await _wait_until(
 		func():
 			var gg := _guest()
 			return (gg != null and gg.pname == "GuestAli" and gg.kills == 3
-				and gg.deaths == 2), 40.0))
+				and gg.deaths == 2 and gg.assists == 1), 40.0))
 	g = _guest()
 	if g:
 		meds = m._med_counts(m._med_key(g))
@@ -386,10 +441,21 @@ func _client_reconnect() -> void:
 	await _wait(2.0)
 	check("reconnect() ok", Net.reconnect() == OK)
 	check("roster rebuilt after reconnect", await _wait_roster(), "players=" + str(m.players.size()))
-	check("K/D restored on client", await _wait_until(
+	check("K/D/A restored on client scoreboard", await _wait_until(
 		func(): return (m.local_player != null
-			and m.local_player.kills == 3 and m.local_player.deaths == 2),
-		20.0), "K%d D%d" % [m.local_player.kills, m.local_player.deaths])
+			and m.local_player.kills == 3 and m.local_player.deaths == 2
+			and m.local_player.assists == 1),
+		20.0), "K%d D%d A%d" % [m.local_player.kills,
+			m.local_player.deaths, m.local_player.assists])
+	m.hud.set_scoreboard_open(true)
+	await _wait(0.2)
+	var sb_texts: Array = []
+	for l in m.hud._scoreboard.find_children("*", "Label", true, false):
+		sb_texts.append((l as Label).text)
+	check("reconnect scoreboard panel shows restored row",
+		m.hud._scoreboard.visible and sb_texts.has("3")
+		and sb_texts.has("2") and sb_texts.has("1"),
+		str(sb_texts.size()) + " labels")
 	check("meds restored on client", await _wait_until(
 		func(): return (int(m.hud.get("_bandages")) == 2
 			and int(m.hud.get("_medkits")) == 0), 20.0),

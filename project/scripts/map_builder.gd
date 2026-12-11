@@ -51,7 +51,18 @@ static func _tex_mat(tex_name: String, tint := Color.WHITE, rough := 0.85,
         "warehouse_wall": "painted_metal", "gravel": "gravel", "grass": "grass"}
     if PBR.has(tex_name):
         var base: String = "res://assets/pbr/" + String(PBR[tex_name])
-        m.albedo_texture = load(base + "_albedo.jpg")
+        # v1.8.0: source albedos carry a fixed hue every tint multiplied
+        # through (corrugated=green, painted_metal=dark teal,
+        # metal_roof=rust brown, asphalt=dark brown) so containers were
+        # all green-cast, the warehouse a teal slab and every roof brown.
+        # Neutralised variants (tools_src/gen_neutral_albedos_v18.py)
+        # keep the luminance detail; tints now decide the colour.
+        const NEUTRAL := {"corrugated": "container_neutral",
+            "painted_metal": "painted_neutral",
+            "metal_roof": "roof_neutral", "asphalt": "asphalt_neutral"}
+        var albedo_base: String = "res://assets/pbr/" + \
+            String(NEUTRAL.get(PBR[tex_name], PBR[tex_name]))
+        m.albedo_texture = load(albedo_base + "_albedo.jpg")
         m.normal_enabled = true
         m.normal_texture = load(base + "_normal.jpg")
         m.normal_scale = normal_scale
@@ -810,7 +821,7 @@ static func _wall_with_gaps(parent: Node3D, from: Vector3, to: Vector3, height: 
             Vector3(seg_len * uv_per_m, 1.0, 1.0))
 
 static func _crate(parent: Node3D, pos: Vector3, size: float, rot_y := 0.0,
-        tint := Color(0.74, 0.70, 0.65), collide := true) -> void:  # v1.6 was near-white: crate face ran hot orange
+        tint := Color(0.64, 0.60, 0.54), collide := true) -> void:  # v1.8 weathered wood, was hot orange
     _mm_add("crate", pos + Vector3(0, size / 2.0, 0), Vector3(0, rot_y, 0),
         Vector3.ONE * size, tint)
     if collide:
@@ -847,7 +858,7 @@ static func _sandbag_wall(parent: Node3D, centre: Vector3, length: float, rot_y:
             p += fwd * randf_range(-0.03, 0.03)
             var shade := randf_range(0.85, 1.08)
             _mm_add("sandbag", p, Vector3(0, rot_y + randf_range(-0.08, 0.08), 0),
-                Vector3(1.25, 0.52, 0.85), Color(0.56 * shade, 0.59 * shade, 0.43 * shade))
+                Vector3(1.25, 0.52, 0.85), Color(0.50 * shade, 0.52 * shade, 0.40 * shade))  # v1.8 khaki canvas, was bright green
     _collide(parent, centre + Vector3(0, 0.55, 0), Vector3(length, 1.1, 0.65), rot_y)
 
 ## Shipping container: corrugated body + door end + corner posts/rails.
@@ -892,6 +903,12 @@ static func _container(parent: Node3D, pos: Vector3, size: Vector3, colour: Colo
         _bevel(parent, Vector3(pos.x, pos.y + size.y - 0.02, pos.z + sz * (size.z / 2 - 0.02)),
             size.x - 0.1, 0, colour.darkened(0.08))
         if pos.y < 0.1:
+            # v1.8 contact darkening under the box (shadow alone left
+            # containers floating on bright concrete at noon angles)
+            if sz > 0:
+                _mm_add("splat", Vector3(pos.x, 0.048, pos.z),
+                    Vector3.ZERO, Vector3(size.x + 0.9, 1, size.z + 0.9),
+                    Color(0.07, 0.07, 0.07, 0.34))
             _mm_add("ao_strip", Vector3(pos.x, 0.30, pos.z + sz * (size.z / 2 + 0.03)),
                 Vector3(0, 0 if sz > 0 else PI, 0), Vector3(size.x, 0.6, 1),
                 Color(1, 1, 1, 0.85))
@@ -1005,7 +1022,7 @@ static func _light_shaft(parent: Node3D, pos: Vector3, tilt: float) -> void:
         _shaft_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
         _shaft_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
         _shaft_mat.albedo_texture = load(TEX + "fx_soft.png")
-        _shaft_mat.albedo_color = Color(1.0, 0.92, 0.74, 0.15)
+        _shaft_mat.albedo_color = Color(1.0, 0.92, 0.74, 0.20)  # v1.8 shafts read against darker interior
         _shaft_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
         _shaft_mat.disable_fog = true
     var mi := MeshInstance3D.new()
@@ -1153,14 +1170,14 @@ static func _stage_ground(parent: Node3D, st: Dictionary) -> void:
     # ---- ground ----------------------------------------------------------
     # outer dirt apron + distant ground, then the concrete yard slab
     add_tex_box(parent, Vector3(0, -0.55, 0), Vector3(900, 0.5, 900), "dirt",
-        Color(0.74, 0.65, 0.50), 0, false, 0.1, 1.0, 0, Vector3(90, 90, 1))  # v1.6 sandy apron: warmer, blue channel down, not pale desert
+        Color(0.50, 0.54, 0.37), 0, false, 0.1, 1.0, 0, Vector3(90, 90, 1))  # v1.8 olive-khaki field apron (was pale desert: backdrop read as Sahara)
     # v1.2 gravel shoulder ring just outside the walls: overview no longer
     # jumps from yard slab to blank beige dirt
     for gs in [-1, 1]:
         add_tex_box(parent, Vector3(0, -0.28, gs * (D / 2 + 5.5)), Vector3(W + 22, 0.5, 11),
-            "gravel", Color(0.73, 0.66, 0.54), 0, false, 0.2, 0.98, 0, Vector3(24, 3, 1))  # v1.6 sandy gravel
+            "gravel", Color(0.58, 0.56, 0.47), 0, false, 0.2, 0.98, 0, Vector3(24, 3, 1))  # v1.6 sandy gravel
         add_tex_box(parent, Vector3(gs * (W / 2 + 5.5), -0.28, 0), Vector3(11, 0.5, D + 22),
-            "gravel", Color(0.73, 0.66, 0.54), 0, false, 0.2, 0.98, 0, Vector3(3, 18, 1))
+            "gravel", Color(0.58, 0.56, 0.47), 0, false, 0.2, 0.98, 0, Vector3(3, 18, 1))
     # v1.3.0 sandy notches: wind-blown dirt tongues breaking the gravel
     # ring's ruler-straight outer edge (overview read as a drawn border)
     var nrng := RandomNumberGenerator.new()
@@ -1177,7 +1194,7 @@ static func _stage_ground(parent: Node3D, st: Dictionary) -> void:
         var nw := nrng.randf_range(4.5, 9.0)
         var notch := add_tex_box(parent, np + Vector3(0, -0.015, 0),
             Vector3(nw, 0.03, nrng.randf_range(2.2, 4.2)), "dirt",
-            Color(0.82, 0.70, 0.52), nrot, false, 0.22, 1.0, 0,  # v1.6 lighter sand tongues read against gravel
+            Color(0.62, 0.60, 0.44), nrot, false, 0.22, 1.0, 0,  # v1.8 dry-grass tongues against gravel
             Vector3(nw * 0.22, 0.7, 1))
         notch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_tex_box(parent, Vector3(0, -0.25, 0), Vector3(W + 8, 0.5, D + 8), "concrete",
@@ -1185,20 +1202,20 @@ static func _stage_ground(parent: Node3D, st: Dictionary) -> void:
     # asphalt driving lanes
     for z in [-14.0, 0.0, 14.0]:
         add_tex_box(parent, Vector3(0, 0.015, z), Vector3(W - 4, 0.03, 4.6), "asphalt",
-            Color(0.84, 0.79, 0.72), 0, false, 0.25, 0.97, 0, Vector3(20, 1.4, 1))  # v1.2 warm-worn asphalt
+            Color(0.66, 0.64, 0.60), 0, false, 0.25, 0.97, 0, Vector3(20, 1.4, 1))  # v1.8 grey asphalt (neutral albedo; was brown dirt track)
         # dashed centre line + solid edge lines
         for i in range(16):
             var x := -33.75 + i * 4.5
             if absf(x) < 9.0 and z == 0.0:
                 continue  # warehouse footprint
             _mm_add("dash", Vector3(x, 0.045, z), Vector3.ZERO, Vector3.ONE,
-                Color(0.78, 0.64, 0.24) if z == 0.0 else Color(0.72, 0.72, 0.70))
+                Color(0.55, 0.46, 0.26) if z == 0.0 else Color(0.52, 0.52, 0.50))  # v1.8 worn paint, not neon
         for ez in [-2.05, 2.05]:
             add_box(parent, Vector3(0, 0.04, z + ez), Vector3(W - 6, 0.02, 0.16),
-                Color(0.74, 0.70, 0.62), 0, false)
+                Color(0.52, 0.50, 0.46), 0, false)
     # centre line across the yard + centre circle
     add_box(parent, Vector3(0, 0.045, 0), Vector3(0.35, 0.02, D - 6),
-        Color(0.92, 0.72, 0.20), 0, false)
+        Color(0.66, 0.54, 0.28), 0, false)  # v1.8 centre line worn
     # oil stains + puddles (low-roughness discs pick up sky reflections)
     var puddle_mat := StandardMaterial3D.new()
     puddle_mat.albedo_color = Color(0.23, 0.24, 0.24)  # v1.2 less sky-blue
@@ -1250,7 +1267,7 @@ static func _stage_ground(parent: Node3D, st: Dictionary) -> void:
             _mm_add("splat", Vector3(tx, 0.042, lz + grng.randf_range(-1.1, 1.1)),
                 Vector3(0, grng.randf_range(-0.06, 0.06), 0),
                 Vector3(grng.randf_range(2.6, 4.2), 1, 0.55),
-                Color(0.09, 0.09, 0.10, 0.34))
+                Color(0.09, 0.09, 0.10, 0.44))
     for dp in [Vector3(-9.6, 0, 0), Vector3(9.6, 0, 0), Vector3(0, 0, -8.6),
             Vector3(0, 0, 8.6), Vector3(-26, 0, 0), Vector3(26, 0, 0)]:
         _mm_add("splat", dp + Vector3(0, 0.041, 0),
@@ -1468,9 +1485,9 @@ static func _stage_rack_guns(parent: Node3D, st: Dictionary) -> bool:
 static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
     var concrete_tint: Color = st["concrete_tint"]
     # ---- central warehouse 16 x 14, FOUR entrances (researched) ---------------------------------------
-    var cont_colours := [Color(0.66, 0.32, 0.22), Color(0.24, 0.42, 0.62), Color(0.30, 0.52, 0.34), Color(0.72, 0.55, 0.30)]  # v1.5 saturated PUBG container palette
+    var cont_colours := [Color(0.62, 0.34, 0.26), Color(0.28, 0.42, 0.58), Color(0.34, 0.50, 0.36), Color(0.60, 0.50, 0.34)]  # v1.8 muted fleet palette (neutral albedo lets blue read blue)
     st["cont_colours"] = cont_colours
-    var ware_tint := Color(0.88, 0.87, 0.80)  # v1.5 neutral cladding so containers carry the colour
+    var ware_tint := Color(0.60, 0.65, 0.57)  # v1.8 sage-grey cladding (neutral albedo; was teal slab)
     _wall_with_gaps(parent, Vector3(-8, 0, -7), Vector3(-8, 0, 7), 4.6,
         [[7.0, 2.4]], "warehouse_wall", ware_tint, 0.22, 0.6, 0.35)
     _wall_with_gaps(parent, Vector3(8, 0, -7), Vector3(8, 0, 7), 4.6,
@@ -1487,7 +1504,7 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
             add_cyl(parent, Vector3(px + signf(px) * 0.42, 2.2, pz), 0.07, 4.4,
                 _mat(Color(0.40, 0.42, 0.44), 0.45), Vector3.ZERO, false, 8)  # downpipe
     add_tex_box(parent, Vector3(0, 4.75, 0), Vector3(16.6, 0.3, 14.6), "roof_metal",
-        Color(0.54, 0.57, 0.61), 0, true, 0.3, 0.72, 0.14, Vector3(7, 6, 1))
+        Color(0.62, 0.63, 0.64), 0, true, 0.3, 0.72, 0.14, Vector3(7, 6, 1))  # v1.8 grey roof (was rust-brown)
     for s in [-1, 1]:
         add_box(parent, Vector3(0, 5.02, s * 7.18), Vector3(16.6, 0.28, 0.24),
             Color(0.38, 0.40, 0.43), 0, false)
@@ -1495,8 +1512,8 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
             Color(0.38, 0.40, 0.43), 0, false)
     for sx in [-6.0, 0.0, 6.0]:  # skylight strips
         var sky_box := add_box(parent, Vector3(sx, 4.98, 0), Vector3(3.4, 0.16, 10.0),
-            Color(0.16, 0.22, 0.27), 0, false)  # v1.6 grey-blue glass, was bright blue
-        sky_box.material_override = _mat(Color(0.16, 0.22, 0.27), 0.52)
+            Color(0.24, 0.32, 0.38), 0, false)  # v1.8 sky-reflective glass
+        sky_box.material_override = _mat(Color(0.24, 0.32, 0.38), 0.38)
     for p in [Vector2(-6.5, -5), Vector2(6.5, 5), Vector2(-6.5, 5), Vector2(6.5, -5)]:
         add_cyl(parent, Vector3(p.x, 5.25, p.y), 0.34, 0.7,
             _mat(Color(0.55, 0.57, 0.59), 0.45), Vector3.ZERO, false, 14)
@@ -1513,9 +1530,9 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
     # the interior light reads from the lanes.
     for s in [-1, 1]:
         add_tex_box(parent, Vector3(0, 3.75, s * 7.22), Vector3(12.0, 0.95, 0.08),
-            "window", Color(0.36, 0.46, 0.54), 0, false, 0.5, 0.16, 0.55, Vector3(12, 1, 1))
+            "window", Color(0.42, 0.50, 0.56), 0, false, 0.5, 0.16, 0.55, Vector3(12, 1, 1))
         add_tex_box(parent, Vector3(s * 8.22, 3.75, 0), Vector3(0.08, 0.95, 10.0),
-            "window", Color(0.36, 0.46, 0.54), 0, false, 0.5, 0.16, 0.55, Vector3(10, 1, 1))
+            "window", Color(0.42, 0.50, 0.56), 0, false, 0.5, 0.16, 0.55, Vector3(10, 1, 1))
         for i in range(9):
             var mx := -6.0 + float(i) * 1.5
             add_box(parent, Vector3(mx, 3.75, s * 7.28), Vector3(0.09, 1.02, 0.06),
@@ -1523,7 +1540,7 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
             if i % 3 == 1:
                 var lit := add_box(parent, Vector3(mx + 0.75, 3.75, s * 7.27),
                     Vector3(1.34, 0.82, 0.03), Color(1.0, 0.82, 0.52), 0, false)
-                lit.material_override = _emit_mat(Color(0.82, 0.52, 0.24), 0.16)
+                lit.material_override = _emit_mat(Color(0.72, 0.52, 0.30), 0.10)  # v1.8 dim warm pane, was cream billboard
         for i in range(7):
             var mz := -4.5 + float(i) * 1.5
             add_box(parent, Vector3(s * 8.28, 3.75, mz), Vector3(0.06, 1.02, 0.09),
@@ -1531,11 +1548,11 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
             if i % 3 == 2:
                 var lit2 := add_box(parent, Vector3(s * 8.27, 3.75, mz + 0.75),
                     Vector3(0.03, 0.82, 1.34), Color(1.0, 0.82, 0.52), 0, false)
-                lit2.material_override = _emit_mat(Color(0.82, 0.52, 0.24), 0.16)
+                lit2.material_override = _emit_mat(Color(0.72, 0.52, 0.30), 0.10)
         _label(parent, "WAREHOUSE 01", Vector3(0, 2.95, s * 7.30),
-            0 if s > 0 else PI, 0.62, Color(0.97, 0.82, 0.30))
+            0 if s > 0 else PI, 0.62, Color(0.70, 0.56, 0.27))
         _label(parent, "WAREHOUSE 01", Vector3(s * 8.30, 2.95, 0),
-            s * PI / 2, 0.62, Color(0.97, 0.82, 0.30))
+            s * PI / 2, 0.62, Color(0.70, 0.56, 0.27))
     for s in [-1, 1]:  # exterior AO grime at warehouse wall bases
         _mm_add("ao_strip", Vector3(0, 0.34, s * 7.22), Vector3(0, 0 if s > 0 else PI, 0),
             Vector3(15.8, 0.68, 1), Color(1, 1, 1, 0.85))
@@ -1559,6 +1576,18 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
             Vector3(0, ry, PI / 2), false, 16)
         add_tex_box(parent, dp + Vector3(0, 0.04, 0), Vector3(2.6, 0.03, 1.1),
             "hazard", Color.WHITE, ry, false, 0.5, 0.75, 0, Vector3(2.6, 1.1, 1))
+    # v1.8 interior floor: the asphalt centre lane ran straight through
+    # the warehouse (dark dirt floor in every interior shot). Concrete
+    # slab over it, visual only, top at 0.035 under the walkway paint.
+    var floor_slab := add_tex_box(parent, Vector3(0, 0.01, 0),
+        Vector3(15.9, 0.05, 13.9), "concrete", Color(0.84, 0.82, 0.76),
+        0, false, 0.3, 0.9, 0, Vector3(6, 5, 1))
+    floor_slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    # v1.8 dark steel ceiling liner: roof-box underside read as wood planks
+    var ceiling := add_tex_box(parent, Vector3(0, 4.57, 0),
+        Vector3(15.9, 0.05, 13.9), "corrugated", Color(0.40, 0.42, 0.40),
+        0, false, 0.3, 0.8, 0.2, Vector3(8, 7, 1))
+    ceiling.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     # interior: pillars, lamps, shelving, cover (footprints as v0.1)
     for px in [-5.5, 5.5]:
         for pz in [-5.5, 5.5]:
@@ -1582,27 +1611,27 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
             _hanging_lamp(parent, Vector3(lx, 3.85, lz), false)
     for sz in [-1, 1]:  # wainscot stripe + AO grime inside N/S walls
         add_box(parent, Vector3(0, 0.62, sz * 6.80), Vector3(15.6, 1.24, 0.05),
-            Color(0.30, 0.42, 0.44), 0, false)
+            Color(0.34, 0.43, 0.39), 0, false)  # v1.8 sage wainscot
         _mm_add("ao_strip", Vector3(0, 0.32, sz * 6.76),
             Vector3(0, PI if sz > 0 else 0, 0), Vector3(15.6, 0.64, 1),
             Color(1, 1, 1, 0.9))
         # painted walkway lines flanking the indoor containers
         add_box(parent, Vector3(0, 0.045, sz * 1.85), Vector3(11.0, 0.02, 0.14),
-            Color(0.88, 0.70, 0.22), 0, false)
+            Color(0.70, 0.57, 0.27), 0, false)  # v1.8 worn walkway paint
         add_box(parent, Vector3(0, 0.045, sz * 4.62), Vector3(11.0, 0.02, 0.14),
-            Color(0.88, 0.70, 0.22), 0, false)
+            Color(0.70, 0.57, 0.27), 0, false)  # v1.8 worn walkway paint
     for sx in [-1, 1]:
         add_box(parent, Vector3(sx * 7.80, 0.62, 0), Vector3(0.05, 1.24, 13.6),
-            Color(0.30, 0.42, 0.44), 0, false)
+            Color(0.34, 0.43, 0.39), 0, false)  # v1.8 sage wainscot
     _light_shaft(parent, Vector3(0, 2.75, -5.55), 0.62)
     _light_shaft(parent, Vector3(0, 2.75, 5.55), -0.62)
     for sx in [-6.0, 0.0, 6.0]:  # skylight patches on the floor
-        _floor_glow(parent, Vector3(sx + 0.8, 0.055, 0.6), Vector2(3.2, 8.5), 0.24)
+        _floor_glow(parent, Vector3(sx + 0.8, 0.055, 0.6), Vector2(3.2, 8.5), 0.30)
     for cx2 in [-6.9, 6.9]:  # corner pallet stacks + barrels (clear of doors)
         for cz2 in [-5.7, 5.7]:
             _pallet(parent, Vector3(cx2, 0, cz2), 0.1, 2)
             _crate(parent, Vector3(cx2, 0.34, cz2), 0.95, 0.15,
-                Color(0.94, 0.90, 0.84), false)
+                Color(0.72, 0.68, 0.62), false)
         _barrel(parent, Vector3(cx2 + (0.55 if cx2 < 0 else -0.55), 0, -2.9),
             Color(0.42, 0.54, 0.70))
         _barrel(parent, Vector3(cx2 + (0.55 if cx2 < 0 else -0.55), 0, 2.9),
@@ -1640,7 +1669,7 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
     add_tex_box(parent, Vector3(0, 0.175, 0), Vector3(3.2, 0.35, 3.2), "concrete",
         Color(0.92, 0.90, 0.86), 0, true, 0.4)
     add_tex_box(parent, Vector3(0, 0.38, 0), Vector3(3.3, 0.06, 3.3), "hazard",
-        Color.WHITE, 0, false, 0.5, 0.75, 0, Vector3(4, 4, 1))
+        Color(0.76, 0.72, 0.64), 0, false, 0.5, 0.75, 0, Vector3(4, 4, 1))  # v1.8 hazard worn, was neon yellow
     _label(parent, "LMG", Vector3(0, 0.07, 2.6), 0, 0.8, Color(0.96, 0.80, 0.28, 0.9), true)
     for p in [Vector3(-2.2, 0, -1.9), Vector3(2.2, 0, 1.9), Vector3(-2.2, 0, 1.9),
             Vector3(2.2, 0, -1.9)]:
@@ -1667,12 +1696,12 @@ static func _stage_yards(parent: Node3D, st: Dictionary) -> void:
         for sz in [-1, 1]:
             if sx * sz < 0:  # two carriages only, rotational symmetry
                 add_tex_box(parent, Vector3(sx * 20, 0.06, sz * 14.5), Vector3(14.5, 0.12, 3.6),
-                    "asphalt", Color(0.85, 0.85, 0.87), 0, false, 0.25, 0.95, 0, Vector3(4, 1.2, 1))
+                    "asphalt", Color(0.62, 0.62, 0.62), 0, false, 0.25, 0.95, 0, Vector3(4, 1.2, 1))
                 _carriage(parent, Vector3(sx * 20, 0.35, sz * 14.5),
                     carriage_colours[ci % 2])
                 _crate(parent, Vector3(sx * 13.2, 0, sz * 14.5), 1.4, 0.2)
                 _crate(parent, Vector3(sx * 13.2, 1.4, sz * 14.5), 1.4, -0.15,
-                    Color(0.94, 0.90, 0.84))  # step onto carriage roof
+                    Color(0.72, 0.68, 0.62))  # step onto carriage roof
             _container(parent, Vector3(sx * 14.5, 0, sz * 10), Vector3(6.06, 2.6, 2.44),
                 cont_colours[ci % 4], -sx)
             ci += 1
@@ -1681,7 +1710,7 @@ static func _stage_yards(parent: Node3D, st: Dictionary) -> void:
             ci += 1
             _crate(parent, Vector3(sx * 10.8, 0, sz * 10), 1.4, 0.2)
             _crate(parent, Vector3(sx * 10.8, 1.4, sz * 10), 1.4, -0.15,
-                Color(0.94, 0.90, 0.84))
+                Color(0.72, 0.68, 0.62))
             _crate(parent, Vector3(sx * 14.5, 5.27, sz * 10), 0.9, 0.4,
                 Color(0.62, 0.68, 0.50), false)
             _barrel(parent, Vector3(sx * 16.5, 0, sz * 4.5), Color(0.42, 0.54, 0.70))
@@ -1693,7 +1722,7 @@ static func _stage_yards(parent: Node3D, st: Dictionary) -> void:
                 concrete_tint.lightened(0.18))
             _crate(parent, Vector3(sx * 23, 0, sz * 8.5), 1.5, 0.4)
             _crate(parent, Vector3(sx * 23.5, 0, sz * 3.5), 1.2, -0.25,
-                Color(0.94, 0.90, 0.84))
+                Color(0.72, 0.68, 0.62))
             _jersey_barrier(parent, Vector3(sx * 24.5, 0, sz * 14), PI / 2)
             _tire_stack(parent, Vector3(sx * 18.6, 0, sz * 10), 3)
             _cone(Vector3(sx * 11.5, 0, sz * 12.8))
@@ -1718,7 +1747,7 @@ static func _stage_sheds(parent: Node3D, st: Dictionary) -> void:
         _label(parent, "NORTH SHED" if sz < 0 else "SOUTH SHED",
             Vector3(0, 2.15, cz - sz * 2.47), 0 if sz > 0 else PI, 0.42, Color.WHITE)
         _crate(parent, Vector3(-2.5, 0, cz), 1.5, 0.1)
-        _crate(parent, Vector3(2.5, 0, cz), 1.5, -0.2, Color(0.94, 0.90, 0.84))
+        _crate(parent, Vector3(2.5, 0, cz), 1.5, -0.2, Color(0.72, 0.68, 0.62))
         _crate(parent, Vector3(0, 0, cz + sz * 1.2), 1.1, 0.35, Color(0.62, 0.68, 0.50))
         add_tex_box(parent, Vector3(0, 0.55, cz - sz * 2.25), Vector3(4.0, 1.1, 0.5),
             "concrete", concrete_tint, 0, true, 0.45)
@@ -1811,7 +1840,7 @@ static func _backdrop(parent: Node3D) -> void:
         roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         var band := add_tex_box(parent, Vector3(p.x, h * 0.68, p.z) \
                 + Vector3(-cos(ang), 0, -sin(ang)) * (dep / 2 + 0.1),
-            Vector3(w * 0.82, 1.6, 0.15), "window", Color(0.85, 0.90, 0.95),
+            Vector3(w * 0.82, 1.6, 0.15), "window", Color(0.52, 0.60, 0.66),  # v1.8 was near-white stripe
             -ang + PI / 2, false, 0.5, 0.3, 0.3, Vector3(10, 1, 1))
         band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         # v1.1 backdrop detail: lower window row, pilasters, parapet and
@@ -1819,7 +1848,7 @@ static func _backdrop(parent: Node3D) -> void:
         var face := Vector3(-cos(ang), 0, -sin(ang))
         var side_v := Vector3(-sin(ang), 0, cos(ang))
         var band2 := add_tex_box(parent, Vector3(p.x, h * 0.38, p.z) + face * (dep / 2 + 0.1),
-            Vector3(w * 0.82, 1.3, 0.15), "window", Color(0.55, 0.62, 0.68),
+            Vector3(w * 0.82, 1.3, 0.15), "window", Color(0.44, 0.50, 0.55),
             -ang + PI / 2, false, 0.5, 0.3, 0.3, Vector3(10, 1, 1))
         band2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         for k in range(-2, 3):
@@ -1886,8 +1915,9 @@ static func _backdrop(parent: Node3D) -> void:
         var ang := i / 7.0 * TAU + 0.35
         var hill := add_cyl(parent,
             Vector3(cos(ang) * 215, 0, sin(ang) * 180), randf_range(55, 85),
-            randf_range(20, 34), _mat(Color(0.40, 0.44, 0.34), 1.0),  # v1.2 dusty olive hills
-            Vector3.ZERO, false, 12, 4.0)
+            randf_range(20, 34),
+            _tex_mat("grass", Color(0.42, 0.48, 0.34), 1.0, 0.0, Vector3(18, 4, 1)),
+            Vector3.ZERO, false, 12, 4.0)  # v1.8 textured olive hills (were white fog cones)
         hill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     # Tree line just outside the walls. v1.3.0: smooth cones replaced by
     # layered alpha-card foliage - 3 crossed quads per tier over a dark
@@ -1975,15 +2005,15 @@ static func _backdrop(parent: Node3D) -> void:
                 Vector3(bs * 1.8, bs * 1.1, 1), btint * 1.08)
     for rs in [-1, 1]:  # service roads N/S + E/W outside the gravel ring
         var road := add_tex_box(parent, Vector3(0, -0.24, rs * (D / 2 + 14.5)),
-            Vector3(W + 44, 0.5, 6.5), "asphalt", Color(0.80, 0.73, 0.63),
+            Vector3(W + 44, 0.5, 6.5), "asphalt", Color(0.60, 0.59, 0.55),
             0, false, 0.2, 0.97, 0, Vector3(30, 2, 1))
         road.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         var road2 := add_tex_box(parent, Vector3(rs * (W / 2 + 14.5), -0.24, 0),
-            Vector3(6.5, 0.5, D + 44), "asphalt", Color(0.80, 0.73, 0.63),
+            Vector3(6.5, 0.5, D + 44), "asphalt", Color(0.60, 0.59, 0.55),
             0, false, 0.2, 0.97, 0, Vector3(2, 24, 1))
         road2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    var stack_cols := [Color(0.58, 0.34, 0.26), Color(0.34, 0.45, 0.58),
-        Color(0.40, 0.51, 0.39), Color(0.64, 0.54, 0.36)]
+    var stack_cols := [Color(0.56, 0.34, 0.28), Color(0.32, 0.44, 0.56),
+        Color(0.38, 0.50, 0.38), Color(0.60, 0.52, 0.38)]  # v1.8 hazier fleet tones
     for i in range(10):  # outside container stacks along the roads
         var sx2 := -52.0 + float(i) * 11.5 + rng.randf_range(-2, 2)
         var sz2 := (D / 2 + 21.5) * (1 if i % 2 == 0 else -1)
@@ -2063,7 +2093,7 @@ static func _clouds(parent: Node3D) -> void:
         var ang := i / 16.0 * TAU + rng.randf_range(-0.2, 0.2)
         var dist := rng.randf_range(105, 165)
         var w := rng.randf_range(90, 150)
-        var pos := Vector3(cos(ang) * dist, rng.randf_range(46, 74), sin(ang) * dist)  # v1.5 in-frame at lane FOV
+        var pos := Vector3(cos(ang) * dist, rng.randf_range(36, 58), sin(ang) * dist)  # v1.8 lower: clouds enter lane-FOV sky
         mm.set_instance_transform(i,
             Transform3D(Basis.from_scale(Vector3(w, w * 0.42, 1)), pos))
     var mmi := MultiMeshInstance3D.new()

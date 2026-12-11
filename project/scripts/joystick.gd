@@ -32,7 +32,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
 		var local := t.position - global_position
-		if t.pressed and _touch_id == -1 and local.distance_to(_centre) < radius * 1.7:
+		if t.pressed and _touch_id == -1 and local.distance_to(_centre) < radius * 1.35:
 			_touch_id = t.index
 			_update(local)
 		elif not t.pressed and t.index == _touch_id:
@@ -51,6 +51,6 @@ func _update(local: Vector2) -> void:
 		offset = offset.normalized() * radius
 	_knob = _centre + offset
 	value = offset / radius
-	if value.length() < 0.12:
-		value = Vector2.ZERO
+	# deadzone is applied (with rescale) in hud.gd from the setting;
+	# a second hard deadzone here made the setting's low end jump
 	queue_redraw()

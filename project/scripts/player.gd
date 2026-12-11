@@ -46,6 +46,95 @@ var touch_jump := false
 var touch_sprint := false
 var grenades := 2
 
+# v1.8 input buffer: a press that lands while the action is blocked
+# (weapon raise / reload tail / airborne for jump) is queued instead
+# of dropped, and executes the frame the window opens. Plain buffer
+# is 0.25 s; when the blocking window's end is known and near, the
+# queue extends to just past it (raise block alone is 0.36-0.64 s, so
+# a flat 0.25 s from an early press would still expire mid-raise).
+# Total queue is capped so a stale press never fires seconds later.
+const INPUT_BUFFER := 0.25
+const INPUT_BUFFER_MAX_QUEUE := 0.85
+var _buf_reload_until := 0.0
+var _buf_fire_until := 0.0
+var _buf_ads_until := 0.0
+var _buf_jump_until := 0.0
+var _ads_input_was := false
+var _fire_input_was := false
+
+func _queue_until(block_end: float) -> float:
+    var now := Time.get_ticks_msec() / 1000.0
+    if block_end - now > INPUT_BUFFER_MAX_QUEUE:
+        return now + INPUT_BUFFER  # too early: plain buffer, then drop
+    return maxf(now + INPUT_BUFFER, block_end + 0.10)
+
+func clear_input_buffer() -> void:
+    _buf_reload_until = 0.0
+    _buf_fire_until = 0.0
+    _buf_ads_until = 0.0
+    _buf_jump_until = 0.0
+    touch_jump = false
+
+## Press entry points (HUD buttons / tests). Keyboard + touch-hold
+## edges are polled in _poll_buffered_presses().
+func press_jump() -> void:
+    _buf_jump_until = Time.get_ticks_msec() / 1000.0 + INPUT_BUFFER
+
+func press_reload() -> void:
+    start_reload()  # buffers itself when blocked (see start_reload)
+
+func _action_block_end(now: float) -> float:
+    var block_end := maxf(_switch_until, _reload_until)
+    if is_vaulting():
+        block_end = maxf(block_end,
+            now + maxf(0.0, 1.0 - _vault_t) * _vault_dur)
+    return block_end
+
+func press_fire() -> void:
+    var now := Time.get_ticks_msec() / 1000.0
+    var block_end := _action_block_end(now)
+    if now < block_end or _shoot_cooldown > 0.0:
+        _buf_fire_until = _queue_until(
+            maxf(block_end, now + _shoot_cooldown))
+    elif is_cooking():
+        _buf_fire_until = now + INPUT_BUFFER
+
+func press_ads() -> void:
+    var now := Time.get_ticks_msec() / 1000.0
+    var block_end := _action_block_end(now)
+    if now < block_end:
+        _buf_ads_until = _queue_until(block_end)
+
+## Edge-detect human presses every physics frame — including while
+## vaulting, when _human_move does not run and presses used to vanish
+## (touch_jump also used to latch forever until landing: an unbounded
+## accidental buffer; now every jump press expires after 0.25 s).
+func _poll_buffered_presses(now: float) -> void:
+    if Input.is_action_just_pressed("reload"):
+        start_reload()
+    if Input.is_action_just_pressed("jump") or touch_jump:
+        touch_jump = false
+        _buf_jump_until = now + INPUT_BUFFER
+    var fire_raw := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) \
+        or touch_fire
+    if fire_raw and not _fire_input_was:
+        press_fire()
+    _fire_input_was = fire_raw
+    var ads_raw := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) \
+        or touch_ads
+    if ads_raw and not _ads_input_was:
+        press_ads()
+    _ads_input_was = ads_raw
+    # queued reload executes as soon as the raise/reload window opens
+    if _buf_reload_until > 0.0:
+        if now > _buf_reload_until:
+            _buf_reload_until = 0.0  # stale press: drop quietly
+        elif now >= _switch_until and now >= _reload_until \
+                and not is_vaulting():
+            _buf_reload_until = 0.0
+            if int(ammo[weapon_id]) < mag_size(weapon_id):
+                start_reload()
+
 var _gravity := 14.0
 var _shoot_cooldown := 0.0
 var _reload_until := 0.0
@@ -1133,6 +1222,7 @@ func _update_death(delta: float) -> void:
                 (n as GeometryInstance3D).transparency = fade
 
 func on_respawn() -> void:
+    clear_input_buffer()
     stance = "stand"
     _apply_stance()
     ads = false
@@ -1215,11 +1305,18 @@ func _physics_process(delta: float) -> void:
         return
     if not alive:
         velocity = Vector3.ZERO
+        clear_input_buffer()
         _cook_started_at = -1.0
         _animate(delta, 0.0)
         return
     if frozen:
         # countdown freeze: camera/look still work, body and trigger do not
+        # presses during the countdown must not queue into GO
+        clear_input_buffer()
+        _fire_input_was = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) \
+            or touch_fire
+        _ads_input_was = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) \
+            or touch_ads
         velocity = Vector3.ZERO
         rotation.y = yaw
         _animate(delta, 0.0)
@@ -1227,6 +1324,8 @@ func _physics_process(delta: float) -> void:
         _update_nameplate(delta)
         _update_shield(now)
         return
+    if mode == "human":
+        _poll_buffered_presses(now)
     _update_cooking(now)
     # health regen (authority-side; offline/host)
     if match_ref and match_ref.is_authority() and health < 100.0 and now - last_damage_time > 5.0:
@@ -1853,7 +1952,13 @@ func _human_move(delta: float) -> void:
     if sprinting and is_reloading():
         cancel_reload()
     var was_ads := ads
-    ads = (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or touch_ads) and not sprinting
+    var now_h := Time.get_ticks_msec() / 1000.0
+    # ADS engages only with the gun up (raise finished, not reloading);
+    # a press during raise/reload is buffered (press_ads) and engages
+    # when the window opens even if the hold was already released.
+    ads = (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or touch_ads
+        or now_h <= _buf_ads_until) and not sprinting \
+        and now_h >= _switch_until and now_h >= _reload_until
     if ads and not was_ads:
         Sfx.play("ads_in", -14.0)
     elif was_ads and not ads:
@@ -1880,8 +1985,7 @@ func _human_move(delta: float) -> void:
                     throw_underhand())
         else:
             release_cook()
-    if Input.is_action_just_pressed("reload"):
-        start_reload()
+    # reload press is polled in _poll_buffered_presses (buffered)
     # v1.3 movement table (MOVEMENT.md): PUBG ratios, TDM pace
     var speed := 4.7  # hip run (PUBG standing run)
     if sprinting: speed = 6.2
@@ -1923,8 +2027,8 @@ func _human_move(delta: float) -> void:
     if not is_on_floor():
         velocity.y -= _gravity * delta
         _was_on_floor = false
-    elif Input.is_action_just_pressed("jump") or touch_jump:
-        touch_jump = false
+    elif Time.get_ticks_msec() / 1000.0 <= _buf_jump_until:
+        _buf_jump_until = 0.0
         # v1.4: jump toward low cover/crate = vault/climb (PUBG rule);
         # only a clear path (or prone/backpedal) gives a plain jump
         var vault_dir := dir
@@ -1943,14 +2047,43 @@ func _human_move(delta: float) -> void:
         if not _was_on_floor:
             _was_on_floor = true
             _note_landing(-_prev_vy, true)
-        velocity.y = -0.5
+        if velocity.y < 0.0:
+            velocity.y = -0.5  # ground stick; never kill a rising jump
     move_and_slide()
+    # v1.8: a jump pressed just before touchdown executes on the
+    # landing frame itself, not one frame later (the 0.25 s buffer
+    # could expire in between — caught by v18b QA)
+    if _buf_jump_until > 0.0 \
+            and Time.get_ticks_msec() / 1000.0 <= _buf_jump_until \
+            and is_on_floor() and _prev_vy < -0.5:
+        _buf_jump_until = 0.0
+        _was_on_floor = true
+        var vault_dir2 := dir
+        if vault_dir2.length() < 0.2:
+            vault_dir2 = -global_transform.basis.z
+            vault_dir2.y = 0.0
+        if stance == "prone" or input_vec.y > 0.3 \
+                or not try_vault(vault_dir2):
+            velocity.y = 5.3
+            Sfx.play("jump", -16.0)
+            if stance != "stand":
+                stance = "stand"
+                _apply_stance()
     # firing (peek & fire setting: holding peek also fires)
     var firing := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or touch_fire
     if not firing and peek != 0.0 and bool(GS.settings.get("peek_fire", false)):
         firing = true
     var data := Weapons.get_data(weapon_id)
-    if firing and (bool(data["auto"]) or not _trigger_was_down):
+    var want_fire: bool = firing and (bool(data["auto"]) or not _trigger_was_down)
+    var now_f := Time.get_ticks_msec() / 1000.0
+    var fire_blocked := now_f < _switch_until or now_f < _reload_until \
+        or _shoot_cooldown > 0.0 or is_cooking()
+    if not want_fire and now_f <= _buf_fire_until and not fire_blocked:
+        want_fire = true  # buffered tap (raise/reload/cooldown tail)
+    if want_fire and not fire_blocked:
+        # only consume the buffer when the shot can actually leave;
+        # clearing it on a blocked attempt ate the queued tap (v18b QA)
+        _buf_fire_until = 0.0
         try_shoot()
     _trigger_was_down = firing
 
@@ -2399,13 +2532,21 @@ func cancel_reload() -> void:
         match_ref.on_hud_weapon()
 
 func start_reload() -> void:
-    if is_vaulting():
-        return
     var data := Weapons.get_data(weapon_id)
     if int(ammo[weapon_id]) >= mag_size(weapon_id):
         return
     var now := Time.get_ticks_msec() / 1000.0
+    if is_vaulting():
+        if mode == "human":
+            _buf_reload_until = _queue_until(
+                now + maxf(0.0, 1.0 - _vault_t) * _vault_dur)
+        return
     if now < _reload_until or now < _switch_until:
+        # v1.8: press during weapon-raise (or reload tail) queues
+        # instead of dropping; _poll_buffered_presses executes it.
+        if mode == "human":
+            _buf_reload_until = _queue_until(
+                maxf(_reload_until, _switch_until))
         return
     var reload_secs := Weapons.reload_time(weapon_id,
         attach_selection(weapon_id))

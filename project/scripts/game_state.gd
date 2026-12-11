@@ -49,6 +49,9 @@ var settings := {
 	# v0.7.0 settings completeness (all persisted; consumers noted)
 	"language": "en",          # en | ur — settings labels (lobby.gd)
 	"damage_numbers": false,   # match.gd floating damage (was pause-only)
+	"hitmarker": true,         # match.gd/hud.gd hit ticks (v1.8 toggle)
+	"gyro_invert_x": false,    # match.gd _gyro_rates sign flips (v1.8)
+	"gyro_invert_y": false,
 	"bot_difficulty": "normal",  # easy | normal | hard (match.gd)
 	"left_fire_always": true,  # false = left fire hides while ADS (hud.gd)
 	"peek_mode": "hold",       # hold | tap toggle (hud.gd)

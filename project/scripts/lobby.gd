@@ -1264,6 +1264,7 @@ func _build_settings() -> void:
 		["auto", "under", "over"], Callable(),
 		["Auto (aim decides)", "Underhand (roll)", "Overhand (lob)"])
 	_add_check(basic, "Damage numbers (floating)|Damage number (udte hue)", "damage_numbers")
+	_add_check(basic, "Hitmarker (hit ticks)|Hitmarker (nishan ke tick)", "hitmarker")
 	_add_option(basic, "Bot difficulty|Bot mushkil", "bot_difficulty",
 		["easy", "normal", "hard"], Callable(), ["Easy", "Normal", "Hard"])
 	_add_check(basic, "Show FPS counter|FPS counter dikhao", "show_fps")
@@ -1318,6 +1319,8 @@ func _build_settings() -> void:
 	_add_slider(sens, "ADS 4x|ADS 4x", "sens_4x", 0.05, 1.0)
 	_add_slider(sens, "ADS 8x|ADS 8x", "sens_8x", 0.05, 0.8)
 	_add_slider(sens, "Gyroscope sensitivity|Gyroscope hassasiyat", "gyro_sens", 0.5, 6.0)
+	_add_check(sens, "Invert gyro horizontal|Gyro ulta (dayein-bayein)", "gyro_invert_x")
+	_add_check(sens, "Invert gyro vertical|Gyro ulta (upar-neeche)", "gyro_invert_y")
 	_add_slider(sens, "Sprint sensitivity (joystick)|Sprint hassasiyat (joystick)", "sprint_sensitivity", 0.7, 1.4)
 
 	# --- Graphics ---

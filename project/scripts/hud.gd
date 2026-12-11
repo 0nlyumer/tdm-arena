@@ -80,10 +80,92 @@ const HudEditorScript := preload("res://scripts/hud_editor.gd")
 const UiLayout := preload("res://scripts/ui_layout.gd")
 const UiKit := preload("res://scripts/ui_kit.gd")
 
+# v1.8 touch audit: small round buttons (gear 56px, peek 62px at the
+# 720p design size) are hard thumb targets. TouchButton expands the
+# HIT rect beyond the drawn circle (pad set in _apply_layout, hit
+# diameter >= ~84px) without changing the visual size/placement.
+class TouchButton:
+	extends Button
+	var hit_pad := Vector2.ZERO
+	var _touch_id := -1
+	var _base_modulate := Color.WHITE
+	func _has_point(point: Vector2) -> bool:
+		return Rect2(-hit_pad, size + hit_pad * 2.0).has_point(point)
+	# v1.8 multi-touch: BaseButton only reacts to the emulated mouse
+	# (emulate_mouse_from_touch), so while one finger holds the
+	# joystick the fire/ADS buttons never press — move+aim+fire at
+	# once was impossible. Handle real screen touches per-button
+	# (each tracks its own touch index) and swallow the emulated
+	# mouse twin (device -2) so nothing double-fires. Real mouse
+	# (desktop) still goes through the normal Button path.
+	var _mouse_down := false
+	func _press_down() -> void:
+		_base_modulate = modulate
+		modulate = Color(1.25, 1.15, 0.9, modulate.a)
+		if toggle_mode:
+			button_pressed = not button_pressed
+		button_down.emit()
+		pressed.emit()
+	func _press_up() -> void:
+		modulate = _base_modulate
+		button_up.emit()
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventScreenTouch:
+			var t := event as InputEventScreenTouch
+			if t.pressed and _touch_id == -1:
+				_touch_id = t.index
+				_press_down()
+			elif not t.pressed and t.index == _touch_id:
+				_touch_id = -1
+				_press_up()
+			elif not t.pressed and t.index == -_touch_id - 100:
+				_touch_id = -1  # release after slide-off cancel
+			accept_event()
+		elif event is InputEventScreenDrag:
+			var d := event as InputEventScreenDrag
+			if d.index == _touch_id and not _has_point(
+					get_global_transform_with_canvas().affine_inverse()
+					* d.position):
+				# finger slid off the button: cancel like a real button
+				_touch_id = -d.index - 100
+				_press_up()
+			accept_event()
+		elif event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.device == -2:
+				accept_event()  # emulated twin of a touch handled above
+			elif mb.button_index == MOUSE_BUTTON_LEFT:
+				# real mouse (desktop): same press semantics as touch.
+				# (super._gui_input() is not callable for native
+				# virtuals in GDScript, hence the manual path.)
+				if mb.pressed and not _mouse_down:
+					_mouse_down = true
+					_press_down()
+				elif not mb.pressed and _mouse_down:
+					_mouse_down = false
+					_press_up()
+				accept_event()
+		elif event is InputEventMouseMotion and _mouse_down:
+			var mm := event as InputEventMouseMotion
+			if not _has_point(mm.position):
+				_mouse_down = false
+				_press_up()
+
 func _btn(id: String, _text: String, _font := 20) -> Button:
 	# PUBG-style: circular, semi-transparent dark fill, thin light rim,
 	# white code-drawn icon (ui_kit HudIcon). No text glyphs.
-	var b := UiKit.hud_icon_button(String(UiKit.ICON_FOR_ELEMENT.get(id, "fire")))
+	var b := TouchButton.new()
+	b.text = ""
+	b.focus_mode = Control.FOCUS_NONE
+	b.clip_contents = false
+	UiKit.style_hud_button(b, 80.0)
+	var ic := UiKit.make_icon(String(UiKit.ICON_FOR_ELEMENT.get(id, "fire")))
+	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	b.add_child(ic)
+	b.button_down.connect(func(): ic.queue_redraw())
+	b.button_up.connect(func(): ic.queue_redraw())
+	b.toggled.connect(func(_on): ic.queue_redraw())
+	b.resized.connect(func(): ic.queue_redraw())
 	add_child(b)
 	_elements[id] = b
 	return b
@@ -345,6 +427,9 @@ func _apply_layout() -> void:
 			c.offset_right = d / 2
 			c.offset_bottom = d / 2
 			UiKit.style_hud_button(c as Button, d)
+			if c is TouchButton:
+				var pad := clampf((84.0 - d) / 2.0, 0.0, 14.0)
+				(c as TouchButton).hit_pad = Vector2(pad, pad)
 		if id == "health" or id == "weapons":
 			# groups keep base size and scale as a whole around their centre
 			c.offset_left = -float(def["w"]) / 2
@@ -495,10 +580,10 @@ func build(p_match: Node) -> void:
 				_update_fire(p))
 
 	# right stack jump/crouch/prone + reload/grenade/sprint
-	_btn("jump", "JUMP", 15).button_down.connect(func(): p.touch_jump = true)
+	_btn("jump", "JUMP", 15).button_down.connect(func(): p.press_jump())
 	_btn("crouch", "CROUCH", 14).pressed.connect(func(): p.set_stance("stand" if p.stance == "crouch" else "crouch"))
 	_btn("prone", "PRONE", 14).pressed.connect(func(): p.set_stance("stand" if p.stance == "prone" else "prone"))
-	_btn("reload", "RELOAD", 15).pressed.connect(func(): p.start_reload())
+	_btn("reload", "RELOAD", 15).button_down.connect(func(): p.press_reload())
 	var grenade_b := _btn("grenade", "FRAG x2", 15)
 	# hold = cook (fuse arc + trajectory), release = throw
 	grenade_b.button_down.connect(func(): p.start_cook())
@@ -525,7 +610,7 @@ func build(p_match: Node) -> void:
 	# v1.5 throw-mode toggle: tap cycles AUTO -> UNDER -> OVER (persisted
 	# in GS "throw_mode"). Pill colour = effective throw: cyan underhand,
 	# amber overhand -- same colours as the trajectory arc dots.
-	_throw_toggle = Button.new()
+	_throw_toggle = TouchButton.new()
 	_throw_toggle.text = "AUTO"
 	_throw_toggle.add_theme_font_size_override("font_size", 14)
 	_throw_toggle.focus_mode = Control.FOCUS_NONE
@@ -613,7 +698,8 @@ func build(p_match: Node) -> void:
 	_elements["weapons"] = weapons_group
 	for i in range(Weapons.LOADOUT.size()):
 		var wid: String = Weapons.LOADOUT[i]
-		var b := Button.new()
+		var b := TouchButton.new()
+		b.hit_pad = Vector2(2, 10)
 		b.text = "\n" + Weapons.get_data(wid)["name"].split(" ")[0]
 		b.offset_left = 4 + i * 79
 		b.offset_right = 4 + i * 79 + 76
@@ -654,7 +740,7 @@ func build(p_match: Node) -> void:
 
 	# manual pick-up prompt (tap style / auto pick-up off): tappable,
 	# F key also works (match.gd try_manual_pickup)
-	_pickup_prompt = Button.new()
+	_pickup_prompt = TouchButton.new()
 	_pickup_prompt.anchor_left = 0.5
 	_pickup_prompt.anchor_right = 0.5
 	_pickup_prompt.anchor_top = 0.62
@@ -1010,9 +1096,15 @@ func _process(delta: float) -> void:
 	# Sprint sensitivity + deadzone (Settings): scale forward joystick so
 	# sprint (player threshold touch_move.y < -0.92) triggers earlier/later.
 	var joy: Vector2 = _joystick.value
-	if joy.length() < clampf(float(GS.settings.get("joystick_deadzone", 0.12)), 0.0, 0.4):
+	var dz := clampf(float(GS.settings.get("joystick_deadzone", 0.12)), 0.0, 0.4)
+	if joy.length() < dz:
 		joy = Vector2.ZERO
-	elif joy.y < 0.0:
+	else:
+		# rescale past the deadzone so speed ramps from 0 instead of
+		# jumping straight to deadzone magnitude (v1.8 touch audit)
+		joy = joy.normalized() * clampf(
+			(joy.length() - dz) / maxf(0.05, 1.0 - dz), 0.0, 1.0)
+	if joy.y < 0.0:
 		joy.y = clampf(joy.y * clampf(float(GS.settings.get("sprint_sensitivity", 1.0)), 0.5, 1.6), -1.0, 0.0)
 	if joy != Vector2.ZERO:
 		p.touch_move = joy
@@ -1169,6 +1261,8 @@ func add_killfeed(text: String, color: Color) -> void:
 	tw.tween_callback(panel.queue_free)
 
 func show_hitmarker(kill: bool) -> void:
+	if not bool(GS.settings.get("hitmarker", true)):
+		return
 	_hitmarker.modulate = Color(1, 0.25, 0.15, 1) if kill else Color(1, 1, 1, 1)
 
 func show_pickup_prompt(text: String) -> void:
@@ -1273,7 +1367,7 @@ func _results_row(cells: Array, color: Color, bold: bool) -> void:
 ## highlighted, dead players dimmed. PUBG TDM placement: centre panel.
 func _build_scoreboard() -> void:
 	# transparent tap target over the score strip (touch toggle)
-	var tap := Button.new()
+	var tap := TouchButton.new()
 	tap.anchor_left = 0.5
 	tap.anchor_right = 0.5
 	tap.offset_left = -175

@@ -1,6 +1,6 @@
 {
-  "versionCode": 17,
-  "versionName": "1.7.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v1.7.0/TDM-Arena.apk",
-  "notes": "v1.7.0: death fall direction + gun drop + fade, stance transitions smoothed, sprint sway, landing dip, per-class reload accents, lobby inspect gesture, mid-match scoreboard, damage-direction arc fix, low-HP vignette fix, grenade occlusion sampling."
+  "versionCode": 18,
+  "versionName": "1.8.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v1.8.0/TDM-Arena.apk",
+  "notes": "v1.8.0: true surface colours (neutralised PBR albedos), warehouse interior concrete floor, backdrop/fog tune, beard/helmet material fix, input buffering, multi-touch fix (move+aim+fire together), LAN scoreboard stats sync, hitmarker + gyro-invert settings."
 }

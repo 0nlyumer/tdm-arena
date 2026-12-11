@@ -465,20 +465,20 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Soldier_Clothes": _mat(Color(0.95, 1.00, 0.88), 0.94, camo, 3.1, 0.0, cloth_n, 1.25),
         "Soldier_Fabric": _mat(Color(0.84, 0.89, 0.78), 0.94, camo, 3.1, 0.0, cloth_n, 1.25),
         "Soldier_Armor": _mat(Color(0.42, 0.50, 0.36), 0.86, camo, 3.0, 0.0, cloth_n, 0.6),
-        "Soldier_Flesh": _mat(Color(0.93, 0.86, 0.80), 0.56, skin_paint, 1.0, 0.0, skin_n, 0.65),
+        "Soldier_Flesh": _mat(Color(1.0, 0.94, 0.88), 0.50, skin_paint, 1.0, 0.0, skin_n, 0.65),
         # hands/forearms: painted tactical-glove panel of the atlas
         "Soldier_Skin": _mat(Color(0.93, 0.88, 0.83), 0.58, skin_paint, 1.0, 0.0, skin_n, 0.65),
-        "Soldier_Iron": _mat(Color(0.34, 0.37, 0.31), 0.44, null, 2.0, 0.62),  # v1.5 metal sheen
+        "Soldier_Iron": _mat(Color(0.32, 0.36, 0.30), 0.58, null, 2.0, 0.35),  # v1.8 matte helmet (was shiny blue-grey dome)
         "Soldier_Metal": _mat(Color(0.42, 0.44, 0.42), 0.36, null, 1.0, 0.78),  # v1.5 gun-metal
         "Soldier_Elements": _mat(accent.darkened(0.2), 0.8),
         "Soldier_Shoes": _mat(Color(0.16, 0.13, 0.10), 0.85),
         "Soldier_Boots": _mat(Color(0.13, 0.11, 0.09), 0.85),
         # visor surface is the face itself -> skin, beard/eyes added below
-        "Soldier_Glass": _mat(Color(0.93, 0.86, 0.80), 0.55, skin_paint, 1.0, 0.0, skin_n, 0.65),
+        "Soldier_Glass": _mat(Color(1.0, 0.94, 0.88), 0.50, skin_paint, 1.0, 0.0, skin_n, 0.65),
         # baked Blender beard/hair geometry: strand texture, dark brown
         # (v0.8 darkened — v0.7 read light ginger in close-ups)
-        "Soldier_Beard": _mat(Color(0.38, 0.29, 0.22), 0.98, _tex("res://assets/textures/hair_strands.jpg"), 5.0),
-        "Soldier_Hair": _mat(Color(0.30, 0.23, 0.18), 0.98, _tex("res://assets/textures/hair_strands.jpg"), 5.5),
+        "Soldier_Beard": _mat(Color(0.88, 0.74, 0.62), 0.92, _tex("res://assets/textures/hair_strands.jpg"), 5.0),  # v1.8 strand tex mean is 0.21: old tint multiplied beard to black blob
+        "Soldier_Hair": _mat(Color(0.74, 0.62, 0.52), 0.90, _tex("res://assets/textures/hair_strands.jpg"), 5.5),  # v1.8 hair sheen/strand read
         # v0.8 equip-variant geometry (cap/boonie take the equipped tint)
         "Soldier_Cap": _mat(_helm_tint(lk, Color(0.34, 0.38, 0.30)), 0.94, camo, 2.6, 0.0, cloth_n, 0.6),
         "Soldier_Boonie": _mat(_helm_tint(lk, Color(0.40, 0.42, 0.32)), 0.95, camo, 2.6, 0.0, cloth_n, 0.65),
@@ -674,9 +674,9 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
     for side in [-1.0, 1.0]:
         # eye: smaller + inset into the sculpted socket (was googly in v0.5)
         _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.1215),
-            _mat(Color(0.92, 0.89, 0.85), 0.28), Vector3(0.032, 0.024, 0.018))
+            _mat(Color(0.88, 0.85, 0.80), 0.16), Vector3(0.032, 0.024, 0.018))  # v1.8 eye spec
         _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.1315),
-            _mat(Color(0.28, 0.16, 0.08), 0.16), Vector3(0.0155, 0.0155, 0.009))
+            _mat(Color(0.38, 0.23, 0.12), 0.12), Vector3(0.0155, 0.0155, 0.009))  # v1.8 iris reads at lobby distance
         _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.1365),
             _mat(Color(0.02, 0.015, 0.015), 0.12), Vector3(0.008, 0.008, 0.005))
         var hl := _mat(Color(1, 1, 1), 0.1)
@@ -701,7 +701,7 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
     # beard so it reads as a shaped beard with a jaw line, not a blob;
     # sideburn strips connect beard to helmet edge.
     if String(lk.get("beard_style", "full")) != "clean":
-        var beard_mat := _mat(Color(0.20, 0.15, 0.11), 0.98,
+        var beard_mat := _mat(Color(0.58, 0.46, 0.38), 0.94,  # v1.8 wedges match baked beard, not black boxes
             _tex("res://assets/textures/hair_strands.jpg"), 5.0)
         for side in [-1.0, 1.0]:
             _part(head, _box(Vector3(0.030, 0.110, 0.070)),
@@ -742,7 +742,7 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
                     Vector3(lx, 0.100, lz - 0.002), frame_mat, Vector3.ONE,
                     Vector3(0.12, -ang, float(i) * 0.05))
         # amber glint strip along the lens top edge (catches the sun)
-        var glint := _mat(Color(0.85, 0.55, 0.22), 0.15)
+        var glint := _mat(Color(0.62, 0.42, 0.20), 0.15)  # v1.8 goggle glint muted
         glint.metallic = 0.4
         for i in range(-1, 2):
             var gang := float(i) * 0.42

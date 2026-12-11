@@ -556,7 +556,8 @@ func _apply_damage(victim: Player, dmg: float, attacker: Player, weapon_id: Stri
     victim.on_damaged(attacker, headshot)
     var killed := victim.health <= 0.0
     if attacker == local_player and attacker != victim:
-        feedback.show_hit(headshot, killed)
+        if bool(GS.settings.get("hitmarker", true)):
+            feedback.show_hit(headshot, killed)
         if killed:
             Sfx.play("elimination", -5.0)
             Sfx.play("kill_confirm", -9.0)
@@ -644,6 +645,7 @@ func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) 
     print("[MATCH] kill ", feed, " | score ", score[0], "-", score[1])
     if Net.is_online:
         rpc("net_kill", attacker.pname, victim.pname, wname, headshot, attacker.team, score[0], score[1], attacker.name, victim.name)
+        _broadcast_stats()
         rpc("net_player_state", victim.name, 0.0, false, victim.global_position)
     if victim == local_player:
         hud.show_respawn("ELIMINATED by " + attacker.pname + " — respawning…")
@@ -1797,7 +1799,13 @@ func _unhandled_input(event: InputEvent) -> void:
         local_player.pitch = clampf(local_player.pitch - mm.relative.y * 0.0035 * sens, -1.25, 1.25)
     elif event is InputEventScreenDrag:
         var d := event as InputEventScreenDrag
-        if d.position.x > get_viewport().get_visible_rect().size.x * 0.32:
+        # the joystick finger must never rotate the camera, even if it
+        # slides past the look zone while strafing (multi-touch audit)
+        var joy_id := -2
+        if hud and hud.get("_joystick") != null:
+            joy_id = int(hud.get("_joystick").get("_touch_id"))
+        if d.index != joy_id \
+                and d.position.x > get_viewport().get_visible_rect().size.x * 0.32:
             local_player.yaw -= d.relative.x * 0.0070 * sens
             local_player.pitch = clampf(local_player.pitch - d.relative.y * 0.0070 * sens, -1.25, 1.25)
     elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -1818,12 +1826,24 @@ func _apply_gyro(delta: float) -> void:
     if raw.length() < 0.035:
         raw = Vector3.ZERO
     _gyro_smooth = _gyro_smooth.lerp(raw, clampf(delta * 14.0, 0.0, 1.0))
+    var rates := _gyro_rates(_gyro_smooth)
+    local_player.yaw += rates.x * delta
+    local_player.pitch = clampf(local_player.pitch + rates.y * delta, -1.25, 1.25)
+
+## Gyro yaw/pitch rates (rad/s) for a smoothed gyro vector. Split out
+## so the invert settings are testable without a real sensor.
+func _gyro_rates(smoothed: Vector3) -> Vector2:
     var gs := float(GS.settings.get("gyro_sens", 3.0)) * 0.14
-    if local_player.ads:
+    if local_player and local_player.ads:
         var scope := Weapons.scope_bucket(local_player.weapon_id, local_player.attach_selection(local_player.weapon_id))
         gs *= {"reddot": 0.75, "2x": 0.6, "4x": 0.42, "8x": 0.3}.get(scope, 0.7)
-    local_player.yaw -= _gyro_smooth.y * delta * gs
-    local_player.pitch = clampf(local_player.pitch - _gyro_smooth.x * delta * gs, -1.25, 1.25)
+    var yaw_rate := -smoothed.y * gs
+    var pitch_rate := -smoothed.x * gs
+    if bool(GS.settings.get("gyro_invert_x", false)):
+        yaw_rate = -yaw_rate
+    if bool(GS.settings.get("gyro_invert_y", false)):
+        pitch_rate = -pitch_rate
+    return Vector2(yaw_rate, pitch_rate)
 
 # ---------------- LAN ----------------
 # Host migration note: ENet host-authoritative — if the host phone dies,
@@ -2010,6 +2030,7 @@ func net_profile(payload: Dictionary) -> void:
             p.net_attach)
         rpc_id(sender, "net_player_stats", p.name, p.kills, p.deaths,
             p.assists)
+        _broadcast_stats()  # other guests see restored K/D/A too
         rpc_id(sender, "net_meds_sync", int(meds["bandages"]),
             int(meds["medkits"]))
         var fx: Dictionary = p.attach_fx(p.weapon_id)
@@ -2045,6 +2066,30 @@ func net_player_stats(node_name: String, kills: int, deaths: int,
             p.assists = assists
             print("[NETTEST] STATS ", node_name, " K", kills, " D", deaths)
             return
+
+## v1.8 authoritative scoreboard sync: absolute K/D/A for everyone,
+## sent on every kill and after a reconnect restore. The old guest
+## path incremented kills/deaths locally in net_kill, which credited
+## teamkills, never synced assists at all, and left other guests
+## seeing a reconnected player's restored stats as 0.
+func _broadcast_stats() -> void:
+    if not (Net.is_online and Net.is_host):
+        return
+    var rows: Array = []
+    for p in players:
+        rows.append([p.name, p.kills, p.deaths, p.assists])
+    rpc("net_stats_sync", rows)
+
+@rpc("authority", "call_remote", "reliable")
+func net_stats_sync(rows: Array) -> void:
+    for row in rows:
+        if row is Array and row.size() >= 4:
+            for p in players:
+                if p.name == String(row[0]):
+                    p.kills = int(row[1])
+                    p.deaths = int(row[2])
+                    p.assists = int(row[3])
+                    break
 
 @rpc("authority", "call_remote", "reliable")
 func net_meds_sync(bandages: int, medkits: int) -> void:
@@ -2132,11 +2177,9 @@ func net_player_state(node_name: String, hp: float, is_alive: bool, pos: Vector3
 @rpc("authority", "call_remote", "reliable")
 func net_kill(killer: String, victim: String, wname: String, headshot: bool, team: int, s0: int, s1: int, killer_node := "", victim_node := "") -> void:
     score = [s0, s1]
-    for p in players:
-        if p.name == killer_node and killer != victim:
-            p.kills += 1
-        if p.name == victim_node:
-            p.deaths += 1
+    # K/D/A arrive as absolute values via net_stats_sync (host sends
+    # it right after this RPC); incrementing here credited teamkills
+    # and could never represent assists.
     hud.set_score(s0, s1)
     hud.add_killfeed(killer + "  [" + wname + (" ☠HS" if headshot else "") + "]  " + victim,
         Player.TEAM_COLORS[team].lightened(0.35))

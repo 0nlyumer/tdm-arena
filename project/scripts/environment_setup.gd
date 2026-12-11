@@ -66,7 +66,7 @@ func build() -> void:
     # ---- Sky -------------------------------------------------------------
     _sky_mat = ProceduralSkyMaterial.new()
     _sky_mat.sky_top_color = Color(0.15, 0.32, 0.56)  # v1.6 bright-blue zenith toned down
-    _sky_mat.sky_horizon_color = Color(0.72, 0.78, 0.80)  # v1.6 horizon desaturated a step
+    _sky_mat.sky_horizon_color = Color(0.78, 0.83, 0.85)  # v1.8 pale horizon haze band
     _sky_mat.sky_curve = 0.13
     _sky_mat.sky_energy_multiplier = 1.0
     _sky_mat.ground_bottom_color = Color(0.70, 0.63, 0.52)
@@ -96,7 +96,7 @@ func build() -> void:
     env.fog_light_color = Color(0.72, 0.78, 0.82)  # v1.5 blue aerial haze, not beige
     env.fog_light_energy = 1.0
     env.fog_sun_scatter = 0.5
-    env.fog_density = 0.0011
+    env.fog_density = 0.0010
     env.fog_sky_affect = 0.25
     # Film tonemap + gentle glow (both supported in Compatibility).
     env.tonemap_mode = Environment.TONE_MAPPER_ACES
@@ -159,8 +159,8 @@ func apply_settings() -> void:
     # cut-outs; far end of the 72 m arena gets only a light veil.
     var cfg: Array = [
         [0.65, 1024, 40.0, false, 0.0024, Sky.RADIANCE_SIZE_64, 0.23, 1.16, 1.0, 0.25],
-        [0.85, 2048, 45.0, false, 0.0017, Sky.RADIANCE_SIZE_128, 0.25, 1.26, 1.4, 0.22],
-        [1.00, 4096, 80.0, true, 0.0013, Sky.RADIANCE_SIZE_256, 0.26, 1.34, 1.7, 0.15],
+        [0.85, 2048, 45.0, false, 0.00135, Sky.RADIANCE_SIZE_128, 0.25, 1.26, 1.4, 0.22],  # v1.8 fog down: hills were fog-white cones
+        [1.00, 4096, 80.0, true, 0.0011, Sky.RADIANCE_SIZE_256, 0.26, 1.34, 1.7, 0.15],
         [1.00, 4096, 100.0, true, 0.0011, Sky.RADIANCE_SIZE_512, 0.27, 1.40, 2.0, 0.12],
         [1.00, 8192, 120.0, true, 0.00095, Sky.RADIANCE_SIZE_512, 0.28, 1.45, 2.2, 0.12],  # v1.5 blur down: soft blur was washing contact shadows
     ][ti]
@@ -252,8 +252,8 @@ func apply_settings() -> void:
         "Realistic":
             env.adjustment_saturation = 1.00  # v1.6 was 1.02, with prop tints now carrying the mute
             env.adjustment_contrast = 1.08
-            _sky_mat.sky_top_color = Color(0.15, 0.32, 0.56)  # v1.6 toned down
-            _sky_mat.sky_horizon_color = Color(0.72, 0.78, 0.80)
+            _sky_mat.sky_top_color = Color(0.18, 0.36, 0.60)  # v1.8 brighter zenith, haze does the muting
+            _sky_mat.sky_horizon_color = Color(0.78, 0.83, 0.85)
         "Movie":
             env.adjustment_saturation = 0.74
             env.adjustment_contrast = 1.13
