@@ -28,6 +28,16 @@ var _arc_dots: Array = []  # grenade throw arc preview (local human, hold G)
 var feedback: CanvasLayer  # FeedbackOverlay: hitmarker/direction/vignette
 var bot_difficulty := 1.0  # from GS.settings "bot_difficulty" (easy/normal/hard)
 const DIFFICULTY_SCALE := {"easy": 0.55, "normal": 1.0, "hard": 1.45}
+# v1.9 bot-AI calibration counters (sim/QA readout in main.gd; cheap,
+# always on so a live match can be inspected the same way)
+var bot_stats := {
+    "lane_picks": [[0, 0, 0], [0, 0, 0]],  # per team [top, mid, bottom]
+    "grenade_throws": 0, "grenade_dmg": 0.0, "grenade_kills": 0,
+    "grenade_self_dmg": 0.0, "grenade_blocked": 0, "heals": 0,
+    "reaction_samples": [],  # acquire -> first shot, seconds
+    "ttk_samples": [],       # first damage of a life -> death, seconds
+}
+var _life_first_dmg := {}  # victim instance id -> time of first damage
 var countdown_active := false
 var _countdown_left := 0.0  # seconds until GO (3 -> 0)
 var _countdown_step := -1    # last number announced (3/2/1/0=GO)
@@ -222,6 +232,7 @@ func _fill_bots(all_bots := false) -> void:
                 else roles[idx % roles.size()]
             bot.bot_init_route(_make_route(team, lanes[i], role),
                 randf_range(0.85, 1.15), lanes[i], role)
+            bot_stats["lane_picks"][team][lanes[i]] += 1
 
 func _spawn_player(team: int, pname: String, pmode: String, peer: int,
         node_name: String, look_items := {}, attach := {},
@@ -378,12 +389,17 @@ func bot_new_route(bot: Player) -> void:
     for p in players:
         if p != bot and p.team == bot.team and p.mode == "bot" and p.alive:
             counts[clampi(p.bot_lane, 0, 2)] += 1
-    var lane := 0
+    # v1.9: random tie-break among least-used lanes (strict < biased
+    # every tie toward top, then mid)
+    var min_count: int = mini(counts[0], mini(counts[1], counts[2]))
+    var options: Array = []
     for i in range(3):
-        if counts[i] < counts[lane]:
-            lane = i
+        if counts[i] == min_count:
+            options.append(i)
+    var lane: int = options[randi() % options.size()]
     bot.bot_init_route(_make_route(bot.team, lane, bot.bot_role),
         bot._bot_skill, lane, bot.bot_role)
+    bot_stats["lane_picks"][bot.team][lane] += 1
     if bot.team == local_team and bot.alive and not countdown_active:
         _bot_bark(bot, "bark_push", "Pushing " + ["top", "mid", "bottom"][lane] + "!")
 
@@ -414,6 +430,18 @@ func bot_cover_point(bot: Player, target: Player) -> Vector3:
             continue
         # cover only counts if the target cannot see a crouched bot there
         if not has_los(target_eye, c + Vector3(0, 0.85, 0), target):
+            best = c
+            best_dist = d
+    return best
+
+## Nearest hard-cover point regardless of enemy sightline (v1.9 low-HP
+## retreat when no target is visible to test LOS against).
+func bot_nearest_cover(bot: Player) -> Vector3:
+    var best := Vector3.INF
+    var best_dist := 18.0
+    for c in COVER_POINTS:
+        var d := bot.global_position.distance_to(c)
+        if d < best_dist:
             best = c
             best_dist = d
     return best
@@ -534,6 +562,15 @@ func _apply_damage(victim: Player, dmg: float, attacker: Player, weapon_id: Stri
         return
     var dealt := minf(dmg, maxf(0.0, victim.health))
     victim.health -= dmg
+    if attacker and attacker.mode == "bot" and weapon_id == "grenade":
+        if attacker == victim:
+            bot_stats["grenade_self_dmg"] += dealt
+        elif attacker.team != victim.team:
+            bot_stats["grenade_dmg"] += dealt
+    if attacker and attacker != victim and attacker.team != victim.team \
+            and not _life_first_dmg.has(victim.get_instance_id()):
+        _life_first_dmg[victim.get_instance_id()] = \
+            Time.get_ticks_msec() / 1000.0
     if attacker and attacker != victim and attacker.team != victim.team:
         attacker.damage_dealt += dealt
         var key := attacker.get_instance_id()
@@ -614,6 +651,15 @@ func net_damage_number(pos: Vector3, dmg: float, headshot: bool) -> void:
         _spawn_damage_number(pos, dmg, headshot)
 
 func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) -> void:
+    if _life_first_dmg.has(victim.get_instance_id()):
+        var ttk: float = Time.get_ticks_msec() / 1000.0 \
+            - float(_life_first_dmg[victim.get_instance_id()])
+        _life_first_dmg.erase(victim.get_instance_id())
+        if ttk < 30.0 and bot_stats["ttk_samples"].size() < 400:
+            bot_stats["ttk_samples"].append(ttk)
+    if attacker and attacker.mode == "bot" and weapon_id == "grenade" \
+            and attacker.team != victim.team:
+        bot_stats["grenade_kills"] += 1
     victim.alive = false
     victim.health = 0.0
     victim.deaths += 1
@@ -687,6 +733,7 @@ func _respawn(p: Player) -> void:
     p.grenades = Weapons.GRENADE_COUNT
     p.on_respawn()
     p.recent_damagers.clear()
+    _life_first_dmg.erase(p.get_instance_id())
     if p.mode == "bot":
         bot_new_route(p)
     if p == local_player:
@@ -793,6 +840,8 @@ func spawn_grenade(thrower: Player, origin: Vector3, dir: Vector3,
         fuse := Weapons.GRENADE_FUSE) -> void:
     if countdown_active:
         return
+    if thrower and thrower.mode == "bot":
+        bot_stats["grenade_throws"] += 1
     if Net.is_online and not Net.is_host:
         rpc_id(1, "net_grenade", origin, dir, fuse)
         _visual_grenade(origin, dir, thrower, fuse)
@@ -1571,7 +1620,19 @@ func _profile_of(p: Player) -> Dictionary:
     return {"look": p.net_look_items, "attach": p.net_attach}
 
 func _med_key(p: Player) -> String:
+    # v1.9: bots all carry peer_id 1 and no token — without this every
+    # bot (and the host human) shared one "peer_1" med pool.
+    if p.mode == "bot":
+        return "bot_" + p.name
     return p.net_token if p.net_token != "" else "peer_" + str(p.peer_id)
+
+## Bot med use (v1.9): same stock/rules as humans (3 bandages + 1
+## medkit per match, host-validated). Medkit only when badly hurt,
+## bandage otherwise, with fallback if the preferred item is out.
+func bot_request_heal(p: Player) -> bool:
+    if p.health < 30.0 and _apply_heal(p, true):
+        return true
+    return _apply_heal(p, false)
 
 func _med_counts(key: String) -> Dictionary:
     if not _med_state.has(key):
@@ -1615,6 +1676,8 @@ func _apply_heal(p: Player, full: bool) -> bool:
         meds["bandages"] = int(meds["bandages"]) - 1
         p.health = minf(100.0, p.health + MED_BANDAGE_HEAL)
     meds["last_heal"] = now
+    if p.mode == "bot":
+        bot_stats["heals"] += 1
     print("[MATCH] heal ", p.pname, " ", "medkit" if full else "bandage",
         " hp=", int(p.health), " left b=", meds["bandages"],
         " m=", meds["medkits"])

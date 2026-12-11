@@ -284,6 +284,7 @@ var _bot_route: Array = []
 var _bot_route_idx := 0
 var _bot_target: Player = null
 var _bot_seen_at := -99.0
+var _bot_first_shot_pending := false  # v1.9 reaction-time sample armed
 var _bot_perceive_t := 0.0
 var _bot_strafe := 1.0
 var _bot_strafe_t := 0.0
@@ -293,6 +294,8 @@ var _bot_skill := 1.0
 var _bot_stuck_t := 0.0
 var _bot_cover_until := 0.0
 var _bot_grenade_cd := 0.0
+var _bot_heal_cd := 0.0       # v1.9 next med attempt time
+var _bot_retreat_until := 0.0  # v1.9 low-HP fall-back window
 var bot_lane := 1  # 0 top / 1 mid / 2 bottom; match balances lanes per team
 var bot_role := "rusher"  # rusher | support | anchor | sniper
 var _bot_cover_pos := Vector3.INF  # chosen cover point (INF = none)
@@ -2394,10 +2397,17 @@ func throw_underhand() -> bool:
 func _grenade_origin(underhand: bool) -> Vector3:
     return eye_pos() + Vector3(0, -0.52, 0) if underhand else eye_pos()
 
-func _grenade_dir(underhand := false, strength := 1.0) -> Vector3:
+func _grenade_dir(underhand := false, strength := 1.0, elev := -1.0) -> Vector3:
     var dir := -global_transform.basis.z
     if mode == "human" and _camera:
         dir = -_camera.global_transform.basis.z
+    if elev >= 0.0:
+        # v1.9 bot ballistic throw: explicit elevation (radians) at the
+        # given strength, facing-flat direction. Human paths never pass
+        # elev and keep the fixed-arc behaviour below.
+        var flat := Vector3(dir.x, 0, dir.z).normalized()
+        var spd := Weapons.GRENADE_THROW_SPEED * strength
+        return (flat * cos(elev) + Vector3.UP * sin(elev)) * (spd / 17.0)
     if underhand:
         # flat, low release: 5.0..9.5 m/s by hold, rolls out 4-8 m
         var flat := Vector3(dir.x, 0, dir.z).normalized()
@@ -2484,11 +2494,11 @@ func _update_cooking(now: float) -> void:
                 match_ref.on_hud_weapon()
 
 func throw_grenade(pin_pulled := false, fuse_remaining := -1.0,
-        underhand := false, strength := 1.0) -> void:
+        underhand := false, strength := 1.0, elev := -1.0) -> void:
     if not alive or frozen or grenades <= 0 or is_vaulting():
         return
     _throw_underhand = underhand
-    _pending_throw_dir = _grenade_dir(underhand, strength)
+    _pending_throw_dir = _grenade_dir(underhand, strength, elev)
     _pending_throw_origin = _grenade_origin(underhand)
     grenades -= 1
     invincible_until = 0.0  # attacking ends spawn protection
@@ -2602,6 +2612,12 @@ func try_shoot() -> void:
         return
     ammo[weapon_id] = int(ammo[weapon_id]) - 1
     shots_fired += int(data["pellets"])
+    if mode == "bot" and _bot_first_shot_pending and match_ref:
+        _bot_first_shot_pending = false
+        var delay := now - _bot_seen_at
+        if delay >= 0.0 and delay < 5.0 \
+                and match_ref.bot_stats["reaction_samples"].size() < 400:
+            match_ref.bot_stats["reaction_samples"].append(delay)
     _bot_shots_at_spot += 1
     invincible_until = 0.0  # attacking ends spawn protection
     _shoot_cooldown = float(data["interval"])
@@ -2635,13 +2651,24 @@ func try_shoot() -> void:
         dir = -_camera.global_transform.basis.z
     elif mode == "bot" and _bot_target and is_instance_valid(_bot_target):
         origin = eye_pos()
-        var aim_at := _bot_target.global_position + Vector3(0, 1.25, 0)
-        if randf() < 0.18:
-            aim_at.y = _bot_target.global_position.y + 1.62  # headshot attempts
+        # v1.9: aim at the target's actual stance height — the old fixed
+        # 1.25 m chest point sat ABOVE a crouched (top 1.15) or prone
+        # (0.70) target, so bots shot over cover-stance enemies at every
+        # difficulty and measured accuracy was flat across tiers.
+        var aim_at := _bot_target.global_position \
+            + Vector3(0, _bot_target.stance_top() * 0.68, 0)
+        if randf() < 0.10 * bot_difficulty:
+            aim_at.y = _bot_target.global_position.y \
+                + _bot_target.head_height() + 0.17  # headshot attempts
         dir = (aim_at - origin).normalized()
-        var err := 0.030 / (_bot_skill * bot_difficulty)
-        if _bot_target.sprinting:
-            err *= 1.25
+        # difficulty exponent >1: tiers must feel different, not +-10%.
+        # Burst bloom (later shots in a burst wander, like human recoil)
+        # and target-speed tracking error (strafing actually dodges).
+        var err := 0.030 / (_bot_skill * pow(bot_difficulty, 1.15))
+        err *= 1.0 + 0.08 * float(mini(_burst_index, 6))
+        var t_speed := Vector2(_bot_target.velocity.x,
+            _bot_target.velocity.z).length()
+        err *= 1.0 + clampf(t_speed - 1.5, 0.0, 5.0) * 0.06
         dir = dir.rotated(Vector3.UP, randf_range(-err, err))
         dir = dir.rotated(Vector3.RIGHT, randf_range(-err, err) * 0.7)
     else:
@@ -2689,6 +2716,15 @@ func _bot_is_sniper() -> bool:
 func _bot_want_cover(now: float) -> bool:
     # hurt, reloading, or between bursts: get behind something solid
     return is_reloading() or health < 38.0 or now < _bot_cover_until
+
+## v1.9 med use from safety (tucked at cover / retreated / out of
+## contact). Attempt cadence scales with difficulty; stock and heal
+## amounts are the human rules, validated host-side in match.gd.
+func _bot_maybe_heal(now: float) -> void:
+    if health >= 45.0 or now < _bot_heal_cd or not match_ref:
+        return
+    _bot_heal_cd = now + randf_range(2.2, 3.2) / bot_difficulty
+    match_ref.bot_request_heal(self)
 
 func _bot_move(delta: float) -> void:
     var now := Time.get_ticks_msec() / 1000.0
@@ -2750,7 +2786,12 @@ func _bot_move(delta: float) -> void:
         # --- cover + peek cycle -------------------------------------------
         var at_cover := false
         var peeking := false
-        if _bot_want_cover(now) and dist > 6.0:
+        # v1.9: reloading / badly hurt bots seek cover at ANY range (the
+        # old dist>6 gate left close-range reloaders strafing in the
+        # open); between-burst cover still only beyond 6 m.
+        var want_cover_now := is_reloading() or health < 38.0 \
+            or (now < _bot_cover_until and dist > 6.0)
+        if want_cover_now:
             if _bot_cover_pos == Vector3.INF and match_ref:
                 _bot_cover_pos = match_ref.bot_cover_point(self, _bot_target)
             if _bot_cover_pos != Vector3.INF:
@@ -2764,9 +2805,16 @@ func _bot_move(delta: float) -> void:
                     at_cover = true
                     # alternate: tuck in (crouch/prone, no fire) -> peek out
                     # (lean + burst) -> tuck in. Hard bots peek sooner.
+                    # v1.9: badly hurt bots stay tucked longer, peek less,
+                    # and use a med while tucked (same stock as humans).
+                    if health < 45.0:
+                        _bot_maybe_heal(now)
                     if now >= _bot_peek_until and now >= _bot_hide_until:
-                        if randf() < 0.5:
-                            _bot_hide_until = now + randf_range(0.5, 1.1) / bot_difficulty
+                        var hide_chance := 0.65 if health < 38.0 else 0.5
+                        if randf() < hide_chance:
+                            var hide_len := randf_range(0.9, 1.7) \
+                                if health < 38.0 else randf_range(0.5, 1.1)
+                            _bot_hide_until = now + hide_len / bot_difficulty
                         else:
                             _bot_peek_until = now + randf_range(0.7, 1.3)
                             _bot_burst_left = maxi(_bot_burst_left, randi_range(2, 5))
@@ -2846,14 +2894,15 @@ func _bot_move(delta: float) -> void:
             and not (now < _bot_hide_until and at_cover) \
             and now >= _switch_until and not is_vaulting()  # v1.4 switch lock
         if may_fire and not is_reloading() \
-                and now - _bot_seen_at > 0.38 / (_bot_skill * bot_difficulty) and dist < 52.0:
+                and now - _bot_seen_at > 0.36 / (_bot_skill * pow(bot_difficulty, 1.3)) and dist < 52.0:
             if _bot_burst_left > 0:
                 var before := _shoot_cooldown
                 try_shoot()
                 if _shoot_cooldown > before:
                     _bot_burst_left -= 1
                     if _bot_burst_left <= 0:
-                        _bot_pause_until = now + randf_range(0.35, 0.9) / bot_difficulty
+                        _bot_pause_until = now + randf_range(0.35, 0.9) \
+                            / pow(bot_difficulty, 1.3)
                         if randf() < 0.30 * bot_difficulty:
                             _bot_cover_until = now + randf_range(0.9, 1.8)
                             _bot_cover_pos = Vector3.INF
@@ -2865,13 +2914,51 @@ func _bot_move(delta: float) -> void:
         stance = "stand"
         _apply_stance()
         # enemy ducked out of sight recently: frag the last-known spot
+        # (v1.9: Easy bots keep their frags here too — this path used to
+        # bypass the difficulty gate and Easy threw MORE frags than Hard)
         if _bot_last_known != Vector3.INF and now - _bot_last_known_at < 4.0 \
-                and grenades > 0 and now > _bot_grenade_cd:
+                and grenades > 0 and now > _bot_grenade_cd \
+                and bot_difficulty >= 0.6:
             var d_known := global_position.distance_to(_bot_last_known)
-            if d_known > 9.0 and d_known < 27.0 and randf() < 0.25 * bot_difficulty * delta:
-                _bot_grenade_cd = now + 12.0
-                _bot_throw_at(_bot_last_known, randf_range(0.5, 1.0))
-        if _bot_route.is_empty():
+            if d_known > 9.0 and d_known < 24.0 and randf() < 0.25 * bot_difficulty * delta:
+                if _bot_throw_at(_bot_last_known):
+                    _bot_grenade_cd = now + 12.0
+                else:
+                    _bot_grenade_cd = now + 3.0  # arc blocked, retry later
+        # v1.9 low-HP retreat: badly hurt with nobody in sight, fall
+        # back to the nearest hard cover, crouch, med/regen to 60+
+        # instead of continuing the route into the enemy hut at 20 HP.
+        var retreating := false
+        if health < 32.0 and now - last_damage_time > 1.0 \
+                and now >= _bot_retreat_until:
+            _bot_retreat_until = now + 6.0
+            _bot_cover_pos = Vector3.INF
+        if health < 60.0 and now < _bot_retreat_until:
+            retreating = true
+            if _bot_cover_pos == Vector3.INF and match_ref:
+                _bot_cover_pos = match_ref.bot_nearest_cover(self)
+            var to_rc := _bot_cover_pos - global_position \
+                if _bot_cover_pos != Vector3.INF else Vector3.ZERO
+            to_rc.y = 0
+            if to_rc.length() > 0.9:
+                move_dir = to_rc.normalized()
+                speed = 5.2
+                yaw = lerpf(yaw, atan2(-move_dir.x, -move_dir.z), delta * 6.0)
+            else:
+                move_dir = Vector3.ZERO
+                stance = "crouch"
+                _apply_stance()
+                if health < 45.0:
+                    _bot_maybe_heal(now)
+        elif health >= 60.0 and _bot_retreat_until > 0.0:
+            _bot_retreat_until = 0.0
+            _bot_cover_pos = Vector3.INF
+        if not retreating and health < 45.0 \
+                and now - last_damage_time > 2.5:
+            _bot_maybe_heal(now)
+        if retreating:
+            pass  # move_dir / stance set by the retreat block above
+        elif _bot_route.is_empty():
             move_dir = Vector3.ZERO
         else:
             var wp: Vector3 = _bot_route[_bot_route_idx]
@@ -2902,8 +2989,11 @@ func _bot_move(delta: float) -> void:
             else:
                 move_dir = to_wp.normalized()
                 yaw = lerpf(yaw, atan2(-move_dir.x, -move_dir.z), delta * 6.0)
-                # anchors hold their lane instead of rushing the enemy hut
-                sprinting = bot_role != "anchor" and int(ammo[weapon_id]) > 0
+                # anchors hold their lane instead of rushing the enemy hut;
+                # v1.9: never sprint mid-reload (sprint cancels the reload
+                # and the bot arrived with an empty mag) or while hurt
+                sprinting = bot_role != "anchor" and int(ammo[weapon_id]) > 0 \
+                    and not is_reloading() and health >= 38.0
                 speed = 5.8 if sprinting else 4.6
                 if wp.y > global_position.y + 0.5:
                     speed = 5.0  # climb waypoint ahead: controlled approach
@@ -2964,7 +3054,7 @@ func _bot_move(delta: float) -> void:
 func _bot_maybe_grenade(now: float, dist: float, delta: float) -> void:
     if grenades <= 0 or now <= _bot_grenade_cd or bot_difficulty < 0.6:
         return  # Easy bots keep their frags in the pouch
-    if dist < 10.0 or dist > 27.0 or now - _bot_seen_at < 2.0:
+    if dist < 10.0 or dist > 24.0 or now - _bot_seen_at < 2.0:
         return
     # grouped enemies or a target holding one spot = frag it, cooked so
     # it bursts on arrival instead of bouncing away
@@ -2973,6 +3063,10 @@ func _bot_maybe_grenade(now: float, dist: float, delta: float) -> void:
         if p.team != team and p.alive \
                 and p.global_position.distance_to(_bot_target.global_position) < 4.5:
             grouped += 1
+        # v1.9: a teammate already on top of the target = wasted frag
+        if p != self and p.team == team and p.alive \
+                and p.global_position.distance_to(_bot_target.global_position) < 4.0:
+            return
     # per-second probabilities (this runs every physics frame)
     var chance := 0.05 * bot_difficulty
     if grouped >= 2:
@@ -2980,18 +3074,61 @@ func _bot_maybe_grenade(now: float, dist: float, delta: float) -> void:
     elif health < 45.0:
         chance = 0.18 * bot_difficulty  # hurt bot frags to break the push
     if randf() < chance * delta:
-        _bot_grenade_cd = now + randf_range(10.0, 16.0)
-        _bot_throw_at(_bot_target.global_position, randf_range(0.6, 1.1))
+        if _bot_throw_at(_bot_target.global_position):
+            _bot_grenade_cd = now + randf_range(10.0, 16.0)
+        else:
+            _bot_grenade_cd = now + 3.0  # arc blocked, retry later
 
-func _bot_throw_at(target_pos: Vector3, cook: float) -> void:
-    # aim the throw at a point (grenade_dir is facing-based for humans)
-    var to := target_pos - global_position
+## v1.9 ballistic bot throw. The old fixed 19-degree arc overshot a
+## 10 m target by ~3.6 m and fell ~5 m short at 27 m, with no wall
+## check (frags bounced off warehouse walls back at the thrower).
+## Now: solve the low-arc elevation for the distance at full throw
+## speed, jitter the aim point by difficulty, verify the arc actually
+## clears world geometry, and set the fuse to burst just after
+## landing. Returns false (no frag spent) when the arc is blocked.
+func _bot_throw_at(target_pos: Vector3) -> bool:
+    var jitter := 1.9 / bot_difficulty
+    var aim := target_pos + Vector3(randf_range(-jitter, jitter), 0,
+        randf_range(-jitter, jitter))
+    var to := aim - global_position
+    to.y = 0
+    var dist := to.length()
+    if dist < 8.0 or dist > 25.0:
+        return false
     yaw = atan2(-to.x, -to.z)
     rotation.y = yaw
-    # v1.4: bots scale throw strength to the target distance too
-    var strength := clampf(0.55 + 0.45 * (to.length() / 22.0), 0.6, 1.0)
-    throw_grenade(false, maxf(0.5, Weapons.GRENADE_FUSE - cook),
-        false, strength)
+    var speed := Weapons.GRENADE_THROW_SPEED
+    var grav := 14.0  # match.gd grenade gravity
+    var sin2 := clampf(dist * grav / (speed * speed), 0.05, 0.98)
+    var elev := 0.5 * asin(sin2)
+    # arc clearance: step the trajectory, raycast each segment against
+    # world geometry; a hit well short of the target means wall/roof
+    var origin := eye_pos()
+    var vel := (to.normalized() * cos(elev) + Vector3.UP * sin(elev)) * speed
+    var pos := origin
+    var space := get_world_3d().direct_space_state
+    var flight := 0.0
+    for i in range(28):
+        var next := pos + vel * 0.08
+        var query := PhysicsRayQueryParameters3D.create(pos, next, 1)
+        query.exclude = [get_rid()]
+        var hit := space.intersect_ray(query)
+        if not hit.is_empty():
+            var hit_pos: Vector3 = hit["position"]
+            if Vector2(hit_pos.x - aim.x, hit_pos.z - aim.z).length() > 3.0 \
+                    and hit_pos.y > 0.35:
+                if match_ref:
+                    match_ref.bot_stats["grenade_blocked"] += 1
+                return false
+            break  # lands at/near the target (or ground): good throw
+        pos = next
+        vel.y -= grav * 0.08
+        flight += 0.08
+        if pos.y < 0.1:
+            break
+    var fuse := clampf(flight + 0.40, 0.75, Weapons.GRENADE_FUSE)
+    throw_grenade(false, fuse, false, 1.0, elev)
+    return true
 
 func _bot_perceive(now: float) -> void:
     var best: Player = null
@@ -3025,6 +3162,7 @@ func _bot_perceive(now: float) -> void:
         _bot_target = best
         if best:
             _bot_seen_at = now
+            _bot_first_shot_pending = true
             _bot_cover_pos = Vector3.INF
 
 # ---------------- foot IK (v0.7.0, guarded) ----------------

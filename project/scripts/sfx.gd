@@ -38,6 +38,22 @@ extends Node
 # - Balance: legacy quiet clips re-normalised to a common peak ceiling in
 #   the generator; a master-bus limiter guards against stacked-gunfire
 #   clipping; identical clips are gated to one voice per 25 ms.
+# v1.9.0 audio depth (audit of all 80 pre-existing clips):
+# - Every clip was triggered except shot_sniper (no weapon referenced
+#   it). It is now the MID-distance marksman/longshot crack (34-55 m),
+#   handing over to shot_distant_heavy beyond 55 m: near -> crack+echo
+#   -> muffled, instead of one hard swap.
+# - Distance curve is now explicit (distance_db) instead of Godot's
+#   inverse-distance unit_size, whose 6->15 jump at the distant swap
+#   made far fire suddenly LOUDER. Curve is continuous/monotonic and
+#   unit-testable (tests/v19_test.gd prints dB at 10/30/60 m).
+# - Watcher gains: vault/climb grunt, landing depth by fall speed
+#   (soft step-down thud + land_hard layer over the fixed "land"),
+#   kill-streak announcements (2/3/4+ in a 4 s chain), first blood,
+#   quiet scope breath while scoped. Empty-click (dry_fire), ADS and
+#   scope in/out already existed in player.gd/watcher.
+# - Lobby music loop verified seamless (16.000 s, zero seam jump, no
+#   silence gap); level raised -17 -> -14 dB (was ~16 dB under UI).
 
 const DIR := "res://assets/audio/"
 const NAMES := [
@@ -61,6 +77,8 @@ const NAMES := [
     "ambient_wind", "lobby_music",
     "bark_contact", "bark_push", "bark_frag", "bark_down", "bark_reload",
     "amb_battle_far", "amb_industrial",
+    "vault_grunt", "land_hard", "scope_breath", "first_blood",
+    "streak_double", "streak_triple", "streak_rampage",
 ]
 const DISTANT_SWAP_M := 34.0
 const DISTANT_MAP := {
@@ -117,6 +135,9 @@ var _prev_grenades := {}  # instance id -> {vy, at}
 var _pending: Array = []  # {at, sound, pos (Vector3 or null), vol, pitch}
 var _heartbeat_t := 0.0
 var _breath_t := 0.0
+var _scope_breath_t := 1.4
+var _streak := 0
+var _streak_last_kill_at := -99.0
 
 static func _ensure() -> Sfx:
     if _inst and is_instance_valid(_inst):
@@ -153,7 +174,9 @@ func _ready() -> void:
         p.bus = "SFX"
         p.unit_size = 6.0
         p.max_distance = 90.0
-        p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+        # v1.9.0: volume comes from distance_db() below (continuous,
+        # no swap jump); engine attenuation off, 3D panning stays.
+        p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
         add_child(p)
         _pool_3d.append(p)
         _pool_3d_age.append(0.0)
@@ -163,7 +186,7 @@ func _ready() -> void:
     add_child(_ambient)
     _music = AudioStreamPlayer.new()
     _music.bus = "Music"
-    _music.volume_db = -17.0
+    _music.volume_db = -14.0  # v1.9.0 balance vs UI/SFX defaults
     add_child(_music)
     _amb_battle = AudioStreamPlayer.new()
     _amb_battle.bus = "SFX"
@@ -252,29 +275,55 @@ static func play_at(sound: String, pos: Vector3, volume_db := 0.0, pitch := 1.0)
         return
     s._play_3d(sound, pos, volume_db, pitch)
 
+## v1.9.0 explicit distance curve (dB added to the call-site volume).
+## Reference distances keep close sounds at call-site level; slopes are
+## gentler than physical inverse-square for gunfire/explosions (they
+## must read across the 72 m arena) and steeper for footsteps (PUBG
+## footstep intel is a ~20 m sense). Continuous at the 34 m distant
+## swap: near shot = -13.3 dB there, distant variant starts -16.3
+## (extra -3 muffle step, never a jump up).
+static func distance_db(sound: String, dist: float) -> float:
+    if sound.begins_with("shot_distant") or sound == "shot_sniper":
+        return -16.3 - 12.0 * log(maxf(dist, DISTANT_SWAP_M)
+            / DISTANT_SWAP_M) / log(10.0)
+    if sound.begins_with("shot_"):
+        return 0.0 if dist <= 5.0 else -16.0 * log(dist / 5.0) / log(10.0)
+    if sound == "explosion":
+        return 0.0 if dist <= 8.0 else -13.0 * log(dist / 8.0) / log(10.0)
+    if sound.begins_with("footstep_"):
+        return 0.0 if dist <= 3.0 else -17.0 * log(dist / 3.0) / log(10.0)
+    if sound == "prone_crawl":
+        return 0.0 if dist <= 2.5 else -19.0 * log(dist / 2.5) / log(10.0)
+    return 0.0 if dist <= 5.0 else -16.0 * log(dist / 5.0) / log(10.0)
+
+static func max_audible_m(sound: String) -> float:
+    if sound.begins_with("shot_distant") or sound == "shot_sniper":
+        return 160.0
+    if sound == "explosion":
+        return 170.0
+    if sound.begins_with("footstep_"):
+        return 34.0
+    if sound == "prone_crawl":
+        return 26.0
+    if sound.begins_with("bark_"):
+        return 70.0
+    return 90.0
+
 func _play_3d(sound: String, pos: Vector3, volume_db: float, pitch: float) -> void:
     # grenade wall-bounce signature from match.gd (see header)
     if sound == "footstep_metal1" and volume_db == -14.0 and pitch <= 0.95:
         sound = "grenade_bounce"
         volume_db = -11.0
-    var unit := 6.0
-    var maxd := 90.0
     var cam := get_viewport().get_camera_3d()
     var dist := pos.distance_to(cam.global_position) if cam else 0.0
     if DISTANT_MAP.has(sound) and dist > DISTANT_SWAP_M:
-        sound = DISTANT_MAP[sound]
-        unit = 15.0
-        maxd = 150.0
+        # v1.9.0 two-stage for bolt guns: shot_sniper crack+echo at
+        # 34-55 m, fully muffled distant_heavy beyond.
+        if sound in ["shot_marksman", "shot_longshot"] and dist <= 55.0:
+            sound = "shot_sniper"
+        else:
+            sound = DISTANT_MAP[sound]
         pitch *= 0.96
-    elif sound == "explosion":
-        unit = 18.0
-        maxd = 170.0
-    elif sound.begins_with("footstep_"):
-        unit = 4.0
-        maxd = 48.0
-    elif sound == "prone_crawl":
-        unit = 3.0
-        maxd = 36.0
     var stream: AudioStream = _streams.get(sound)
     if stream == null or not _gate(sound):
         return
@@ -289,10 +338,9 @@ func _play_3d(sound: String, pos: Vector3, volume_db: float, pitch: float) -> vo
     _pool_3d_age[idx] = Time.get_ticks_msec() / 1000.0
     p.stream = stream
     p.global_position = pos
-    p.volume_db = volume_db
+    p.volume_db = volume_db + distance_db(sound, dist)
     p.pitch_scale = pitch
-    p.unit_size = unit
-    p.max_distance = maxd
+    p.max_distance = max_audible_m(sound)
     p.bus = "Indoor" if indoor_mix > 0.25 else "SFX"
     p.play()
 
@@ -341,7 +389,7 @@ static func start_lobby_music() -> void:
     s._music.volume_db = -30.0
     s._music.play()
     var tw := s.create_tween()
-    tw.tween_property(s._music, "volume_db", -17.0, 1.6)
+    tw.tween_property(s._music, "volume_db", -14.0, 1.6)
 
 static func stop_lobby_music() -> void:
     _want_music = false
@@ -470,6 +518,12 @@ func _watch(now: float, _delta: float) -> void:
     var target := int(_match_ref.get("target_score"))
     var local_team := int(_match_ref.get("local_team"))
     if _prev_score[0] >= 0 and score.size() == 2:
+        if _prev_score[0] + _prev_score[1] == 0 \
+                and int(score[0]) + int(score[1]) == 1:
+            var fb_team := 0 if int(score[0]) == 1 else 1
+            _schedule(0.38, "first_blood", null,
+                -10.0 if fb_team == local_team else -15.0,
+                1.0 if fb_team == local_team else 0.9)
         for team in range(2):
             var v := int(score[team])
             if v > _prev_score[team] and v < target:
@@ -488,6 +542,7 @@ func _watch(now: float, _delta: float) -> void:
         var key: int = p.get_instance_id()
         var prev: Dictionary = _prev_players.get(key, {})
         var alive := bool(p.get("alive"))
+        var air_vy := float(prev.get("air_vy", 0.0))
         if not prev.is_empty():
             if bool(prev["alive"]) and not alive and p != local:
                 _play_3d("death_fall", p.global_position + Vector3(0, 0.4, 0),
@@ -504,6 +559,46 @@ func _watch(now: float, _delta: float) -> void:
             if shot_at > float(prev["shot_at"]) and p != local and alive \
                     and int(p.get("team")) != local_team and bool(local.get("alive")):
                 _maybe_whiz(p, local)
+            # v1.9.0 vault/climb grunt (player.gd only plays "jump")
+            var vaults := int(p.get("vault_count")) + int(p.get("climb_count"))
+            if vaults > int(prev.get("vaults", vaults)) and alive:
+                var climb := int(p.get("climb_count")) \
+                    > int(prev.get("climbs", 0))
+                if p == local:
+                    _schedule(0.05, "vault_grunt", null, -17.0,
+                        randf_range(0.92, 1.05) * (0.88 if climb else 1.0))
+                else:
+                    _schedule(0.05, "vault_grunt", p, -13.0,
+                        randf_range(0.92, 1.05) * (0.88 if climb else 1.0))
+            # v1.9.0 landing depth: player.gd plays one fixed "land"
+            # for fall > 3 m/s. Add a quiet step-down thud below that
+            # and a land_hard layer (scaled by fall speed) above 7.5.
+            var on_floor: bool = p.is_on_floor() \
+                if p.has_method("is_on_floor") else true
+            var vy := float((p.get("velocity") as Vector3).y)
+            if not on_floor:
+                air_vy = minf(air_vy, vy)
+            elif not bool(prev.get("on_floor", true)) and alive \
+                    and not (p.has_method("is_vaulting")
+                        and bool(p.call("is_vaulting"))):
+                var fall := -air_vy
+                if fall > 7.5:
+                    var k := clampf((fall - 7.5) / 6.0, 0.0, 1.0)
+                    if p == local:
+                        _play_2d("land_hard", lerpf(-15.0, -7.0, k),
+                            lerpf(0.95, 0.82, k), "SFX")
+                    else:
+                        _play_3d("land_hard",
+                            p.global_position + Vector3(0, 0.3, 0),
+                            lerpf(-13.0, -6.0, k), lerpf(0.95, 0.82, k))
+                elif fall > 2.2 and fall <= 3.0:
+                    if p == local:
+                        _play_2d("land", -23.0, 1.12, "SFX")
+                    else:
+                        _play_3d("land", p.global_position, -21.0, 1.12)
+                air_vy = 0.0
+            else:
+                air_vy = 0.0
             var started := float(p.get("_reload_started"))
             var until := float(p.get("_reload_until"))
             if started > float(prev["reload_started"]) and until > now + 0.4:
@@ -511,7 +606,11 @@ func _watch(now: float, _delta: float) -> void:
         _prev_players[key] = {"alive": alive,
             "shot_at": float(p.get("_last_shot_at")),
             "reload_started": float(p.get("_reload_started")),
-            "weapon": String(p.get("weapon_id"))}
+            "weapon": String(p.get("weapon_id")),
+            "vaults": int(p.get("vault_count")) + int(p.get("climb_count")),
+            "climbs": int(p.get("climb_count")),
+            "on_floor": p.is_on_floor() if p.has_method("is_on_floor") else true,
+            "air_vy": air_vy if not prev.is_empty() else 0.0}
     # ---- grenade ground bounce (wall bounce handled in _play_3d) ----
     var grenades = _match_ref.get("_grenades")
     if grenades is Array:
@@ -548,7 +647,26 @@ func _watch(now: float, _delta: float) -> void:
             _play_2d("scope_in", -12.0, 1.0, "SFX")
         elif not scoped and bool(_prev["scoped"]) and alive:
             _play_2d("scope_out", -14.0, 1.0, "SFX")
-    _prev = {"alive": alive, "health": health, "stance": stance, "scoped": scoped}
+    # v1.9.0 kill-streak announcements: kills chained inside 4 s.
+    # Delayed 0.38 s so elimination/kill_confirm land first.
+    var kills := int(local.get("kills"))
+    if not _prev.is_empty():
+        if bool(_prev["alive"]) and not alive:
+            _streak = 0
+        var gained := kills - int(_prev.get("kills", kills))
+        if gained > 0 and alive:
+            _streak = _streak + gained if now - _streak_last_kill_at <= 4.0 \
+                else gained
+            _streak_last_kill_at = now
+            if _streak == 2:
+                _schedule(0.38, "streak_double", null, -9.0)
+            elif _streak == 3:
+                _schedule(0.38, "streak_triple", null, -8.0)
+            elif _streak >= 4:
+                _schedule(0.38, "streak_rampage", null, -7.0,
+                    1.0 + 0.04 * minf(float(_streak - 4), 4.0))
+    _prev = {"alive": alive, "health": health, "stance": stance,
+        "scoped": scoped, "kills": kills}
     # heartbeat + sprint breath run on poll time (0.08 s steps)
     if alive and health > 0.0 and health < 35.0:
         _heartbeat_t -= 0.08
@@ -565,6 +683,15 @@ func _watch(now: float, _delta: float) -> void:
             _play_2d("sprint_breath", -21.0, randf_range(0.95, 1.05), "SFX")
     else:
         _breath_t = 0.6
+    # v1.9.0 scope breath: quiet cycle while scoped (no hold-breath
+    # input exists yet; hook would be player.gd exposing breath_hold)
+    if scoped:
+        _scope_breath_t -= 0.08
+        if _scope_breath_t <= 0.0:
+            _scope_breath_t = 3.4
+            _play_2d("scope_breath", -27.0, randf_range(0.95, 1.05), "SFX")
+    else:
+        _scope_breath_t = 1.4
 
 func _maybe_whiz(shooter: Node3D, local: Node3D) -> void:
     var from: Vector3 = shooter.global_position + Vector3(0, 1.35, 0)

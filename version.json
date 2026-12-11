@@ -1,6 +1,6 @@
 {
-  "versionCode": 18,
-  "versionName": "1.8.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v1.8.0/TDM-Arena.apk",
-  "notes": "v1.8.0: true surface colours (neutralised PBR albedos), warehouse interior concrete floor, backdrop/fog tune, beard/helmet material fix, input buffering, multi-touch fix (move+aim+fire together), LAN scoreboard stats sync, hitmarker + gyro-invert settings."
+  "versionCode": 19,
+  "versionName": "1.9.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v1.9.0/TDM-Arena.apk",
+  "notes": "v1.9.0: bot difficulty tiers truly separate (stance-aware aim, reaction 0.87/0.44/0.32s), bots heal/retreat/cover-reload, sane bot grenades, audio distance curve fix + 7 new sounds (87 total), clouds/hills/sign visuals."
 }

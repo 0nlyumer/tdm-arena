@@ -1549,10 +1549,16 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
                 var lit2 := add_box(parent, Vector3(s * 8.27, 3.75, mz + 0.75),
                     Vector3(0.03, 0.82, 1.34), Color(1.0, 0.82, 0.52), 0, false)
                 lit2.material_override = _emit_mat(Color(0.72, 0.52, 0.30), 0.10)
-        _label(parent, "WAREHOUSE 01", Vector3(0, 2.95, s * 7.30),
-            0 if s > 0 else PI, 0.62, Color(0.70, 0.56, 0.27))
-        _label(parent, "WAREHOUSE 01", Vector3(s * 8.30, 2.95, 0),
-            s * PI / 2, 0.62, Color(0.70, 0.56, 0.27))
+        # v1.9.0 sign contrast: ochre text on sage wall was illegible
+        # at lane distance. Dark steel backing plate + warm off-white.
+        add_box(parent, Vector3(0, 2.92, s * 7.20), Vector3(5.9, 0.88, 0.08),
+            Color(0.15, 0.17, 0.19), 0, false)
+        add_box(parent, Vector3(s * 8.20, 2.92, 0), Vector3(0.08, 0.88, 5.9),
+            Color(0.15, 0.17, 0.19), 0, false)
+        _label(parent, "WAREHOUSE 01", Vector3(0, 2.92, s * 7.30),
+            0 if s > 0 else PI, 0.62, Color(0.96, 0.89, 0.70))
+        _label(parent, "WAREHOUSE 01", Vector3(s * 8.30, 2.92, 0),
+            s * PI / 2, 0.62, Color(0.96, 0.89, 0.70))
     for s in [-1, 1]:  # exterior AO grime at warehouse wall bases
         _mm_add("ao_strip", Vector3(0, 0.34, s * 7.22), Vector3(0, 0 if s > 0 else PI, 0),
             Vector3(15.8, 0.68, 1), Color(1, 1, 1, 0.85))
@@ -1575,7 +1581,7 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
             _tex_mat("corrugated", Color(0.62, 0.65, 0.68), 0.5, 0.6, Vector3(3, 1, 1)),
             Vector3(0, ry, PI / 2), false, 16)
         add_tex_box(parent, dp + Vector3(0, 0.04, 0), Vector3(2.6, 0.03, 1.1),
-            "hazard", Color.WHITE, ry, false, 0.5, 0.75, 0, Vector3(2.6, 1.1, 1))
+            "hazard", Color(0.82, 0.80, 0.76), ry, false, 0.5, 0.75, 0, Vector3(2.6, 1.1, 1))  # v1.9 worn
     # v1.8 interior floor: the asphalt centre lane ran straight through
     # the warehouse (dark dirt floor in every interior shot). Concrete
     # slab over it, visual only, top at 0.035 under the walkway paint.
@@ -1669,7 +1675,7 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
     add_tex_box(parent, Vector3(0, 0.175, 0), Vector3(3.2, 0.35, 3.2), "concrete",
         Color(0.92, 0.90, 0.86), 0, true, 0.4)
     add_tex_box(parent, Vector3(0, 0.38, 0), Vector3(3.3, 0.06, 3.3), "hazard",
-        Color(0.76, 0.72, 0.64), 0, false, 0.5, 0.75, 0, Vector3(4, 4, 1))  # v1.8 hazard worn, was neon yellow
+        Color(0.68, 0.66, 0.60), 0, false, 0.5, 0.75, 0, Vector3(4, 4, 1))  # v1.9 worn ochre texture + grey tint, was neon yellow
     _label(parent, "LMG", Vector3(0, 0.07, 2.6), 0, 0.8, Color(0.96, 0.80, 0.28, 0.9), true)
     for p in [Vector3(-2.2, 0, -1.9), Vector3(2.2, 0, 1.9), Vector3(-2.2, 0, 1.9),
             Vector3(2.2, 0, -1.9)]:
@@ -1910,15 +1916,28 @@ static func _backdrop(parent: Node3D) -> void:
         Color(0.25, 0.25, 0.27), 0, false)
     add_tex_box(parent, crane + Vector3(6, 13.6, 0), Vector3(6, 2.6, 2.4),
         "container_side", Color(0.50, 0.55, 0.62), 0, false, 0.3, 0.6, 0.4)
-    # hills
+    # hills: v1.9.0 darker + nearer + full height above ground (were
+    # half-buried pale mounds at 215 m that fog washed to beige).
+    # Two rings: far ridge in haze, nearer darker ridge in the gaps
+    # between backdrop buildings.
     for i in range(7):
         var ang := i / 7.0 * TAU + 0.35
+        var hh := randf_range(30, 46)
         var hill := add_cyl(parent,
-            Vector3(cos(ang) * 215, 0, sin(ang) * 180), randf_range(55, 85),
-            randf_range(20, 34),
-            _tex_mat("grass", Color(0.42, 0.48, 0.34), 1.0, 0.0, Vector3(18, 4, 1)),
-            Vector3.ZERO, false, 12, 4.0)  # v1.8 textured olive hills (were white fog cones)
+            Vector3(cos(ang) * 195, hh / 2 - 3.0, sin(ang) * 165),
+            randf_range(58, 88), hh,
+            _tex_mat("grass", Color(0.20, 0.28, 0.17), 1.0, 0.0, Vector3(26, 6, 1)),
+            Vector3.ZERO, false, 16, 12.0)
         hill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    for i in range(6):
+        var ang2 := i / 6.0 * TAU + 0.85
+        var hh2 := randf_range(16, 26)
+        var ridge := add_cyl(parent,
+            Vector3(cos(ang2) * 158, hh2 / 2 - 2.0, sin(ang2) * 134),
+            randf_range(42, 64), hh2,
+            _tex_mat("grass", Color(0.17, 0.25, 0.15), 1.0, 0.0, Vector3(20, 5, 1)),
+            Vector3.ZERO, false, 14, 9.0)
+        ridge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     # Tree line just outside the walls. v1.3.0: smooth cones replaced by
     # layered alpha-card foliage - 3 crossed quads per tier over a dark
     # core cone/sphere, pine + broadleaf mix, per-tree hue/lean/scale.
@@ -2069,14 +2088,36 @@ static func _clouds(parent: Node3D) -> void:
     root.name = "Clouds"
     root.set_script(load("res://scripts/cloud_drift.gd"))
     parent.add_child(root)
-    var mat := StandardMaterial3D.new()
-    mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    mat.albedo_texture = load(TEX + "cloud.png")
-    mat.albedo_color = Color(1.0, 0.98, 0.94, 0.80)  # v1.5 denser warm-white clouds
-    mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-    mat.no_depth_test = false
-    mat.disable_fog = true
+    # v1.9.0 cloud material: custom billboard shader. The built-in
+    # material billboard discards MultiMesh instance scale (clouds
+    # rendered as 1 m specks, and the texture alpha was max 35/255
+    # on top of that); centre-facing quads go edge-on as vertical
+    # slivers at the sides of the ring. This shader billboards each
+    # instance while preserving its scale: still 1 draw call.
+    var sh := Shader.new()
+    sh.code = """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, fog_disabled;
+uniform sampler2D tex : source_color, filter_linear_mipmap;
+uniform vec4 tint : source_color = vec4(1.0, 0.99, 0.96, 0.85);
+void vertex() {
+    float sx = length(MODEL_MATRIX[0].xyz);
+    float sy = length(MODEL_MATRIX[1].xyz);
+    vec3 centre = MODEL_MATRIX[3].xyz;
+    vec3 right = vec3(VIEW_MATRIX[0][0], VIEW_MATRIX[1][0], VIEW_MATRIX[2][0]);
+    vec3 up = vec3(VIEW_MATRIX[0][1], VIEW_MATRIX[1][1], VIEW_MATRIX[2][1]);
+    VERTEX = centre + right * VERTEX.x * sx + up * VERTEX.y * sy;
+    MODELVIEW_MATRIX = VIEW_MATRIX;
+}
+void fragment() {
+    vec4 c = texture(tex, UV) * tint;
+    ALBEDO = c.rgb;
+    ALPHA = c.a;
+}
+"""
+    var mat := ShaderMaterial.new()
+    mat.shader = sh
+    mat.set_shader_parameter("tex", load(TEX + "cloud.png"))
     var rng := RandomNumberGenerator.new()
     rng.seed = 777
     # v0.9.0: 12 cloud billboards -> 1 MultiMesh draw call (per-instance
@@ -2088,19 +2129,30 @@ static func _clouds(parent: Node3D) -> void:
     var mm := MultiMesh.new()
     mm.transform_format = MultiMesh.TRANSFORM_3D
     mm.mesh = quad
-    mm.instance_count = 16  # v1.5 fuller sky
-    for i in range(16):
-        var ang := i / 16.0 * TAU + rng.randf_range(-0.2, 0.2)
-        var dist := rng.randf_range(105, 165)
-        var w := rng.randf_range(90, 150)
-        var pos := Vector3(cos(ang) * dist, rng.randf_range(36, 58), sin(ang) * dist)  # v1.8 lower: clouds enter lane-FOV sky
-        mm.set_instance_transform(i,
-            Transform3D(Basis.from_scale(Vector3(w, w * 0.42, 1)), pos))
+    # v1.9.0: 16 high clouds + 14 horizon-band clouds. Lane cameras
+    # look near-horizontal (top of frame ~27 deg), so the band sits
+    # at 8-16 deg elevation: always some cloud in frame over the
+    # warehouse roofline, bigger/nearer than the high layer.
+    mm.instance_count = 30
+    for i in range(30):
+        var horizon := i >= 16
+        var ang := (i - 16) / 14.0 * TAU + rng.randf_range(-0.16, 0.16) \
+            if horizon else i / 16.0 * TAU + rng.randf_range(-0.2, 0.2)
+        var dist := rng.randf_range(125, 175) if horizon \
+            else rng.randf_range(105, 165)
+        var w := rng.randf_range(120, 185) if horizon \
+            else rng.randf_range(90, 150)
+        var y := rng.randf_range(20, 34) if horizon \
+            else rng.randf_range(38, 60)
+        var pos := Vector3(cos(ang) * dist, y, sin(ang) * dist)
+        var basis := Basis.from_scale(
+            Vector3(w, w * (0.30 if horizon else 0.42), 1))
+        mm.set_instance_transform(i, Transform3D(basis, pos))
     var mmi := MultiMeshInstance3D.new()
     mmi.multimesh = mm
     mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     mmi.add_to_group("gfx_cloud")
-    mmi.custom_aabb = AABB(Vector3(-260, 40, -260), Vector3(520, 90, 520))
+    mmi.custom_aabb = AABB(Vector3(-280, 0, -280), Vector3(560, 110, 560))
     root.add_child(mmi)
 
 static func _dust(parent: Node3D) -> void:
