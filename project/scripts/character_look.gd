@@ -650,18 +650,19 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char3Hand": _mat(Color(1.05, 1.10, 1.16), 0.54, _tex("res://assets/textures/hand_skin.jpg"), 1.0, 0.0, skin_n, 0.3),
         "Char4Hand": _mat(Color(1.02, 1.08, 1.14), 0.56, _tex("res://assets/textures/hand_skin.jpg"), 1.0, 0.0, skin_n, 0.35),
         "CharNail": _mat(Color(0.92, 0.76, 0.70), 0.32),
+        # v3.8: lid/socket tones lightened to cheek (dark tones read as panda rings)
         # v3.6 eyelid shells + v3.7 socket-fill annulus (Blender geometry
         # over seated eyeballs); v3.7 tones deeper/warmer — v3.6 lids blew
         # out to pale grey slabs under sun+ACES, socket fill matches cheek
-        "Char1Lid": _mat(Color(0.44, 0.30, 0.22), 0.72),
-        "Char2Lid": _mat(Color(0.40, 0.27, 0.20), 0.72),
-        "Char3Lid": _mat(Color(0.49, 0.34, 0.26), 0.70),
-        "Char4Lid": _mat(Color(0.46, 0.32, 0.24), 0.72),
+        "Char1Lid": _mat(Color(0.52, 0.37, 0.28), 0.72),
+        "Char2Lid": _mat(Color(0.48, 0.34, 0.26), 0.72),
+        "Char3Lid": _mat(Color(0.56, 0.41, 0.32), 0.70),
+        "Char4Lid": _mat(Color(0.54, 0.39, 0.30), 0.72),
         "CharLash": _mat(Color(0.09, 0.06, 0.05), 0.72),
-        "Char1Socket": _mat(Color(0.43, 0.30, 0.23), 0.74),
-        "Char2Socket": _mat(Color(0.39, 0.27, 0.21), 0.74),
-        "Char3Socket": _mat(Color(0.47, 0.34, 0.27), 0.72),
-        "Char4Socket": _mat(Color(0.45, 0.32, 0.25), 0.74),
+        "Char1Socket": _mat(Color(0.58, 0.43, 0.33), 0.74),
+        "Char2Socket": _mat(Color(0.53, 0.39, 0.30), 0.74),
+        "Char3Socket": _mat(Color(0.62, 0.47, 0.37), 0.72),
+        "Char4Socket": _mat(Color(0.60, 0.45, 0.35), 0.74),
         # lower lids face down into shadow (char3 cap) -> lighter tone
         "Char1LoLid": _mat(Color(0.64, 0.47, 0.37), 0.70),
         "Char2LoLid": _mat(Color(0.59, 0.43, 0.34), 0.70),

@@ -15,11 +15,11 @@ extends RefCounted
 #   grip_frac    where along the model AABB the firing hand grips (0=stock)
 #   grip_y_frac  grip height in AABB (default 0.45; v3.6 metre guns set it
 #                so the hand sits at the real grip, mag/optic in AABB)
-# v3.6/v3.7 UNIFIED METRE SCALE (Viper/Bear/Wasp/Falcon/Marksman/Twin
-# done, Longshot/Buzzsaw pending):
+# v3.6-v3.8 UNIFIED METRE SCALE (ALL 8 guns done):
 #   model built in metres (1 unit = 1 m), muzzle +X, view_scale = 1.0,
 #   body lengths Viper 0.90 / Bear 0.88 / Wasp 0.64 / Falcon 0.89 /
-#   Marksman 1.11 / Twin 1.08 m. grip/fore fracs derived from the
+#   Marksman 1.11 / Twin 1.08 / Longshot 1.25 / Buzzsaw 1.04 m.
+#   grip/fore fracs derived from the
 #   named grip/fore positions over the full AABB (incl. attachments).
 #   See GUNS-V36.md / GUNS-V37.md.
 #   fore_frac    where the support (left) hand grips; both hands stay on the gun
@@ -95,14 +95,14 @@ const DATA := {
         "scope": "8x", "recoil_v": 0.064, "recoil_h": 0.008, "climb": 0.0,
         "pattern": [-1.0],
         "ads_time": 0.48, "bloom": 0.0, "falloff": [450.0, 451.0, 1.0], "sound": "shot_longshot", "reload_sound": "reload_bolt",
-        "view_scale": 0.585, "view_rot_y": PI / 2.0, "grip_frac": 0.151, "fore_frac": 0.386, "head_mult": 2.5, "limb_mult": 0.6, "torso_mult": 1.43, "lower_mult": 1.235, "reserve": -1, "attachments": [{"slot": "optic", "type": "scope_8x", "label": "8x Scope", "mesh": "", "model": "res://assets/models_v07/attach_scope_8x.glb", "fitted_in_body": true}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
+        "view_scale": 1.0, "view_rot_y": PI / 2.0, "grip_frac": 0.220, "fore_frac": 0.494, "grip_y_frac": 0.433, "head_mult": 2.5, "limb_mult": 0.6, "torso_mult": 1.43, "lower_mult": 1.235, "reserve": -1, "attachments": [{"slot": "optic", "type": "scope_8x", "label": "8x Scope", "mesh": "attach_scope_8x", "model": "res://assets/models_v07/attach_scope_8x.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
     "buzzsaw": {"name": "LMG-249 Buzzsaw", "kind": "LMG", "damage": 45.0, "interval": 0.075, "mag": 100, "base_mag": 100,
         "reload": 7.1, "reload_empty": 8.2, "auto": true, "pellets": 1, "spread": 0.026, "ads_spread": 0.006,
         "recoil": 0.8, "range": 240.0, "model": "res://assets/models_v03/gun_lmg.glb", "zoom_fov": 50.0,
         "scope": "2x", "recoil_v": 0.0135, "recoil_h": 0.0048, "climb": 0.035,
         "pattern": [0.4, 0.9, 1.3, 0.9, 0.2, -0.5, -1.1, -1.3, -0.8, -0.2],
         "ads_time": 0.34, "bloom": 0.055, "falloff": [50.0, 100.0, 0.75], "sound": "shot_lmg", "reload_sound": "reload_heavy",
-        "view_scale": 0.868, "view_rot_y": PI / 2.0, "grip_frac": 0.326, "fore_frac": 0.696, "head_mult": 2.3, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "scope_2x", "label": "2x Scope", "mesh": "attach_scope_2x", "model": "res://assets/models_v07/attach_scope_2x.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Belt Box", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "grip", "type": "foregrip", "label": "Foregrip", "mesh": "attach_foregrip", "model": "res://assets/models_v07/attach_foregrip.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
+        "view_scale": 1.0, "view_rot_y": PI / 2.0, "grip_frac": 0.262, "fore_frac": 0.591, "grip_y_frac": 0.453, "head_mult": 2.3, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "scope_2x", "label": "2x Scope", "mesh": "attach_scope_2x", "model": "res://assets/models_v07/attach_scope_2x.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Belt Box", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "grip", "type": "foregrip", "label": "Foregrip", "mesh": "attach_foregrip", "model": "res://assets/models_v07/attach_foregrip.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
 }
 
 ## Fitted attachments for a weapon (v0.7.0): Array of
