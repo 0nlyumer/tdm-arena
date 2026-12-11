@@ -1,6 +1,6 @@
 {
-  "versionCode": 30,
-  "versionName": "3.0.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v3.0.0/TDM-Arena.apk",
-  "notes": "v3.0.0: map spawn fixed (small spawn strip, simple wall, 3 exits, arena 78m open spacing), lobby rebuilt to researched PUBG sizes/positions mature colours."
+  "versionCode": 31,
+  "versionName": "3.1.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v3.1.0/TDM-Arena.apk",
+  "notes": "v3.1.0: slide, reload animations + extended-mag slower timings tactical/empty, damage exact, PUBG TDM regen, directional movement animations, aim/camera halves layout."
 }

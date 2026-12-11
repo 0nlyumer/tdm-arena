@@ -35,6 +35,7 @@ var _pickup_prompt: Button
 var _end_panel: PanelContainer
 var _end_label: Label
 var _joystick: Control
+var _look_circles: Control  # v3.1 PUBG-halves touch circles
 var _weapon_buttons := {}
 var _fps_label: Label
 var _pause_panel: PanelContainer
@@ -109,6 +110,31 @@ class FuseArc:
 		var left := "%.1f" % maxf(0.0, (1.0 - frac) * Weapons.GRENADE_FUSE)
 		draw_string(font, c + Vector2(-14, r + 30), left,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 26, col)
+# v3.1 PUBG-halves touch circles: origin ring stays where the finger
+# landed, knob follows the drag (left = camera cyan, right = aim amber).
+class LookCircles:
+	extends Control
+	var cam_origin := Vector2.INF
+	var cam_pos := Vector2.ZERO
+	var aim_origin := Vector2.INF
+	var aim_pos := Vector2.ZERO
+	func _ready() -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+		set_anchors_preset(Control.PRESET_FULL_RECT)
+		resized.connect(queue_redraw)
+	func _draw() -> void:
+		# positions are absolute viewport coords from match.gd
+		_circle(cam_origin, cam_pos, Color(0.40, 0.85, 1.0))
+		_circle(aim_origin, aim_pos, Color(1.0, 0.65, 0.25))
+	func _circle(origin: Vector2, pos: Vector2, col: Color) -> void:
+		if origin == Vector2.INF:
+			return
+		draw_circle(origin, 62.0, Color(col, 0.08))
+		draw_arc(origin, 62.0, 0, TAU, 48, Color(col, 0.55), 2.5, true)
+		draw_line(origin, pos, Color(col, 0.65), 2.5)
+		draw_circle(pos, 26.0, Color(col, 0.22))
+		draw_arc(pos, 26.0, 0, TAU, 40, Color(col, 0.85), 2.5, true)
+
 # v2.0 countdown ring: dark disc + arc that drains 3 -> GO behind the
 # big number (PUBG match-start presentation).
 class CountdownRing:
@@ -455,6 +481,33 @@ class ProneIcon:
 		draw_line(P.call(-0.46, 0.24), P.call(-0.40, 0.50), col, w, true)   # magazine
 		draw_line(P.call(-0.95, 0.88), P.call(0.98, 0.88), col, w * 0.8, true)  # ground
 
+# Slide glyph (v3.1, original drawing): low body leaning back,
+# legs forward, speed lines + ground streak.
+class SlideIcon:
+	extends Control
+	var icon_id := "slide"
+	func _draw() -> void:
+		if size.x < 8.0:
+			return
+		var c := size * 0.5
+		var u := minf(size.x, size.y) * 0.335
+		var active := false
+		var parent := get_parent()
+		if parent is Button:
+			var b := parent as Button
+			active = b.is_pressed() or b.button_pressed or bool(b.get_meta("hud_active", false))
+		var col := Color(1.0, 0.82, 0.45, 1.0) if active else Color(1, 1, 1, 0.95)
+		var w := maxf(2.0, u * 0.14)
+		var P := func(x: float, y: float) -> Vector2: return c + Vector2(x, y) * u
+		draw_circle(P.call(-0.55, -0.42), 0.20 * u, col)              # head
+		draw_line(P.call(-0.42, -0.24), P.call(0.05, 0.42), col, w, true)   # torso leaning back
+		draw_line(P.call(0.05, 0.42), P.call(0.92, 0.52), col, w, true)     # legs forward
+		draw_line(P.call(0.05, 0.42), P.call(0.78, 0.78), col, w, true)
+		draw_line(P.call(-0.30, -0.02), P.call(-0.72, 0.38), col, w, true)  # trailing arm
+		draw_line(P.call(-1.0, -0.55), P.call(-0.62, -0.55), col, w * 0.8, true)  # speed lines
+		draw_line(P.call(-1.0, -0.18), P.call(-0.70, -0.18), col, w * 0.8, true)
+		draw_line(P.call(-0.95, 0.92), P.call(0.98, 0.92), col, w * 0.8, true)  # ground
+
 # Smiley glyph for the emote button (original code drawing).
 class EmoteIcon:
 	extends Control
@@ -477,6 +530,10 @@ func _make_btn_icon(id: String) -> Control:
 		var ei := EmoteIcon.new()
 		ei.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		return ei
+	if id == "slide":
+		var si := SlideIcon.new()
+		si.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return si
 	if id == "prone":
 		var ic := ProneIcon.new()
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -899,6 +956,8 @@ func build(p_match: Node) -> void:
 	_hitmarker = _label("\u2715", 0.5, 0.5, 30, Color(1, 0.3, 0.2))
 	_hitmarker.modulate.a = 0.0
 	_hitmarker.visible = false  # alpha-0 labels still cost a draw
+	_look_circles = LookCircles.new()
+	add_child(_look_circles)
 	# scope overlay (sniper ADS)
 	_scope = Control.new()
 	_scope.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1001,7 +1060,15 @@ func build(p_match: Node) -> void:
 
 	# right stack jump/crouch/prone + reload/grenade/sprint
 	_btn("jump", "JUMP", 15).button_down.connect(func(): p.press_jump())
-	_btn("crouch", "CROUCH", 14).pressed.connect(func(): p.set_stance("stand" if p.stance == "crouch" else "crouch"))
+	# v3.1: crouch is press-and-hold aware -- running + crouch hold
+	# slides (PUBG TDM), tap toggles crouch; dedicated slide button
+	# above jump does the same on press, hold extends the slide.
+	var crouch_b := _btn("crouch", "CROUCH", 14)
+	crouch_b.button_down.connect(func(): p.press_crouch())
+	crouch_b.button_up.connect(func(): p.release_crouch())
+	var slide_b := _btn("slide", "SLIDE", 14)
+	slide_b.button_down.connect(func(): p.press_slide())
+	slide_b.button_up.connect(func(): p.release_slide())
 	_btn("prone", "PRONE", 14).pressed.connect(func(): p.set_stance("stand" if p.stance == "prone" else "prone"))
 	_btn("reload", "RELOAD", 15).button_down.connect(func(): p.press_reload())
 	var grenade_b := _btn("grenade", "FRAG x2", 15)
@@ -1636,6 +1703,26 @@ func _apply_emotes() -> void:
 					Quaternion(Vector3(1, 0, 0), 0.5 * env))
 
 
+# v3.1 PUBG-halves helpers (match.gd look input).
+func set_look_circles(cam_origin: Vector2, cam_pos: Vector2,
+		aim_origin: Vector2, aim_pos: Vector2) -> void:
+	if _look_circles == null:
+		return
+	_look_circles.cam_origin = cam_origin
+	_look_circles.cam_pos = cam_pos
+	_look_circles.aim_origin = aim_origin
+	_look_circles.aim_pos = aim_pos
+	_look_circles.queue_redraw()
+
+## True when a touch start belongs to the joystick (it never consumes
+## the event, so match.gd must not claim that finger for camera/aim).
+func look_touch_blocked(pos: Vector2) -> bool:
+	if _joystick == null or not _joystick.visible:
+		return false
+	var centre := _joystick.global_position + _joystick.size * 0.5
+	var grab: float = _joystick.get("radius") * 1.35 + 6.0
+	return pos.distance_to(centre) < grab
+
 # ---------------------------------------------------------------- pause ----
 func _build_pause() -> void:
 	_pause_panel = PanelContainer.new()
@@ -1670,6 +1757,16 @@ func _build_pause() -> void:
 		GS.save())
 	vb.add_child(av_check)
 	set_meta("auto_vault_check", av_check)
+	# v3.1 look halves toggle (default PUBG halves; off = classic)
+	var look_check := CheckBox.new()
+	look_check.text = "PUBG halves: left camera / right aim"
+	look_check.add_theme_font_size_override("font_size", 19)
+	look_check.button_pressed = String(GS.settings.get("look_mode", "pubg_halves")) == "pubg_halves"
+	look_check.toggled.connect(func(on):
+		GS.settings["look_mode"] = "pubg_halves" if on else "classic"
+		GS.save())
+	vb.add_child(look_check)
+	set_meta("look_mode_check", look_check)
 	var diff_row := HBoxContainer.new()
 	diff_row.add_theme_constant_override("separation", 10)
 	vb.add_child(diff_row)
@@ -1868,6 +1965,7 @@ func _process(delta: float) -> void:
 			_scope_reticle.queue_redraw()
 	if _crosshair:
 		_crosshair.visible = not scoped_now and p.alive
+		_crosshair.modulate.a = clampf(1.0 - p.cam_orbit.length() * 2.2, 0.15, 1.0)
 		var cam := p.get_camera()
 		var fov := cam.fov if cam else 72.0
 		var gap_px := clampf(tan(p.current_spread_rad()) * 360.0
@@ -1877,6 +1975,7 @@ func _process(delta: float) -> void:
 		_crosshair.queue_redraw()
 	if _ch_dot:
 		_ch_dot.visible = not scoped_now and p.alive
+		_ch_dot.modulate.a = clampf(1.0 - p.cam_orbit.length() * 2.2, 0.15, 1.0)
 	_compass.target_heading = fposmod(-rad_to_deg(p.yaw), 360.0)
 	_poll_gunfire(p)
 	_team_refresh_t -= delta
@@ -1885,7 +1984,8 @@ func _process(delta: float) -> void:
 		_refresh_team_list()
 	_refresh_throw_toggle(p)
 	_set_active("ads", p.ads)
-	_set_active("crouch", p.stance == "crouch")
+	_set_active("crouch", p.stance == "crouch" and not p.sliding)
+	_set_active("slide", p.sliding)
 	_set_active("prone", p.stance == "prone")
 	_fps_t -= delta
 	if _fps_label.visible and _fps_t <= 0.0:

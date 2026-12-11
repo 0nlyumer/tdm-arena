@@ -77,7 +77,7 @@ class RectOverlay:
 		# look-zone boundary (right of 32% = camera drag territory)
 		draw_line(Vector2(size.x * 0.32, 0), Vector2(size.x * 0.32, size.y),
 			Color(0.3, 0.9, 1.0, 0.8), 2.0)
-		draw_string(font, Vector2(size.x * 0.32 + 6, 20), "LOOK ZONE ->",
+		draw_string(font, Vector2(size.x * 0.32 + 6, 20), "CAMERA | AIM ->",
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.3, 0.9, 1.0))
 		for id in hud._elements:
 			var c: Control = hud._elements[id]
@@ -339,6 +339,104 @@ func _run() -> void:
 	await _wait(0.1)
 	check("real mouse release: fire off", not local.mouse_fire_held())
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+	# ---- 10. v3.1 PUBG halves: left=camera orbit, right=aim ----
+	GS.settings["look_mode"] = "pubg_halves"
+	local.cam_orbit = Vector2.ZERO
+	local.yaw = 0.0
+	local.pitch = 0.0
+	var shots4: int = local.shots_fired
+	var cam_p := vp * Vector2(0.27, 0.35)
+	_finger(5, cam_p, true)
+	for i in range(5):
+		cam_p += Vector2(24, 0)
+		_finger_drag(5, cam_p, Vector2(24, 0))
+		await _wait(0.05)
+	check("halves: left drag orbits camera", absf(local.cam_orbit.x) > 0.25,
+		"orbit=%s" % local.cam_orbit)
+	check("halves: left drag does not turn aim",
+		absf(local.yaw) < 0.02 and absf(local.pitch) < 0.02,
+		"yaw=%.3f pitch=%.3f" % [local.yaw, local.pitch])
+	check("halves: camera circle shown",
+		m.hud._look_circles.cam_origin != Vector2.INF)
+	check("halves: left drag no fire", not local.touch_fire
+		and local.shots_fired == shots4)
+	_finger(5, cam_p, false)
+	await _wait(0.9)
+	check("halves: camera springs back on release",
+		local.cam_orbit.length() < 0.06, "orbit=%s" % local.cam_orbit)
+	# right half = aim, orbit untouched
+	var aim_p := vp * Vector2(0.68, 0.35)
+	_finger(4, aim_p, true)
+	for i in range(5):
+		aim_p += Vector2(24, 0)
+		_finger_drag(4, aim_p, Vector2(24, 0))
+		await _wait(0.05)
+	check("halves: right drag aims", absf(local.yaw) > 0.4,
+		"yaw=%.3f" % local.yaw)
+	check("halves: right drag leaves camera orbit",
+		local.cam_orbit.length() < 0.06, "orbit=%s" % local.cam_orbit)
+	check("halves: aim circle shown",
+		m.hud._look_circles.aim_origin != Vector2.INF)
+	check("halves: right drag no fire", not local.touch_fire
+		and local.shots_fired == shots4)
+	_finger(4, aim_p, false)
+	await _wait(0.15)
+	# joystick finger is move only: never claimed for camera/aim
+	local.yaw = 0.0
+	local.cam_orbit = Vector2.ZERO
+	_finger(0, joy_c, true)
+	_finger_drag(0, joy_c + Vector2(0, -70), Vector2(0, -70))
+	await _wait(0.25)
+	check("halves: joystick still moves", local.touch_move.y < -0.3,
+		"move=%s" % local.touch_move)
+	check("halves: joystick finger not camera/aim",
+		absf(local.yaw) < 0.02 and local.cam_orbit.length() < 0.02,
+		"yaw=%.3f orbit=%s" % [local.yaw, local.cam_orbit])
+	_finger(0, joy_c + Vector2(0, -70), false)
+	await _wait(0.2)
+	# both halves at once: camera + aim simultaneously
+	cam_p = vp * Vector2(0.25, 0.35)
+	aim_p = vp * Vector2(0.68, 0.35)
+	_finger(5, cam_p, true)
+	_finger(4, aim_p, true)
+	cam_p += Vector2(-80, 0)
+	_finger_drag(5, cam_p, Vector2(-80, 0))
+	aim_p += Vector2(80, 0)
+	_finger_drag(4, aim_p, Vector2(80, 0))
+	await _wait(0.2)
+	check("halves: camera+aim together",
+		absf(local.cam_orbit.x) > 0.15 and absf(local.yaw) > 0.15,
+		"orbit=%s yaw=%.3f" % [local.cam_orbit, local.yaw])
+	check("halves: both drags still no fire",
+		not local.touch_fire and local.shots_fired == shots4)
+	_finger(5, cam_p, false)
+	_finger(4, aim_p, false)
+	await _wait(0.9)
+	# classic mode: left half dead, old right zone aims
+	GS.settings["look_mode"] = "classic"
+	local.yaw = 0.0
+	local.cam_orbit = Vector2.ZERO
+	cam_p = vp * Vector2(0.25, 0.35)
+	_finger(5, cam_p, true)
+	cam_p += Vector2(100, 0)
+	_finger_drag(5, cam_p, Vector2(100, 0))
+	await _wait(0.15)
+	check("classic: left drag does nothing",
+		absf(local.yaw) < 0.02 and local.cam_orbit.length() < 0.02,
+		"yaw=%.3f orbit=%s" % [local.yaw, local.cam_orbit])
+	_finger(5, cam_p, false)
+	await _wait(0.1)
+	aim_p = vp * Vector2(0.40, 0.35)
+	_finger(4, aim_p, true)
+	aim_p += Vector2(80, 0)
+	_finger_drag(4, aim_p, Vector2(80, 0))
+	await _wait(0.15)
+	check("classic: right-zone drag aims", absf(local.yaw) > 0.15,
+		"yaw=%.3f" % local.yaw)
+	_finger(4, aim_p, false)
+	GS.settings["look_mode"] = "pubg_halves"
+	await _wait(0.15)
 
 	# ---- screenshot proof with hit rects/discs outlined ----
 	if _shot_path != "" and DisplayServer.get_name() != "headless":

@@ -1796,6 +1796,8 @@ class LifeRig:
     var aiming := false
     var stance := "stand"
     var state_speed := -1.0  # <0 = measure from world movement
+    var move_local := Vector2.ZERO  # v3.1 body-space vel (x strafe, y back)
+    var sprinting := false
     var debug_look := Vector2(999, 999)  # QA override (yaw, pitch)
     var debug_inspect := false
 
@@ -1889,6 +1891,10 @@ class LifeRig:
         stance = p_stance
         alive = p_alive
         aiming = p_aiming
+
+    func set_move_state(p_move_local: Vector2, p_sprinting: bool) -> void:
+        move_local = p_move_local
+        sprinting = p_sprinting
 
     # Bone-pose offset that never accumulates: if the animation rewrote the
     # pose since last frame it becomes the new base; if the pose is exactly
@@ -2097,6 +2103,49 @@ class LifeRig:
             var curl: float = float(spec[1]) * _grip_f \
                 + sin(_t * 1.6 + float(i) * 0.85) * 0.030 * fidget
             _offset_bone(int(spec[0]), Quaternion(spec[2], curl))
+        # ---- v3.1 movement life: arm pump + torso/hip counter-rotation.
+        # Mocap owns the legs; this layers the PUBG upper-body read on
+        # top: sprint = big alternating pump (gun hand carries the gun
+        # with it, support hand stays IK-planted on the fore-grip),
+        # run = smaller pump, strafe = torso twists toward travel with
+        # hips countering, backpedal = guard up. Aiming damps it right
+        # down (gun stays on the aim line). One _offset_bone call per
+        # bone here; lobby inspect (speed 0) never reaches this block.
+        if alive and not lobby and speed > 0.8 and stance != "prone":
+            var pump_amp := 0.0
+            if sprinting:
+                pump_amp = 0.21
+            elif speed > 3.2:
+                pump_amp = 0.11
+            elif speed > 1.6:
+                pump_amp = 0.06
+            if aiming:
+                pump_amp *= 0.25
+            if stance == "crouch":
+                pump_amp *= 0.55
+            var swing := sin(_step) * pump_amp
+            if pump_amp > 0.003:
+                _offset_bone(_bone_rarm, Quaternion(Vector3.RIGHT, swing)
+                    * Quaternion(Vector3.FORWARD, -swing * 0.35))
+                _offset_bone(_bone_larm, Quaternion(Vector3.RIGHT, -swing)
+                    * Quaternion(Vector3.FORWARD, swing * 0.35))
+                _offset_bone(_bone_rfore,
+                    Quaternion(Vector3.RIGHT, -absf(swing) * 0.55))
+                _offset_bone(_bone_lfore,
+                    Quaternion(Vector3.RIGHT, -absf(swing) * 0.55))
+            var twist := clampf(move_local.x * 0.055, -0.26, 0.26)
+            if aiming:
+                twist *= 0.4
+            var counter := sin(_step) * (0.075 if sprinting else 0.045) \
+                * clampf(speed / 4.5, 0.0, 1.0)
+            if aiming:
+                counter *= 0.35
+            _offset_bone(_bone_spine2, Quaternion(Vector3.UP, twist + counter)
+                * Quaternion(Vector3.RIGHT,
+                    (0.06 if sprinting else 0.0) - absf(sin(_step)) * 0.018 * move_f))
+            _offset_bone(_bone_hips, Quaternion(Vector3.UP, -counter * 0.8)
+                * Quaternion(Vector3.FORWARD,
+                    cos(_step) * 0.035 * move_f))
         # ---- blinking (eyelid meshes); eyes close on death
         if alive:
             _blink_timer -= delta
@@ -2168,6 +2217,7 @@ class UpperBodyLayer:
     var _elapsed := 0.0
     var _offset := 0.0  # seconds into the clip already played (mid-action join)
     var _spine_weight := 1.0  # prone dampens spine/head (chest stays planted)
+    var _loop := false  # v3.1: looping ready-pose over directional legs
     var _applied := {}  # bone -> [base_quat, applied_quat]
     var _applied_pos := {}
     const UPPER_BONES := ["mixamorig_Spine", "mixamorig_Spine1",
@@ -2194,7 +2244,7 @@ class UpperBodyLayer:
     ## over `duration` seconds; `join_frac` joins mid-clip (stance/speed
     ## changed during a full-body reload) without restarting the action.
     func play(clip: String, duration: float, join_frac := 0.0,
-            spine_weight := 1.0) -> void:
+            spine_weight := 1.0, loop := false) -> void:
         if _skel == null or _anim == null or not _anim.has_animation(clip):
             return
         if not _tracks.has(clip):
@@ -2206,11 +2256,16 @@ class UpperBodyLayer:
         _offset = clampf(join_frac, 0.0, 0.95) * _duration
         _elapsed = _offset
         _spine_weight = clampf(spine_weight, 0.0, 1.0)
+        _loop = loop
 
     func stop() -> void:
         _clip = ""
         _elapsed = 0.0
         _duration = 0.0
+        _loop = false
+
+    func is_looping() -> bool:
+        return _loop and _clip != ""
 
     func _build_tracks(anim_res: Animation) -> Array:
         var out: Array = []
@@ -2247,7 +2302,7 @@ class UpperBodyLayer:
         var fade_in := clampf((_elapsed - _offset) / 0.14, 0.0, 1.0)
         if _offset > 0.01:
             fade_in = clampf((_elapsed - _offset) / 0.10 + 0.35, 0.0, 1.0)
-        var fade_out := clampf((_duration - _elapsed) / 0.18, 0.0, 1.0)
+        var fade_out := 1.0 if _loop else clampf((_duration - _elapsed) / 0.18, 0.0, 1.0)
         var w := minf(fade_in, fade_out)
         return w * w * (3.0 - 2.0 * w)
 
@@ -2256,8 +2311,11 @@ class UpperBodyLayer:
             return
         _elapsed += delta
         if _elapsed >= _duration:
-            stop()
-            return
+            if _loop:
+                _elapsed = fmod(_elapsed, _duration)
+            else:
+                stop()
+                return
         var w := _weight()
         if w <= 0.001:
             return

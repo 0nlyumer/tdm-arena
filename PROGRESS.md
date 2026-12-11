@@ -427,3 +427,12 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - **Lobby researched** (`reference/LOBBY-RESEARCH.md`, pixel-measured PUBG lobbies): START bottom-LEFT 236x86 amber square no pulse (was 344x94 bottom-right orange), mode card above same width TPP inside, character centre 47%W 85%H, profile bare TL, friends under avatar, currency bare TR, right icon tiles 60px, floating text bottom nav, chat strip + emote, single accent mature colours. Proof `v30b-lobby-before/after.png`.
 - **Omer checklist:** 1 Characters 100% — NOT claimed. 2 Map spawn — DONE this version (proof above). 3 Slide — next. 4 Reload anim/timings — next. 5 Damage — base done, exact verify next. 6 Healing — next. 7 Movement anims — next. 8 Aim/camera halves — next. Lobby research — DONE.
 - Verify: import clean, QA UI 32/32, sim FINAL 3-0. APK 81,138,851 bytes code 30, sha256 `d48df7f5…`.
+
+### v3.1.0 (11 Dec 2026 ~17:20 PKT) — slide/reload/damage/healing/movement/halves
+- **Slide:** sprint+crouch hold or SLIDE button, burst decay, camera dip/roll, dust, shooting allowed (researched PUBG TDM), bots slide. Gap: no dedicated slide mocap, legs-forward pose procedural.
+- **Reload:** prop travel animations per class (mag/shell/bolt/belt), timings tactical/empty, **extended +0.30s**, quickdraw -30%, chamber +1. Table in DAMAGE-MATH.md.
+- **Damage exact:** bolt torso x1.30 correction (K98 chest 67.7), STK table. **Healing PUBG TDM:** 5s delay, 10HP/s, boost gauge 50/+50 kill/+20 assist. Med stock still TDM-pace (classic numbers documented).
+- **Movement:** directional mocap strafe/backpedal/crouch (was forward clip sliding), ready upper-body gun shouldered, sprint lean/arm pump, transitions quicker. Proof v31b-before-after.png.
+- **Aim/camera halves:** default pubg_halves right aim circle / left camera free-look orbit spring-back, classic toggle pause panel, fire button-only, touch harness 64/64. Proof v31b-after-halves-diagram.png.
+- **Omer checklist:** 1 Characters 100% NOT claimed. 2 Map spawn DONE v3.0. 3 Slide DONE. 4 Reload DONE. 5 Damage DONE. 6 Healing DONE (med stock note). 7 Movement DONE (phone feel pending). 8 Halves DONE (phone feel pending). Lobby DONE v3.0.
+- Verify import clean, QA UI 32/32 match 33/33, v31 harness 63/63, sim FINAL 3-2. APK 81,155,235 code 31 sha256 `fec4660b…`.

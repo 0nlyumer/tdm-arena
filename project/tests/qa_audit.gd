@@ -519,8 +519,9 @@ func _run_match() -> void:
 	await _wait(0.7)
 	m.local_player.start_reload()
 	await _wait(float(Weapons.get_data("viper")["reload"]) + 0.4)
-	check("reload completes to full mag",
-		int(m.local_player.ammo["viper"]) == int(Weapons.get_data("viper")["mag"]),
+	# v3.1: tactical reload keeps the chambered round (mag+1)
+	check("reload completes to full mag + chamber",
+		int(m.local_player.ammo["viper"]) == int(Weapons.get_data("viper")["mag"]) + 1,
 		str(m.local_player.ammo["viper"]))
 	# shoot while cooking / reload while cooking
 	m.local_player.grenades = 2

@@ -39,56 +39,56 @@ extends RefCounted
 
 const DATA := {
     "viper": {"name": "AR-4 Viper", "kind": "AR", "damage": 41.0, "interval": 0.086, "mag": 40, "base_mag": 30,
-        "reload": 2.1, "auto": true, "pellets": 1, "spread": 0.020, "ads_spread": 0.003,
+        "reload": 2.1, "reload_empty": 2.75, "auto": true, "pellets": 1, "spread": 0.020, "ads_spread": 0.003,
         "recoil": 0.55, "range": 220.0, "model": "res://assets/models_v03/gun_m4a1_world.glb", "zoom_fov": 50.0,
         "scope": "reddot", "recoil_v": 0.0105, "recoil_h": 0.0022, "climb": 0.045,
         "pattern": [0.1, 0.3, 0.5, 0.8, 1.0, 0.9, 0.6, 0.8, 1.0, 0.9],
         "ads_time": 0.22, "bloom": 0.065, "falloff": [50.0, 100.0, 0.75], "sound": "shot_ar", "reload_sound": "reload",
         "view_scale": 0.427, "view_rot_y": PI / 2.0, "grip_frac": 0.341, "fore_frac": 0.585, "head_mult": 2.35, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "red_dot", "label": "Red Dot", "mesh": "attach_red_dot", "model": "res://assets/models_v07/attach_red_dot.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "grip", "type": "foregrip", "label": "Foregrip", "mesh": "attach_foregrip", "model": "res://assets/models_v07/attach_foregrip.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
     "bear": {"name": "AK-7 Bear", "kind": "AR", "damage": 48.0, "interval": 0.100, "mag": 40, "base_mag": 30,
-        "reload": 2.3, "auto": true, "pellets": 1, "spread": 0.028, "ads_spread": 0.007,
+        "reload": 2.3, "reload_empty": 2.95, "auto": true, "pellets": 1, "spread": 0.028, "ads_spread": 0.007,
         "recoil": 0.95, "range": 220.0, "model": "res://assets/models_v03/gun_ak47_world.glb", "zoom_fov": 50.0,
         "scope": "reddot", "recoil_v": 0.0175, "recoil_h": 0.0060, "climb": 0.07,
         "pattern": [0.3, 0.7, 1.1, 1.4, 1.2, 0.6, -0.2, -0.9, -1.3, -1.0],
         "ads_time": 0.27, "bloom": 0.080, "falloff": [45.0, 95.0, 0.72], "sound": "shot_ak", "reload_sound": "reload_heavy",
         "view_scale": 0.594, "view_rot_y": PI / 2.0, "grip_frac": 0.26, "fore_frac": 0.579, "head_mult": 2.35, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "red_dot", "label": "Red Dot", "mesh": "attach_red_dot", "model": "res://assets/models_v07/attach_red_dot.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "grip", "type": "foregrip", "label": "Foregrip", "mesh": "attach_foregrip", "model": "res://assets/models_v07/attach_foregrip.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
     "marksman": {"name": "K-98 Marksman", "kind": "Sniper", "damage": 79.0, "interval": 1.9, "mag": 5, "base_mag": 5,
-        "reload": 4.0, "auto": false, "pellets": 1, "spread": 0.045, "ads_spread": 0.0,
+        "reload": 4.0, "reload_empty": 4.5, "auto": false, "pellets": 1, "spread": 0.045, "ads_spread": 0.0,
         "recoil": 2.2, "range": 400.0, "model": "res://assets/models_v03/gun_bolt_rifle_ph.glb", "zoom_fov": 22.0,
         "scope": "4x", "recoil_v": 0.052, "recoil_h": 0.006, "climb": 0.0,
         "pattern": [1.0],
         "ads_time": 0.42, "bloom": 0.0, "falloff": [400.0, 401.0, 1.0], "sound": "shot_marksman", "reload_sound": "reload_bolt",
-        "view_scale": 0.911, "view_rot_y": PI / 2.0, "grip_frac": 0.239, "fore_frac": 0.503, "head_mult": 2.5, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "scope_4x", "label": "4x Scope", "mesh": "attach_scope_4x", "model": "res://assets/models_v07/attach_scope_4x.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}]},
+        "view_scale": 0.911, "view_rot_y": PI / 2.0, "grip_frac": 0.239, "fore_frac": 0.503, "head_mult": 2.5, "limb_mult": 0.6, "torso_mult": 1.43, "lower_mult": 1.235, "reserve": -1, "attachments": [{"slot": "optic", "type": "scope_4x", "label": "4x Scope", "mesh": "attach_scope_4x", "model": "res://assets/models_v07/attach_scope_4x.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}]},
     "twin": {"name": "DB-12 Twin", "kind": "Shotgun", "damage": 24.0, "interval": 0.28, "mag": 2, "base_mag": 2,
-        "reload": 3.0, "auto": false, "pellets": 9, "spread": 0.055, "ads_spread": 0.035,
+        "reload": 2.0, "reload_empty": 3.0, "auto": false, "pellets": 9, "spread": 0.055, "ads_spread": 0.035,
         "recoil": 1.8, "range": 60.0, "model": "res://assets/models_v03/gun_shotgun_world.glb", "zoom_fov": 55.0,
         "scope": "reddot", "recoil_v": 0.045, "recoil_h": 0.004, "climb": 0.0,
         "pattern": [0.5, -0.5],
         "ads_time": 0.20, "bloom": 0.0, "falloff": [10.0, 25.0, 0.30], "sound": "shot_shotgun", "reload_sound": "reload_heavy",
         "view_scale": 1.292, "view_rot_y": PI / 2.0, "grip_frac": 0.332, "fore_frac": 0.648, "head_mult": 1.5, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "red_dot", "label": "Red Dot", "mesh": "attach_red_dot", "model": "res://assets/models_v07/attach_red_dot.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Tube", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
     "falcon": {"name": "SC-16 Falcon", "kind": "AR", "damage": 41.0, "interval": 0.096, "mag": 40, "base_mag": 30,
-        "reload": 2.2, "auto": true, "pellets": 1, "spread": 0.022, "ads_spread": 0.004,
+        "reload": 2.2, "reload_empty": 2.85, "auto": true, "pellets": 1, "spread": 0.022, "ads_spread": 0.004,
         "recoil": 0.70, "range": 220.0, "model": "res://assets/models_v03/gun_scarl_world.glb", "zoom_fov": 50.0,
         "scope": "2x", "recoil_v": 0.0125, "recoil_h": 0.0026, "climb": 0.05,
         "pattern": [-0.2, -0.4, -0.7, -0.9, -0.6, -0.8, -0.4, -0.6, -0.9, -0.7],
         "ads_time": 0.24, "bloom": 0.065, "falloff": [50.0, 100.0, 0.75], "sound": "shot_falcon", "reload_sound": "reload",
         "view_scale": 0.544, "view_rot_y": PI / 2.0, "grip_frac": 0.333, "fore_frac": 0.65, "head_mult": 2.35, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "scope_2x", "label": "2x Scope", "mesh": "attach_scope_2x", "model": "res://assets/models_v07/attach_scope_2x.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "grip", "type": "foregrip", "label": "Foregrip", "mesh": "attach_foregrip", "model": "res://assets/models_v07/attach_foregrip.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
     "wasp": {"name": "UZ-9 Wasp", "kind": "SMG", "damage": 26.0, "interval": 0.048, "mag": 35, "base_mag": 25,
-        "reload": 2.2, "auto": true, "pellets": 1, "spread": 0.028, "ads_spread": 0.012,
+        "reload": 2.2, "reload_empty": 3.0, "auto": true, "pellets": 1, "spread": 0.028, "ads_spread": 0.012,
         "recoil": 0.45, "range": 95.0, "model": "res://assets/models_v03/gun_mp5_world.glb", "zoom_fov": 58.0,
         "scope": "reddot", "recoil_v": 0.0062, "recoil_h": 0.0028, "climb": 0.03,
         "pattern": [0.4, 0.8, 0.5, -0.2, -0.7, -0.9, -0.5, 0.1, 0.6, 0.8],
         "ads_time": 0.16, "bloom": 0.045, "falloff": [25.0, 50.0, 0.50], "sound": "shot_smg", "reload_sound": "reload_smg",
         "view_scale": 0.574, "view_rot_y": PI / 2.0, "grip_frac": 0.33, "fore_frac": 0.675, "head_mult": 1.8, "limb_mult": 0.95, "reserve": -1, "attachments": [{"slot": "optic", "type": "red_dot", "label": "Red Dot", "mesh": "attach_red_dot", "model": "res://assets/models_v07/attach_red_dot.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "grip", "type": "foregrip", "label": "Foregrip", "mesh": "attach_foregrip", "model": "res://assets/models_v07/attach_foregrip.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
     "longshot": {"name": "AW-300 Longshot", "kind": "Sniper", "damage": 105.0, "interval": 1.85, "mag": 5, "base_mag": 5, "tdm_oneshot": true,
-        "reload": 4.6, "auto": false, "pellets": 1, "spread": 0.05, "ads_spread": 0.0,
+        "reload": 4.6, "reload_empty": 5.1, "auto": false, "pellets": 1, "spread": 0.05, "ads_spread": 0.0,
         "recoil": 2.6, "range": 450.0, "model": "res://assets/models_v03/gun_awm_world.glb", "zoom_fov": 18.0,
         "scope": "8x", "recoil_v": 0.064, "recoil_h": 0.008, "climb": 0.0,
         "pattern": [-1.0],
         "ads_time": 0.48, "bloom": 0.0, "falloff": [450.0, 451.0, 1.0], "sound": "shot_longshot", "reload_sound": "reload_bolt",
-        "view_scale": 0.585, "view_rot_y": PI / 2.0, "grip_frac": 0.151, "fore_frac": 0.386, "head_mult": 2.5, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "scope_8x", "label": "8x Scope", "mesh": "", "model": "res://assets/models_v07/attach_scope_8x.glb", "fitted_in_body": true}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
+        "view_scale": 0.585, "view_rot_y": PI / 2.0, "grip_frac": 0.151, "fore_frac": 0.386, "head_mult": 2.5, "limb_mult": 0.6, "torso_mult": 1.43, "lower_mult": 1.235, "reserve": -1, "attachments": [{"slot": "optic", "type": "scope_8x", "label": "8x Scope", "mesh": "", "model": "res://assets/models_v07/attach_scope_8x.glb", "fitted_in_body": true}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
     "buzzsaw": {"name": "LMG-249 Buzzsaw", "kind": "LMG", "damage": 45.0, "interval": 0.075, "mag": 100, "base_mag": 100,
-        "reload": 7.0, "auto": true, "pellets": 1, "spread": 0.026, "ads_spread": 0.006,
+        "reload": 7.1, "reload_empty": 8.2, "auto": true, "pellets": 1, "spread": 0.026, "ads_spread": 0.006,
         "recoil": 0.8, "range": 240.0, "model": "res://assets/models_v03/gun_lmg.glb", "zoom_fov": 50.0,
         "scope": "2x", "recoil_v": 0.0135, "recoil_h": 0.0048, "climb": 0.035,
         "pattern": [0.4, 0.9, 1.3, 0.9, 0.2, -0.5, -1.1, -1.3, -0.8, -0.2],
@@ -167,7 +167,8 @@ static func has_fitted(id: String, type: String) -> bool:
 ## zoom_fov (0 = fitted optic), scope_bucket ("" = fitted), laser,
 ## optic_type (mesh type to show; "" = fitted optic).
 static func attachment_effects(id: String, sel: Dictionary) -> Dictionary:
-    var fx := {"mag_bonus": 0, "reload_delta": 0.0, "recoil_mult": 1.0,
+    var fx := {"mag_bonus": 0, "reload_delta": 0.0, "reload_mult": 1.0,
+        "recoil_mult": 1.0,
         "hip_spread_mult": 1.0, "ads_time_mult": 1.0, "damage_mult": 1.0,
         "range_mult": 1.0, "suppressed": false, "sound_db_delta": 0.0,
         "zoom_fov": 0.0, "scope_bucket": "", "laser": false,
@@ -192,15 +193,19 @@ static func attachment_effects(id: String, sel: Dictionary) -> Dictionary:
             fx["ads_time_mult"] *= 0.85  # faster ADS
     match String(sel.get("mag", "standard")):
         "extended", "ext_mag":
-            # TDM mag is already extended; only snipers grow (5->7)
-            # and pay a slower swap for the longer magazine.
+            # v3.1 (Omer rule, DAMAGE-MATH.md): the longer/heavier
+            # extended magazine reloads SLOWER than standard on every
+            # gun (+0.30 s swap); capacity only grows on bolt snipers
+            # (5->7) because the TDM spawn mag already is extended-size
+            # on AR/SMG. Standard (no ext mag) = kam reload time.
             fx["mag_bonus"] = ext_mag_bonus(id)
-            if int(fx["mag_bonus"]) > 0:
-                fx["reload_delta"] += 0.3
+            fx["reload_delta"] += EXT_MAG_RELOAD_DELTA
         "quickdraw":
-            # extended-quickdraw: same TDM capacity, faster reload
-            # (researched M416 2.1 -> 1.9 s with QD fitted).
-            fx["reload_delta"] -= 0.35
+            # Extended-quickdraw: same TDM capacity, reload duration
+            # x0.70 (researched -30% reload duration for ext-QD mags;
+            # quickdraw-only is -60% in PUBG PC data but keeps the
+            # small mag, which TDM loadouts do not use).
+            fx["reload_mult"] = EXT_QD_RELOAD_MULT
     match String(sel.get("muzzle", "none")):
         "suppressor":
             # quieter + no minimap/compass dot (player.gd withholds the
@@ -226,10 +231,42 @@ static func mag_size(id: String, sel: Dictionary) -> int:
     return int(get_data(id)["mag"]) \
         + int(attachment_effects(id, sel)["mag_bonus"])
 
-## Reload seconds with the selection's mag attachment (never < 0.6 s).
-static func reload_time(id: String, sel: Dictionary) -> float:
-    return maxf(0.6, float(get_data(id)["reload"])
-        + float(attachment_effects(id, sel)["reload_delta"]))
+const EXT_MAG_RELOAD_DELTA := 0.30  # s, extended mag swap penalty
+const EXT_QD_RELOAD_MULT := 0.70    # ext-quickdraw: -30% duration
+
+## Reload seconds for the selection + magazine state (never < 0.6 s).
+## ammo_left < 0 = unknown state (armory preview: tactical value).
+## Tactical (rounds remain) is faster than empty/full on every gun --
+## the empty reload adds the bolt/charge cycle (PUBG full vs tactical
+## durations, DAMAGE-MATH.md). Shotgun loads per shell: break-open
+## overhead 1.0 s + 1.0 s per missing shell (1 left = 2.0 s, empty =
+## 3.0 s). Extended mag adds EXT_MAG_RELOAD_DELTA, ext-quickdraw
+## multiplies the whole duration by EXT_QD_RELOAD_MULT.
+static func reload_time(id: String, sel: Dictionary,
+        ammo_left := -1) -> float:
+    var d := get_data(id)
+    var fx := attachment_effects(id, sel)
+    var base := float(d["reload"])
+    if String(d["kind"]) == "Shotgun" and ammo_left >= 0:
+        var missing := maxi(1, mag_size(id, sel) - ammo_left)
+        base = 1.0 + 1.0 * float(missing)
+    elif ammo_left == 0:
+        base = float(d.get("reload_empty", base))
+    return maxf(0.6, (base + float(fx["reload_delta"]))
+        * float(fx.get("reload_mult", 1.0)))
+
+## One-in-the-chamber (PUBG Mobile 4.0 realistic reloading): a
+## tactical reload on AR/SMG keeps the chambered round, so the gun
+## holds mag+1. Empty reload, bolt, shotgun and belt LMG: no bonus.
+static func chamber_bonus(id: String, ammo_left: int) -> int:
+    if ammo_left > 0 and String(get_data(id)["kind"]) in ["AR", "SMG"]:
+        return 1
+    return 0
+
+## Rounds in the gun after a completed reload from ammo_left.
+static func reload_capacity(id: String, sel: Dictionary,
+        ammo_left: int) -> int:
+    return mag_size(id, sel) + chamber_bonus(id, ammo_left)
 
 ## ADS zoom FOV for the selection (fitted optic when scope is "none").
 static func zoom_fov(id: String, sel: Dictionary) -> float:
@@ -375,6 +412,32 @@ const LOWER_MULT := 0.95  # stomach/pelvis coefficient
 const ARMOUR_REDUCTION := {0: 0.0, 1: 0.30, 2: 0.40, 3: 0.55}
 const TDM_HELMET_LEVEL := 2
 const TDM_VEST_LEVEL := 2
+# ---- healing / regen (v3.1 research, DAMAGE-MATH.md) ----
+# PUBG TDM: after 5 s without taking damage, health regenerates at
+# 10 HP/s (10% of max per second) until full, draining the TDM boost
+# gauge 1:1 (gauge: 50% at spawn, +50% per kill, +20% per assist,
+# cap 100%). Mobile guides confirm the out-of-combat regen + ~5-6 s
+# wait; the exact 5 s / 10 HP/s / gauge numbers are the published
+# PUBG TDM rules. Classic meds for reference (our TDM med stock is a
+# pace deviation in match.gd, see DAMAGE-MATH.md): bandage +10 HP
+# cap 75 cast 4 s, first aid to 75 cast 6 s, med kit to 100 cast 8 s.
+const REGEN_DELAY := 5.0        # s after last damage before regen
+const REGEN_RATE := 10.0        # HP per second
+const BOOST_GAUGE_SPAWN := 50.0 # % at spawn/respawn
+const BOOST_GAUGE_KILL := 50.0
+const BOOST_GAUGE_ASSIST := 20.0
+const BOOST_GAUGE_MAX := 100.0
+
+## Pure regen step: returns [new_hp, new_gauge]. No regen inside the
+## delay window, at full HP, or with an empty gauge; gauge drains
+## exactly the HP restored (cap MAX_HP).
+static func regen_step(hp: float, gauge: float, now: float,
+        last_damage_time: float, delta: float) -> Array:
+    if hp >= MAX_HP or gauge <= 0.0 or delta <= 0.0 \
+            or now - last_damage_time <= REGEN_DELAY:
+        return [hp, gauge]
+    var heal := minf(REGEN_RATE * delta, minf(gauge, MAX_HP - hp))
+    return [hp + heal, gauge - heal]
 # Frag grenade (post-armour values: a close frag kills through a Lv2 vest).
 const GRENADE_COUNT := 2
 const GRENADE_FUSE := 2.2        # s from throw (TDM pace; classic pin fuse is 5 s)
@@ -405,9 +468,9 @@ static func zone_mult(id: String, zone: String) -> float:
         "limbs":
             return float(d.get("limb_mult", 0.6))
         "lower":
-            return LOWER_MULT
+            return float(d.get("lower_mult", LOWER_MULT))
         _:
-            return TORSO_MULT
+            return float(d.get("torso_mult", TORSO_MULT))
 
 ## Armour reduction that applies to a zone (never stacks helmet+vest).
 ## Helmet covers head; vest covers upper+lower torso; limbs are bare.

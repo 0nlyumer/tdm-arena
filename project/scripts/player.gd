@@ -35,6 +35,29 @@ var yaw := 0.0
 var pitch := 0.0
 var peek := 0.0  # -1 left, 1 right (HUD writes this directly)
 var sprinting := false
+# v3.1 slide (PUBG Mobile TDM/Arena: hold crouch while running,
+# longer hold = farther slide, shooting stays free). Burst decays
+# 8.6 -> 3.2 m/s, stance reads crouch (low capsule + camera dip),
+# jump cancels with momentum kept, ADS is dropped, cooldown after.
+var sliding := false
+var slide_count := 0  # harness / bot-slide proof counter
+var touch_slide := false  # HUD slide button held
+var _slide_t := 0.0
+var _slide_dir := Vector3.ZERO
+var _slide_cd_until := 0.0
+var _slide_held := false  # crouch/slide input still held (extends)
+var _slide_dust: CPUParticles3D = null
+const SLIDE_MIN_TIME := 0.42
+const SLIDE_MAX_TIME := 0.85
+const SLIDE_COOLDOWN := 0.90
+const SLIDE_START_SPEED := 8.6
+const SLIDE_END_SPEED := 3.2
+# v3.1 TDM boost gauge (Weapons.REGEN_*): 50% spawn, kill +50,
+# assist +20; regen drains it 1:1. Kills/assists are match-written,
+# so the gauge tops up by watching those counters change.
+var boost_gauge := Weapons.BOOST_GAUGE_SPAWN
+var _gauge_kills_seen := 0
+var _gauge_assists_seen := 0
 var spread_mult := 1.0  # read by match.resolve_shot
 var bot_difficulty := 1.0  # >1 harder; match sets it, nothing else drives it yet
 
@@ -44,6 +67,7 @@ var touch_fire := false
 var touch_ads := false
 var touch_jump := false
 var touch_sprint := false
+var _crouch_held := false  # HUD crouch button held (slide trigger)
 var grenades := 2
 
 # v1.8 input buffer: a press that lands while the action is blocked
@@ -113,7 +137,34 @@ func clear_input_buffer() -> void:
 ## Press entry points (HUD buttons / tests). Keyboard + touch-hold
 ## edges are polled in _poll_buffered_presses().
 func press_jump() -> void:
-    _buf_jump_until = Time.get_ticks_msec() / 1000.0 + INPUT_BUFFER
+    # slide jump-cancel gets a longer buffer: the press must survive
+    # until the next grounded physics frame, not expire mid-slide
+    _buf_jump_until = Time.get_ticks_msec() / 1000.0 \
+        + (0.45 if sliding else INPUT_BUFFER)
+
+## HUD slide button / tests: hold = longer slide (PUBG rule).
+func press_slide() -> void:
+    touch_slide = true
+    try_slide()
+
+func release_slide() -> void:
+    touch_slide = false
+
+## Crouch press (HUD button / keyboard): sprinting/running into it
+## slides (PUBG TDM); otherwise toggles crouch as before. Hold
+## state feeds slide extension.
+func press_crouch() -> void:
+    _crouch_held = true
+    if sliding:
+        return
+    var h_speed := Vector2(velocity.x, velocity.z).length()
+    if stance == "stand" and h_speed >= 4.4 and try_slide():
+        return
+    stance = "stand" if stance == "crouch" else "crouch"
+    _apply_stance()
+
+func release_crouch() -> void:
+    _crouch_held = false
 
 func press_reload() -> void:
     start_reload()  # buffers itself when blocked (see start_reload)
@@ -177,6 +228,10 @@ var _gravity := 14.0
 var _shoot_cooldown := 0.0
 var _reload_until := 0.0
 var _reload_started := 0.0
+var _reload_ammo_left := -1  # rounds in gun when reload began
+var _reload_capacity := 0    # rounds after (mag + chamber bonus)
+var _reload_prop: MeshInstance3D = null  # visible mag/shell in hand
+var _reload_prop_kind := ""
 var _burst_index := 0
 var _last_shot_at := -99.0  # AUDIBLE shot stamp: minimap/compass gunfire
                             # dots poll this; suppressed shots never set it
@@ -256,6 +311,12 @@ var _was_on_floor := true
 var _look_vel := Vector2.ZERO
 var _prev_yaw := 0.0
 var _cam_lag := Vector2.ZERO  # v2.5 flick-weight lens lag (rad)
+# v3.1 PUBG-halves: left-half drag orbits the CAMERA only (free-look,
+# body/aim yaw+pitch untouched); springs back on release, snaps back
+# fast on fire/ADS so shots always leave along the aim.
+var cam_orbit := Vector2.ZERO  # (yaw, pitch) rad, lens-only offset
+var cam_orbit_held := false
+var _prev_stance_anim := "stand"
 var _prev_yaw_lag := 0.0
 var _prev_pitch_lag := 0.0
 var _prev_pitch := 0.0
@@ -501,6 +562,8 @@ func _ready() -> void:
     _muzzle_flash.visible = false
     _muzzle.add_child(_muzzle_flash)
     _equip_model()
+    _build_slide_dust()
+    _build_reload_prop()
 
     if mode == "human":
         _cam_rig = Node3D.new()
@@ -540,7 +603,14 @@ func _prepare_model(inst: Node3D) -> void:
             "CrouchAimWalk": "aim_crouch_walk", "ProneIdle": "prone_idle",
             "ProneCrawl": "prone_crawl", "Reload": "reload", "Throw": "throw",
             "Sprint": "ready_sprint", "AimSprint": "aim_sprint",
-            "Land": "jump_land"}
+            "Land": "jump_land",
+            # v3.1 directional mocap (was in the GLB, never wired):
+            # strafe/backpedal legs must travel the way the body moves
+            "StrafeL": "mocap_walk_L_0_7455", "StrafeR": "mocap_walk_R_0_7148",
+            "BackWalk": "mocap_walk_B_0_7285", "BackJog": "mocap_jog_B_1_3664",
+            "CrouchStrafeL": "mocap_crouch_L_0_6225",
+            "CrouchStrafeR": "mocap_crouch_R_0_6382",
+            "CrouchBack": "mocap_crouch_B_0_5448"}
         for k in alias:
             if _anim.has_animation(alias[k]):
                 _clips[k] = alias[k]
@@ -1174,6 +1244,8 @@ func switch_weapon(id: String) -> void:
         return  # hands are on the obstacle mid-vault
     weapon_id = id
     _reload_until = 0.0
+    _reload_ammo_left = -1
+    _hide_reload_prop()
     _equip_total = Weapons.switch_time(id)
     _switch_until = Time.get_ticks_msec() / 1000.0 + _equip_total * 0.8
     if is_cooking():
@@ -1264,6 +1336,8 @@ func on_damaged(attacker: Player, headshot: bool) -> void:
 
 func on_death(attacker: Player) -> void:
     _cancel_vault()
+    _end_slide(false)
+    _hide_reload_prop()
     if _upper:
         _upper.stop()
     _play_clip("Death", 0.08)
@@ -1352,6 +1426,13 @@ func on_respawn() -> void:
     _burst_index = 0
     _bloom = 0.0
     _reload_until = 0.0
+    _reload_ammo_left = -1
+    _hide_reload_prop()
+    _end_slide(false)
+    _slide_cd_until = 0.0
+    boost_gauge = Weapons.BOOST_GAUGE_SPAWN
+    _gauge_kills_seen = kills
+    _gauge_assists_seen = assists
     _spotted_until = 0.0
     _bot_target = null
     _bot_cover_until = 0.0
@@ -1408,14 +1489,15 @@ func _physics_process(delta: float) -> void:
         _burst_index = 0
     # reload completion (refill even if the trigger is never touched again)
     if _reload_until > 0.0 and now >= _reload_until:
-        ammo[weapon_id] = mag_size(weapon_id)
+        ammo[weapon_id] = _reload_capacity if _reload_capacity > 0 \
+            else mag_size(weapon_id)
         _reload_until = 0.0
+        _reload_ammo_left = -1
+        _hide_reload_prop()
         if mode == "human" and match_ref:
             match_ref.on_hud_weapon()
     if mode == "remote":
-        if match_ref and match_ref.is_authority() and alive and health < 100.0 \
-                and now - last_damage_time > 5.0:
-            health = minf(100.0, health + 22.0 * delta)
+        _update_regen(now, delta)  # host-side TDM regen for puppets
         var delta_pos := global_position - _remote_prev_pos
         _remote_prev_pos = global_position
         _remote_speed = lerpf(_remote_speed,
@@ -1448,14 +1530,10 @@ func _physics_process(delta: float) -> void:
     if mode == "human":
         _poll_buffered_presses(now)
     _update_cooking(now)
-    # health regen (authority-side; offline/host): PUBG TDM rule --
-    # HP refills out of combat. 5 s delay after last damage, then
-    # 22 HP/s to full (rate is our TDM-pace value; no official rate
-    # is published, see DAMAGE-MATH.md).
-    if match_ref and match_ref.is_authority() and health < 100.0 and now - last_damage_time > 5.0:
-        health = minf(100.0, health + 22.0 * delta)
-        if mode == "human":
-            match_ref.on_hud_health()
+    # health regen (authority-side): PUBG TDM exact (v3.1) -- 5 s
+    # after last damage, 10 HP/s to full, draining the boost gauge
+    # (50% spawn, +50 kill / +20 assist). See DAMAGE-MATH.md.
+    _update_regen(now, delta)
     var prev_pos := global_position
     if is_vaulting():
         _update_vault(delta)
@@ -1476,6 +1554,8 @@ func _update_spread(h_speed: float) -> void:
     spread_mult = Weapons.spread_mult_for(_bloom, h_speed, ads, stance,
         not is_on_floor() or is_vaulting(),
         float(attach_fx().get("hip_spread_mult", 1.0)))
+    if sliding:
+        spread_mult *= 1.35  # hip-fire on the move, no ADS in slide
 
 ## Live spread cone half-angle (radians) — HUD dynamic crosshair gap.
 func current_spread_rad() -> float:
@@ -1597,6 +1677,14 @@ func _animate(delta: float, speed: float) -> void:
         return
     var now := Time.get_ticks_msec() / 1000.0
     var firing := now - _last_trigger_at < 0.20
+    # v3.1 movement direction in body space (x = strafe, z = backpedal)
+    var local_vel := Vector3(velocity.x, 0, velocity.z).rotated(Vector3.UP, -yaw)
+    var dir_kind := ""
+    if speed > 0.6 and is_on_floor():
+        if absf(local_vel.x) >= absf(local_vel.z) * 1.15:
+            dir_kind = "strafe_r" if local_vel.x > 0.0 else "strafe_l"
+        elif local_vel.z > 0.6 and local_vel.z >= absf(local_vel.x) * 1.15:
+            dir_kind = "back"
     var reloading := is_reloading()
     var throwing := now < _throw_until
     # locomotion hysteresis: walk/run/sprint thresholds differ entering vs
@@ -1620,6 +1708,22 @@ func _animate(delta: float, speed: float) -> void:
     # Joining mid-action (stance/speed changed during a standing reload)
     # starts the overlay at the matching clip fraction, faded in.
     var upper_active: bool = _upper != null and _upper.is_active()
+    # v3.1: directional mocap clips are unarmed (arms swing free);
+    # a looping ready-pose upper layer keeps the gun shouldered
+    # PUBG-style while the legs strafe/backpedal. Reload/throw
+    # always pre-empt the loop.
+    if _upper and _upper.is_looping() and (reloading or throwing
+            or dir_kind == "" or ads or firing or not alive
+            or stance not in ["stand", "crouch"]):
+        _upper.stop()
+        upper_active = false
+    if alive and _upper and dir_kind != "" and not ads and not firing \
+            and not reloading and not throwing \
+            and stance in ["stand", "crouch"]:
+        var want_upper := "ready_crouch_walk" if stance == "crouch" else "ready_run"
+        if not upper_active or _upper.active_clip() != want_upper:
+            _upper.play(want_upper, 0.9, 0.0, 1.0, true)
+            upper_active = _upper.is_active()
     if alive and not upper_active and _upper:
         if reloading and (stance != "stand" or speed > 0.6):
             var total_r := maxf(0.2, _reload_until - _reload_started)
@@ -1653,13 +1757,28 @@ func _animate(delta: float, speed: float) -> void:
             _play_clip("Land", 0.16)
     elif now < _land_until and stance == "stand" and speed < 3.6:
         _play_clip("Land", 0.07)
+    elif sliding:
+        # low crouch clip slowed right down; lean-back pose below
+        # sells the slide (no dedicated slide mocap in the set)
+        _play_clip("CrouchAimWalk" if firing else "CrouchWalk", 0.10)
     elif stance == "prone":
         _play_clip("ProneCrawl" if speed > 0.35 else "ProneIdle", 0.30)
     elif stance == "crouch":
         if speed > 0.6:
-            _play_clip("CrouchAimWalk" if (ads or firing) else "CrouchWalk", 0.16)
+            if ads or firing:
+                _play_clip("CrouchAimWalk", 0.14)
+            elif dir_kind == "strafe_r":
+                _play_clip("CrouchStrafeR", 0.13)
+            elif dir_kind == "strafe_l":
+                _play_clip("CrouchStrafeL", 0.13)
+            elif dir_kind == "back":
+                _play_clip("CrouchBack", 0.13)
+            else:
+                _play_clip("CrouchWalk", 0.15)
         else:
-            _play_clip("CrouchAimIdle" if (ads or firing) else "CrouchIdle", 0.24)
+            # PUBG crouch drop is quick (~0.25 s), not a slow sink
+            _play_clip("CrouchAimIdle" if (ads or firing) else "CrouchIdle",
+                0.20 if _prev_stance_anim != "crouch" else 0.24)
     elif now < _hit_until and speed < 3.4:
         _play_clip("HitReact", 0.05)
     elif firing or ads:
@@ -1671,6 +1790,12 @@ func _animate(delta: float, speed: float) -> void:
             _play_clip("Walk_Shoot", 0.16)
         else:
             _play_clip("Idle_Shoot", 0.14)
+    elif dir_kind == "strafe_r":
+        _play_clip("StrafeR", 0.13)
+    elif dir_kind == "strafe_l":
+        _play_clip("StrafeL", 0.13)
+    elif dir_kind == "back":
+        _play_clip("BackJog" if speed > 2.6 else "BackWalk", 0.14)
     elif _loco == "sprint":
         _play_clip("Sprint", 0.15)
     elif _loco == "run":
@@ -1678,7 +1803,7 @@ func _animate(delta: float, speed: float) -> void:
     elif _loco == "walk":
         _play_clip("Walk", 0.16)
     else:
-        _play_clip("Idle", 0.20)
+        _play_clip("Idle", 0.18 if _prev_stance_anim != "stand" else 0.20)
     if _anim:
         # speed_scale keyed on the REAL clip names (aliases never match here)
         var clip := _anim.current_animation
@@ -1690,7 +1815,7 @@ func _animate(delta: float, speed: float) -> void:
         elif clip in ["ready_walk", "aim_walk"]:
             want_scale = clampf(speed / 1.75, 0.62, 1.62)
         elif clip in ["ready_crouch_walk", "aim_crouch_walk"]:
-            want_scale = clampf(speed / 1.45, 0.62, 1.55)
+            want_scale = 0.32 if sliding else clampf(speed / 1.45, 0.62, 1.55)
         elif clip == "prone_crawl":
             want_scale = clampf(speed / 0.95, 0.60, 1.45)
         elif clip == "reload":
@@ -1704,17 +1829,27 @@ func _animate(delta: float, speed: float) -> void:
             want_scale = 1.55 if now < _land_until else 0.55
         elif clip == "hit":
             want_scale = 1.25
+        elif clip.begins_with("mocap_walk_") or clip.begins_with("mocap_jog_"):
+            want_scale = clampf(speed / 2.1, 0.70, 2.05)
+        elif clip.begins_with("mocap_crouch_"):
+            want_scale = clampf(speed / 1.35, 0.70, 1.90)
         elif clip == "aim_idle" and ads and not firing:
             want_scale = 0.45  # held aim pose, gentle sway (was near-frozen)
         _speed_scale_smooth = lerpf(_speed_scale_smooth, want_scale, delta * 7.0)
         _anim.speed_scale = _speed_scale_smooth
     # idle life + cloth sway state (breathing/head/blink/springs in LifeRig)
+    _prev_stance_anim = stance
     if _life_rig and is_instance_valid(_life_rig):
         _life_rig.set_state(speed, stance, alive, ads or firing)
+        _life_rig.set_move_state(Vector2(local_vel.x, local_vel.z),
+            sprinting and speed > 5.0)
     # stance is in the clips now (crouch/prone mocap) - no squash/tilt hacks;
     # only peek lean + flinch stay procedural
     _peek_smooth = lerpf(_peek_smooth, peek, delta * 10.0)
-    _model.scale.y = lerpf(_model.scale.y, 1.0, delta * 10.0)
+    # mocap crouch-directional root sits high; squash keeps the
+    # PUBG low crouch silhouette while strafing/backpedalling
+    var scale_y_want := 0.88 if (stance == "crouch" and dir_kind != "") else 1.0
+    _model.scale.y = lerpf(_model.scale.y, scale_y_want, delta * 10.0)
     if alive:
         _model.rotation.x = lerpf(_model.rotation.x, -_flinch * 0.08, delta * 8.0)
     # ground alignment: prone clip root sits ~0.22m high (body floated),
@@ -1723,23 +1858,35 @@ func _animate(delta: float, speed: float) -> void:
     if stance == "prone":
         ground_y = -0.20
     elif stance == "crouch":
-        ground_y = 0.02
+        ground_y = -0.20 if dir_kind != "" else 0.02
     if not alive:
         ground_y = 0.0
     if alive:
         _model.position.y = lerpf(_model.position.y, ground_y, delta * 7.0)
     var lean := -_peek_smooth * (0.10 if stance == "prone" else 0.28)  # ~16 deg peek (v1.3)
-    # movement lean (PUBG feel): roll into strafes, pitch into sprint
-    var local_vel := Vector3(velocity.x, 0, velocity.z).rotated(Vector3.UP, -yaw)
-    if alive and stance == "stand":
-        lean += clampf(local_vel.x * 0.016, -0.09, 0.09)
+    # movement lean (PUBG feel): roll into strafes, pitch into sprint.
+    # v3.1: stronger strafe roll + hips/torso twist toward travel so a
+    # sideways run reads as a strafe, not a forward run sliding sideways.
+    if alive and stance in ["stand", "crouch"]:
+        lean += clampf(local_vel.x * 0.026, -0.14, 0.14)
     if alive:
         _model.rotation.z = lerpf(_model.rotation.z, lean, delta * 8.0)
-        _model.rotation.y = lerpf(_model.rotation.y, 0.0, delta * 8.0)
+        var twist := 0.0
+        if stance == "stand" and not ads and speed > 0.6:
+            twist = clampf(local_vel.x * 0.050, -0.24, 0.24)
+        _model.rotation.y = lerpf(_model.rotation.y, twist, delta * 7.0)
     if alive and stance == "stand" and is_on_floor():
-        var pitch_lean := clampf(-local_vel.z * 0.011, -0.02, 0.075)
+        var pitch_lean := clampf(-local_vel.z * 0.011, -0.055, 0.075)
+        if sprinting and speed > 5.0:
+            pitch_lean = 0.145  # PUBG sprint: clear forward drive lean
         _model.rotation.x = lerpf(_model.rotation.x,
             -_flinch * 0.08 - pitch_lean, delta * 6.0)
+    if sliding and alive:
+        # slide pose: hips drop, torso leans back, slight roll --
+        # legs-forward read without a slide clip
+        _model.position.y = lerpf(_model.position.y, -0.16, delta * 10.0)
+        _model.rotation.x = lerpf(_model.rotation.x, 0.42, delta * 10.0)
+        _model.rotation.z = lerpf(_model.rotation.z, 0.14, delta * 10.0)
     if is_vaulting():
         # mantle pitch: lean over the obstacle, deepest mid-vault; climb
         # leans less (hands plant, body rises more upright). Sideways
@@ -1827,18 +1974,19 @@ func _animate(delta: float, speed: float) -> void:
             dip_rot = curve * 0.40 * amt
             dip_roll = curve * (0.55 if kind == "LMG" else 0.38) * amt
             dip_z = curve * 0.035 * amt
+    _update_reload_prop(reloading, now)
     var raise := sin(clampf(_equip_t / maxf(0.05, _equip_total), 0.0, 1.0) * PI * 0.5)
     # v1.7 sprint sway: the lowered gun swings side to side with the
     # stride (TPP hands path; FPP gets the same in the view-model)
-    var sway_x := sin(_bob_phase) * 0.030 * _sprint_lower
-    var sway_y := absf(cos(_bob_phase)) * 0.020 * _sprint_lower
+    var sway_x := sin(_bob_phase) * 0.046 * _sprint_lower
+    var sway_y := absf(cos(_bob_phase)) * 0.028 * _sprint_lower
     _gun_kick.position = Vector3(sway_x, -dip - raise * 0.22
         - _sprint_lower * 0.055 - _land_dip * 0.35 + sway_y,
         _kick_visual * 0.55 + dip_z)
     # muzzle-down sprint carry (TPP hands path) + landing muzzle dip
     _gun_kick.rotation.x = (dip_rot + raise * 0.7 + _kick_visual * 1.6
-        + _sprint_lower * 0.42 + _land_dip * 1.15)
-    _gun_kick.rotation.z = dip_roll + sin(_bob_phase) * 0.11 * _sprint_lower
+        + _sprint_lower * (0.42 + sin(_bob_phase) * 0.075) + _land_dip * 1.15)
+    _gun_kick.rotation.z = dip_roll + sin(_bob_phase) * 0.16 * _sprint_lower
     _update_foot_ik(delta, speed)
 
 ## v1.5 hand IK, applied right before draw (after AnimationPlayer):
@@ -1970,7 +2118,9 @@ func _align_gun_hands(delta: float, speed: float, firing: bool,
         grip - dir * 0.018 + Vector3(0.0, 0.004, 0.0))  # palm into grip
     # support-hand IK onto the fore-grip
     var ik_want := 0.72  # v1.3 firmer fore-grip plant (natural elbow)
-    if not alive or reloading or throwing or (stance == "prone" and speed > 0.35):
+    if reloading and _reload_prop and _reload_prop.visible:
+        ik_want = 0.85  # v3.1 support hand carries the mag/shell
+    elif not alive or reloading or throwing or (stance == "prone" and speed > 0.35):
         ik_want = 0.0
     elif ads or firing or stance == "prone":
         ik_want = 0.92
@@ -1980,8 +2130,77 @@ func _align_gun_hands(delta: float, speed: float, firing: bool,
     # never moved off the player origin and the support hand was pulled
     # toward the feet instead of the fore-grip.
     if _ik_target:
-        _ik_target.global_position = _gun_mount.global_transform * \
-            Vector3(0.0, -0.038, -_fore_dist)
+        if reloading and _reload_prop and _reload_prop.visible:
+            _ik_target.global_position = _reload_prop.global_position
+        else:
+            _ik_target.global_position = _gun_mount.global_transform * \
+                Vector3(0.0, -0.038, -_fore_dist)
+
+## v3.1 reload prop travel on the reload phase curve. Mag guns:
+## old mag gun->pouch (0.08-0.30), grab (hidden at pouch), new mag
+## pouch->mag-well (0.52-0.80), seated. Shotgun: one shell per
+## missing-shell cycle pouch->breech. Sniper: brass round to the
+## breech while the bolt is back. Fitted ext-mag mesh hides while
+## the mag is out of the gun.
+func _update_reload_prop(reloading: bool, now: float) -> void:
+    if _reload_prop == null:
+        return
+    if not reloading or not alive:
+        if _reload_prop.visible:
+            _hide_reload_prop()
+        return
+    var total := maxf(0.1, _reload_until - _reload_started)
+    var phase := clampf((now - _reload_started) / total, 0.0, 1.0)
+    var kind := String(Weapons.get_data(weapon_id).get("kind", "AR"))
+    if _reload_prop_kind != kind:
+        _set_reload_prop(kind)
+    var pouch := Vector3(-0.24, 0.88, 0.02)
+    var well := pouch
+    if _gun_mount:
+        var well_local := Vector3(0.0, -0.17, -0.06)
+        if kind == "Shotgun":
+            well_local = Vector3(0.0, -0.05, -0.02)
+        elif kind == "Sniper":
+            well_local = Vector3(0.0, 0.02, 0.02)
+        well = to_local(_gun_mount.global_transform * well_local)
+    var pos := pouch
+    var show := true
+    if kind == "Shotgun":
+        var shells := maxi(1, mag_size(weapon_id)
+            - maxi(0, _reload_ammo_left))
+        var sp := clampf((phase - 0.08) / 0.84, 0.0, 0.999)
+        var cyc := fmod(sp * float(shells), 1.0)
+        var k := smoothstep(0.15, 0.75, cyc)
+        pos = pouch.lerp(well, k)
+        pos.y += sin(k * PI) * 0.10
+        _reload_prop.rotation = Vector3(1.2 - k * 0.9, 0.0, 0.25)
+    elif kind == "Sniper":
+        var k2 := smoothstep(0.30, 0.62, phase)
+        pos = pouch.lerp(well, k2)
+        pos.y += sin(k2 * PI) * 0.08
+        show = phase > 0.16 and phase < 0.72
+        _reload_prop.rotation = Vector3(1.35, 0.0, 0.15)
+    else:
+        if phase < 0.08:
+            pos = well
+        elif phase < 0.30:
+            var k3 := smoothstep(0.08, 0.30, phase)
+            pos = well.lerp(pouch, k3)
+            pos.y += sin(k3 * PI) * 0.06
+        elif phase < 0.52:
+            pos = pouch
+            show = phase > 0.44  # hand dips into pouch, new mag out
+        elif phase < 0.80:
+            var k4 := smoothstep(0.52, 0.80, phase)
+            pos = pouch.lerp(well, k4)
+            pos.y += sin(k4 * PI) * 0.09
+        else:
+            pos = well
+            show = phase < 0.86
+        _set_gun_mag_visible(phase < 0.14 or phase >= 0.80)
+        _reload_prop.rotation = Vector3(0.18, 0.0, 0.30)
+    _reload_prop.visible = show
+    _reload_prop.position = pos
 
 ## FPP view-model: camera-centred gun with bob/sway (hands not visible).
 func _align_gun_viewmodel(delta: float, speed: float) -> void:
@@ -2015,7 +2234,8 @@ func _update_camera(delta: float) -> void:
     _prev_yaw = yaw
     _prev_pitch = pitch
     var target_h := 1.58
-    if stance == "crouch": target_h = 1.12
+    if sliding: target_h = 0.92  # v3.1 slide camera dip (below crouch)
+    elif stance == "crouch": target_h = 1.12
     elif stance == "prone": target_h = 0.55
     # Camera height setting (v0.8.0 proper hook; was a hud.gd offset):
     # raises/lowers the rig itself, stance heights stay relative.
@@ -2069,8 +2289,15 @@ func _update_camera(delta: float) -> void:
             _breath_left + delta * 0.8)
         _exhale_t = maxf(0.0, _exhale_t - delta)
     breath_frac = clampf(_breath_left / Weapons.BREATH_HOLD_MAX, 0.0, 1.0)
+    # v3.1 free-look orbit: held = stays, released = springs back to
+    # behind-the-aim; fire/ADS snaps it home so the shot axis is honest
+    if not cam_orbit_held:
+        var rate := 20.0 if (touch_fire or ads or mouse_fire_held()) else 6.5
+        cam_orbit = cam_orbit.lerp(Vector2.ZERO, 1.0 - exp(-delta * rate))
+        if cam_orbit.length() < 0.001:
+            cam_orbit = Vector2.ZERO
     rotation.y = yaw + _sway_yaw
-    _spring.rotation.x = pitch + _kick_visual + _sway_pitch
+    _spring.rotation.x = pitch + _kick_visual + _sway_pitch + cam_orbit.y
     var data := Weapons.get_data(weapon_id)
     var fpp := bool(GS.settings.get("fpp", false))
     _model.visible = not fpp
@@ -2097,7 +2324,8 @@ func _update_camera(delta: float) -> void:
     if _gun_mount:
         _gun_mount.visible = not through_scope
     var base_fov := float(GS.settings.get("fov", 72.0))
-    var hip_fov := base_fov + (6.0 if sprinting and not ads else 0.0)  # sprint FOV kick
+    var hip_fov := base_fov + (6.0 if sprinting and not ads else 0.0) \
+        + (4.0 if sliding else 0.0)  # sprint/slide FOV kick
     # v2.3: FOV follows the ADS blend (per-gun ads_time) instead of its
     # own exp lerp, which finished in ~0.23 s for every gun and left
     # the sniper zoom done long before the gun/scope arrived.
@@ -2118,10 +2346,12 @@ func _update_camera(delta: float) -> void:
         * 0.16 * flick, -0.04, 0.04)
     _prev_yaw_lag = yaw
     _prev_pitch_lag = pitch
-    _cam_rig.rotation.y = _cam_lag.x
+    _cam_rig.rotation.y = _cam_lag.x + cam_orbit.x
     _camera.position.y = (0.10 if not fpp else 0.0) - _land_dip + bob_y \
         + _cam_lag.y + randf_range(-1.0, 1.0) * _shake * 0.05
-    _camera.rotation.z = -_peek_smooth * 0.045 + randf_range(-1.0, 1.0) * _shake * 0.02
+    _camera.rotation.z = -_peek_smooth * 0.045 \
+        + (0.055 if sliding else 0.0) \
+        + randf_range(-1.0, 1.0) * _shake * 0.02
 
 func _human_move(delta: float) -> void:
     var input_vec := Vector2(
@@ -2141,7 +2371,7 @@ func _human_move(delta: float) -> void:
         _kb_peek_active = false
     sprinting = (Input.is_action_pressed("sprint") or touch_sprint or touch_move.y < -0.92) \
         and input_vec.y < -0.3 and stance == "stand" and peek == 0.0 \
-        and not (mouse_fire_held() or touch_fire)
+        and not sliding and not (mouse_fire_held() or touch_fire)
     # v1.3 PUBG rule: breaking into a sprint cancels the reload (mag is
     # NOT refilled); reloading at jog speed is fine, sprinting is not
     if sprinting and is_reloading():
@@ -2152,16 +2382,18 @@ func _human_move(delta: float) -> void:
     # a press during raise/reload is buffered (press_ads) and engages
     # when the window opens even if the hold was already released.
     ads = (mouse_ads_held() or touch_ads
-        or now_h <= _buf_ads_until) and not sprinting \
+        or now_h <= _buf_ads_until) and not sprinting and not sliding \
         and now_h >= _switch_until and now_h >= _reload_until
     if ads and not was_ads:
         Sfx.play("ads_in", -14.0)
     elif was_ads and not ads:
         Sfx.play("ads_out", -18.0)
     if Input.is_action_just_pressed("crouch"):
-        stance = "stand" if stance == "crouch" else "crouch"
-        _apply_stance()
+        press_crouch()  # running + crouch = slide (v3.1)
+    if Input.is_action_just_released("crouch"):
+        release_crouch()
     if Input.is_action_just_pressed("prone"):
+        _end_slide(true)
         stance = "stand" if stance == "prone" else "prone"
         _apply_stance()
     if Input.is_action_just_pressed("weapon_1"): switch_weapon(Weapons.LOADOUT[0])
@@ -2212,8 +2444,15 @@ func _human_move(delta: float) -> void:
     if dir.length() > 1.0:
         dir = dir.normalized()
     var accel := 14.0 if is_on_floor() else 2.2  # v1.3 weaker air control
-    velocity.x = lerpf(velocity.x, dir.x * speed, delta * accel)
-    velocity.z = lerpf(velocity.z, dir.z * speed, delta * accel)
+    var slide_held := _crouch_held or touch_slide \
+        or Input.is_action_pressed("crouch")
+    var sv := _slide_velocity(delta, dir, slide_held)
+    if sv != Vector3.INF:
+        velocity.x = sv.x
+        velocity.z = sv.z
+    else:
+        velocity.x = lerpf(velocity.x, dir.x * speed, delta * accel)
+        velocity.z = lerpf(velocity.z, dir.z * speed, delta * accel)
     # v1.5 auto-vault (setting "auto_vault", pause menu): sprinting into
     # crouch cover mantles over it without the jump press. Vault-over
     # only -- auto-climbing crates/roofs while sprinting past would
@@ -2238,7 +2477,9 @@ func _human_move(delta: float) -> void:
         if vault_dir.length() < 0.2:
             vault_dir = -global_transform.basis.z
             vault_dir.y = 0.0
-        if stance != "prone" and input_vec.y <= 0.3 \
+        if sliding:
+            _end_slide(true)  # jump-cancel: slide momentum carries
+        elif stance != "prone" and input_vec.y <= 0.3 \
                 and try_vault(vault_dir):
             return
         velocity.y = 5.3  # ~1.0 m jump at g=14 (PUBG-like)
@@ -2726,6 +2967,194 @@ func throw_grenade(pin_pulled := false, fuse_remaining := -1.0,
         match_ref.spawn_grenade(self, _pending_throw_origin,
             _pending_throw_dir, maxf(0.08, fuse - 0.26))
 
+
+# ---------------- slide (v3.1, PUBG Mobile TDM/Arena) ----------------
+## Hold crouch while running (or the HUD slide button): burst slide
+## in the movement direction, camera/body drop to crouch height,
+## dust kicked up behind, hip-fire stays free (PUBG rule), ADS and
+## reload are dropped, jump cancels keeping momentum, then a short
+## cooldown stops slide-spam. Holding the input extends the slide
+## from SLIDE_MIN_TIME up to SLIDE_MAX_TIME (longer hold, farther).
+func try_slide(dir := Vector3.ZERO) -> bool:
+    if sliding or not alive or frozen or is_vaulting() \
+            or stance == "prone" or not is_on_floor():
+        return false
+    var now := Time.get_ticks_msec() / 1000.0
+    if now < _slide_cd_until:
+        return false
+    var hvel := Vector3(velocity.x, 0, velocity.z)
+    if dir.length() < 0.1:
+        dir = hvel
+    if dir.length() < 0.1 or hvel.length() < 4.4:
+        return false  # must actually be running/sprinting
+    _slide_dir = Vector3(dir.x, 0, dir.z).normalized()
+    sliding = true
+    _slide_t = 0.0
+    slide_count += 1
+    stance = "crouch"
+    _apply_stance()
+    ads = false
+    sprinting = false
+    if is_reloading():
+        cancel_reload()  # sprint-family move: mag NOT refilled
+    if _slide_dust:
+        _slide_dust.emitting = true
+    if mode == "human":
+        Sfx.play("land", -16.0, 0.72)
+        add_shake(0.06)
+    else:
+        Sfx.play_at("land", global_position, -14.0, 0.72)
+    return true
+
+func _end_slide(with_cooldown := true) -> void:
+    if not sliding:
+        return
+    sliding = false
+    _slide_t = 0.0
+    if _slide_dust:
+        _slide_dust.emitting = false
+    if with_cooldown:
+        _slide_cd_until = Time.get_ticks_msec() / 1000.0 + SLIDE_COOLDOWN
+
+func slide_cooldown_left() -> float:
+    return maxf(0.0, _slide_cd_until - Time.get_ticks_msec() / 1000.0)
+
+## Advance the slide; returns the horizontal velocity for this frame
+## or Vector3.INF when not sliding. Steering is limited (direction
+## can bend ~35 deg/s toward the wish dir -- Arena slide follows the
+## trajectory you started with, it is not free strafing).
+func _slide_velocity(delta: float, wish_dir: Vector3,
+        held: bool) -> Vector3:
+    if not sliding:
+        return Vector3.INF
+    _slide_t += delta
+    var dur := SLIDE_MAX_TIME if held else SLIDE_MIN_TIME
+    if _slide_t >= dur or not is_on_floor():
+        _end_slide(true)
+        return Vector3.INF
+    if wish_dir.length() > 0.2:
+        var wish := Vector3(wish_dir.x, 0, wish_dir.z).normalized()
+        var bend := clampf(_slide_dir.signed_angle_to(wish, Vector3.UP),
+            -0.62 * delta, 0.62 * delta)
+        _slide_dir = _slide_dir.rotated(Vector3.UP, bend)
+    var k := clampf(_slide_t / SLIDE_MAX_TIME, 0.0, 1.0)
+    var speed := lerpf(SLIDE_START_SPEED, SLIDE_END_SPEED, k * k)
+    if _slide_dust:
+        _slide_dust.position = -_slide_dir.rotated(Vector3.UP, -yaw) \
+            * 0.45 + Vector3(0, 0.12, 0)
+    return _slide_dir * speed
+
+func _build_slide_dust() -> void:
+    _slide_dust = CPUParticles3D.new()
+    _slide_dust.name = "SlideDust"
+    _slide_dust.amount = 18
+    _slide_dust.lifetime = 0.55
+    _slide_dust.emitting = false
+    _slide_dust.local_coords = false
+    _slide_dust.direction = Vector3(0, 1, 0)
+    _slide_dust.spread = 55.0
+    _slide_dust.initial_velocity_min = 0.7
+    _slide_dust.initial_velocity_max = 1.9
+    _slide_dust.gravity = Vector3(0, -1.6, 0)
+    _slide_dust.scale_amount_min = 0.05
+    _slide_dust.scale_amount_max = 0.13
+    var quad := QuadMesh.new()
+    quad.size = Vector2(0.10, 0.10)
+    var mat := StandardMaterial3D.new()
+    mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    mat.albedo_color = Color(0.78, 0.70, 0.55, 0.20)
+    mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+    quad.material = mat
+    _slide_dust.mesh = quad
+    _slide_dust.position = Vector3(0, 0.12, 0.45)
+    add_child(_slide_dust)
+
+# ---------------- reload prop (v3.1 visible mag/shell/bolt) ----------------
+## A small physical prop the support hand carries through the reload:
+## curved-look magazine (AR/SMG/LMG), red shell (shotgun, one per
+## shell loaded), brass round (bolt sniper). It travels pouch ->
+## mag-well -> pouch on the reload phase curve in _animate, while
+## the fitted ext-mag mesh on the gun hides during the mag-out
+## window, so the swap reads at TPP distance, not just a gun tilt.
+func _build_reload_prop() -> void:
+    _reload_prop = MeshInstance3D.new()
+    _reload_prop.name = "ReloadProp"
+    _reload_prop.visible = false
+    _reload_prop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(_reload_prop)
+
+func _set_reload_prop(kind: String) -> void:
+    if _reload_prop == null:
+        return
+    _reload_prop_kind = kind
+    var mat := StandardMaterial3D.new()
+    mat.roughness = 0.55
+    match kind:
+        "Shotgun":
+            var cyl := CylinderMesh.new()
+            cyl.top_radius = 0.016
+            cyl.bottom_radius = 0.016
+            cyl.height = 0.065
+            mat.albedo_color = Color(0.72, 0.10, 0.08)
+            cyl.material = mat
+            _reload_prop.mesh = cyl
+        "Sniper":
+            var cyl2 := CylinderMesh.new()
+            cyl2.top_radius = 0.007
+            cyl2.bottom_radius = 0.010
+            cyl2.height = 0.085
+            mat.albedo_color = Color(0.85, 0.62, 0.22)
+            mat.metallic = 0.7
+            cyl2.material = mat
+            _reload_prop.mesh = cyl2
+        _:
+            var box := BoxMesh.new()
+            box.size = Vector3(0.045, 0.21, 0.075) if kind != "LMG" \
+                else Vector3(0.09, 0.16, 0.13)
+            mat.albedo_color = Color(0.10, 0.10, 0.11)
+            box.material = mat
+            _reload_prop.mesh = box
+
+func _hide_reload_prop() -> void:
+    if _reload_prop:
+        _reload_prop.visible = false
+    _set_gun_mag_visible(true)
+
+## Show/hide the fitted attach_ext_mag group on the held gun (LOD0
+## keeps it as its own merged group; LOD1+ folds it into the body,
+## where the prop alone carries the read).
+func _set_gun_mag_visible(on: bool) -> void:
+    if _gun_kick == null:
+        return
+    for n in _gun_kick.find_children("attach_ext_mag", "MeshInstance3D",
+            true, false):
+        (n as MeshInstance3D).visible = on
+
+# ---------------- TDM regen / boost gauge (v3.1) ----------------
+## Authority-side: kills/assists (match-written counters) top the
+## gauge up; after REGEN_DELAY without damage, HP refills at
+## REGEN_RATE draining the gauge 1:1 (Weapons.regen_step).
+func _update_regen(now: float, delta: float) -> void:
+    if kills > _gauge_kills_seen:
+        boost_gauge = minf(Weapons.BOOST_GAUGE_MAX, boost_gauge
+            + Weapons.BOOST_GAUGE_KILL * float(kills - _gauge_kills_seen))
+    if assists > _gauge_assists_seen:
+        boost_gauge = minf(Weapons.BOOST_GAUGE_MAX, boost_gauge
+            + Weapons.BOOST_GAUGE_ASSIST
+            * float(assists - _gauge_assists_seen))
+    _gauge_kills_seen = kills
+    _gauge_assists_seen = assists
+    if not (match_ref and match_ref.is_authority() and alive):
+        return
+    var before := health
+    var out := Weapons.regen_step(health, boost_gauge, now,
+        last_damage_time, delta)
+    health = float(out[0])
+    boost_gauge = float(out[1])
+    if health != before and mode == "human" and match_ref:
+        match_ref.on_hud_health()
+
 func set_stance(s: String) -> void:
     stance = s
     _apply_stance()
@@ -2736,6 +3165,8 @@ func cancel_reload() -> void:
         return
     _reload_until = 0.0
     _reload_started = 0.0
+    _reload_ammo_left = -1
+    _hide_reload_prop()
     if _upper and _upper.active_clip() == String(_clips.get("Reload", "reload")):
         _upper.stop()
     if mode == "human" and match_ref:
@@ -2758,8 +3189,14 @@ func start_reload() -> void:
             _buf_reload_until = _queue_until(
                 maxf(_reload_until, _switch_until))
         return
+    # v3.1 exact timings: tactical vs empty, per-shell shotgun,
+    # extended mag slower / ext-quickdraw -30%, chamber +1 (AR/SMG)
+    _reload_ammo_left = int(ammo[weapon_id])
+    _reload_capacity = Weapons.reload_capacity(weapon_id,
+        attach_selection(weapon_id), _reload_ammo_left)
     var reload_secs := Weapons.reload_time(weapon_id,
-        attach_selection(weapon_id))
+        attach_selection(weapon_id), _reload_ammo_left)
+    _set_reload_prop(String(data.get("kind", "AR")))
     _reload_started = now
     _reload_until = now + reload_secs
     if _upper and (stance != "stand"
@@ -2789,6 +3226,8 @@ func start_reload() -> void:
 func refill_current_mag() -> void:
     ammo[weapon_id] = mag_size(weapon_id)
     _reload_until = 0.0
+    _reload_ammo_left = -1
+    _hide_reload_prop()
     if mode == "human" and match_ref:
         match_ref.on_hud_weapon()
 
@@ -3225,6 +3664,23 @@ func _bot_move(delta: float) -> void:
         _bot_vault_probe_t = 0.10 if climb_ahead else 0.28
         if try_vault(move_dir):
             return
+    # v3.1 bots slide occasionally: sprinting advance/route with a
+    # clear run-up, not snipers holding a lane, not mid-reload.
+    if not sliding and sprinting and speed >= 5.4 and is_on_floor() \
+            and not _bot_is_sniper() and not is_reloading() \
+            and move_dir.length() > 0.1 \
+            and randf() < delta * 0.10 * bot_difficulty:
+        velocity.x = move_dir.x * speed
+        velocity.z = move_dir.z * speed
+        try_slide(move_dir)
+    if sliding:
+        stance = "crouch"
+        _apply_stance()
+        ads = false
+        var bsv := _slide_velocity(delta, move_dir, true)
+        if bsv != Vector3.INF:
+            move_dir = _slide_dir
+            speed = bsv.length()
     rotation.y = yaw
     velocity.x = move_dir.x * speed
     velocity.z = move_dir.z * speed

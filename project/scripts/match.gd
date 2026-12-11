@@ -56,7 +56,17 @@ var _intro_dur := 3.0
 var _intro_from := Vector3.ZERO
 var _ping_t := 0.0           # LAN ping probe timer (WebSocket transport)
 var _gyro_smooth := Vector3.ZERO
-var _look_touch_id := -1  # v2.3: finger claimed for camera drag
+var _look_touch_id := -1  # aim finger (right half / classic right zone)
+# v3.1 PUBG-halves (Omer point 8): LEFT half empty drag = camera
+# free-look orbit, RIGHT half empty drag = aim (touch circle follows
+# the finger, HUD draws both circles). Joystick/buttons still own
+# their touches; fire stays button-only. Setting look_mode:
+# "pubg_halves" (default) | "classic" (pre-v3.1 right-zone only).
+var _cam_touch_id := -1
+var _aim_origin := Vector2.ZERO
+var _aim_pos := Vector2.ZERO
+var _cam_origin := Vector2.ZERO
+var _cam_pos := Vector2.ZERO
 var _glint_t := 0.0  # scope-glint scan throttle (v0.7.0)
 # LAN completeness (v0.9.0): host-owned med counts per guest token,
 # departed-guest stats for reconnect restore, host-leave flow state.
@@ -2258,10 +2268,27 @@ func _apply_aim_assist(delta: float) -> void:
     local_player.pitch = clampf(local_player.pitch +
         (desired_pitch - local_player.pitch) * pull, -1.25, 1.25)
 
+func _look_mode() -> String:
+    return String(GS.settings.get("look_mode", "pubg_halves"))
+
+func _sync_look_circles() -> void:
+    if hud and hud.has_method("set_look_circles"):
+        hud.set_look_circles(
+            _cam_origin if _cam_touch_id != -1 else Vector2.INF, _cam_pos,
+            _aim_origin if _look_touch_id != -1 else Vector2.INF, _aim_pos)
+
+func _release_look_finger(index: int) -> void:
+    if index == _look_touch_id:
+        _look_touch_id = -1
+    if index == _cam_touch_id:
+        _cam_touch_id = -1
+        if local_player:
+            local_player.cam_orbit_held = false
+    _sync_look_circles()
+
 func _unhandled_input(event: InputEvent) -> void:
-    if event is InputEventScreenTouch and not event.pressed \
-            and event.index == _look_touch_id:
-        _look_touch_id = -1  # release always clears, even at match end
+    if event is InputEventScreenTouch and not event.pressed:
+        _release_look_finger(event.index)  # release always clears
     if local_player == null or local_player.mode != "human" or match_over:
         return
     if event.is_action_pressed("interact"):
@@ -2283,25 +2310,58 @@ func _unhandled_input(event: InputEvent) -> void:
         local_player.yaw -= mm.relative.x * 0.0035 * sens * mcurve
         local_player.pitch = clampf(local_player.pitch - mm.relative.y * 0.0035 * sens * mcurve, -1.25, 1.25)
     elif event is InputEventScreenTouch:
-        # Claim a look finger only when the touch STARTS on empty
-        # right-side screen: touches starting on a HUD button are
-        # consumed by that button and never reach _unhandled_input,
-        # so button fingers (fire/ADS/jump) can no longer rotate the
-        # camera when they slide, and the joystick finger (left zone)
-        # is never claimed even if it strays right.
+        # Claim look fingers only when the touch STARTS on empty
+        # screen: touches starting on a HUD button are consumed by
+        # that button and never reach _unhandled_input, so button
+        # fingers (fire/ADS/jump) can never rotate aim/camera when
+        # they slide. The joystick does not consume, so its grab
+        # disc is excluded explicitly via hud.look_touch_blocked().
         var t := event as InputEventScreenTouch
         if t.pressed:
-            if _look_touch_id == -1 and t.position.x \
-                    > get_viewport().get_visible_rect().size.x * 0.32:
-                _look_touch_id = t.index
-        elif t.index == _look_touch_id:
-            _look_touch_id = -1
+            var vp_w := get_viewport().get_visible_rect().size.x
+            var blocked: bool = hud != null and hud.has_method("look_touch_blocked") \
+                and hud.look_touch_blocked(t.position)
+            if not blocked:
+                if _look_mode() == "classic":
+                    if _look_touch_id == -1 and t.position.x > vp_w * 0.32:
+                        _look_touch_id = t.index
+                        _aim_origin = t.position
+                        _aim_pos = t.position
+                elif t.position.x >= vp_w * 0.5:
+                    # RIGHT half: aim circle
+                    if _look_touch_id == -1:
+                        _look_touch_id = t.index
+                        _aim_origin = t.position
+                        _aim_pos = t.position
+                else:
+                    # LEFT half: camera free-look circle
+                    if _cam_touch_id == -1:
+                        _cam_touch_id = t.index
+                        _cam_origin = t.position
+                        _cam_pos = t.position
+                        local_player.cam_orbit_held = true
+            _sync_look_circles()
+        else:
+            _release_look_finger(t.index)
     elif event is InputEventScreenDrag:
         var d := event as InputEventScreenDrag
         if d.index == _look_touch_id:
+            _aim_pos = d.position
             var tcurve := aim_curve_mult(d.relative.length(), 25.0)
             local_player.yaw -= d.relative.x * 0.0070 * sens * tcurve
             local_player.pitch = clampf(local_player.pitch - d.relative.y * 0.0070 * sens * tcurve, -1.25, 1.25)
+            _sync_look_circles()
+        elif d.index == _cam_touch_id:
+            # camera only: orbit the lens, body/aim do not turn.
+            # Clamped like PUBG free-look (not a full spin), and the
+            # orbit springs back when the finger lifts.
+            _cam_pos = d.position
+            var ccurve := aim_curve_mult(d.relative.length(), 25.0)
+            local_player.cam_orbit.x = clampf(local_player.cam_orbit.x
+                - d.relative.x * 0.0046 * sens * ccurve, -1.25, 1.25)
+            local_player.cam_orbit.y = clampf(local_player.cam_orbit.y
+                - d.relative.y * 0.0046 * sens * ccurve, -0.62, 0.62)
+            _sync_look_circles()
     elif event is InputEventMouseButton and event.device >= 0 \
             and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

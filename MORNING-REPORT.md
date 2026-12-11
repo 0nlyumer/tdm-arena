@@ -1,6 +1,6 @@
-# TDM Arena — Report (11 December 2026, v3.0.0 tak)
+# TDM Arena — Report (11 December 2026, v3.1.0 tak)
 
-Omer, assalam-o-alaikum. Seedhi baat pehle: **v3.0.0 live hai**
+Omer, assalam-o-alaikum. Seedhi baat pehle: **v3.1.0 live hai**
 (versionCode 28). Aap ke phone test ki teen shikayatein — kahin bhi
 tap karne se fire, scope atakna, match ke beech hang — teeno ki jad
 mil gayi aur fix ho gayi (v2.3.0). Us ke baad map aap ki reference
@@ -13,8 +13,8 @@ tier. Neeche tafseel hai, kamiyan bhi saaf likhi hain.
 ## Links
 
 - GitHub repo: https://github.com/0nlyumer/tdm-arena
-- Maujooda APK (v3.0.0):
-  https://github.com/0nlyumer/tdm-arena/releases/download/v3.0.0/TDM-Arena.apk
+- Maujooda APK (v3.1.0):
+  https://github.com/0nlyumer/tdm-arena/releases/download/v3.1.0/TDM-Arena.apk
 - Local APK: `builds/TDM-Arena.apk` — 80,626,023 bytes (takreeban
   77 MB; v2.0.0 mein 118 MB se ghataya gaya tha), SHA-256
   `ac7de9c7dbc3a4825e8ddce973e987d6a6389706323d47018215dfa3f97924cb`,
@@ -75,7 +75,7 @@ CREDITS screen par).
   asal size anchor hain. Faasle chhote/bare lagein to aap bataein,
   adjust ho jayega — aap ka playtest hi asal naap hai.
 
-## 4 characters — aap ki sheets wale (v2.4.0, chehre v2.6.0, sar v3.0.0)
+## 4 characters — aap ki sheets wale (v2.4.0, chehre v2.6.0, sar v3.1.0)
 
 Soldier gaya. Ab 4 characters hain, lobby mein select hote hain,
 bots mein bhi chaaron ghule mile aate hain, LAN par bhi sync hote
@@ -127,7 +127,7 @@ hain:
 - Profile asal XP/level ke saath (match se XP milta hai), armory
   stat bars + attachment delta, friends cards.
 
-## Guns, damage numbers, feel (v2.5.0, v3.0.0)
+## Guns, damage numbers, feel (v2.5.0, v3.1.0)
 
 7 guns + centre LMG, naam original: AR-4 Viper, AK-7 Bear, SC-16
 Falcon, UZ-9 Wasp, K-98 Marksman, AW-300 Longshot, DB-12 Twin,
@@ -143,7 +143,7 @@ LMG-249 Buzzsaw.
   ammo TDM ki tarah infinite. Ek mag double-count bug bhi fix hua.
 - Scope match ke andar backpack se equip/unequip hota hai (PUBG
   rules), peek strafe feel, prone crawl 1.2 m/s.
-- v3.0.0 feel tuning naap kar: har class ka recoil pattern (Bear ka
+- v3.1.0 feel tuning naap kar: har class ka recoil pattern (Bear ka
   S-drift seekhne wala hai), ADS speed tartib SMG<shotgun<AR<LMG<
   sniper, crouch/prone par spread kam (×0.75/×0.55), aim sensitivity
   curve — bareek aim 0.61×, tez flick 1.52×.
@@ -178,7 +178,7 @@ LMG-249 Buzzsaw.
 
 ## Omer, aap ka dobara test (sab se zaroori)
 
-v3.0.0 install karke ye chaar cheezein khaas check karein:
+v3.1.0 install karke ye chaar cheezein khaas check karein:
 
 1. **Fire:** khaali jagah tap karein — goli nahi chalni chahiye.
    Joystick pakre hue fire + aim ek saath karein.
@@ -251,7 +251,7 @@ tier par 2v2 test hoga. Asal 4v4 online launch par Indie plan
 | v2.5.0 | Lobby/inventory 10 tabs/emotes/TPP camera, researched damage/mag/reload, scope equip. |
 | v2.6.0 | Match ke andar emote wheel, map ki exact jagahen + rotational routes, chehre/baal paint. |
 | v2.7.0 | LAN emote sync, warehouse 17.3×17.3 naap kar, sar research (MakeHuman CC0 chuna). |
-| **v3.0.0 (live)** | **MakeHuman sar chaaron characters par, poora QA sweep green, weapon feel + sensitivity curve.** |
+| **v3.1.0 (live)** | **MakeHuman sar chaaron characters par, poora QA sweep green, weapon feel + sensitivity curve.** |
 
 ## Screenshot saboot (kahan dekhein)
 

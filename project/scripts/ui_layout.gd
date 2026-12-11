@@ -17,6 +17,7 @@ const ELEMENTS := {
 	"peek_l":    {"label": "◀ PEEK",   "x": 0.735, "y": 0.335, "w": 62.0,  "h": 62.0},
 	"peek_r":    {"label": "PEEK ▶",   "x": 0.825, "y": 0.335, "w": 62.0,  "h": 62.0},
 	"jump":      {"label": "JUMP",     "x": 0.955, "y": 0.460, "w": 76.0,  "h": 76.0},
+	"slide":     {"label": "SLIDE",    "x": 0.955, "y": 0.325, "w": 68.0,  "h": 68.0},
 	"crouch":    {"label": "CROUCH",   "x": 0.955, "y": 0.600, "w": 76.0,  "h": 76.0},
 	"prone":     {"label": "PRONE",    "x": 0.955, "y": 0.740, "w": 76.0,  "h": 76.0},
 	"reload":    {"label": "RELOAD",   "x": 0.685, "y": 0.800, "w": 92.0,  "h": 62.0},
@@ -30,7 +31,7 @@ const ELEMENTS := {
 }
 # Draw order in the editor (big/background-ish first).
 const ORDER := ["joystick", "sprint", "fire", "fire_left", "ads", "peek_l", "peek_r",
-	"jump", "crouch", "prone", "reload", "grenade", "health", "weapons", "minimap", "backpack", "gear", "emote"]
+	"jump", "slide", "crouch", "prone", "reload", "grenade", "health", "weapons", "minimap", "backpack", "gear", "emote"]
 
 const DEFAULT_OPACITY := 0.85
 
