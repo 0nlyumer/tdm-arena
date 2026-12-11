@@ -491,6 +491,11 @@ var _anim: AnimationPlayer
 var _clips := {}
 var _gun_mount: Node3D
 var _gun_kick: Node3D
+# v4.1 stow hang: non-equipped carried gun hangs on the back (primary)
+# or belt slot (pistol), swaying with stride; swing envelope on switch.
+var _stow_mount: Node3D
+var _stow_id := ""
+var _stow_swing := 0.0
 var _muzzle: Node3D
 var _muzzle_flash: MeshInstance3D
 var _flash_t := 0.0
@@ -663,6 +668,9 @@ func _ready() -> void:
     add_child(_gun_mount)
     _gun_kick = Node3D.new()
     _gun_mount.add_child(_gun_kick)
+    _stow_mount = Node3D.new()
+    _stow_mount.name = "StowHang"
+    add_child(_stow_mount)
     _muzzle = Node3D.new()
     _gun_kick.add_child(_muzzle)
     _muzzle_flash = MeshInstance3D.new()
@@ -988,6 +996,101 @@ func _equip_model() -> void:
     _fore_dist = clampf(gun_len * (float(data.get("fore_frac", 0.58))
         - float(data["grip_frac"])), 0.12, 0.40)
     _lod_collect_gun()
+    _refresh_stow()
+
+## v4.1: build the stowed gun (the carried one not in hands). Pistol
+## hangs in the rear belt slot, a primary diagonally across the back.
+## Reuses the merged-gun cache (LOD1 if present, else LOD0), capped at
+## 30 m so far players pay nothing for it.
+func _refresh_stow() -> void:
+    if _stow_mount == null or not is_inside_tree():
+        return
+    var want := ""
+    for id in carried:
+        if String(id) != weapon_id and Weapons.DATA.has(String(id)):
+            want = String(id)
+            if want == "pistol":
+                break
+    if want == _stow_id and _stow_mount.get_child_count() > 0:
+        return
+    _stow_id = want
+    for c in _stow_mount.get_children():
+        c.queue_free()
+    if want == "":
+        return
+    _stow_swing = 1.0
+    var data := Weapons.get_data(want)
+    var skin := GS.weapon_skin_equipped(want) if mode == "human" \
+        else "factory"
+    var cached := _gun_cache_entry(_stow_mount, want,
+        attach_selection(want), skin)
+    var aabb: AABB = cached.get("aabb", AABB())
+    var lod_groups: Array = cached.get("lods", [])
+    var groups: Array = []
+    if lod_groups.size() > 1 and not (lod_groups[1] as Array).is_empty():
+        groups = lod_groups[1]
+    elif not lod_groups.is_empty():
+        groups = lod_groups[0]
+    var grip := aabb.position + Vector3(
+        aabb.size.x * float(data["grip_frac"]),
+        aabb.size.y * float(data.get("grip_y_frac", 0.45)),
+        aabb.size.z * 0.5)
+    var inst := Node3D.new()
+    inst.name = "StowGun"
+    for g in groups:
+        var mi := MeshInstance3D.new()
+        mi.name = String(g[0])
+        mi.mesh = g[1]
+        mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        mi.visibility_range_end = 30.0
+        inst.add_child(mi)
+    var offset := Node3D.new()
+    offset.position = -grip
+    offset.add_child(inst)
+    var orient := Node3D.new()
+    orient.rotation.y = float(data["view_rot_y"])
+    orient.scale = Vector3.ONE * float(data["view_scale"])
+    orient.add_child(offset)
+    _stow_mount.add_child(orient)
+
+## v4.1 hang animation: slot pose + stride sway + switch swing.
+## Player space: facing -Z, back +Z. Gun local: muzzle -Z, top +Y,
+## butt +Z (same basis convention as the held mount).
+func _update_stow(delta: float, speed: float) -> void:
+    if _stow_mount == null:
+        return
+    var fpp := bool(GS.settings.get("fpp", false)) and mode == "human"
+    _stow_mount.visible = alive and _stow_id != "" and not fpp
+    if not _stow_mount.visible:
+        return
+    _stow_swing = maxf(0.0, _stow_swing - delta * 2.2)
+    var sway := sin(_bob_phase) * clampf(speed / 6.0, 0.0, 1.0)
+    var swing := sin(_stow_swing * PI) * 0.45
+    var pos: Vector3
+    var butt_dir: Vector3  # gun +Z (toward butt) in player space
+    if _stow_id == "pistol":
+        # rear belt slot: grip at belt line, muzzle down along the hip
+        pos = Vector3(0.23, 1.00, 0.17)
+        butt_dir = Vector3(0.10, 1.0, 0.22).normalized()
+    else:
+        # back slot: diagonal hang, muzzle up over the right shoulder
+        pos = Vector3(-0.05, 1.18, 0.25)
+        butt_dir = Vector3(-0.44, -0.90, 0.06).normalized()
+    if stance == "crouch":
+        pos.y -= 0.16
+    elif stance == "prone":
+        pos.y -= 0.55
+        pos.z += 0.10
+    var top := Vector3(0.0, 0.12, 1.0).normalized()  # gun top faces out
+    var x_axis := top.cross(butt_dir).normalized()
+    var y_axis := butt_dir.cross(x_axis).normalized()
+    var basis := Basis(x_axis, y_axis, butt_dir)
+    # pendulum sway around the slot pivot + switch swing arc
+    basis = Basis(Vector3(0, 0, 1), sway * 0.07 + swing * 0.5) * basis
+    basis = Basis(Vector3(1, 0, 0), absf(sway) * 0.03 + swing * 0.35) \
+        * basis
+    pos.y += absf(cos(_bob_phase)) * 0.012 * clampf(speed / 6.0, 0.0, 1.0)
+    _stow_mount.transform = Transform3D(basis, pos)
 
 ## Material name -> material for every gun surface (LOD0 reference).
 static func _gun_material_map(inst: Node) -> Dictionary:
@@ -1384,6 +1487,8 @@ func reset_loadout_carry() -> void:
         melee_id = String(lo["melee"])
         if weapon_id != sel:
             _force_weapon(sel)
+        else:
+            _refresh_stow()
     elif weapon_id == "buzzsaw":
         _force_weapon("viper")
 
@@ -2181,6 +2286,7 @@ func _animate(delta: float, speed: float) -> void:
         _align_gun_viewmodel(delta, speed)
     else:
         _align_gun_hands(delta, speed, firing, reloading, throwing, now)
+    _update_stow(delta, speed)
     # kick / reload dip / equip raise on the inner node
     var dip := 0.0
     var dip_rot := 0.0
@@ -2363,6 +2469,8 @@ func _align_gun_hands(delta: float, speed: float, firing: bool,
     if hand_vec.length() > 0.12 and hand_vec.length() < 0.55:
         hand_dir = hand_vec.normalized()
     var blend := clampf(_ads_blend * 0.82 + (0.35 if firing else 0.0), 0.0, 0.92)
+    if String(Weapons.get_data(weapon_id).get("kind", "")) == "Pistol":
+        blend = clampf(blend + 0.30, 0.0, 0.95)  # single-hand point
     if stance == "prone" and speed <= 0.35:
         blend = 0.92  # prone hands are side by side; gun points at aim
     elif stance == "prone":
@@ -2383,11 +2491,21 @@ func _align_gun_hands(delta: float, speed: float, firing: bool,
         basis = Basis(dir, -_peek_smooth * 0.20) * basis  # gun rolls with peek lean
     _gun_mount.transform = Transform3D(basis,
         grip - dir * 0.018 + Vector3(0.0, 0.004, 0.0))  # palm into grip
-    # support-hand IK onto the fore-grip
+    # support-hand IK onto the fore-grip. v4.1 hold rules: heavy guns
+    # (LMG/sniper/shotgun/crossbow/DMR) always two-hand firm; pistol
+    # and melee are single-hand (left arm free, right index on trigger
+    # via the LifeRig grip pose in character_look.gd).
+    var kind := String(Weapons.get_data(weapon_id).get("kind", "AR"))
     var ik_want := 0.72  # v1.3 firmer fore-grip plant (natural elbow)
+    if kind in ["LMG", "Sniper", "Shotgun", "Crossbow", "DMR"]:
+        ik_want = 0.95
+    elif kind in ["Pistol", "Melee"]:
+        ik_want = 0.0
     if reloading and _reload_prop and _reload_prop.visible:
         ik_want = 0.85  # v3.1 support hand carries the mag/shell
     elif not alive or reloading or throwing or (stance == "prone" and speed > 0.35):
+        ik_want = 0.0
+    elif kind in ["Pistol", "Melee"]:
         ik_want = 0.0
     elif ads or firing or stance == "prone":
         ik_want = 0.92

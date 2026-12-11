@@ -834,9 +834,11 @@ func _refresh_swatches() -> void:
 		c.queue_free()
 	var chips := {1: Color(0.92, 0.92, 0.90), 2: Color(0.16, 0.16, 0.18),
 		3: Color(0.36, 0.42, 0.26), 4: Color(0.55, 0.55, 0.55),
-		5: Color(0.42, 0.50, 0.34)}
-	var selected := clampi(int(GS.profile.get("character", 1)), 1, 5)
-	for ch in [1, 2, 3, 4, 5]:
+		5: Color(0.42, 0.50, 0.34), 6: Color(0.88, 0.88, 0.86),
+		7: Color(0.20, 0.22, 0.20), 8: Color(0.40, 0.46, 0.32),
+		9: Color(0.62, 0.62, 0.62)}
+	var selected := clampi(int(GS.profile.get("character", 1)), 1, 9)
+	for ch in [1, 2, 3, 4, 5, 6, 7, 8, 9]:
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(68, 32)
 		b.text = "%d · %s" % [ch, CharacterLook.CHARACTERS[ch]]
@@ -849,7 +851,7 @@ func _refresh_swatches() -> void:
 		b.add_theme_stylebox_override("hover", UiKit.style(col, 3, Color.WHITE, 2))
 		b.add_theme_stylebox_override("pressed", UiKit.style(col.lightened(0.1), 3, Color.WHITE, 3))
 		b.add_theme_color_override("font_color",
-			Color(0.08, 0.08, 0.08) if ch in [1, 4] else Color.WHITE)
+			Color(0.08, 0.08, 0.08) if ch in [1, 4, 6, 9] else Color.WHITE)
 		b.focus_mode = Control.FOCUS_NONE
 		b.tooltip_text = CharacterLook.CHARACTER_SUB[ch]
 		_swatch_row.add_child(b)
@@ -2335,9 +2337,11 @@ func _refresh_loadout_label() -> void:
 func _refresh_character_cards() -> void:
 	var chips := {1: Color(0.92, 0.92, 0.90), 2: Color(0.16, 0.16, 0.18),
 		3: Color(0.36, 0.42, 0.26), 4: Color(0.55, 0.55, 0.55),
-		5: Color(0.42, 0.50, 0.34)}
-	var selected := clampi(int(GS.profile.get("character", 1)), 1, 5)
-	for ch in [1, 2, 3, 4, 5]:
+		5: Color(0.42, 0.50, 0.34), 6: Color(0.88, 0.88, 0.86),
+		7: Color(0.20, 0.22, 0.20), 8: Color(0.40, 0.46, 0.32),
+		9: Color(0.62, 0.62, 0.62)}
+	var selected := clampi(int(GS.profile.get("character", 1)), 1, 9)
+	for ch in [1, 2, 3, 4, 5, 6, 7, 8, 9]:
 		var sel: bool = ch == selected
 		var card := Button.new()
 		card.custom_minimum_size = Vector2(170, 116)
@@ -2346,7 +2350,7 @@ func _refresh_character_cards() -> void:
 			"EQUIPPED ✓" if sel else "TAP = EQUIP"]
 		card.add_theme_font_size_override("font_size", 16)
 		card.add_theme_color_override("font_color",
-			Color(0.08, 0.08, 0.08) if ch in [1, 4] else Color.WHITE)
+			Color(0.08, 0.08, 0.08) if ch in [1, 4, 6, 9] else Color.WHITE)
 		var col: Color = chips[ch]
 		card.add_theme_stylebox_override("normal", UiKit.style(
 			col.darkened(0.10), 12, Color.WHITE if sel else Color(0, 0, 0, 0.4),
@@ -2374,7 +2378,7 @@ func _refresh_inv_detail() -> void:
 	for c in _inv_detail.get_children():
 		c.queue_free()
 	if _inv_category == "character":
-		var ch := clampi(int(GS.profile.get("character", 1)), 1, 5)
+		var ch := clampi(int(GS.profile.get("character", 1)), 1, 9)
 		_mk_label(_inv_detail, "%s · %s — EQUIPPED ✓ (lobby + match yehi)"
 			% [CharacterLook.CHARACTERS[ch], CharacterLook.CHARACTER_SUB[ch]],
 			19, TEAL)

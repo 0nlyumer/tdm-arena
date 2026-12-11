@@ -7,7 +7,7 @@ extends CanvasLayer
 
 const VERSION_URL := "https://raw.githubusercontent.com/0nlyumer/tdm-arena/main/version.json"
 const LOCAL_VERSION_CODE := 32
-const LOCAL_VERSION_NAME := "4.0.0"
+const LOCAL_VERSION_NAME := "4.1.0"
 
 var _http: HTTPRequest
 var _remote := {}

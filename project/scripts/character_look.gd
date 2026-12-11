@@ -85,9 +85,12 @@ const CAMO := {
     "dark": "res://assets/textures/camo_dark.jpg",
 }
 const CHARACTERS := {1: "CLASSIC", 2: "HOODIE", 3: "JACKET", 4: "CHECK",
-    5: "OLIVE"}  # Char5 = Vitruvian CC0 base (own GLB, same rig/clips)
+    5: "OLIVE", 6: "CLASSIC V", 7: "HOODIE V", 8: "JACKET V",
+    9: "CHECK V"}  # 5-9 = Vitruvian CC0 base (own GLBs, same rig/clips)
 const CHARACTER_SUB := {1: "White tee · jeans", 2: "Beard · cargo",
-    3: "Cap · bomber", 4: "Shorts · gloves", 5: "Vitruvian · olive tee"}
+    3: "Cap · bomber", 4: "Shorts · gloves", 5: "Vitruvian · olive tee",
+    6: "Vitruvian · white tee", 7: "Vitruvian · beard hoodie",
+    8: "Vitruvian · cap bomber", 9: "Vitruvian · check shorts"}
 static var _tex_cache := {}
 
 static func _tex(path: String) -> Texture2D:
@@ -98,8 +101,8 @@ static func _tex(path: String) -> Texture2D:
 ## Char5 (Vitruvian) ships as its own GLB on the same mixamorig rig
 ## with our 50 clips baked in; chars 1-4 + soldier share the big GLB.
 static func model_path(character: int) -> String:
-    if character == 5:
-        return "res://assets/models_v03/vitruvian_char5.glb"
+    if character >= 5 and character <= 9:
+        return "res://assets/models_v03/vitruvian_char%d.glb" % character
     return "res://assets/models_v03/soldier_realistic.glb"
 
 ## Which character a spawning player node will wear (mirrors
@@ -121,7 +124,8 @@ static func spawn_character(owner: Node) -> int:
 ## measured in the v1.1.0 round report.)
 static func prewarm_resources() -> void:
     load("res://assets/models_v03/soldier_realistic.glb")
-    load("res://assets/models_v03/vitruvian_char5.glb")
+    for ch in range(5, 10):
+        load("res://assets/models_v03/vitruvian_char%d.glb" % ch)
     load("res://assets/models_v10/soldier_realistic_lod1.glb")
     load("res://assets/models_v10/soldier_realistic_lod2.glb")
     for path in CAMO.values():
@@ -187,7 +191,7 @@ static func bot_look(pname: String) -> Dictionary:
 static func look_signature(variant: String, accent: Color,
         lk: Dictionary, backpack_color: Color) -> String:
     var character := int(lk.get("character", 1))
-    if character >= 1 and character <= 5:
+    if character >= 1 and character <= 9:
         # v2.5: clothing/gear slots DO apply to characters now, so the
         # merged-mesh cache keys on every slot style+colour.
         var parts := ["char%d" % character]
@@ -420,8 +424,8 @@ static func sanitize_look_items(items: Dictionary) -> Dictionary:
         var item: Dictionary = InventoryData.get_item(item_id)
         if not item.is_empty() and String(item.get("category", "")) == cat:
             out[cat] = item_id
-    var ch := int(items.get("character", 0))  # character select (1-5)
-    if ch >= 1 and ch <= 5:
+    var ch := int(items.get("character", 0))  # character select (1-9)
+    if ch >= 1 and ch <= 9:
         out["character"] = ch
     return out
 
@@ -436,7 +440,7 @@ static func equipped_items() -> Dictionary:
     var out := {}
     for cat in LOOK_CATEGORIES:
         out[cat] = String(gs.inventory_equipped(cat))
-    out["character"] = clampi(int(gs.profile.get("character", 1)), 1, 5)
+    out["character"] = clampi(int(gs.profile.get("character", 1)), 1, 9)
     return sanitize_look_items(out)
 
 static func look_from_items(items: Dictionary) -> Dictionary:
@@ -511,7 +515,7 @@ static func _resolve_look(inst: Node, look: Dictionary) -> Dictionary:
 ## v0.8 variant objects in the GLB -> visible for this look?
 static func _variant_visible(node_name: String, lk: Dictionary) -> bool:
     var character := int(lk.get("character", 1))
-    if character >= 1 and character <= 5:
+    if character >= 1 and character <= 9:
         # v2.4: only this character's bodies/details show; every soldier
         # object (main mesh, helmet, pads, variant gear) stays hidden
         return node_name.begins_with("Char%d" % character)
@@ -706,6 +710,54 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char5EyeWhite": _mat(Color(0.92, 0.90, 0.86), 0.12),
         "Char5Iris": _mat(Color(0.32, 0.19, 0.11), 0.10),
         "Char5Cornea": _mat(Color(1.0, 1.0, 1.0, 0.15), 0.05),
+        # v4.1 sheet-4 on Vitruvian base (chars 6-9, own GLBs; shirt/
+        # pants/boots are separate rewearable shells, slots recolour)
+        "Char6Skin": _mat(Color(1.0, 1.03, 1.07), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.5),
+        "Char6Mouth": _mat(Color(0.56, 0.31, 0.29), 0.48),
+        "Char6Shirt": _mat(Color(0.93, 0.93, 0.91), 0.92, _tex("res://assets/textures/char_tee_white.jpg"), 2.6, 0.0, cloth_n, 0.7),
+        "Char6Pants": _mat(Color(0.32, 0.38, 0.52), 0.92, _tex("res://assets/textures/char_denim.jpg"), 2.4, 0.0, cloth_n, 0.8),
+        "Char6Shoes": _mat(Color(0.55, 0.44, 0.36), 0.72, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
+        "Char6Hair": _mat(Color(0.50, 0.39, 0.31), 0.90, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char6Stubble": _mat(Color(0.42, 0.33, 0.28), 0.85, _tex("res://assets/textures/hair_strands.jpg"), 3.4),
+        "Char6EyeWhite": _mat(Color(0.92, 0.90, 0.86), 0.12),
+        "Char6Iris": _mat(Color(0.30, 0.19, 0.11), 0.10),
+        "Char6Cornea": _mat(Color(1.0, 1.0, 1.0, 0.15), 0.05),
+        "Char7Skin": _mat(Color(0.94, 0.98, 1.03), 0.58, skin_tex, 1.6, 0.0, skin_n, 0.5),
+        "Char7Mouth": _mat(Color(0.52, 0.29, 0.27), 0.48),
+        "Char7Shirt": _mat(Color(1.0, 1.0, 1.05), 0.96, _tex("res://assets/textures/char_hoodie.jpg"), 2.6, 0.0, cloth_n, 0.9),
+        "Char7Pants": _mat(Color(0.36, 0.39, 0.30), 0.94, _tex("res://assets/textures/char_cargo_olive.jpg"), 2.4, 0.0, cloth_n, 0.9),
+        "Char7Shoes": _mat(Color(1.05, 1.05, 1.10), 0.82, _tex("res://assets/textures/char_sneaker_dark.jpg"), 2.4, 0.0, cloth_n, 0.4),
+        "Char7Hair": _mat(Color(0.34, 0.29, 0.26), 0.92, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char7Accent": _mat(Color(0.10, 0.10, 0.11), 0.9),
+        "Char7EyeWhite": _mat(Color(0.90, 0.88, 0.84), 0.12),
+        "Char7Iris": _mat(Color(0.20, 0.13, 0.08), 0.10),
+        "Char7Cornea": _mat(Color(1.0, 1.0, 1.0, 0.15), 0.05),
+        "Char8Skin": _mat(Color(1.05, 1.07, 1.11), 0.54, skin_tex, 1.6, 0.0, skin_n, 0.45),
+        "Char8Mouth": _mat(Color(0.62, 0.35, 0.33), 0.46),
+        "Char8Shirt": _mat(Color(0.42, 0.46, 0.35), 0.88, _tex("res://assets/textures/char_quilt.jpg"), 3.5, 0.0, cloth_n, 0.5),
+        "Char8Shirt2": _mat(Color(0.93, 0.93, 0.91), 0.92, _tex("res://assets/textures/char_tee_white.jpg"), 2.6, 0.0, cloth_n, 0.7),
+        "Char8Pants": _mat(Color(0.19, 0.23, 0.41), 0.94, _tex("res://assets/textures/char_navy.jpg"), 2.4, 0.0, cloth_n, 0.8),
+        "Char8Shoes": _mat(Color(0.55, 0.44, 0.36), 0.72, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
+        "Char8Hair": _mat(Color(0.74, 0.58, 0.45), 0.88, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char8Cap": _mat(Color(0.09, 0.09, 0.10), 0.94, null, 2.4, 0.0, cloth_n, 0.6),
+        "Char8Accent": _mat(Color(0.16, 0.17, 0.16), 0.7),
+        "Char8EyeWhite": _mat(Color(0.93, 0.91, 0.87), 0.12),
+        "Char8Iris": _mat(Color(0.34, 0.22, 0.14), 0.10),
+        "Char8Cornea": _mat(Color(1.0, 1.0, 1.0, 0.15), 0.05),
+        "Char9Skin": _mat(Color(1.03, 1.05, 1.09), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.5),
+        "Char9Mouth": _mat(Color(0.58, 0.33, 0.31), 0.48),
+        "Char9Shirt": _mat(Color(0.97, 0.97, 0.97), 0.94, _tex("res://assets/textures/char_check.jpg"), 4.0, 0.0, cloth_n, 0.6),
+        "Char9Shirt2": _mat(Color(1.0, 1.0, 1.0), 0.94, _tex("res://assets/textures/char_tee_black.jpg"), 2.6, 0.0, cloth_n, 0.7),
+        "Char9Pants": _mat(Color(0.57, 0.53, 0.44), 0.94, _tex("res://assets/textures/char_khaki.jpg"), 2.4, 0.0, cloth_n, 0.9),
+        "Char9Shoes": _mat(Color(1.0, 1.0, 1.0), 0.82, _tex("res://assets/textures/char_sneaker_white.jpg"), 2.4, 0.0, cloth_n, 0.4),
+        "Char9Hair": _mat(Color(0.68, 0.54, 0.42), 0.88, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char9Stubble": _mat(Color(0.48, 0.39, 0.33), 0.85, _tex("res://assets/textures/hair_strands.jpg"), 3.4),
+        "Char9Legs": _mat(Color(0.62, 0.47, 0.38), 0.58, null, 1.2, 0.0, skin_n, 0.4),
+        "Char9Gloves": _mat(Color(0.09, 0.09, 0.10), 0.85, null, 2.0, 0.0, cloth_n, 0.4),
+        "Char9Accent": _mat(Color(0.09, 0.09, 0.10), 0.92, null, 2.4, 0.0, cloth_n, 0.6),
+        "Char9EyeWhite": _mat(Color(0.92, 0.90, 0.86), 0.12),
+        "Char9Iris": _mat(Color(0.40, 0.27, 0.16), 0.10),
+        "Char9Cornea": _mat(Color(1.0, 1.0, 1.0, 0.15), 0.05),
         "Char1Socket": _mat(Color(0.58, 0.43, 0.33), 0.74),
         "Char2Socket": _mat(Color(0.53, 0.39, 0.30), 0.74),
         "Char3Socket": _mat(Color(0.62, 0.47, 0.37), 0.72),
@@ -719,13 +771,17 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
     for hn in ["Char_HairDark", "Char_HairBlack", "Char_HairBrown",
             "Char_HairBrownLight", "Char_Beard", "Char1Lid", "Char2Lid",
             "Char3Lid", "Char4Lid", "CharLash", "Char1LoLid",
-            "Char2LoLid", "Char3LoLid", "Char4LoLid", "Char5Hair",
+            "Char2LoLid", "Char3LoLid", "Char4LoLid", "Char5Hair", "Char6Hair",
+            "Char7Hair", "Char8Hair", "Char9Hair", "Char6Stubble",
+            "Char9Stubble", "Char8Cap",
             "Char1Socket",
             "Char2Socket", "Char3Socket", "Char4Socket"]:
         (mats[hn] as StandardMaterial3D).cull_mode = \
             BaseMaterial3D.CULL_DISABLED
-    (mats["Char5Cornea"] as StandardMaterial3D).transparency = \
-        BaseMaterial3D.TRANSPARENCY_ALPHA
+    for cn in ["Char5Cornea", "Char6Cornea", "Char7Cornea",
+            "Char8Cornea", "Char9Cornea"]:
+        (mats[cn] as StandardMaterial3D).transparency = \
+            BaseMaterial3D.TRANSPARENCY_ALPHA
     for hn in ["Char1MhHair", "Char2MhHair", "Char3MhHair", "Char4MhHair",
             "Char1MhCards", "Char2MhCards", "Char3MhCards", "Char4MhCards"]:
         var hm := mats[hn] as StandardMaterial3D
@@ -740,17 +796,23 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
     var shirt_col: Color = lk.get("shirt_color", Color(0, 0, 0, 0))
     if shirt_col.a > 0.0:
         for mn in ["Char_TeeWhite", "Char_TeeBlack", "Char_Hoodie",
-                "Char_Quilt", "Char_Check", "Char5Shirt"]:
+                "Char_Quilt", "Char_Check", "Char5Shirt", "Char6Shirt",
+                "Char7Shirt", "Char8Shirt", "Char9Shirt"]:
             mats[mn] = _mat(shirt_col, 0.94, null, 2.6, 0.0, cloth_n, 0.7)
     var pants_col: Color = lk.get("pants_color", Color(0, 0, 0, 0))
     if pants_col.a > 0.0:
         for mn in ["Char_Denim", "Char_DenimDark", "Char_CargoOlive",
-                "Char_Navy", "Char_Khaki", "Char5Pants"]:
+                "Char_Navy", "Char_Khaki", "Char5Pants", "Char6Pants",
+                "Char7Pants", "Char8Pants", "Char9Pants"]:
             mats[mn] = _mat(pants_col, 0.94, null, 2.4, 0.0, cloth_n, 0.8)
+    var cap_col: Color = lk.get("cap_color", Color(0, 0, 0, 0))
+    if cap_col.a > 0.0:
+        mats["Char8Cap"] = _mat(cap_col, 0.94, null, 2.4, 0.0, cloth_n, 0.6)
     var boots_col: Color = lk.get("boots_color", Color(0, 0, 0, 0))
     if boots_col.a > 0.0:
         for mn in ["Char_Leather", "Char_SneakerDark", "Char_SneakerWhite",
-                "Char5Shoes"]:
+                "Char5Shoes", "Char6Shoes", "Char7Shoes",
+                "Char8Shoes", "Char9Shoes"]:
             mats[mn] = _mat(boots_col, 0.78, null, 2.2, 0.0, cloth_n, 0.35)
     # equipped helmet tint on the dome (gold/steel read; default olive)
     var helm_col: Color = lk.get("helmet_color", Color(0, 0, 0, 0))
@@ -801,13 +863,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         char_id >= 1 and char_id <= 4)
     if merged_body and char_id >= 1 and char_id <= 4:
         _add_forearm_tubes(merged_body, char_id, mats, applied)
-    if int(lk.get("character", 1)) == 5:
-        # Char5 has no decimated LOD GLBs yet: keep LOD0 at all ranges
-        # (soldier LODs would show the wrong body past LOD1_BEGIN).
-        if merged_body:
-            merged_body.visibility_range_end = 0.0
-    else:
-        _add_body_lods(inst, lk, mats, applied, variant, accent)
+    _add_body_lods(inst, lk, mats, applied, variant, accent)
     var gear := _attach_gear(inst, camo, accent, backpack_color, lk)
     _merge_gear(gear, sig)
     # idle-life + cloth-sway rig (replaced cleanly on re-apply)
@@ -1182,7 +1238,7 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
         backpack_color: Color, lk := {}) -> Dictionary:
     var character := int(lk.get("character", 1))
     var helm_style := String(lk.get("helmet_style", "none"))
-    if character >= 1 and character <= 5 and helm_style == "none":
+    if character >= 1 and character <= 9 and helm_style == "none":
         helm_style = "cap" if character == 3 else "bare"  # sheet look
     var skel: Skeleton3D = null
     var stack: Array = [inst]
@@ -1217,11 +1273,11 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
     # runtime eye stack sat on the cheeks, so only the blinking lid (and
     # char3 lash) is kept, repositioned to the hm08 socket (eye centre
     # ~x+-0.037 y0.131 z0.113 in holder metres). Soldier keeps full stack.
-    var mh := character >= 1 and character <= 5
+    var mh := character >= 1 and character <= 9
     var eye_x := 0.037 if mh else 0.037
     var eye_y := (0.134 if character == 3 else 0.131) if mh else 0.128
     var eye_z := (0.106 if character == 3 else 0.110) if mh else 0.1215
-    if character == 5:  # Vitruvian eye centre vs its Head bone (holder m)
+    if character >= 5:  # Vitruvian eye centre vs its Head bone (holder m)
         eye_y = 0.112
         eye_z = 0.109
     for side in [-1.0, 1.0]:
@@ -1333,7 +1389,7 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
                 Vector3(0, side * 0.06, 0))
         _part(head, _box(Vector3(0.024, 0.016, 0.016)),
             Vector3(0, 0.158, 0.154), frame_mat, Vector3.ONE, Vector3(0.12, 0, 0))
-    if character >= 1 and character <= 5:
+    if character >= 1 and character <= 9:
         # v2.5: equipped cap/helmet/mask/backpack/gloves attach as real
         # geometry (defaults are "none" = sheet look). No vest/belt kit.
         var holders := {"head": head}
@@ -2209,7 +2265,8 @@ static func _add_body_lods(inst: Node, lk: Dictionary, mats: Dictionary,
     if lod0 == null:
         return
     var sig := look_signature(variant, accent, lk, Color(0, 0, 0, 0)) \
-        if int(lk.get("character", 1)) in [1, 2, 3, 4] else \
+        if int(lk.get("character", 1)) >= 1 \
+        and int(lk.get("character", 1)) <= 9 else \
         "c%d|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [
         int(lk.get("character", 1)), variant,
         accent.to_html(), String(lk.get("helmet_style", "")),
@@ -2221,7 +2278,11 @@ static func _add_body_lods(inst: Node, lk: Dictionary, mats: Dictionary,
         var key := sig + "|lod" + str(level)
         var mesh: ArrayMesh = _lod_mesh_cache.get(key, null)
         if mesh == null:
-            var packed = load("res://assets/models_v10/soldier_realistic_lod%d.glb" % level)
+            var ch_id := int(lk.get("character", 1))
+            var lod_path := ("res://assets/models_v10/vitruvian_char%d_lod%d.glb"
+                % [ch_id, level]) if ch_id >= 5 and ch_id <= 9 else \
+                "res://assets/models_v10/soldier_realistic_lod%d.glb" % level
+            var packed = load(lod_path)
             if packed == null:
                 continue
             var lod_inst: Node3D = packed.instantiate()

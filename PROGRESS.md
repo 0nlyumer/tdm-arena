@@ -496,3 +496,8 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - Loadout lobby max4+pistol/melee attachments lobby, match 1-7 gone carry chips, change respawn no-damage window, enemy weapon secondary. HUD counter above compass attractive, health bottom, octagon glass buttons. Inventory left character right cloth, lobby cloth buttons/nameplate gone. Settings toggles weapon/helmet/vest-bag, idle alive look/wave/sneeze/shift. Friend lobby together NOT implemented data path ready.
 - Bag options A/B/C + lobby bg A/B/C screenshots pending Omer select, not locked. Effects per-gun muzzle/tracer/shell, wall holes, blood, grenades, stun whiteout, smoke LOS, crowbar/sickle.
 - Verify import clean sim FINAL 0-3. APK 97,367,973 code40 sha256 e2c1bc71...
+
+## v4.1.0 (12 Dec 2026, ~02:20 PKT) — sheet4 Vitruvian + gun detail complete
+- Char6 CLASSIC V, 7 HOODIE V beard heavy, 8 JACKET V female cap ponytail, 9 CHECK V slim shorts gloves mask — additive ids 6-9, rewearable, LOD1/2 chars5-9. Honest ~78-84% sheet gate NOT met.
+- Gun detail remaining 10 models, hold heavy two-hand pistol single, stow back diagonal + pistol belt hang sway/swing.
+- Verify import clean sim FINAL 3-1. APK 116,233,261 code41 sha256 3f0b6d1a... size barha hai trim next.

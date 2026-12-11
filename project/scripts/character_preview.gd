@@ -93,7 +93,7 @@ func _load_model() -> void:
 	_pose_applied.clear()
 	_emote_applied.clear()
 	_life_rig = null
-	_loaded_character = clampi(int(GS.profile.get("character", 1)), 1, 5)
+	_loaded_character = clampi(int(GS.profile.get("character", 1)), 1, 9)
 	var packed = load(CharacterLook.model_path(_loaded_character))
 	if packed:
 		var inst: Node3D = packed.instantiate()
@@ -354,7 +354,7 @@ func _model_aabb(root: Node3D) -> AABB:
 	return result
 
 func apply_equipment() -> void:
-	if clampi(int(GS.profile.get("character", 1)), 1, 5) != _loaded_character:
+	if clampi(int(GS.profile.get("character", 1)), 1, 9) != _loaded_character:
 		_load_model()
 	var variant: String = OUTFIT_CAMO.get(String(GS.profile.get("outfit", "teal")), "woodland")
 	# v2.5: same equipped-items resolution as the match human, so lobby
