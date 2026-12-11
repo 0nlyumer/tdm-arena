@@ -1069,7 +1069,7 @@ func build(p_match: Node) -> void:
 	var slide_b := _btn("slide", "SLIDE", 14)
 	slide_b.button_down.connect(func(): p.press_slide())
 	slide_b.button_up.connect(func(): p.release_slide())
-	_btn("prone", "PRONE", 14).pressed.connect(func(): p.set_stance("stand" if p.stance == "prone" else "prone"))
+	_btn("prone", "PRONE", 14).pressed.connect(func(): p.press_prone())
 	_btn("reload", "RELOAD", 15).button_down.connect(func(): p.press_reload())
 	var grenade_b := _btn("grenade", "FRAG x2", 15)
 	# hold = cook (fuse arc + trajectory), release = throw

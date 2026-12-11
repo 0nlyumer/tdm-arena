@@ -109,7 +109,7 @@ static func prewarm_resources() -> void:
     _tex("res://assets/textures/cloth_folds_normal.png")
     _tex("res://assets/textures/skin_normal.png")
     _tex("res://assets/textures/hair_strands.jpg")
-    for t in ["mh_skin1", "mh_skin2", "mh_skin3", "mh_skin4", "mh_eye"]:
+    for t in ["mh_skin1", "mh_skin2", "mh_skin3", "mh_skin4", "mh_eye", "hand_skin"]:
         _tex("res://assets/textures/" + t + ".jpg")  # v3.2 per-char 1024 skin
     for t in ["mh_hair1", "mh_hair2", "mh_hair3", "mh_hair4",
             "hair_cards1", "hair_cards2", "hair_cards3", "hair_cards4"]:
@@ -643,6 +643,13 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char2MhScalp": _mat(Color(0.16, 0.13, 0.12), 0.96),
         "Char3MhScalp": _mat(Color(0.44, 0.31, 0.22), 0.96),
         "Char4MhScalp": _mat(Color(0.46, 0.35, 0.26), 0.96),
+        # v3.5 hands: painted dorsal/palm texture (grooves, palm lines,
+        # knuckle creases; authored planar UV, scale 1) + nail shells
+        "Char1Hand": _mat(Color(0.99, 1.05, 1.12), 0.56, _tex("res://assets/textures/hand_skin.jpg"), 1.0, 0.0, skin_n, 0.35),
+        "Char2Hand": _mat(Color(0.92, 0.98, 1.05), 0.58, _tex("res://assets/textures/hand_skin.jpg"), 1.0, 0.0, skin_n, 0.35),
+        "Char3Hand": _mat(Color(1.05, 1.10, 1.16), 0.54, _tex("res://assets/textures/hand_skin.jpg"), 1.0, 0.0, skin_n, 0.3),
+        "Char4Hand": _mat(Color(1.02, 1.08, 1.14), 0.56, _tex("res://assets/textures/hand_skin.jpg"), 1.0, 0.0, skin_n, 0.35),
+        "CharNail": _mat(Color(0.92, 0.76, 0.70), 0.32),
     }
     for hn in ["Char_HairDark", "Char_HairBlack", "Char_HairBrown",
             "Char_HairBrownLight", "Char_Beard"]:

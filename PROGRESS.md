@@ -456,3 +456,10 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - Body language: lobby default relaxed sheet stance (ready brief variant), gun low carry right hand only, IK natural arm hang per-sheet, fingers uncurl, shoulder roll; slide legs-forward IK, turn lean, landing squash, crouch/prone dip, run bob/roll; emote polish. Proof v34b-lobby1..4, v34b-slide/run/crouch/prone.
 - Omer checklist: 1 characters ~68-74% NOT 100 · 2 map DONE v3.0 · 3 slide DONE+legs v3.4 · 4 reload DONE v3.1 · 5 damage DONE · 6 healing DONE · 7 movement/body language improved v3.4 · 8 halves DONE · lobby DONE v3.0+stance v3.4.
 - Verify import clean, sim FINAL 1-3, QA UI 32/32, touch 64/64. APK 82,180,940 code 34 sha256 953b9108...
+
+## v3.5.0 (11 Dec 2026, ~19:05 PKT) — face identity/hands + bot body language/input
+- Character: sculpt round 4 (eye gap measured fix, brows, jaw widen, nose/mouth per sheet), skin/eye repaint, nail shells 40 + hand texture grooves/palm lines, char2 curls denser (~700 cards), char4 fringe diagonal. **Honest ~70-76% (v3.4 68-74) — 100% gate NOT met.** Face identity 64-71, hands 52-60, skin ~72, body 72-78. Proof v35-char{1..4}-composite.png, v35-all4.png.
+- Guns audit (GUNS-RESEARCH.md, Omer 18:43): only 2/8 shapes right; Wasp=MP5 model wrong, Twin=pump wrong, Viper 28% small. Forma feasible but Blender production; Forma Wasp blockout spike only. Implementation v3.6 order Viper+Bear>Wasp>Falcon>Marksman+Twin>Longshot>Buzzsaw.
+- Bot body language: capped turn (lean reads), purposeful cover/trick slides travel-direction legs, spawn pose variety, remote slide inference. Input dead frames fixed: vault-window capture, slide buffer touchdown, prone ends slide, sprint jog-reload, reload/ADS slide-exit queue, slide exit stand/crouch by input. Test 28/28, touch 64/64, QA 32/32, collision 33/33, route 73/73.
+- Omer checklist: 1 characters ~70-76% NOT 100 · 2 map DONE · 3 slide DONE · 4 reload DONE · 5 damage DONE · 6 healing DONE · 7 movement/body language improved · 8 halves DONE · lobby DONE · guns shapes audit done, implementation next.
+- Verify import clean sim FINAL 3-1. APK 82,365,469 code 35 sha256 bfab15b8...

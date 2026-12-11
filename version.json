@@ -1,6 +1,6 @@
 {
-  "versionCode": 34,
-  "versionName": "3.4.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v3.4.0/TDM-Arena.apk",
-  "notes": "v3.4.0: denser hair cards, eyes/lids/brows, head sculpt round 3, hands/feet (honest ~68-74% sheet match, not 100); lobby relaxed stance + gun low carry, slide legs-forward, turn lean, landing squash, emote polish."
+  "versionCode": 35,
+  "versionName": "3.5.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v3.5.0/TDM-Arena.apk",
+  "notes": "v3.5.0: face identity sculpt round 4 + nail/hand detail + hair fixes (honest ~70-76% sheet, not 100); bot body language, input dead-frame fixes (vault/slide/reload buffering)."
 }

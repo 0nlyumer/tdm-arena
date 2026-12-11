@@ -78,11 +78,14 @@ var grenades := 2
 # a flat 0.25 s from an early press would still expire mid-raise).
 # Total queue is capped so a stale press never fires seconds later.
 const INPUT_BUFFER := 0.25
-const INPUT_BUFFER_MAX_QUEUE := 0.85
+const INPUT_BUFFER_MAX_QUEUE := 1.05  # longest block: slide 0.85 + tail
 var _buf_reload_until := 0.0
 var _buf_fire_until := 0.0
 var _buf_ads_until := 0.0
 var _buf_jump_until := 0.0
+var _buf_slide_until := 0.0
+var _buf_vault_action := ""  # crouch|prone|grenade|weapon_N pressed mid-vault
+var _reload_sprint_hold := false  # reload pressed while sprinting: jog until done/re-push
 var _ads_input_was := false
 var _fire_input_was := false
 # v2.3 phone-test fix: desktop mouse fire/ADS is TRACKED from real
@@ -132,20 +135,42 @@ func clear_input_buffer() -> void:
     _buf_fire_until = 0.0
     _buf_ads_until = 0.0
     _buf_jump_until = 0.0
+    _buf_slide_until = 0.0
+    _buf_vault_action = ""
     touch_jump = false
 
 ## Press entry points (HUD buttons / tests). Keyboard + touch-hold
 ## edges are polled in _poll_buffered_presses().
 func press_jump() -> void:
     # slide jump-cancel gets a longer buffer: the press must survive
-    # until the next grounded physics frame, not expire mid-slide
-    _buf_jump_until = Time.get_ticks_msec() / 1000.0 \
-        + (0.45 if sliding else INPUT_BUFFER)
+    # until the next grounded physics frame, not expire mid-slide.
+    # Mid-vault jump queues to just past the mantle end (vault lasts
+    # 0.42-0.78 s, so a flat 0.25 s buffer always expired mid-vault).
+    var now := Time.get_ticks_msec() / 1000.0
+    if is_vaulting():
+        _buf_jump_until = _queue_until(
+            now + maxf(0.0, 1.0 - _vault_t) * _vault_dur)
+    else:
+        _buf_jump_until = now + (0.45 if sliding else INPUT_BUFFER)
 
 ## HUD slide button / tests: hold = longer slide (PUBG rule).
 func press_slide() -> void:
     touch_slide = true
-    try_slide()
+    if try_slide():
+        return
+    # v3.5 buffer: a slide press a beat early (airborne, mid-vault,
+    # cooldown tail, still accelerating through 4.4 m/s) queues
+    # instead of vanishing; a standing-still tap still does nothing.
+    var now := Time.get_ticks_msec() / 1000.0
+    var h_speed := Vector2(velocity.x, velocity.z).length()
+    if h_speed >= 3.2 or is_vaulting() or now < _slide_cd_until:
+        var block_end := _slide_cd_until
+        if is_vaulting():
+            block_end = maxf(block_end,
+                now + maxf(0.0, 1.0 - _vault_t) * _vault_dur)
+        _buf_slide_until = _queue_until(block_end)
+        if not is_on_floor():
+            _buf_slide_until = maxf(_buf_slide_until, now + 0.65)
 
 func release_slide() -> void:
     touch_slide = false
@@ -160,7 +185,32 @@ func press_crouch() -> void:
     var h_speed := Vector2(velocity.x, velocity.z).length()
     if stance == "stand" and h_speed >= 4.4 and try_slide():
         return
+    # v3.5: crouch pressed while airborne/vaulting/accelerating at
+    # run speed means SLIDE on touchdown, not a mid-air crouch toggle
+    # that kills the sprint and eats the slide.
+    if stance == "stand" and h_speed >= 3.2 and (sprinting \
+            or touch_sprint or not is_on_floor() or is_vaulting()):
+        var now := Time.get_ticks_msec() / 1000.0
+        var block_end := _slide_cd_until
+        if is_vaulting():
+            block_end = maxf(block_end,
+                now + maxf(0.0, 1.0 - _vault_t) * _vault_dur)
+        _buf_slide_until = _queue_until(block_end)
+        if not is_on_floor():
+            _buf_slide_until = maxf(_buf_slide_until, now + 0.65)
+        return
     stance = "stand" if stance == "crouch" else "crouch"
+    _apply_stance()
+
+## Prone toggle (HUD button + keyboard share this): ends any slide
+## first -- the old HUD path set stance directly and the slide kept
+## driving a prone capsule at slide speed.
+func press_prone() -> void:
+    if is_vaulting():
+        _buf_vault_action = "prone"
+        return
+    _end_slide(true)
+    stance = "stand" if stance == "prone" else "prone"
     _apply_stance()
 
 func release_crouch() -> void:
@@ -188,8 +238,19 @@ func press_fire() -> void:
 func press_ads() -> void:
     var now := Time.get_ticks_msec() / 1000.0
     var block_end := _action_block_end(now)
+    if sliding:
+        # ADS tap mid-slide (hold mode, released before slide end)
+        # queues to the slide exit instead of dropping
+        block_end = maxf(block_end, _slide_end_est(now))
     if now < block_end:
         _buf_ads_until = _queue_until(block_end)
+
+## Estimated slide-exit time (hold extends min -> max duration).
+func _slide_end_est(now: float) -> float:
+    var held := _crouch_held or touch_slide \
+        or (mode == "bot" and _bot_slide_held)
+    var dur := SLIDE_MAX_TIME if held else SLIDE_MIN_TIME
+    return now + maxf(0.0, dur - _slide_t)
 
 ## Edge-detect human presses every physics frame — including while
 ## vaulting, when _human_move does not run and presses used to vanish
@@ -203,7 +264,40 @@ func _poll_buffered_presses(now: float) -> void:
         start_reload()
     if Input.is_action_just_pressed("jump") or touch_jump:
         touch_jump = false
-        _buf_jump_until = now + INPUT_BUFFER
+        press_jump()  # slide/vault-aware buffer length
+    # v3.5 vault-window presses: _human_move does not run mid-vault,
+    # so crouch/prone/weapon/grenade just-pressed edges used to expire
+    # there. Capture them; execute on the first grounded frame.
+    if is_vaulting():
+        if Input.is_action_just_pressed("crouch"):
+            _buf_vault_action = "crouch"
+        elif Input.is_action_just_pressed("prone"):
+            _buf_vault_action = "prone"
+        elif Input.is_action_just_pressed("grenade"):
+            _buf_vault_action = "grenade"
+        else:
+            for i in range(7):
+                if Input.is_action_just_pressed("weapon_%d" % (i + 1)):
+                    _buf_vault_action = "weapon_%d" % i
+                    break
+    elif _buf_vault_action != "":
+        var act := _buf_vault_action
+        _buf_vault_action = ""
+        if act == "crouch":
+            press_crouch()
+        elif act == "prone":
+            press_prone()
+        elif act == "grenade":
+            start_cook()
+        elif act.begins_with("weapon_"):
+            switch_weapon(Weapons.LOADOUT[int(act.trim_prefix("weapon_"))])
+    # queued slide executes the frame it becomes legal
+    if _buf_slide_until > 0.0:
+        if now > _buf_slide_until or sliding:
+            _buf_slide_until = 0.0
+        elif is_on_floor() and not is_vaulting() and stance != "prone":
+            if try_slide():
+                _buf_slide_until = 0.0
     var fire_raw := mouse_fire_held() \
         or touch_fire
     if fire_raw and not _fire_input_was:
@@ -219,7 +313,7 @@ func _poll_buffered_presses(now: float) -> void:
         if now > _buf_reload_until:
             _buf_reload_until = 0.0  # stale press: drop quietly
         elif now >= _switch_until and now >= _reload_until \
-                and not is_vaulting():
+                and not is_vaulting() and not sliding:
             _buf_reload_until = 0.0
             if int(ammo[weapon_id]) < mag_size(weapon_id):
                 start_reload()
@@ -435,6 +529,10 @@ var _bot_peek_side := 1.0   # preferred peek side at cover
 var _bot_trick := ""        # active trick move, "" = plain strafe
 var _bot_trick_until := 0.0
 var _bot_trick_cd := 0.0
+var _bot_slide_held := true   # v3.5 per-slide hold variety (min/max length)
+var _bot_slide_cd_until := 0.0
+var _bot_want_cover_now := false  # set per-frame for the slide trigger
+var _bot_cover_dist := 999.0
 var trick_count := 0        # QA/debug: tricks performed this match
 var _cook_started_at := -1.0  # >=0 while a frag is cooking in hand
 
@@ -1499,6 +1597,7 @@ func _physics_process(delta: float) -> void:
         _reload_until = 0.0
         _reload_ammo_left = -1
         _hide_reload_prop()
+        _reload_sprint_hold = false  # sprint may resume if still pushed
         if mode == "human" and match_ref:
             match_ref.on_hud_weapon()
     if mode == "remote":
@@ -1527,6 +1626,25 @@ func _physics_process(delta: float) -> void:
             or touch_ads
         velocity = Vector3.ZERO
         rotation.y = yaw
+        # v3.5 spawn body language: frozen bots hold varied ready
+        # poses through the countdown (crouch/peek by name hash)
+        # instead of a row of identical statues; _bot_move resets
+        # stance/peek on GO, the human is never posed.
+        if mode == "bot":
+            match absi(hash(pname)) % 4:
+                0:
+                    stance = "crouch"
+                    peek = 0.55
+                1:
+                    stance = "stand"
+                    peek = -0.6
+                2:
+                    stance = "stand"
+                    peek = 0.6
+                _:
+                    stance = "stand"
+                    peek = 0.0
+            _apply_stance()
         _animate(delta, 0.0)
         _update_camera(delta)
         _update_nameplate(delta)
@@ -1860,6 +1978,8 @@ func _animate(delta: float, speed: float) -> void:
     # v3.4 landing squash: knees absorb (body compresses with gun dip)
     if alive and stance == "stand":
         scale_y_want -= clampf(_land_dip * 0.55, 0.0, 0.12)
+    elif alive and stance == "crouch" and not sliding:
+        scale_y_want -= clampf(_land_dip * 0.35, 0.0, 0.07)
     _model.scale.y = lerpf(_model.scale.y, scale_y_want, delta * 10.0)
     if alive:
         _model.rotation.x = lerpf(_model.rotation.x, -_flinch * 0.08, delta * 8.0)
@@ -1915,16 +2035,25 @@ func _animate(delta: float, speed: float) -> void:
             pitch_lean = 0.145  # PUBG sprint: clear forward drive lean
         _model.rotation.x = lerpf(_model.rotation.x,
             -_flinch * 0.08 - pitch_lean, delta * 6.0)
+    # v3.5: remote puppets do not sync `sliding`; a crouched remote
+    # moving at slide speed IS sliding, so infer the pose (LAN bots
+    # and humans read the same as local ones).
+    var slide_pose := sliding or (mode == "remote" \
+        and stance == "crouch" and speed > 4.6)
     _slide_pose_w = move_toward(_slide_pose_w,
-        1.0 if (sliding and alive) else 0.0, delta * (7.0 if sliding else 5.0))
-    if sliding and alive:
+        1.0 if (slide_pose and alive) else 0.0,
+        delta * (7.0 if slide_pose else 5.0))
+    if _slide_pose_w > 0.02 and alive:
         # v3.4 slide pose: hips drop lower, torso leans back and twists
         # toward the lead leg; legs planted forward by IK in
-        # _apply_hand_ik (lead extended, trail bent under)
-        _model.position.y = lerpf(_model.position.y, -0.28, delta * 10.0)
-        _model.rotation.x = lerpf(_model.rotation.x, 0.64, delta * 10.0)
-        _model.rotation.z = lerpf(_model.rotation.z, 0.16, delta * 10.0)
-        _model.rotation.y = lerpf(_model.rotation.y, 0.20, delta * 8.0)
+        # _apply_hand_ik (lead extended, trail bent under). Targets
+        # scale with the weight so the exit eases out, not pops.
+        var w := _slide_pose_w
+        _model.position.y = lerpf(_model.position.y,
+            lerpf(ground_y, -0.28, w), delta * 10.0)
+        _model.rotation.x = lerpf(_model.rotation.x, 0.64 * w, delta * 10.0)
+        _model.rotation.z = lerpf(_model.rotation.z, 0.16 * w, delta * 10.0)
+        _model.rotation.y = lerpf(_model.rotation.y, 0.20 * w, delta * 8.0)
     if is_vaulting():
         # mantle pitch: lean over the obstacle, deepest mid-vault; climb
         # leans less (hands plant, body rises more upright). Sideways
@@ -2038,12 +2167,13 @@ func _apply_hand_ik() -> void:
     elif _slide_pose_w > 0.02 and stance != "prone":
         # v3.4 legs-forward slide: lead foot spears ahead low, trail
         # foot tucks bent behind; pole forward keeps knees up
-        var fwd := -global_transform.basis.z
+        # legs spear along the TRAVEL direction (strafe/cover slides
+        # face the enemy, not the slide); remote inference has no
+        # synced slide dir, so it falls back to facing.
+        var fwd := _slide_dir if sliding else -global_transform.basis.z
         fwd.y = 0.0
         fwd = fwd.normalized() if fwd.length() > 0.01 else Vector3.FORWARD
-        var rgt := global_transform.basis.x
-        rgt.y = 0.0
-        rgt = rgt.normalized() if rgt.length() > 0.01 else Vector3.RIGHT
+        var rgt := Vector3(-fwd.z, 0, fwd.x)
         var pole := fwd + Vector3.UP * 0.55
         CharacterLook.solve_leg_ik(_skel, "Left",
             global_position + fwd * 0.88 - rgt * 0.15 + Vector3.UP * 0.10,
@@ -2423,9 +2553,14 @@ func _human_move(delta: float) -> void:
     elif _kb_peek_active:
         peek = 0.0
         _kb_peek_active = false
-    sprinting = (Input.is_action_pressed("sprint") or touch_sprint or touch_move.y < -0.92) \
+    var sprint_raw := Input.is_action_pressed("sprint") or touch_sprint \
+        or touch_move.y < -0.92
+    if not sprint_raw:
+        _reload_sprint_hold = false  # re-push = deliberate sprint-cancel
+    sprinting = sprint_raw \
         and input_vec.y < -0.3 and stance == "stand" and peek == 0.0 \
-        and not sliding and not (mouse_fire_held() or touch_fire)
+        and not sliding and not _reload_sprint_hold \
+        and not (mouse_fire_held() or touch_fire)
     # v1.3 PUBG rule: breaking into a sprint cancels the reload (mag is
     # NOT refilled); reloading at jog speed is fine, sprinting is not
     if sprinting and is_reloading():
@@ -2447,9 +2582,7 @@ func _human_move(delta: float) -> void:
     if Input.is_action_just_released("crouch"):
         release_crouch()
     if Input.is_action_just_pressed("prone"):
-        _end_slide(true)
-        stance = "stand" if stance == "prone" else "prone"
-        _apply_stance()
+        press_prone()
     if Input.is_action_just_pressed("weapon_1"): switch_weapon(Weapons.LOADOUT[0])
     if Input.is_action_just_pressed("weapon_2"): switch_weapon(Weapons.LOADOUT[1])
     if Input.is_action_just_pressed("weapon_3"): switch_weapon(Weapons.LOADOUT[2])
@@ -2515,7 +2648,7 @@ func _human_move(delta: float) -> void:
     if sprinting and is_on_floor() and stance == "stand" and not ads \
             and not _grenade_held and _auto_vault_probe_t <= 0.0 \
             and bool(GS.settings.get("auto_vault", true)):
-        _auto_vault_probe_t = 0.12
+        _auto_vault_probe_t = 0.07
         if try_vault(dir, true):
             auto_vault_count += 1
             return
@@ -3060,7 +3193,7 @@ func try_slide(dir := Vector3.ZERO) -> bool:
         Sfx.play_at("land", global_position, -14.0, 0.72)
     return true
 
-func _end_slide(with_cooldown := true) -> void:
+func _end_slide(with_cooldown := true, stand_up := false) -> void:
     if not sliding:
         return
     sliding = false
@@ -3069,6 +3202,11 @@ func _end_slide(with_cooldown := true) -> void:
         _slide_dust.emitting = false
     if with_cooldown:
         _slide_cd_until = Time.get_ticks_msec() / 1000.0 + SLIDE_COOLDOWN
+    # v3.5: a slide that ends with the input released stands back up
+    # (sprint can re-engage at once); holding crouch stays crouched.
+    if stand_up and stance == "crouch":
+        stance = "stand"
+        _apply_stance()  # headroom guard may keep the crouch
 
 func slide_cooldown_left() -> float:
     return maxf(0.0, _slide_cd_until - Time.get_ticks_msec() / 1000.0)
@@ -3084,7 +3222,7 @@ func _slide_velocity(delta: float, wish_dir: Vector3,
     _slide_t += delta
     var dur := SLIDE_MAX_TIME if held else SLIDE_MIN_TIME
     if _slide_t >= dur or not is_on_floor():
-        _end_slide(true)
+        _end_slide(true, not held)
         return Vector3.INF
     if wish_dir.length() > 0.2:
         var wish := Vector3(wish_dir.x, 0, wish_dir.z).normalized()
@@ -3217,6 +3355,7 @@ func set_stance(s: String) -> void:
 func cancel_reload() -> void:
     if not is_reloading():
         return
+    _reload_sprint_hold = false
     _reload_until = 0.0
     _reload_started = 0.0
     _reload_ammo_left = -1
@@ -3236,6 +3375,20 @@ func start_reload() -> void:
             _buf_reload_until = _queue_until(
                 now + maxf(0.0, 1.0 - _vault_t) * _vault_dur)
         return
+    if sliding:
+        # slide entry drops reload; pressing reload mid-slide queues
+        # to the slide exit (human) instead of reloading at slide
+        # speed. Bots end the slide and reload (sprint-family rule).
+        if mode == "human":
+            _buf_reload_until = _queue_until(_slide_end_est(now))
+            return
+        _end_slide(true)
+    if mode == "human" and sprinting:
+        # reload tap while sprinting used to start then cancel next
+        # frame (sound/anim flash, no reload). Break to a jog reload;
+        # releasing and re-pushing sprint still cancels deliberately.
+        _reload_sprint_hold = true
+        sprinting = false
     if now < _reload_until or now < _switch_until:
         # v1.8: press during weapon-raise (or reload tail) queues
         # instead of dropping; _poll_buffered_presses executes it.
@@ -3425,6 +3578,15 @@ func _bot_maybe_heal(now: float) -> void:
     _bot_heal_cd = now + randf_range(2.2, 3.2) / bot_difficulty
     match_ref.bot_request_heal(self)
 
+## Turn yaw toward a target at a capped rate (wrap-safe). Combat yaw
+## used to snap instantly to the target every frame: the body
+## teleported around and the v3.4 turn lean only spiked one frame.
+## Aim is target-based (try_shoot), so this is pure body language;
+## harder bots turn faster.
+func _turn_yaw_toward(target_yaw: float, delta: float, rate: float) -> void:
+    yaw += clampf(wrapf(target_yaw - yaw, -PI, PI),
+        -rate * delta, rate * delta)
+
 func _bot_move(delta: float) -> void:
     var now := Time.get_ticks_msec() / 1000.0
     _bot_perceive_t -= delta
@@ -3456,7 +3618,8 @@ func _bot_move(delta: float) -> void:
         elif weapon_id == "twin": desired = 7.0
         elif weapon_id == "wasp": desired = 10.0
         elif bot_role == "anchor": desired = 19.0
-        yaw = atan2(-to_t.x, -to_t.z)
+        _turn_yaw_toward(atan2(-to_t.x, -to_t.z), delta,
+            clampf(7.5 * bot_difficulty * _bot_tempo, 3.5, 11.0))
         _bot_strafe_t -= delta
         if _bot_strafe_t <= 0.0:
             _bot_strafe_t = randf_range(0.7, 1.6) / (_bot_tempo * bot_difficulty)
@@ -3490,6 +3653,9 @@ func _bot_move(delta: float) -> void:
         # open); between-burst cover still only beyond 6 m.
         var want_cover_now := is_reloading() or health < 38.0 \
             or (now < _bot_cover_until and dist > 6.0)
+        _bot_want_cover_now = want_cover_now
+        _bot_cover_dist = global_position.distance_to(_bot_cover_pos) \
+            if _bot_cover_pos != Vector3.INF else 999.0
         if want_cover_now:
             if _bot_cover_pos == Vector3.INF and match_ref:
                 _bot_cover_pos = match_ref.bot_cover_point(self, _bot_target)
@@ -3612,6 +3778,8 @@ func _bot_move(delta: float) -> void:
         peek = 0.0
         stance = "stand"
         _apply_stance()
+        _bot_want_cover_now = false
+        _bot_cover_dist = 999.0
         # enemy ducked out of sight recently: frag the last-known spot
         # (v1.9: Easy bots keep their frags here too — this path used to
         # bypass the difficulty gate and Easy threw MORE frags than Hard)
@@ -3642,7 +3810,7 @@ func _bot_move(delta: float) -> void:
             if to_rc.length() > 0.9:
                 move_dir = to_rc.normalized()
                 speed = 5.2
-                yaw = lerpf(yaw, atan2(-move_dir.x, -move_dir.z), delta * 6.0)
+                _turn_yaw_toward(atan2(-move_dir.x, -move_dir.z), delta, 5.5)
             else:
                 move_dir = Vector3.ZERO
                 stance = "crouch"
@@ -3674,8 +3842,8 @@ func _bot_move(delta: float) -> void:
                     stance = "prone" if _bot_is_sniper() else "crouch"
                     ads = _bot_is_sniper()
                     var scan := sin(now * 0.35 + float(get_instance_id() % 7))
-                    yaw = lerpf(yaw, (PI / 2.0 if team == 1 else -PI / 2.0)
-                        + scan * 0.45, delta * 2.0)
+                    _turn_yaw_toward((PI / 2.0 if team == 1 else -PI / 2.0)
+                        + scan * 0.45, delta, 1.1)
                     _apply_stance()
                 else:
                     _bot_hold_until = 0.0
@@ -3687,7 +3855,7 @@ func _bot_move(delta: float) -> void:
                     match_ref.bot_new_route(self)
             else:
                 move_dir = to_wp.normalized()
-                yaw = lerpf(yaw, atan2(-move_dir.x, -move_dir.z), delta * 6.0)
+                _turn_yaw_toward(atan2(-move_dir.x, -move_dir.z), delta, 5.5)
                 # anchors hold their lane instead of rushing the enemy hut;
                 # v1.9: never sprint mid-reload (sprint cancels the reload
                 # and the bot arrived with an empty mag) or while hurt
@@ -3718,20 +3886,37 @@ func _bot_move(delta: float) -> void:
         _bot_vault_probe_t = 0.10 if climb_ahead else 0.28
         if try_vault(move_dir):
             return
-    # v3.1 bots slide occasionally: sprinting advance/route with a
-    # clear run-up, not snipers holding a lane, not mid-reload.
-    if not sliding and sprinting and speed >= 5.4 and is_on_floor() \
-            and not _bot_is_sniper() and not is_reloading() \
-            and move_dir.length() > 0.1 \
-            and randf() < delta * 0.10 * bot_difficulty:
-        velocity.x = move_dir.x * speed
-        velocity.z = move_dir.z * speed
-        try_slide(move_dir)
+    # v3.1 bots slide occasionally on a sprinting advance/route.
+    # v3.5 purposeful slides: dive into cover when hurt/reloading,
+    # slide the wide-swing trick, plus the ambient route slide --
+    # with per-slide hold variety (short/long) and a bot cooldown so
+    # it reads as a move, not a gait. Not snipers, not mid-reload.
+    if not sliding and is_on_floor() and not _bot_is_sniper() \
+            and not is_reloading() and move_dir.length() > 0.1 \
+            and now >= _bot_slide_cd_until:
+        var cover_slide := _bot_want_cover_now and speed >= 5.0 \
+            and _bot_cover_dist > 2.2 and _bot_cover_dist < 6.5
+        var trick_slide := _bot_trick == "wide_swing" and speed >= 4.4
+        var route_slide := sprinting and speed >= 5.4
+        var chance := 0.0
+        if cover_slide:
+            chance = 0.85 * bot_difficulty
+        elif trick_slide:
+            chance = 1.4 * bot_difficulty
+        elif route_slide:
+            chance = 0.10 * bot_difficulty
+        if chance > 0.0 and randf() < delta * chance:
+            velocity.x = move_dir.x * maxf(speed, 5.0)
+            velocity.z = move_dir.z * maxf(speed, 5.0)
+            if try_slide(move_dir):
+                _bot_slide_held = randf() < 0.55
+                _bot_slide_cd_until = now \
+                    + randf_range(3.0, 6.0) / bot_difficulty
     if sliding:
         stance = "crouch"
         _apply_stance()
         ads = false
-        var bsv := _slide_velocity(delta, move_dir, true)
+        var bsv := _slide_velocity(delta, move_dir, _bot_slide_held)
         if bsv != Vector3.INF:
             move_dir = _slide_dir
             speed = bsv.length()

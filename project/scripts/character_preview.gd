@@ -35,6 +35,7 @@ var _bones := {}
 
 func _ready() -> void:
 	process_priority = 110  # gun plants after LifeRig idle-life (100)
+	_idle_timer = randf_range(7.0, 14.0)  # v3.5 lobby variety per visit
 	_soldier = Node3D.new()
 	add_child(_soldier)
 	var packed = load("res://assets/models_v03/soldier_realistic.glb")
