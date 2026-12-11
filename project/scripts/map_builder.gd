@@ -6,7 +6,8 @@ extends RefCounted
 # symmetry, diagonal train carriages, L-walls, flank lumber sheds at the
 # widest points, container-type spawn compounds. Own models/colours
 # (minor changes), no ripped geometry. Route frame kept: lanes z=0/+-14,
-# hut exits, warehouse doors x=+-8, indoor containers z=+-3.2.
+# hut exits, warehouse doors x=+-8.65 (17.3 square, v2.7), indoor
+# containers z=+-3.2.
 # v0.4.0: layout rebuilt to researched TDM-Warehouse gameplay dimensions
 # (see MAP-RESEARCH.md): 4 warehouse entrances, 2 indoor containers flanking
 # the centre LMG, flank wooden sheds, diagonal train carriages.
@@ -1482,23 +1483,23 @@ static func _stage_detail(parent: Node3D, st: Dictionary) -> void:
     _cable(parent, Vector3(0, 4.42, 0), Vector3(6, 4.42, 0), 0.30)
     _cable(parent, Vector3(-6, 4.30, -3.5), Vector3(-6, 4.30, 3.5), 0.38)
     _cable(parent, Vector3(6, 4.30, -3.5), Vector3(6, 4.30, 3.5), 0.38)
-    _cable(parent, Vector3(-7.6, 4.1, -6.6), Vector3(-6, 4.35, -3.5), 0.22)
-    _cable(parent, Vector3(7.6, 4.1, 6.6), Vector3(6, 4.35, 3.5), 0.22)
-    _cable(parent, Vector3(-7.6, 4.1, 6.6), Vector3(0, 4.42, 0), 0.45)
-    _cable(parent, Vector3(7.6, 4.1, -6.6), Vector3(0, 4.42, 0), 0.45)
+    _cable(parent, Vector3(-8.2, 4.1, -8.2), Vector3(-6, 4.35, -3.5), 0.22)
+    _cable(parent, Vector3(8.2, 4.1, 8.2), Vector3(6, 4.35, 3.5), 0.22)
+    _cable(parent, Vector3(-8.2, 4.1, 8.2), Vector3(0, 4.42, 0), 0.45)
+    _cable(parent, Vector3(8.2, 4.1, -8.2), Vector3(0, 4.42, 0), 0.45)
     # ventilation duct along the north ceiling + vent grilles + hangers
-    add_tex_box(parent, Vector3(0, 4.24, -6.30), Vector3(15.0, 0.44, 0.58),
+    add_tex_box(parent, Vector3(0, 4.24, -7.95), Vector3(16.5, 0.44, 0.58),
         "corrugated", Color(0.58, 0.60, 0.61), 0, false, 0.4, 0.55, 0.45)
     for i in range(5):
         var dx := -6.0 + float(i) * 3.0
-        add_box(parent, Vector3(dx, 3.99, -6.30), Vector3(1.1, 0.06, 0.44),
+        add_box(parent, Vector3(dx, 3.99, -7.95), Vector3(1.1, 0.06, 0.44),
             dark, 0, false)
-        add_box(parent, Vector3(dx, 4.52, -6.30), Vector3(0.06, 0.14, 0.06),
+        add_box(parent, Vector3(dx, 4.52, -7.95), Vector3(0.06, 0.14, 0.06),
             steel, 0, false)
     # pipe runs along the south wall + drops at the pillars
     for py in [2.92, 3.12]:
-        add_cyl(parent, Vector3(0, py, 6.70), 0.045 if py < 3.0 else 0.032,
-            15.2, _mat(Color(0.44, 0.46, 0.48), 0.45), Vector3(0, 0, PI / 2),
+        add_cyl(parent, Vector3(0, py, 8.38), 0.045 if py < 3.0 else 0.032,
+            16.8, _mat(Color(0.44, 0.46, 0.48), 0.45), Vector3(0, 0, PI / 2),
             false, 8)
     for px in [-5.5, 5.5]:
         for pz in [-5.5, 5.5]:
@@ -1507,15 +1508,15 @@ static func _stage_detail(parent: Node3D, st: Dictionary) -> void:
             _mm_add("ao_strip", Vector3(px, 0.30, pz + (0.30 if pz < 0 else -0.30)),
                 Vector3(0, 0 if pz < 0 else PI, 0), Vector3(0.62, 0.6, 1),
                 Color(1, 1, 1, 0.85))
-    _sign(parent, "BAY 1", Vector3(-4.2, 3.05, -6.78), 0.0, 1.7)
-    _sign(parent, "BAY 2", Vector3(4.2, 3.05, -6.78), 0.0, 1.7)
-    _sign(parent, "NO SMOKING", Vector3(0, 3.05, 6.78), PI, 2.6,
+    _sign(parent, "BAY 1", Vector3(-4.2, 3.05, -8.43), 0.0, 1.7)
+    _sign(parent, "BAY 2", Vector3(4.2, 3.05, -8.43), 0.0, 1.7)
+    _sign(parent, "NO SMOKING", Vector3(0, 3.05, 8.43), PI, 2.6,
         Color(0.55, 0.18, 0.14), Color(0.97, 0.94, 0.88))
     for s in [-1, 1]:
-        _sign(parent, "EXIT", Vector3(s * 7.78, 3.62, 0), -s * PI / 2, 1.3,
+        _sign(parent, "EXIT", Vector3(s * 8.43, 3.62, 0), -s * PI / 2, 1.3,
             Color(0.14, 0.38, 0.20), Color(0.92, 0.98, 0.92), 0.34)
-        _extinguisher(parent, Vector3(s * 7.55, 0, 1.95), -s * PI / 2)
-        _extinguisher(parent, Vector3(1.52, 0, s * 6.55), PI if s > 0 else 0.0)
+        _extinguisher(parent, Vector3(s * 8.25, 0, 1.95), -s * PI / 2)
+        _extinguisher(parent, Vector3(1.52, 0, s * 8.25), PI if s > 0 else 0.0)
     # bullet scars on the indoor containers + concrete blocks
     for cz in [-3.2, 3.2]:
         _scar_cluster(Vector3(0, 1.35, cz - 1.235), PI, 5.2, 1.9, 8)
@@ -1538,28 +1539,28 @@ static func _stage_detail(parent: Node3D, st: Dictionary) -> void:
                 Vector3(0.14, 0.02, 0.78), Color(0.72, 0.58, 0.24), 0, false)
     # ---------- warehouse exterior: seams, door lights, signs -------
     for s in [-1, 1]:
-        for i in range(7):
-            var wx := -6.0 + float(i) * 2.0
+        for i in range(9):
+            var wx := -8.0 + float(i) * 2.0
             if absf(wx) > 1.6:
-                add_box(parent, Vector3(wx, 2.3, s * 7.20), Vector3(0.07, 4.6, 0.045),
+                add_box(parent, Vector3(wx, 2.3, s * 8.87), Vector3(0.07, 4.6, 0.045),
                     Color(0.42, 0.47, 0.42), 0, false)
-            var wz := -6.0 + float(i) * 2.0
+            var wz := -8.0 + float(i) * 2.0
             if absf(wz) > 1.6:
-                add_box(parent, Vector3(s * 8.20, 2.3, wz), Vector3(0.045, 4.6, 0.07),
+                add_box(parent, Vector3(s * 8.87, 2.3, wz), Vector3(0.045, 4.6, 0.07),
                     Color(0.42, 0.47, 0.42), 0, false)
         # wall light + KEEP CLEAR sign beside each E/W door
-        var lamp := add_box(parent, Vector3(s * 8.32, 2.62, -1.85),
+        var lamp := add_box(parent, Vector3(s * 8.97, 2.62, -1.85),
             Vector3(0.10, 0.16, 0.34), Color(1.0, 0.90, 0.68), 0, false)
         lamp.material_override = _emit_mat(Color(1.0, 0.88, 0.62), 0.9)
         lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        _sign(parent, "KEEP CLEAR", Vector3(s * 8.24, 1.95, 1.95), s * PI / 2, 1.9)
+        _sign(parent, "KEEP CLEAR", Vector3(s * 8.89, 1.95, 1.95), s * PI / 2, 1.9)
         # meter cabinet + conduit on E/W walls
-        add_box(parent, Vector3(s * 8.28, 1.45, 4.6), Vector3(0.16, 0.85, 0.62),
+        add_box(parent, Vector3(s * 8.93, 1.45, 4.6), Vector3(0.16, 0.85, 0.62),
             Color(0.46, 0.50, 0.48), 0, false)
-        add_cyl(parent, Vector3(s * 8.28, 2.9, 4.6), 0.035, 2.1,
+        add_cyl(parent, Vector3(s * 8.93, 2.9, 4.6), 0.035, 2.1,
             _mat(Color(0.36, 0.38, 0.40), 0.45), Vector3.ZERO, false, 8)
-        _scar_cluster(Vector3(s * 8.22, 1.25, -3.4), s * PI / 2, 3.4, 1.6, 6)
-        _scar_cluster(Vector3(-3.6, 1.25, s * 7.22), 0.0 if s > 0 else PI,
+        _scar_cluster(Vector3(s * 8.87, 1.25, -3.4), s * PI / 2, 3.4, 1.6, 6)
+        _scar_cluster(Vector3(-3.6, 1.25, s * 8.87), 0.0 if s > 0 else PI,
             3.6, 1.6, 6)
     # ---------- spawn huts: racks, lockers, boards, table kit -------
     for side in [-1, 1]:
@@ -2045,21 +2046,25 @@ static func _stage_rack_guns(parent: Node3D, st: Dictionary) -> bool:
 
 static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
     var concrete_tint: Color = st["concrete_tint"]
-    # ---- central warehouse 16 x 14, FOUR entrances (researched) ---------------------------------------
+    # ---- central warehouse 17.3 x 17.3 (v2.7 measured square; was
+    # 16x14 with roof overhang compensating), FOUR entrances. Doors
+    # stay centred on each face (x=+-8.65 z=0, z=+-8.65 x=0), so the
+    # centre-lane + roof bot routes pass straight through unchanged;
+    # indoor containers/LMG/step crates keep their centre spots. ----
     var cont_colours := [Color(0.62, 0.34, 0.26), Color(0.28, 0.42, 0.58), Color(0.34, 0.50, 0.36), Color(0.60, 0.50, 0.34)]  # v1.8 muted fleet palette (neutral albedo lets blue read blue)
     st["cont_colours"] = cont_colours
     var ware_tint := Color(0.60, 0.65, 0.57)  # v1.8 sage-grey cladding (neutral albedo; was teal slab)
-    _wall_with_gaps(parent, Vector3(-8, 0, -7), Vector3(-8, 0, 7), 4.6,
-        [[7.0, 2.4]], "warehouse_wall", ware_tint, 0.22, 0.6, 0.35)
-    _wall_with_gaps(parent, Vector3(8, 0, -7), Vector3(8, 0, 7), 4.6,
-        [[7.0, 2.4]], "warehouse_wall", ware_tint, 0.22, 0.6, 0.35)
-    _wall_with_gaps(parent, Vector3(-8, 0, -7), Vector3(8, 0, -7), 4.6,
-        [[8.0, 2.4]], "warehouse_wall", ware_tint, 0.22, 0.6, 0.35)
-    _wall_with_gaps(parent, Vector3(-8, 0, 7), Vector3(8, 0, 7), 4.6,
-        [[8.0, 2.4]], "warehouse_wall", ware_tint, 0.22, 0.6, 0.35)
+    _wall_with_gaps(parent, Vector3(-8.65, 0, -8.65), Vector3(-8.65, 0, 8.65), 4.6,
+        [[8.65, 2.4]], "warehouse_wall", ware_tint, 0.22, 0.6, 0.35)
+    _wall_with_gaps(parent, Vector3(8.65, 0, -8.65), Vector3(8.65, 0, 8.65), 4.6,
+        [[8.65, 2.4]], "warehouse_wall", ware_tint, 0.22, 0.6, 0.35)
+    _wall_with_gaps(parent, Vector3(-8.65, 0, -8.65), Vector3(8.65, 0, -8.65), 4.6,
+        [[8.65, 2.4]], "warehouse_wall", ware_tint, 0.22, 0.6, 0.35)
+    _wall_with_gaps(parent, Vector3(-8.65, 0, 8.65), Vector3(8.65, 0, 8.65), 4.6,
+        [[8.65, 2.4]], "warehouse_wall", ware_tint, 0.22, 0.6, 0.35)
     # corner pillars, parapet, roof with skylights/vents/AC
-    for px in [-8, 8]:
-        for pz in [-7, 7]:
+    for px in [-8.65, 8.65]:
+        for pz in [-8.65, 8.65]:
             add_tex_box(parent, Vector3(px, 2.3, pz), Vector3(0.55, 4.6, 0.55),
                 "concrete", concrete_tint, 0, false, 0.5)
             add_cyl(parent, Vector3(px + signf(px) * 0.42, 2.2, pz), 0.07, 4.4,
@@ -2067,28 +2072,28 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
     # v2.4.0 measured roof: dark, near-square overhang, ridge along the
     # spawn axis, two diamond skylights on the diagonal (minor look
     # change from reference per Omer: charcoal-brown, not black).
-    add_tex_box(parent, Vector3(0, 4.75, 0), Vector3(17.4, 0.3, 15.6), "roof_metal",
-        Color(0.20, 0.19, 0.18), 0, true, 0.3, 0.78, 0.10, Vector3(7, 6, 1))
+    add_tex_box(parent, Vector3(0, 4.75, 0), Vector3(18.7, 0.3, 18.7), "roof_metal",
+        Color(0.20, 0.19, 0.18), 0, true, 0.3, 0.78, 0.10, Vector3(7, 7, 1))
     for s in [-1, 1]:
-        add_box(parent, Vector3(0, 5.02, s * 7.68), Vector3(17.4, 0.28, 0.24),
+        add_box(parent, Vector3(0, 5.02, s * 9.23), Vector3(18.7, 0.28, 0.24),
             Color(0.24, 0.24, 0.26), 0, false)
-        add_box(parent, Vector3(s * 8.58, 5.02, 0), Vector3(0.24, 0.28, 15.6),
+        add_box(parent, Vector3(s * 9.23, 5.02, 0), Vector3(0.24, 0.28, 18.7),
             Color(0.24, 0.24, 0.26), 0, false)
-    add_box(parent, Vector3(0, 5.06, 0), Vector3(17.0, 0.22, 0.5),
+    add_box(parent, Vector3(0, 5.06, 0), Vector3(18.3, 0.22, 0.5),
         Color(0.26, 0.26, 0.28), 0, false)  # ridge beam
     for sp in [Vector2(2.6, 2.6), Vector2(-2.6, -2.6)]:  # diamond skylights
         var sky_box := add_box(parent, Vector3(sp.x, 4.98, sp.y), Vector3(2.6, 0.16, 2.6),
             Color(0.30, 0.38, 0.44), PI / 4, false)
         sky_box.material_override = _mat(Color(0.30, 0.38, 0.44), 0.38)
     # white corner blocks (NW/SE rotational) + flank-door canopies
-    _container(parent, Vector3(9.4, 0, -6.2), Vector3(2.8, 2.6, 3.6),
+    _container(parent, Vector3(10.4, 0, -7.2), Vector3(2.8, 2.6, 3.6),
         Color(0.76, 0.74, 0.68), 1.0)
-    _container(parent, Vector3(-9.4, 0, 6.2), Vector3(2.8, 2.6, 3.6),
+    _container(parent, Vector3(-10.4, 0, 7.2), Vector3(2.8, 2.6, 3.6),
         Color(0.76, 0.74, 0.68), -1.0)
     for s in [-1, 1]:
-        add_tex_box(parent, Vector3(0, 3.35, s * 7.9), Vector3(3.6, 0.14, 1.8),
+        add_tex_box(parent, Vector3(0, 3.35, s * 9.55), Vector3(3.6, 0.14, 1.8),
             "corrugated", Color(0.72, 0.70, 0.64), 0, false, 0.4, 0.6, 0.3)
-    for p in [Vector2(-6.5, -5), Vector2(6.5, 5), Vector2(-6.5, 5), Vector2(6.5, -5)]:
+    for p in [Vector2(-7, -7), Vector2(7, 7), Vector2(-7, 7), Vector2(7, -7)]:
         add_cyl(parent, Vector3(p.x, 5.25, p.y), 0.34, 0.7,
             _mat(Color(0.55, 0.57, 0.59), 0.45), Vector3.ZERO, false, 14)
         add_cyl(parent, Vector3(p.x, 5.72, p.y), 0.52, 0.3,
@@ -2103,45 +2108,43 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
     # sky-reflective glass, steel mullions, a few warm lit panes so
     # the interior light reads from the lanes.
     for s in [-1, 1]:
-        add_tex_box(parent, Vector3(0, 3.75, s * 7.22), Vector3(12.0, 0.95, 0.08),
-            "window", Color(0.42, 0.50, 0.56), 0, false, 0.5, 0.16, 0.55, Vector3(12, 1, 1))
-        add_tex_box(parent, Vector3(s * 8.22, 3.75, 0), Vector3(0.08, 0.95, 10.0),
-            "window", Color(0.42, 0.50, 0.56), 0, false, 0.5, 0.16, 0.55, Vector3(10, 1, 1))
-        for i in range(9):
-            var mx := -6.0 + float(i) * 1.5
-            add_box(parent, Vector3(mx, 3.75, s * 7.28), Vector3(0.09, 1.02, 0.06),
+        add_tex_box(parent, Vector3(0, 3.75, s * 8.87), Vector3(14.0, 0.95, 0.08),
+            "window", Color(0.42, 0.50, 0.56), 0, false, 0.5, 0.16, 0.55, Vector3(14, 1, 1))
+        add_tex_box(parent, Vector3(s * 8.87, 3.75, 0), Vector3(0.08, 0.95, 14.0),
+            "window", Color(0.42, 0.50, 0.56), 0, false, 0.5, 0.16, 0.55, Vector3(14, 1, 1))
+        for i in range(10):
+            var mx := -6.75 + float(i) * 1.5
+            add_box(parent, Vector3(mx, 3.75, s * 8.93), Vector3(0.09, 1.02, 0.06),
                 Color(0.16, 0.18, 0.20), 0, false)
             if i % 3 == 1:
-                var lit := add_box(parent, Vector3(mx + 0.75, 3.75, s * 7.27),
+                var lit := add_box(parent, Vector3(mx + 0.75, 3.75, s * 8.92),
                     Vector3(1.34, 0.82, 0.03), Color(1.0, 0.82, 0.52), 0, false)
                 lit.material_override = _emit_mat(Color(0.72, 0.52, 0.30), 0.10)  # v1.8 dim warm pane, was cream billboard
-        for i in range(7):
-            var mz := -4.5 + float(i) * 1.5
-            add_box(parent, Vector3(s * 8.28, 3.75, mz), Vector3(0.06, 1.02, 0.09),
+            add_box(parent, Vector3(s * 8.93, 3.75, mx), Vector3(0.06, 1.02, 0.09),
                 Color(0.16, 0.18, 0.20), 0, false)
             if i % 3 == 2:
-                var lit2 := add_box(parent, Vector3(s * 8.27, 3.75, mz + 0.75),
+                var lit2 := add_box(parent, Vector3(s * 8.92, 3.75, mx + 0.75),
                     Vector3(0.03, 0.82, 1.34), Color(1.0, 0.82, 0.52), 0, false)
                 lit2.material_override = _emit_mat(Color(0.72, 0.52, 0.30), 0.10)
         # v1.9.0 sign contrast: ochre text on sage wall was illegible
         # at lane distance. Dark steel backing plate + warm off-white.
-        add_box(parent, Vector3(0, 2.92, s * 7.20), Vector3(5.9, 0.88, 0.08),
+        add_box(parent, Vector3(0, 2.92, s * 8.85), Vector3(5.9, 0.88, 0.08),
             Color(0.15, 0.17, 0.19), 0, false)
-        add_box(parent, Vector3(s * 8.20, 2.92, 0), Vector3(0.08, 0.88, 5.9),
+        add_box(parent, Vector3(s * 8.85, 2.92, 0), Vector3(0.08, 0.88, 5.9),
             Color(0.15, 0.17, 0.19), 0, false)
-        _label(parent, "WAREHOUSE 01", Vector3(0, 2.92, s * 7.30),
+        _label(parent, "WAREHOUSE 01", Vector3(0, 2.92, s * 8.95),
             0 if s > 0 else PI, 0.62, Color(0.96, 0.89, 0.70))
-        _label(parent, "WAREHOUSE 01", Vector3(s * 8.30, 2.92, 0),
+        _label(parent, "WAREHOUSE 01", Vector3(s * 8.95, 2.92, 0),
             s * PI / 2, 0.62, Color(0.96, 0.89, 0.70))
     for s in [-1, 1]:  # exterior AO grime at warehouse wall bases
-        _mm_add("ao_strip", Vector3(0, 0.34, s * 7.22), Vector3(0, 0 if s > 0 else PI, 0),
-            Vector3(15.8, 0.68, 1), Color(1, 1, 1, 0.85))
-        _mm_add("ao_strip", Vector3(s * 8.22, 0.34, 0), Vector3(0, s * PI / 2, 0),
-            Vector3(13.8, 0.68, 1), Color(1, 1, 1, 0.85))
+        _mm_add("ao_strip", Vector3(0, 0.34, s * 8.87), Vector3(0, 0 if s > 0 else PI, 0),
+            Vector3(17.1, 0.68, 1), Color(1, 1, 1, 0.85))
+        _mm_add("ao_strip", Vector3(s * 8.87, 0.34, 0), Vector3(0, s * PI / 2, 0),
+            Vector3(17.1, 0.68, 1), Color(1, 1, 1, 0.85))
     # door frames + rolled shutters + hazard thresholds (4 doors)
     var doors := [
-        [Vector3(-8, 0, 0), PI / 2], [Vector3(8, 0, 0), PI / 2],
-        [Vector3(0, 0, -7), 0.0], [Vector3(0, 0, 7), 0.0]]
+        [Vector3(-8.65, 0, 0), PI / 2], [Vector3(8.65, 0, 0), PI / 2],
+        [Vector3(0, 0, -8.65), 0.0], [Vector3(0, 0, 8.65), 0.0]]
     for d in doors:
         var dp: Vector3 = d[0]
         var ry: float = d[1]
@@ -2160,13 +2163,13 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
     # the warehouse (dark dirt floor in every interior shot). Concrete
     # slab over it, visual only, top at 0.035 under the walkway paint.
     var floor_slab := add_tex_box(parent, Vector3(0, 0.01, 0),
-        Vector3(15.9, 0.05, 13.9), "concrete", Color(0.84, 0.82, 0.76),
-        0, false, 0.3, 0.9, 0, Vector3(6, 5, 1))
+        Vector3(17.2, 0.05, 17.2), "concrete", Color(0.84, 0.82, 0.76),
+        0, false, 0.3, 0.9, 0, Vector3(6, 6, 1))
     floor_slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     # v1.8 dark steel ceiling liner: roof-box underside read as wood planks
     var ceiling := add_tex_box(parent, Vector3(0, 4.57, 0),
-        Vector3(15.9, 0.05, 13.9), "corrugated", Color(0.40, 0.42, 0.40),
-        0, false, 0.3, 0.8, 0.2, Vector3(8, 7, 1))
+        Vector3(17.2, 0.05, 17.2), "corrugated", Color(0.40, 0.42, 0.40),
+        0, false, 0.3, 0.8, 0.2, Vector3(8, 8, 1))
     ceiling.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     # interior: pillars, lamps, shelving, cover (footprints as v0.1)
     for px in [-5.5, 5.5]:
@@ -2181,19 +2184,19 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
     # roof trusses, extra emissive lamps, wainscot stripe, painted floor
     # walkways, window light shafts + skylight floor patches, corner stock.
     var steel := Color(0.24, 0.26, 0.29)
-    for tz in [-6.0, -3.0, 0.0, 3.0, 6.0]:
-        add_box(parent, Vector3(0, 4.38, tz), Vector3(15.6, 0.26, 0.20), steel, 0, false)
-        add_box(parent, Vector3(0, 4.02, tz), Vector3(15.6, 0.12, 0.12), steel, 0, false)
+    for tz in [-7.5, -3.75, 0.0, 3.75, 7.5]:
+        add_box(parent, Vector3(0, 4.38, tz), Vector3(17.0, 0.26, 0.20), steel, 0, false)
+        add_box(parent, Vector3(0, 4.02, tz), Vector3(17.0, 0.12, 0.12), steel, 0, false)
         for tx in [-6.0, -3.0, 0.0, 3.0, 6.0]:
             add_box(parent, Vector3(tx, 4.20, tz), Vector3(0.10, 0.42, 0.10), steel, 0, false)
     for lx in [-6.0, 6.0]:
         for lz in [-3.5, 3.5]:
             _hanging_lamp(parent, Vector3(lx, 3.85, lz), false)
     for sz in [-1, 1]:  # wainscot stripe + AO grime inside N/S walls
-        add_box(parent, Vector3(0, 0.62, sz * 6.80), Vector3(15.6, 1.24, 0.05),
+        add_box(parent, Vector3(0, 0.62, sz * 8.45), Vector3(17.0, 1.24, 0.05),
             Color(0.34, 0.43, 0.39), 0, false)  # v1.8 sage wainscot
-        _mm_add("ao_strip", Vector3(0, 0.32, sz * 6.76),
-            Vector3(0, PI if sz > 0 else 0, 0), Vector3(15.6, 0.64, 1),
+        _mm_add("ao_strip", Vector3(0, 0.32, sz * 8.41),
+            Vector3(0, PI if sz > 0 else 0, 0), Vector3(17.0, 0.64, 1),
             Color(1, 1, 1, 0.9))
         # painted walkway lines flanking the indoor containers
         add_box(parent, Vector3(0, 0.045, sz * 1.85), Vector3(11.0, 0.02, 0.14),
@@ -2201,14 +2204,14 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
         add_box(parent, Vector3(0, 0.045, sz * 4.62), Vector3(11.0, 0.02, 0.14),
             Color(0.70, 0.57, 0.27), 0, false)  # v1.8 worn walkway paint
     for sx in [-1, 1]:
-        add_box(parent, Vector3(sx * 7.80, 0.62, 0), Vector3(0.05, 1.24, 13.6),
+        add_box(parent, Vector3(sx * 8.45, 0.62, 0), Vector3(0.05, 1.24, 17.0),
             Color(0.34, 0.43, 0.39), 0, false)  # v1.8 sage wainscot
-    _light_shaft(parent, Vector3(0, 2.75, -5.55), 0.62)
-    _light_shaft(parent, Vector3(0, 2.75, 5.55), -0.62)
+    _light_shaft(parent, Vector3(0, 2.75, -7.2), 0.62)
+    _light_shaft(parent, Vector3(0, 2.75, 7.2), -0.62)
     for sx in [-6.0, 0.0, 6.0]:  # skylight patches on the floor
         _floor_glow(parent, Vector3(sx + 0.8, 0.055, 0.6), Vector2(3.2, 8.5), 0.30)
-    for cx2 in [-6.9, 6.9]:  # corner pallet stacks + barrels (clear of doors)
-        for cz2 in [-5.7, 5.7]:
+    for cx2 in [-7.7, 7.7]:  # corner pallet stacks + barrels (clear of doors)
+        for cz2 in [-7.5, 7.5]:
             _pallet(parent, Vector3(cx2, 0, cz2), 0.1, 2)
             _crate(parent, Vector3(cx2, 0.34, cz2), 0.95, 0.15,
                 Color(0.72, 0.68, 0.62), false)
@@ -2218,7 +2221,7 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
             Color(0.66, 0.46, 0.34))
     for sz in [-1, 1]:
         for sx in [-4.2, 4.2]:  # shelving against N/S walls
-            var base := Vector3(sx, 0, sz * 6.15)
+            var base := Vector3(sx, 0, sz * 8.0)
             for off in [-2.3, 2.3]:
                 add_box(parent, base + Vector3(off, 1.25, 0), Vector3(0.12, 2.5, 0.9),
                     Color(0.28, 0.36, 0.48), 0, false)
@@ -2257,13 +2260,13 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
     # sandbags + barrels flanking warehouse E/W walls (clear of doors)
     for sx in [-1, 1]:
         for sz in [-1, 1]:
-            _sandbag_wall(parent, Vector3(sx * 9.05, 0, sz * 4.2), 2.2, PI / 2)
-            _barrel(parent, Vector3(sx * 9.1, 0, sz * 2.2), Color(0.40, 0.52, 0.68))
-            _barrel(parent, Vector3(sx * 9.1, 0, sz * 3.15), Color(0.62, 0.45, 0.32))
-    _pallet(parent, Vector3(-5, 0, -8.4), 0.12, 3)
-    _pallet(parent, Vector3(5, 0, 8.4), -0.08, 2)
-    _crate(parent, Vector3(-5, 0.5, -8.4), 1.1, 0.2)
-    _crate(parent, Vector3(5, 0.34, 8.4), 1.0, -0.15)
+            _sandbag_wall(parent, Vector3(sx * 9.25, 0, sz * 4.2), 2.2, PI / 2)
+            _barrel(parent, Vector3(sx * 9.3, 0, sz * 2.2), Color(0.40, 0.52, 0.68))
+            _barrel(parent, Vector3(sx * 9.3, 0, sz * 3.15), Color(0.62, 0.45, 0.32))
+    _pallet(parent, Vector3(-5, 0, -10.1), 0.12, 3)
+    _pallet(parent, Vector3(5, 0, 10.1), -0.08, 2)
+    _crate(parent, Vector3(-5, 0.5, -10.1), 1.1, 0.2)
+    _crate(parent, Vector3(5, 0.34, 10.1), 1.0, -0.15)
 
 static func _stage_yards(parent: Node3D, st: Dictionary) -> void:
     var concrete_tint: Color = st["concrete_tint"]

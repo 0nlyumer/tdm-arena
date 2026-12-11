@@ -1187,6 +1187,100 @@ func net_grenade(origin: Vector3, dir: Vector3, fuse := Weapons.GRENADE_FUSE) ->
 func net_grenade_visual(origin: Vector3, dir: Vector3, fuse := Weapons.GRENADE_FUSE) -> void:
     _visual_grenade(origin, dir, local_player, fuse)
 
+# ---------------- LAN emotes (v2.7.0) ----------------
+# hud.gd owns the gesture; this is only the relay. Local human start/
+# cancel: guest -> host request, host validates + applies + broadcasts
+# to every guest (sender ignores its own echo by node name). Host local
+# + host bot emotes broadcast directly. Remote-applied emotes are
+# flagged in hud and never re-relayed, so no echo loop.
+const EMOTE_STYLES := ["wave", "dance", "spin", "bow", "jump"]
+var _emote_req_at := {}  # peer_id -> last accepted start msec (anti-spam)
+var _emote_test_stage := 0
+var _emote_test_t := 0.0
+
+func net_emote_notify(p: Player, style: String, on: bool) -> void:
+    if not Net.is_online or p == null or not is_instance_valid(p):
+        return
+    if Net.is_host:
+        rpc("net_emote", p.name, style, on)
+        print("[NETTEST] EMOTE_HOST_BROADCAST ", p.name, " ", style,
+            " on=", on)
+    elif p == local_player:
+        rpc_id(1, "net_emote_request", style, on)
+        print("[NETTEST] EMOTE_GUEST_REQUEST ", style, " on=", on)
+
+@rpc("any_peer", "call_remote", "reliable")
+func net_emote_request(style: String, on: bool) -> void:
+    if not Net.is_host or not EMOTE_STYLES.has(style):
+        return
+    var sender := multiplayer.get_remote_sender_id()
+    for p in players:
+        if p.peer_id != sender or p.mode != "remote":
+            continue
+        if on:
+            var now := Time.get_ticks_msec()
+            if now - int(_emote_req_at.get(sender, -10000)) < 350:
+                return  # spam guard; the running emote stays up
+            if not p.alive or p.stance != "stand" or p.ads \
+                    or countdown_active:
+                return
+            _emote_req_at[sender] = now
+            if hud:
+                hud.apply_remote_emote(p, style, true)
+            if hud == null or not hud.emote_active(p):
+                return  # hud gate rejected it: do not show peers either
+        elif hud:
+            hud.apply_remote_emote(p, style, false)
+        rpc("net_emote", p.name, style, on)
+        print("[NETTEST] EMOTE_HOST_RELAY peer=", sender, " ", p.name,
+            " ", style, " on=", on)
+        return
+
+@rpc("authority", "call_remote", "reliable")
+func net_emote(node_name: String, style: String, on: bool) -> void:
+    if local_player and node_name == local_player.name:
+        return  # own emote already playing locally
+    if not EMOTE_STYLES.has(style) or hud == null:
+        return
+    for p in players:
+        if p.name == node_name:
+            hud.apply_remote_emote(p, style, on)
+            return
+    print("[NETTEST] EMOTE_DROPPED no player ", node_name)
+
+## Headless pair proof (--host-test/--join-test --ws --emote-test):
+## each side waves once after GO, then cancels; both logs must show
+## the other side's EMOTE_REMOTE_START + EMOTE_REMOTE_CANCEL.
+func _update_emote_test(delta: float) -> void:
+    if _emote_test_stage >= 2 or not Net.is_online \
+            or not OS.get_cmdline_user_args().has("--emote-test"):
+        return
+    if countdown_active or local_player == null or not local_player.alive \
+            or hud == null:
+        return
+    if Net.is_host and multiplayer.get_peers().is_empty():
+        return
+    if not Net.is_host and players.size() < 8:
+        return
+    local_player.touch_move = Vector2.ZERO  # stand still for the gesture
+    _emote_test_t += delta
+    # host waits longer: the guest may still be building its match
+    # when the peer connects, and an emote is too short to replay
+    var wait_s := 6.0 if Net.is_host and _emote_test_stage == 0 else 1.0
+    if _emote_test_t < wait_s:
+        return
+    _emote_test_t = 0.0
+    if _emote_test_stage == 0:
+        if hud.play_local_emote("wave"):
+            print("[NETTEST] EMOTE_TEST_SENT wave")
+            _emote_test_stage = 1
+        else:
+            print("[NETTEST] EMOTE_TEST_RETRY wave blocked")
+    else:
+        hud._stop_emote(local_player.get_instance_id())
+        print("[NETTEST] EMOTE_TEST_CANCEL_SENT")
+        _emote_test_stage = 2
+
 func update_grenade_arc(points: Array, underhand := false) -> void:
     # v1.5: the caller's flag is authoritative -- hud.gd/player.gd pass
     # throw_underhand() every frame, so the HUD throw toggle recolours
@@ -1713,6 +1807,7 @@ func net_pickup_grant(kind: String, buzz_ammo: int, grenades: int) -> void:
 
 func _process(delta: float) -> void:
     _update_countdown(delta)
+    _update_emote_test(delta)
     _update_lan_ping(delta)
     _update_grenades(delta)
     _update_scope_glints(delta)

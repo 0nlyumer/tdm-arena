@@ -473,6 +473,10 @@ class EmoteIcon:
 			deg_to_rad(25.0), deg_to_rad(155.0), 32, col, w, true)
 
 func _make_btn_icon(id: String) -> Control:
+	if id == "emote":
+		var ei := EmoteIcon.new()
+		ei.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return ei
 	if id == "prone":
 		var ic := ProneIcon.new()
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1312,7 +1316,9 @@ func _update_fire(p: Player) -> void:
 # ------------------------------------------------------------- emotes ----
 # PUBG-style: smiley button (left of gear, under minimap) opens a
 # radial wheel WAVE/DANCE/SPIN/BOW + equipped emote. Tap outside or
-# centre X closes. Fixed placement (not in ui_layout editor yet).
+# centre X closes. v2.7.0: button is a ui_layout element ("emote"),
+# so the drag editor moves/resizes/fades it like every other button;
+# LAN start/cancel relay lives in match.gd (net_emote*).
 func _build_emote(p: Player) -> void:
 	# emote bone offsets must land after AnimationPlayer (0),
 	# UpperBodyLayer (95) and LifeRig (100) pose the frame;
@@ -1320,7 +1326,6 @@ func _build_emote(p: Player) -> void:
 	process_priority = 120
 	_emote_btn = TouchButton.new()
 	_emote_btn.round_hit = true
-	_emote_btn.hit_pad = Vector2(14, 14)
 	_emote_btn.focus_mode = Control.FOCUS_NONE
 	_emote_btn.clip_contents = false
 	UiKit.style_hud_button(_emote_btn, 56.0)
@@ -1328,16 +1333,8 @@ func _build_emote(p: Player) -> void:
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_emote_btn.add_child(ic)
-	_emote_btn.anchor_left = 0.862
-	_emote_btn.anchor_top = 0.215
-	_emote_btn.anchor_right = 0.862
-	_emote_btn.anchor_bottom = 0.215
-	_emote_btn.offset_left = -28
-	_emote_btn.offset_top = -28
-	_emote_btn.offset_right = 28
-	_emote_btn.offset_bottom = 28
-	_emote_btn.modulate.a = 0.85
 	add_child(_emote_btn)
+	_elements["emote"] = _emote_btn  # placement/size/opacity: _apply_layout
 	set_meta("emote_btn", _emote_btn)
 	_emote_btn.pressed.connect(func():
 		toggle_emote_wheel(not _emote_wheel.visible))
@@ -1433,7 +1430,8 @@ func play_local_emote(style: String) -> bool:
 		return false
 	return _start_emote(match_ref.local_player, style, false)
 
-func _start_emote(p: Player, style: String, is_bot: bool) -> bool:
+func _start_emote(p: Player, style: String, is_bot: bool,
+		remote := false) -> bool:
 	if p == null or not p.alive or p.stance != "stand" or p.ads:
 		return false
 	if match_ref and match_ref.countdown_active:
@@ -1446,20 +1444,43 @@ func _start_emote(p: Player, style: String, is_bot: bool) -> bool:
 	_emotes[p.get_instance_id()] = {
 		"player": p, "style": style if EMOTE_DUR.has(style) else "wave",
 		"t": 0.0, "dur": float(EMOTE_DUR.get(style, 2.2)),
-		"applied": {}, "bones": {}, "bot": is_bot,
+		"applied": {}, "bones": {}, "bot": is_bot, "remote": remote,
 		"health0": p.health, "dmg0": p.last_damage_time,
 		"model_rot": model.rotation if model else Vector3.ZERO,
 		"model_pos": model.position if model else Vector3.ZERO,
 	}
 	if is_bot:
 		p.frozen = true  # stand and gesture; damage cancels (below)
+	if not remote and match_ref and match_ref.has_method("net_emote_notify"):
+		# LAN: local human (guest->host request / host broadcast) and
+		# host bots relay to peers; remote-applied emotes never echo back
+		match_ref.net_emote_notify(p, String(_emotes[p.get_instance_id()]["style"]), true)
 	return true
+
+# v2.7.0 LAN: host-relayed emote for a remote player (match.gd
+# net_emote). Not frozen -- the owning peer controls movement and
+# sends the cancel; damage/death/stance/ADS/duration cancel locally.
+func apply_remote_emote(p: Player, style: String, on: bool) -> void:
+	if p == null:
+		return
+	if on:
+		if _start_emote(p, style, false, true):
+			print("[NETTEST] EMOTE_REMOTE_START ", p.name, " ", style)
+	else:
+		var was := emote_active(p)
+		_stop_emote(p.get_instance_id())
+		if was:
+			print("[NETTEST] EMOTE_REMOTE_CANCEL ", p.name)
 
 func _stop_emote(id: int, restore := true) -> void:
 	if not _emotes.has(id):
 		return
 	var st: Dictionary = _emotes[id]
 	_emotes.erase(id)
+	if not bool(st.get("remote", false)) and match_ref \
+			and match_ref.has_method("net_emote_notify"):
+		# LAN cancel relay (fire/move/damage/death/end all land here)
+		match_ref.net_emote_notify(st["player"], String(st["style"]), false)
 	var p: Player = st["player"]
 	if not is_instance_valid(p):
 		return
@@ -1495,7 +1516,7 @@ func _update_emotes(delta: float, local: Player) -> void:
 			or p.health < float(st["health0"]) - 0.5 \
 			or p.last_damage_time > float(st["dmg0"]) + 0.01 \
 			or p.stance != "stand" or p.ads
-		if not bool(st["bot"]):
+		if not bool(st["bot"]) and not bool(st.get("remote", false)):
 			cancel = cancel or p.touch_fire or p.mouse_fire_held() \
 				or p.touch_move.length() > 0.30 \
 				or Vector2(p.velocity.x, p.velocity.z).length() > 1.2 \

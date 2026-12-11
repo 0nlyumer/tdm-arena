@@ -23,10 +23,12 @@ Uncertainty: minimap icons are simplified (white blocks may merge
 crates+container), ±0.5–1.5 m per element; heights are NOT in the
 top-down image — heights come from the flyover/gameplay shots and
 standard sizes (±0.4 m). Elements marked † were nudged ≤2 m off the
-measured spot to keep the existing bot route corridors (z=0, z=±14,
-hut exits z=0/±4.5, ±1.2 m jitter) unblocked, since this round edits
-only `map_builder.gd`; a coordinator route update in `match.gd` would
-allow the un-nudged spots.
+measured spot in v2.4 to keep the old bot route corridors unblocked;
+v2.6 rewrote the bot routes rotationally around the exact spots and
+moved every † element onto its measured centre (route sweep 57/57),
+so no † nudges remain. v2.7 grew the warehouse wall box to the
+measured square and re-audited the minimap icons 1:1 against the
+built centres/sizes/yaws (train icon now at (15.7,−4.3)).
 
 ## Boundary / ground
 | Element | Measured | Built |
@@ -37,25 +39,25 @@ allow the un-nudged spots.
 ## Centre warehouse
 | Element | Measured | Built |
 |---|---|---|
-| Footprint | near-square ≈24% of arena length (≈17.3 m) | walls 16×14 (route doors at x=±8 kept), roof overhang 17.4×15.6, h4.6 — top-down reads square-ish; honest gap: wall box 1.3 m narrower than measured |
-| Roof | dark, ridge along spawn axis, 2 diamond skylights on the diagonal, white corner blocks NW/SE, door canopies E/W | dark grey-brown roof (minor colour change per Omer), ridge beam, 2 rotated skylights at (2.5,2.5)/(−2.5,−2.5), corner blocks at (9.2,−6.2)/(−9.2,6.2), canopies over z=±7 doors |
-| Entrances | 4 (guides + minimap gaps) | 4 × 2.4 m, x=±8 z=0 and z=±7 x=0 (unchanged) |
+| Footprint | near-square ≈24% of arena length (≈17.3 m) | v2.7: walls 17.3×17.3 square, roof overhang 18.7×18.7, h4.6 (was 16×14 + overhang compensation) |
+| Roof | dark, ridge along spawn axis, 2 diamond skylights on the diagonal, white corner blocks NW/SE, door canopies E/W | dark grey-brown roof (minor colour change per Omer), ridge beam, 2 rotated skylights at (2.6,2.6)/(−2.6,−2.6), corner blocks at (10.4,−7.2)/(−10.4,7.2) (moved out of the 17.3 wall box in v2.7), canopies over z=±8.65 doors |
+| Entrances | 4 (guides + minimap gaps) | 4 × 2.4 m, centred on each face: x=±8.65 z=0 and z=±8.65 x=0 (v2.7; centre-lane/roof bot routes pass straight through) |
 | Indoor containers | 2, flanking centre LMG (guides) | 6.06×2.44×2.60 at (0,±3.2), step crates x=±4 (unchanged, roof route) |
 
 ## Per half (north/+x listed; twin at 180°)
 | Element | Measured centre (x,z), size | Built centre, size, height |
 |---|---|---|
 | Spawn compound | x 29–36, width z ±10.5; container-type walls, centre + side openings, corner structures | hut x 26.5–35.5, z ±6.5, corrugated container walls h3.2, exits z=0 (2.2) & ±4.5 (1.8), side doors; container blocks at (33,±8.8) 5×2.4×2.6; spawns x=33.5 z=−4.5..4.5 |
-| Spawn-exit container | (25.3,−1.8), 8.1×2.8, long axis across lane | †(24.5,−5.8), 8.0×2.8×2.6 axis z, pale cream; step crate beside |
-| Train carriage | (15.7,−4.3), ≈10.8×2.8, diagonal ≈14° off flank axis, dark roof/light ends | †(15.5,−7.0), 10.8×2.6, body h2.9 on bed, rot ≈14° from z axis; step crates at side |
+| Spawn-exit container | (25.3,−1.8), 8.1×2.8, long axis across lane | (25.3,−1.8) exact since v2.6, 8.1×2.8×2.6 axis z, pale cream; step crates beside |
+| Train carriage | (15.7,−4.3), ≈10.8×2.8, diagonal ≈14° off flank axis, dark roof/light ends | (15.7,−4.3) exact since v2.6, 10.8×2.6, body h2.9 on bed, rot ≈14° from z axis; step crates at side; minimap icon moved to the same spot v2.7 |
 | L-wall (container L) | bar (19,7.5) + leg toward centre at z≈5, overall ≈6×6 | bar (19.5,7.5) 6.4×2.6×2.6 axis z; leg (16.5,4.8) 5.4×2.6×2.6 axis x |
-| Flank container | (13.9,12), 6.6×2.1 axis z | †(13.5,9.4), 6.6×2.6×2.6 axis z |
-| Diagonal container | (5.6,−12), 5.4×2.1, ≈35° | †(5.0,−10.4), 5.4×2.4×2.6, rot 35° |
+| Flank container | (13.9,12), 6.6×2.1 axis z | (13.9,12) exact since v2.6, 6.6×2.6×2.6 axis z |
+| Diagonal container | (5.6,−12), 5.4×2.1, ≈35° | (5.6,−12) exact since v2.6, 5.4×2.4×2.6, rot 35° |
 | Flank lumber shed | (7.3,19), ≈6.7×5.4, rotated ≈30°, dark tiled roof, open front (gameplay shot: gabled timber shed) | (6.5,19.5), 7×5, h3.4 gable, rot −28°, open front facing centre, crates inside |
 | Spawn-side small block | (26.4,12.6), 3.3×2.4 | (26,11), 3.2×2.4×2.6 container block |
-| Boundary small stack | (14.5,−17.2) small diagonal | †crates+barrels (11,−16.5) |
+| Boundary small stack | (14.5,−17.2) small diagonal | crates+barrel at (14.5,−17.2) exact since v2.6 |
 | Crouch cover / crates / barrels | scattered white specks along lanes & warehouse corners | concrete barriers h1.1 at (20,2.5),(11,5.5) + twins; crate/barrel clusters at container/train/shed ends, clear of lanes |
-| Lanes | centre + 2 flanks inside the cover line | z=0, z=±14 (existing routes); spawn→warehouse door 18.5 m, spawn→centre 33.5 m |
+| Lanes | centre + 2 flanks inside the cover line | z=0, z=±14 (rotational routes since v2.6); spawn→warehouse door ≈17.9 m (17.3 box), spawn→centre 33.5 m |
 
 ## Sources
 - `pubg-warehouse-map-layout.jpg` + `pubg-warehouse-flyover.jpg`

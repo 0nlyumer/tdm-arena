@@ -1,6 +1,6 @@
 {
-  "versionCode": 26,
-  "versionName": "2.6.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v2.6.0/TDM-Arena.apk",
-  "notes": "v2.6.0: in-match emote wheel (wave/dance/spin/bow), map elements at exact measured spots with rotational bot routes, character faces/hair improved per sheet (painted faces, styled hair, shaped beard), torso cleanup, editor fixes."
+  "versionCode": 27,
+  "versionName": "2.7.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v2.7.0/TDM-Arena.apk",
+  "notes": "v2.7.0: LAN emote sync, emote button in HUD editor, minimap exact icons, warehouse measured 17.3x17.3 square. Head-mesh research: MakeHuman CC0 prototype clearly better, adopting next round."
 }

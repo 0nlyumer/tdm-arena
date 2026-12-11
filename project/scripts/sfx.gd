@@ -111,7 +111,7 @@ var indoor_zone := ""                # current zone name (debug/QA)
 # crossfade instead of switching.
 const ZONE_FALLOFF_M := 1.4
 const INDOOR_ZONES := [
-    ["warehouse", Vector3(0, 0, 0), Vector2(8.0, 7.0), 4.6, 1.0],
+    ["warehouse", Vector3(0, 0, 0), Vector2(8.65, 8.65), 4.6, 1.0],
     ["hut_alpha", Vector3(-31, 0, 0), Vector2(4.5, 6.5), 3.2, 0.78],
     ["hut_bravo", Vector3(31, 0, 0), Vector2(4.5, 6.5), 3.2, 0.78],
     ["shed_south", Vector3(6.5, 0, 19.5), Vector2(3.5, 2.5), 3.4, 0.58, -0.49],

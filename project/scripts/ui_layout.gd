@@ -26,10 +26,11 @@ const ELEMENTS := {
 	"minimap":   {"label": "MINIMAP",  "x": 0.925, "y": 0.089, "w": 160.0, "h": 100.0},
 	"backpack":  {"label": "BAG",   "x": 0.045, "y": 0.600, "w": 64.0,  "h": 64.0},
 	"gear":      {"label": "⚙",        "x": 0.955, "y": 0.205, "w": 56.0,  "h": 56.0},
+	"emote":     {"label": "EMOTE",  "x": 0.862, "y": 0.215, "w": 56.0,  "h": 56.0},
 }
 # Draw order in the editor (big/background-ish first).
 const ORDER := ["joystick", "sprint", "fire", "fire_left", "ads", "peek_l", "peek_r",
-	"jump", "crouch", "prone", "reload", "grenade", "health", "weapons", "minimap", "backpack", "gear"]
+	"jump", "crouch", "prone", "reload", "grenade", "health", "weapons", "minimap", "backpack", "gear", "emote"]
 
 const DEFAULT_OPACITY := 0.85
 
