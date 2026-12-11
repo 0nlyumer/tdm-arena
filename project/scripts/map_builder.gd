@@ -702,18 +702,23 @@ static func _merge_add(buckets: Dictionary, mi: MeshInstance3D,
         shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     if Vector2(aabb.get_center().x, aabb.get_center().z).length() > 62.0:
         shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    var key := "%s|%s|%s|%s|%.3f|%.3f|%.2f|%s|%s|%d|%d|%d|%d" % [
+    var key := "%s|%s|%s|%s|%.3f|%.3f|%s|%s|%d|%d|%d|%d" % [
         group,
         sm.albedo_texture.resource_path if sm.albedo_texture else "",
         sm.normal_texture.resource_path if sm.normal_texture else "",
         sm.roughness_texture.resource_path if sm.roughness_texture else "",
-        snappedf(sm.roughness, 0.15), snappedf(sm.metallic, 0.2),
-        snappedf(sm.normal_scale, 0.5),
+        # v2.0.0: coarser snap (was 0.15/0.2 + normal_scale, which is
+        # a constant 0.85) - fewer buckets = fewer draws in both the
+        # main and shadow passes; bucket material takes the snapped
+        # value so max error stays half a step.
+        snappedf(sm.roughness, 0.3), snappedf(sm.metallic, 0.25),
         sm.emission if sm.emission_enabled else Color.BLACK,
         sm.emission_energy_multiplier if sm.emission_enabled else 0.0,
         sm.cull_mode, sm.shading_mode, shadow, sm.transparency]
     if not buckets.has(key):
         var mat := sm.duplicate() as StandardMaterial3D
+        mat.roughness = snappedf(sm.roughness, 0.3)
+        mat.metallic = snappedf(sm.metallic, 0.25)
         mat.uv1_scale = Vector3.ONE  # scale baked into UVs below
         mat.uv1_offset = Vector3.ZERO
         mat.albedo_color = Color.WHITE  # tint baked into vertex colours

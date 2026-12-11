@@ -154,14 +154,24 @@ func _ready() -> void:
     _headless = DisplayServer.get_name() == "headless"
     _ensure_buses()
     for n in NAMES:
-        var path: String = DIR + n + ".wav"
+        # v2.0.0: the four long loops ship as OGG Vorbis (3.54 MB WAV ->
+        # 0.40 MB, durations sample-exact so loops stay seamless);
+        # short one-shots stay WAV (zero decode latency). WAV sources
+        # kept in repo, excluded from export (export_presets.cfg).
+        var ogg_path: String = DIR + n + ".ogg"
+        var path: String = ogg_path if ResourceLoader.exists(ogg_path) \
+            else DIR + n + ".wav"
         if ResourceLoader.exists(path):
-            var s := load(path) as AudioStreamWAV
+            var s := load(path) as AudioStream
             if s and n in ["ambient_wind", "lobby_music",
                     "amb_battle_far", "amb_industrial"]:
-                s.loop_mode = AudioStreamWAV.LOOP_FORWARD
-                s.loop_begin = 0
-                s.loop_end = int(s.get_length() * s.mix_rate)
+                if s is AudioStreamOggVorbis:
+                    (s as AudioStreamOggVorbis).loop = true
+                elif s is AudioStreamWAV:
+                    var w := s as AudioStreamWAV
+                    w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+                    w.loop_begin = 0
+                    w.loop_end = int(w.get_length() * w.mix_rate)
             _streams[n] = s
     for i in range(16):
         var p := AudioStreamPlayer.new()

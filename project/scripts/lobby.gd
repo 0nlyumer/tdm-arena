@@ -808,6 +808,11 @@ func _on_start() -> void:
 		return
 	_start_with_loading("bots", int(mode["target"]))
 
+## v2.0 results-screen REMATCH: match.gd returns here and immediately
+## re-enters the loading flow at the same target score.
+func begin_rematch(target: int) -> void:
+	_start_with_loading("bots", target)
+
 # ------------------------------------------------------- loading/search ----
 func _build_loading() -> void:
 	# PUBG-style: full-bleed map preview, title top-left, tip panel

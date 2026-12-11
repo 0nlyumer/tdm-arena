@@ -37,6 +37,16 @@ var _fps_label: Label
 var _pause_panel: PanelContainer
 var _countdown_label: Label
 var _countdown_sub: Label
+var _countdown_title: Label
+var _countdown_ring: Control
+var _banner_panel: PanelContainer
+var _banner_title: Label
+var _banner_sub: Label
+var _banner_sb: StyleBoxFlat
+var _banner_tween: Tween
+var _end_dim: ColorRect
+var _end_sb: StyleBoxFlat
+var _rematch_btn: Button
 var _fuse_arc: Control
 var _results_box: VBoxContainer
 var _bag_panel: PanelContainer
@@ -75,6 +85,21 @@ class FuseArc:
 		var left := "%.1f" % maxf(0.0, (1.0 - frac) * Weapons.GRENADE_FUSE)
 		draw_string(font, c + Vector2(-14, r + 30), left,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 26, col)
+# v2.0 countdown ring: dark disc + arc that drains 3 -> GO behind the
+# big number (PUBG match-start presentation).
+class CountdownRing:
+	extends Control
+	var frac := 1.0
+	var go := false
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.46
+		draw_circle(c, r, Color(0.03, 0.05, 0.08, 0.55))
+		draw_arc(c, r, 0.0, TAU, 64, Color(1, 1, 1, 0.22), 5.0, true)
+		var col := Color(0.45, 1.0, 0.50) if go else Color(1.0, 0.78, 0.25)
+		if frac > 0.003:
+			draw_arc(c, r, -PI / 2.0, -PI / 2.0 + TAU * frac, 64, col, 7.0, true)
+
 const MinimapScript := preload("res://scripts/minimap.gd")
 const HudEditorScript := preload("res://scripts/hud_editor.gd")
 const UiLayout := preload("res://scripts/ui_layout.gd")
@@ -770,15 +795,51 @@ func build(p_match: Node) -> void:
 		if match_ref and match_ref.has_method("try_manual_pickup"):
 			match_ref.try_manual_pickup())
 
-	# match-start countdown (3-2-1-GO), big centre, PUBG style
-	_countdown_label = _label("", 0.5, 0.30, 130, Color(1.0, 0.85, 0.30))
+	# match-start countdown (3-2-1-GO): title, draining ring + big
+	# number, objective line — PUBG presentation over the spawn sweep
+	_countdown_title = _label("DEPOT YARD  ·  TDM 4v4", 0.5, 0.315, 26,
+		Color(1, 1, 1, 0.92))
+	_countdown_title.z_index = 65
+	_countdown_title.offset_top = -131
+	_countdown_title.offset_bottom = -105
+	_countdown_title.add_theme_color_override("font_shadow_color",
+		Color(0, 0, 0, 0.85))
+	_countdown_title.add_theme_constant_override("shadow_offset_x", 2)
+	_countdown_title.add_theme_constant_override("shadow_offset_y", 2)
+	_countdown_title.visible = false
+	_countdown_ring = CountdownRing.new()
+	_countdown_ring.anchor_left = 0.5
+	_countdown_ring.anchor_top = 0.315
+	_countdown_ring.anchor_right = 0.5
+	_countdown_ring.anchor_bottom = 0.315
+	_countdown_ring.offset_left = -95
+	_countdown_ring.offset_right = 95
+	_countdown_ring.offset_top = -95
+	_countdown_ring.offset_bottom = 95
+	_countdown_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_countdown_ring.z_index = 64
+	_countdown_ring.visible = false
+	add_child(_countdown_ring)
+	_countdown_label = _label("", 0.5, 0.315, 118, Color(1.0, 0.85, 0.30))
 	_countdown_label.z_index = 65
 	_countdown_label.offset_top = -90
 	_countdown_label.offset_bottom = 90
+	_countdown_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_countdown_label.add_theme_color_override("font_shadow_color",
+		Color(0, 0, 0, 0.85))
+	_countdown_label.add_theme_constant_override("shadow_offset_x", 3)
+	_countdown_label.add_theme_constant_override("shadow_offset_y", 3)
 	_countdown_label.visible = false
-	_countdown_sub = _label("", 0.5, 0.46, 24, Color(1, 1, 1, 0.9))
+	_countdown_sub = _label("", 0.5, 0.315, 24, Color(1, 1, 1, 0.95))
 	_countdown_sub.z_index = 65
+	_countdown_sub.offset_top = 103
+	_countdown_sub.offset_bottom = 131
+	_countdown_sub.add_theme_color_override("font_shadow_color",
+		Color(0, 0, 0, 0.85))
+	_countdown_sub.add_theme_constant_override("shadow_offset_x", 2)
+	_countdown_sub.add_theme_constant_override("shadow_offset_y", 2)
 	_countdown_sub.visible = false
+	_build_streak_banner()
 
 	# grenade-cook fuse arc around the crosshair
 	_fuse_arc = FuseArc.new()
@@ -799,17 +860,26 @@ func build(p_match: Node) -> void:
 	_build_scoreboard()
 	_build_shield_pill()
 
-	# match end panel
+	# match end: dim backdrop (blocks HUD buttons behind) + results
+	# panel with REMATCH (bots) / BACK TO LOBBY, PUBG results style
+	_end_dim = ColorRect.new()
+	_end_dim.color = Color(0.02, 0.03, 0.05, 0.58)
+	_end_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_end_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_end_dim.z_index = 63
+	_end_dim.visible = false
+	add_child(_end_dim)
 	_end_panel = PanelContainer.new()
 	_end_panel.anchor_left = 0.5
 	_end_panel.anchor_top = 0.5
 	_end_panel.anchor_right = 0.5
 	_end_panel.anchor_bottom = 0.5
-	_end_panel.offset_left = -430
-	_end_panel.offset_right = 430
-	_end_panel.offset_top = -300
-	_end_panel.offset_bottom = 300
-	_end_panel.add_theme_stylebox_override("panel", UiKit.style(Color(0.07, 0.09, 0.13, 0.94), 14, UiKit.ACCENT, 2))
+	_end_panel.offset_left = -450
+	_end_panel.offset_right = 450
+	_end_panel.offset_top = -334
+	_end_panel.offset_bottom = 334
+	_end_sb = UiKit.style(Color(0.07, 0.09, 0.13, 0.96), 14, UiKit.ACCENT, 2)
+	_end_panel.add_theme_stylebox_override("panel", _end_sb)
 	_end_panel.visible = false
 	_end_panel.z_index = 65
 	add_child(_end_panel)
@@ -817,13 +887,29 @@ func build(p_match: Node) -> void:
 	vb.add_theme_constant_override("separation", 10)
 	_end_panel.add_child(vb)
 	_results_box = VBoxContainer.new()
-	_results_box.add_theme_constant_override("separation", 6)
+	_results_box.add_theme_constant_override("separation", 3)
+	_results_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(_results_box)
 	_end_label = Label.new()
 	_end_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_end_label.add_theme_font_size_override("font_size", 24)
 	_results_box.add_child(_end_label)
-	UiKit.button(vb, "BACK TO LOBBY", 24, UiKit.ACCENT).pressed.connect(func(): match_ref.exit_to_lobby())
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 12)
+	vb.add_child(btn_row)
+	_rematch_btn = UiKit.button(btn_row, "REMATCH", 25, UiKit.ACCENT)
+	_rematch_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rematch_btn.custom_minimum_size.y = 52
+	# LAN rematch needs host/peer re-sync — bots matches only for now
+	_rematch_btn.visible = String(match_ref.mode) == "bots"
+	_rematch_btn.pressed.connect(func():
+		if match_ref.has_method("rematch"):
+			match_ref.rematch())
+	var lobby_btn := UiKit.button(btn_row, "BACK TO LOBBY", 25,
+		Color(0.14, 0.19, 0.26, 0.95))
+	lobby_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lobby_btn.custom_minimum_size.y = 52
+	lobby_btn.pressed.connect(func(): match_ref.exit_to_lobby())
 
 	_apply_layout()
 	_rasterize_icons()
@@ -1233,32 +1319,220 @@ func set_team_list(_text: String) -> void:
 		return
 	_refresh_team_list()
 
-func add_killfeed(text: String, color: Color) -> void:
-	if not _built:
-		print("[FEED] ", text)
+# ------------------------------------------------- v2.0 streak banner ----
+## Centre-top announcement banner (FIRST BLOOD / DOUBLE KILL / TRIPLE
+## KILL / RAMPAGE), timed to the v1.9 streak voice clips (+0.35 s so
+## elimination/kill-confirm land first, same delay as sfx.gd).
+func _build_streak_banner() -> void:
+	_banner_panel = PanelContainer.new()
+	_banner_panel.anchor_left = 0.5
+	_banner_panel.anchor_right = 0.5
+	_banner_panel.anchor_top = 0.365
+	_banner_panel.anchor_bottom = 0.365
+	_banner_panel.offset_left = -245
+	_banner_panel.offset_right = 245
+	_banner_panel.offset_top = -46
+	_banner_panel.offset_bottom = 46
+	_banner_sb = StyleBoxFlat.new()
+	_banner_sb.bg_color = Color(0.04, 0.05, 0.08, 0.62)
+	_banner_sb.border_color = Color(1.0, 0.72, 0.20, 0.95)
+	_banner_sb.border_width_left = 7
+	_banner_sb.border_width_right = 7
+	_banner_sb.border_width_top = 1
+	_banner_sb.border_width_bottom = 1
+	_banner_sb.set_corner_radius_all(6)
+	_banner_sb.content_margin_left = 18
+	_banner_sb.content_margin_right = 18
+	_banner_sb.content_margin_top = 8
+	_banner_sb.content_margin_bottom = 8
+	_banner_panel.add_theme_stylebox_override("panel", _banner_sb)
+	_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner_panel.z_index = 58
+	_banner_panel.visible = false
+	add_child(_banner_panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 0)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner_panel.add_child(vb)
+	_banner_title = Label.new()
+	_banner_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner_title.add_theme_font_size_override("font_size", 42)
+	_banner_title.add_theme_color_override("font_shadow_color",
+		Color(0, 0, 0, 0.9))
+	_banner_title.add_theme_constant_override("shadow_offset_x", 2)
+	_banner_title.add_theme_constant_override("shadow_offset_y", 2)
+	_banner_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(_banner_title)
+	_banner_sub = Label.new()
+	_banner_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner_sub.add_theme_font_size_override("font_size", 17)
+	_banner_sub.add_theme_color_override("font_color",
+		Color(1, 1, 1, 0.88))
+	_banner_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(_banner_sub)
+
+const BANNER_KINDS := {
+	"first_blood": ["FIRST BLOOD", Color(1.0, 0.36, 0.24)],
+	"double": ["DOUBLE KILL", Color(1.0, 0.78, 0.25)],
+	"triple": ["TRIPLE KILL", Color(1.0, 0.55, 0.16)],
+	"rampage": ["RAMPAGE", Color(1.0, 0.28, 0.42)],
+}
+
+func show_streak_banner(kind: String, sub := "") -> void:
+	if not _built or _banner_panel == null:
+		print("[BANNER] ", kind, " ", sub)
 		return
+	var spec: Array = BANNER_KINDS.get(kind, [kind.to_upper(), Color.WHITE])
+	_banner_title.text = String(spec[0])
+	_banner_title.add_theme_color_override("font_color", spec[1])
+	_banner_sb.border_color = Color(spec[1], 0.95)
+	_banner_sub.text = sub
+	_banner_sub.visible = sub != ""
+	_banner_panel.visible = true
+	_banner_panel.pivot_offset = Vector2(245, 46)
+	_banner_panel.modulate = Color(1, 1, 1, 0)
+	_banner_panel.scale = Vector2.ONE * 1.28
+	if _banner_tween and _banner_tween.is_valid():
+		_banner_tween.kill()
+	_banner_tween = create_tween()
+	_banner_tween.tween_interval(0.35)  # sync with streak voice clip
+	_banner_tween.tween_property(_banner_panel, "modulate:a", 1.0, 0.10)
+	_banner_tween.parallel().tween_property(_banner_panel, "scale",
+		Vector2.ONE, 0.30).set_trans(Tween.TRANS_BACK) \
+		.set_ease(Tween.EASE_OUT)
+	_banner_tween.tween_interval(1.55)
+	_banner_tween.tween_property(_banner_panel, "modulate:a", 0.0, 0.5)
+	_banner_tween.tween_callback(func(): _banner_panel.visible = false)
+
+# ------------------------------------------------------ v2.0 kill feed ----
+## Structured kill entry: killer (team colour) [gun icon + weapon]
+## [HEADSHOT badge] victim (team colour). Local killer = gold border,
+## local victim = red border, so your fights read at a glance.
+func add_kill_entry(killer: String, killer_team: int, wname: String,
+		victim: String, victim_team: int, headshot: bool,
+		local_killer := false, local_victim := false) -> void:
+	if not _built:
+		print("[FEED] ", killer, " [", wname, "] ", victim)
+		return
+	var border := Color(1, 1, 1, 0.15)
+	var bg := Color(0.04, 0.06, 0.08, 0.62)
+	if local_killer:
+		border = Color(1.0, 0.78, 0.25, 0.95)
+		bg = Color(0.16, 0.11, 0.03, 0.72)
+	elif local_victim:
+		border = Color(0.95, 0.30, 0.22, 0.95)
+		bg = Color(0.16, 0.05, 0.04, 0.72)
+	var panel := _feed_panel(bg, border, 2 if border.a > 0.5 else 1)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(row)
+	row.add_child(_feed_name(killer, killer_team, true))
+	# weapon chip: gun icon + short name (AR-4 / AK-7 / FRAG ...)
+	var chip := PanelContainer.new()
+	var csb := UiKit.style(Color(1, 1, 1, 0.10), 4, Color(1, 1, 1, 0.20), 1)
+	csb.content_margin_left = 6
+	csb.content_margin_right = 6
+	csb.content_margin_top = 1
+	csb.content_margin_bottom = 1
+	chip.add_theme_stylebox_override("panel", csb)
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(chip)
+	var chip_row := HBoxContainer.new()
+	chip_row.add_theme_constant_override("separation", 4)
+	chip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.add_child(chip_row)
+	if _icon_tex_cache.has("gun"):
+		var tr := TextureRect.new()
+		tr.texture = _icon_tex_cache["gun"]
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.custom_minimum_size = Vector2(32, 18)
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip_row.add_child(tr)
+	else:
+		var ic := UiKit.make_icon("gun")
+		ic.custom_minimum_size = Vector2(32, 18)
+		chip_row.add_child(ic)
+	var short := wname.split(" ")[0].to_upper()
+	if short == "FRAG":
+		short = "FRAG"
+	var wl := Label.new()
+	wl.text = short
+	wl.add_theme_font_size_override("font_size", 14)
+	wl.add_theme_color_override("font_color", Color(1, 1, 1, 0.92))
+	wl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	wl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip_row.add_child(wl)
+	if headshot:
+		var hs := Label.new()
+		hs.text = "☠ HEADSHOT"
+		hs.add_theme_font_size_override("font_size", 13)
+		hs.add_theme_color_override("font_color", Color(1.0, 0.80, 0.25))
+		hs.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		hs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(hs)
+	row.add_child(_feed_name(victim, victim_team))
+	_push_feed(panel)
+
+func _feed_name(pname: String, team: int, right := false) -> Label:
+	var l := Label.new()
+	l.text = pname
+	l.add_theme_font_size_override("font_size", 17)
+	l.add_theme_color_override("font_color",
+		Player.TEAM_COLORS[clampi(team, 0, 1)].lightened(0.45))
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	l.add_theme_constant_override("shadow_offset_x", 1)
+	l.add_theme_constant_override("shadow_offset_y", 1)
+	l.custom_minimum_size.x = 112  # long names clip, entry stays centred
+	l.clip_text = true
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if right:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+func _feed_panel(bg: Color, border: Color, border_w: int) -> PanelContainer:
 	var panel := PanelContainer.new()
-	var ksb := UiKit.style(Color(0.04, 0.06, 0.08, 0.55), 5, Color(1, 1, 1, 0.15), 1)
-	ksb.content_margin_left = 8
-	ksb.content_margin_right = 8
+	var ksb := UiKit.style(bg, 5, border, border_w)
+	ksb.content_margin_left = 10
+	ksb.content_margin_right = 10
 	ksb.content_margin_top = 3
 	ksb.content_margin_bottom = 3
 	panel.add_theme_stylebox_override("panel", ksb)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	return panel
+
+func _push_feed(panel: PanelContainer) -> void:
 	_killfeed.add_child(panel)
+	while _killfeed.get_child_count() > 5:
+		var old := _killfeed.get_child(0)
+		if old.has_meta("feed_tween"):
+			(old.get_meta("feed_tween") as Tween).kill()
+		old.queue_free()
+	panel.modulate.a = 0.0
+	var tw := create_tween()
+	panel.set_meta("feed_tween", tw)
+	tw.tween_property(panel, "modulate:a", 1.0, 0.15)
+	tw.tween_interval(4.2)
+	tw.tween_property(panel, "modulate:a", 0.0, 0.8)
+	tw.tween_callback(panel.queue_free)
+
+## Plain feed line (radio barks / announcements / net messages).
+func add_killfeed(text: String, color: Color) -> void:
+	if not _built:
+		print("[FEED] ", text)
+		return
+	var panel := _feed_panel(Color(0.04, 0.06, 0.08, 0.55),
+		Color(1, 1, 1, 0.15), 1)
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", 16)
+	l.add_theme_font_size_override("font_size", 15)
 	l.add_theme_color_override("font_color", color)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(l)
-	while _killfeed.get_child_count() > 5:
-		_killfeed.get_child(0).queue_free()
-	var tw := create_tween()
-	tw.tween_interval(4.0)
-	tw.tween_property(panel, "modulate:a", 0.0, 0.8)
-	tw.tween_callback(panel.queue_free)
+	_push_feed(panel)
 
 func show_hitmarker(kill: bool) -> void:
 	if not bool(GS.settings.get("hitmarker", true)):
@@ -1281,7 +1555,16 @@ func show_countdown(text: String, sub := "") -> void:
 		return
 	_countdown_label.text = text
 	_countdown_label.visible = text != ""
-	_countdown_label.modulate = Color(0.45, 1.0, 0.50) if text == "GO!" else Color.WHITE
+	_countdown_label.modulate = Color(0.45, 1.0, 0.50) if text == "GO!" \
+		else Color(1.0, 0.85, 0.30)
+	if _countdown_ring:
+		_countdown_ring.visible = text != ""
+		_countdown_ring.go = text == "GO!"
+		if text == "GO!":
+			_countdown_ring.frac = 1.0
+		_countdown_ring.queue_redraw()
+	if _countdown_title:
+		_countdown_title.visible = text != "" and text != "GO!"
 	if text != "":
 		_countdown_label.pivot_offset = Vector2(260, 90)
 		_countdown_label.scale = Vector2.ONE * 1.45
@@ -1290,6 +1573,12 @@ func show_countdown(text: String, sub := "") -> void:
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_countdown_sub.text = sub
 	_countdown_sub.visible = sub != ""
+
+## Ring drain fraction (1 at "3", 0 at GO); match.gd feeds it per frame.
+func set_countdown_frac(frac: float) -> void:
+	if _countdown_ring and _countdown_ring.visible:
+		_countdown_ring.frac = clampf(frac, 0.0, 1.0)
+		_countdown_ring.queue_redraw()
 
 func show_end(text: String) -> void:
 	# QA v0.8: show_results() frees _end_label with the other rows;
@@ -1300,12 +1589,32 @@ func show_end(text: String) -> void:
 		_end_label.add_theme_font_size_override("font_size", 24)
 		_results_box.add_child(_end_label)
 	_end_label.text = text
+	_show_end_panel(true)
+
+func _show_end_panel(won: bool) -> void:
+	if _end_sb:
+		_end_sb.border_color = Color(1.0, 0.80, 0.25) if won \
+			else Color(0.85, 0.35, 0.30)
+	_end_dim.visible = true
 	_end_panel.visible = true
 	_pause_panel.visible = false
 	_bag_panel.visible = false
+	if _banner_panel:
+		_banner_panel.visible = false
+	# entrance: dim fades in, panel pops (PUBG results feel)
+	_end_dim.modulate.a = 0.0
+	_end_panel.modulate.a = 0.0
+	_end_panel.pivot_offset = Vector2(450, 334)
+	_end_panel.scale = Vector2.ONE * 0.94
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(_end_dim, "modulate:a", 1.0, 0.35)
+	tw.tween_property(_end_panel, "modulate:a", 1.0, 0.30)
+	tw.tween_property(_end_panel, "scale", Vector2.ONE, 0.38) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-## PUBG-style results: VICTORY/DEFEAT banner, score, MVP line, then a
-## table per team — Player | K | D | A | Damage | Accuracy.
+## PUBG-style results: VICTORY/DEFEAT banner, big team score, MVP card,
+## then a shaded table per team — Player | K | D | A | Damage | Accuracy.
 func show_results(data: Dictionary) -> void:
 	# QA v0.8: detach immediately — queue_free alone left the old rows
 	# in the box for a frame, so a same-frame re-show duplicated them
@@ -1316,22 +1625,71 @@ func show_results(data: Dictionary) -> void:
 	var sc: Array = data.get("score", [0, 0])
 	var won: bool = winner == match_ref.local_team
 	var banner := UiKit.label(_results_box, "VICTORY" if won else "DEFEAT",
-		54, Color(1.0, 0.80, 0.25) if won else Color(0.95, 0.45, 0.40))
+		56, Color(1.0, 0.80, 0.25) if won else Color(0.95, 0.45, 0.40))
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var score_l := UiKit.label(_results_box,
-		"BLUE  %d  —  %d  RED" % [int(sc[0]), int(sc[1])], 26, Color.WHITE)
-	score_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var mvp_l := UiKit.label(_results_box, "★ MVP — " + String(data.get("mvp", "")),
-		24, Color(1.0, 0.85, 0.35))
-	mvp_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.add_theme_color_override("font_shadow_color",
+		Color(0, 0, 0, 0.85))
+	banner.add_theme_constant_override("shadow_offset_x", 3)
+	banner.add_theme_constant_override("shadow_offset_y", 3)
+	# big score: BLUE  40 — 31  RED (team colours, centre number)
+	var score_row := HBoxContainer.new()
+	score_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	score_row.add_theme_constant_override("separation", 20)
+	_results_box.add_child(score_row)
+	var blue_l := UiKit.label(score_row, "BLUE", 26,
+		Player.TEAM_COLORS[0].lightened(0.45))
+	blue_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var score_l := UiKit.label(score_row,
+		"%d  —  %d" % [int(sc[0]), int(sc[1])], 46, Color.WHITE)
+	score_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var red_l := UiKit.label(score_row, "RED", 26,
+		Player.TEAM_COLORS[1].lightened(0.45))
+	red_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var rows: Array = data.get("rows", [])
+	# MVP card: gold-tinted strip with the MVP's line
+	var mvp_row: Dictionary = {}
+	for r in rows:
+		if bool(r.get("mvp", false)):
+			mvp_row = r
+	var mvp_card := PanelContainer.new()
+	var msb := UiKit.style(Color(0.98, 0.72, 0.15, 0.16), 8,
+		Color(1.0, 0.80, 0.25, 0.85), 1)
+	msb.content_margin_left = 16
+	msb.content_margin_right = 16
+	msb.content_margin_top = 5
+	msb.content_margin_bottom = 5
+	mvp_card.add_theme_stylebox_override("panel", msb)
+	_results_box.add_child(mvp_card)
+	var mvp_h := HBoxContainer.new()
+	mvp_h.add_theme_constant_override("separation", 14)
+	mvp_card.add_child(mvp_h)
+	UiKit.label(mvp_h, "★ MVP", 24, Color(1.0, 0.85, 0.35))
+	var mvp_name := UiKit.label(mvp_h, String(data.get("mvp", "")), 27,
+		Color.WHITE)
+	mvp_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mvp_name.clip_text = true
+	if not mvp_row.is_empty():
+		UiKit.label(mvp_h, "%d K · %d D · %d A · %d DMG" % [
+			int(mvp_row["kills"]), int(mvp_row["deaths"]),
+			int(mvp_row["assists"]), int(mvp_row["damage"])],
+			19, Color(1, 1, 1, 0.85))
 	for team in [0, 1]:
-		var head := UiKit.label(_results_box,
+		var head_panel := PanelContainer.new()
+		var hsb := UiKit.style(
+			Color(Player.TEAM_COLORS[team], 0.30), 5,
+			Color(1, 1, 1, 0.0), 0)
+		hsb.content_margin_left = 10
+		hsb.content_margin_top = 3
+		hsb.content_margin_bottom = 3
+		head_panel.add_theme_stylebox_override("panel", hsb)
+		_results_box.add_child(head_panel)
+		var head := UiKit.label(head_panel,
 			"BLUE TEAM" if team == 0 else "RED TEAM", 19,
-			Player.TEAM_COLORS[team].lightened(0.45))
+			Player.TEAM_COLORS[team].lightened(0.55))
 		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_results_row(["Player", "K", "D", "A", "Damage", "Accuracy"],
-			Color(1, 1, 1, 0.55), false)
+			Color(1, 1, 1, 0.55), false, Color(0, 0, 0, 0))
+		var idx := 0
 		for r in rows:
 			if int(r["team"]) != team:
 				continue
@@ -1340,22 +1698,37 @@ func show_results(data: Dictionary) -> void:
 				pname = "★ " + pname
 			if bool(r.get("local", false)):
 				pname += " (you)"
+			var row_bg := Color(1, 1, 1, 0.05) if idx % 2 == 0 \
+				else Color(1, 1, 1, 0.015)
+			if bool(r.get("mvp", false)):
+				row_bg = Color(0.98, 0.72, 0.15, 0.18)
+			elif bool(r.get("local", false)):
+				row_bg = Color(0.98, 0.55, 0.15, 0.14)
 			_results_row([pname, str(int(r["kills"])), str(int(r["deaths"])),
 				str(int(r["assists"])), str(int(r["damage"])),
 				str(int(r["accuracy"])) + "%"],
-				Color(1.0, 0.90, 0.55) if bool(r.get("local", false)) else Color.WHITE,
-				bool(r.get("mvp", false)))
-	_end_panel.visible = true
-	_pause_panel.visible = false
-	_bag_panel.visible = false
+				Color(1.0, 0.90, 0.55) if bool(r.get("local", false)) \
+					else Color.WHITE,
+				bool(r.get("mvp", false)), row_bg)
+			idx += 1
+	_show_end_panel(won)
 
-func _results_row(cells: Array, color: Color, bold: bool) -> void:
+func _results_row(cells: Array, color: Color, bold: bool,
+		bg := Color(0, 0, 0, 0)) -> void:
+	var panel := PanelContainer.new()
+	var rsb := UiKit.style(bg, 4, Color(1, 1, 1, 0.0), 0)
+	rsb.content_margin_left = 10
+	rsb.content_margin_right = 6
+	rsb.content_margin_top = 2
+	rsb.content_margin_bottom = 2
+	panel.add_theme_stylebox_override("panel", rsb)
+	_results_box.add_child(panel)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	_results_box.add_child(row)
-	var widths := [250, 60, 60, 60, 110, 110]
+	panel.add_child(row)
+	var widths := [262, 64, 64, 64, 150, 150]
 	for i in range(cells.size()):
-		var l := UiKit.label(row, String(cells[i]), 20 if bold else 19, color)
+		var l := UiKit.label(row, String(cells[i]), 21 if bold else 19, color)
 		l.custom_minimum_size.x = widths[i]
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if i == 0 \
 			else HORIZONTAL_ALIGNMENT_CENTER

@@ -42,6 +42,18 @@ var countdown_active := false
 var _countdown_left := 0.0  # seconds until GO (3 -> 0)
 var _countdown_step := -1    # last number announced (3/2/1/0=GO)
 var _go_hide_at := 0.0
+# v2.0 kill-streak / first-blood banner state. Mirrors sfx.gd's audio
+# streak exactly (4 s chain window, reset on local death) so the HUD
+# banner and the voice clip always agree.
+var _streak_count := 0
+var _streak_last_at := -99.0
+var _first_blood_done := false
+# v2.0 spawn camera sweep during the countdown (human local only)
+var _intro_cam: Camera3D
+var _intro_active := false
+var _intro_t := 0.0
+var _intro_dur := 3.0
+var _intro_from := Vector3.ZERO
 var _ping_t := 0.0           # LAN ping probe timer (WebSocket transport)
 var _gyro_smooth := Vector3.ZERO
 var _glint_t := 0.0  # scope-glint scan throttle (v0.7.0)
@@ -106,7 +118,61 @@ func _begin_countdown(seconds: float) -> void:
     for p in players:
         p.frozen = true
         p.velocity = Vector3.ZERO
+    _begin_intro_sweep(seconds)
     print("[MATCH] countdown ", seconds, "s, players frozen")
+
+## v2.0 spawn sweep: during the countdown the camera glides from a
+## high wide shot behind/above spawn down to the player's shoulder,
+## then hands back to the player camera at GO. Human local only
+## (sim keeps its overview cam); a mid-countdown LAN join sweeps
+## proportionally less. Player yaw is read live for the end pose, so
+## looking around during the countdown still lands correctly.
+func _begin_intro_sweep(seconds: float) -> void:
+    _intro_active = false
+    if mode == "sim" or local_player == null \
+            or local_player.mode != "human":
+        return
+    if _intro_cam == null:
+        _intro_cam = Camera3D.new()
+        _intro_cam.name = "IntroCam"
+        _intro_cam.near = 0.1
+        _intro_cam.far = 300.0
+        add_child(_intro_cam)
+    var fwd := Basis(Vector3.UP, local_player.yaw) * Vector3(0, 0, -1)
+    var side := Vector3(-fwd.z, 0, fwd.x)
+    var k := clampf(seconds / 3.0, 0.35, 1.0)
+    _intro_from = local_player.global_position - fwd * (17.0 * k) \
+        + side * (7.5 * k) + Vector3(0, 11.0 * k + 1.5, 0)
+    _intro_t = 0.0
+    _intro_dur = maxf(0.4, seconds)
+    _intro_active = true
+    _update_intro_sweep(0.0)
+
+func _update_intro_sweep(delta: float) -> void:
+    if not _intro_active or local_player == null:
+        return
+    _intro_t += delta
+    var f := clampf(_intro_t / _intro_dur, 0.0, 1.0)
+    var e := f * f * (3.0 - 2.0 * f)  # smoothstep
+    var fwd := Basis(Vector3.UP, local_player.yaw) * Vector3(0, 0, -1)
+    var side := Vector3(-fwd.z, 0, fwd.x)
+    var end_pos := local_player.global_position - fwd * 3.4 \
+        + side * 0.55 + Vector3(0, 2.05, 0)
+    _intro_cam.global_position = _intro_from.lerp(end_pos, e)
+    var look_wide := local_player.global_position + fwd * 30.0 \
+        + Vector3(0, 1.2, 0)
+    var look_end := local_player.global_position + fwd * 12.0 \
+        + Vector3(0, 1.55, 0)
+    _intro_cam.look_at(look_wide.lerp(look_end, e), Vector3.UP)
+    _intro_cam.fov = lerpf(58.0, 72.0, e)
+    _intro_cam.current = true
+
+func _end_intro_sweep() -> void:
+    if not _intro_active:
+        return
+    _intro_active = false
+    if local_player and local_player.get_camera():
+        local_player.get_camera().current = true
 
 func _update_countdown(delta: float) -> void:
     if _go_hide_at > 0.0 and Time.get_ticks_msec() / 1000.0 >= _go_hide_at:
@@ -116,6 +182,9 @@ func _update_countdown(delta: float) -> void:
     if not countdown_active:
         return
     _countdown_left -= delta
+    _update_intro_sweep(delta)
+    if hud and hud.has_method("set_countdown_frac"):
+        hud.set_countdown_frac(_countdown_left / 3.0)
     var step := int(ceil(_countdown_left))
     if _countdown_left > 0.0 and step != _countdown_step and step >= 1:
         _countdown_step = step
@@ -124,6 +193,7 @@ func _update_countdown(delta: float) -> void:
             hud.show_countdown(str(step), "First to " + str(target_score) + " — taiyaar ho jao!")
     if _countdown_left <= 0.0:
         countdown_active = false
+        _end_intro_sweep()
         for p in players:
             p.frozen = false
             p.invincible_until = Time.get_ticks_msec() / 1000.0 + 5.0
@@ -650,6 +720,41 @@ func net_damage_number(pos: Vector3, dmg: float, headshot: bool) -> void:
     if bool(GS.settings.get("damage_numbers", false)):
         _spawn_damage_number(pos, dmg, headshot)
 
+## v2.0 streak/first-blood banner. Called after score[] is updated.
+## First blood = first point of the match (same trigger as the sfx
+## clip); streaks are the LOCAL player's chained kills inside 4 s,
+## reset on local death — identical rules to sfx.gd's voice clips.
+func _note_kill_banner(local_killer: bool, killer_name: String,
+        killer_team: int, suicide: bool) -> void:
+    if hud == null or not hud.has_method("show_streak_banner"):
+        return
+    if not _first_blood_done and int(score[0]) + int(score[1]) == 1:
+        _first_blood_done = true
+        var sub := "You drew first blood" if local_killer else \
+            killer_name + " drew first blood"
+        if killer_team != local_team and not local_killer:
+            sub = killer_name + " drew first blood — jawab do!"
+        hud.show_streak_banner("first_blood", sub)
+        print("[MATCH] banner first_blood by ", killer_name)
+        if local_killer and not suicide:
+            _streak_count = 1
+            _streak_last_at = Time.get_ticks_msec() / 1000.0
+        return
+    if not local_killer or suicide:
+        return
+    var now := Time.get_ticks_msec() / 1000.0
+    _streak_count = _streak_count + 1 if now - _streak_last_at <= 4.0 else 1
+    _streak_last_at = now
+    if _streak_count == 2:
+        hud.show_streak_banner("double", "2 kills in a row")
+    elif _streak_count == 3:
+        hud.show_streak_banner("triple", "3 kills in a row")
+    elif _streak_count >= 4:
+        hud.show_streak_banner("rampage",
+            str(_streak_count) + " kills in a row")
+    if _streak_count >= 2:
+        print("[MATCH] banner streak x", _streak_count)
+
 func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) -> void:
     if _life_first_dmg.has(victim.get_instance_id()):
         var ttk: float = Time.get_ticks_msec() / 1000.0 \
@@ -686,7 +791,15 @@ func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) 
     var wname: String = "Frag Grenade" if weapon_id == "grenade" \
         else String(Weapons.get_data(weapon_id)["name"])
     var feed := attacker.pname + "  [" + wname + (" ☠HS" if headshot else "") + "]  " + victim.pname
-    hud.add_killfeed(feed, Player.TEAM_COLORS[attacker.team].lightened(0.35))
+    if hud.has_method("add_kill_entry"):
+        hud.add_kill_entry(attacker.pname, attacker.team, wname,
+            victim.pname, victim.team, headshot,
+            attacker == local_player, victim == local_player)
+    else:
+        hud.add_killfeed(feed,
+            Player.TEAM_COLORS[attacker.team].lightened(0.35))
+    _note_kill_banner(attacker == local_player, attacker.pname,
+        attacker.team, suicide)
     hud.set_score(score[0], score[1])
     print("[MATCH] kill ", feed, " | score ", score[0], "-", score[1])
     if Net.is_online:
@@ -694,6 +807,7 @@ func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) 
         _broadcast_stats()
         rpc("net_player_state", victim.name, 0.0, false, victim.global_position)
     if victim == local_player:
+        _streak_count = 0  # v2.0: death breaks the streak (sfx mirror)
         hud.show_respawn("ELIMINATED by " + attacker.pname + " — respawning…")
         Sfx.play("eliminated", -7.0)
         if not suicide:
@@ -1718,6 +1832,25 @@ func net_heal_result(full: bool, ok: bool, hp: float,
     print("[NETTEST] HEAL_RESULT full=", full, " ok=", ok, " hp=", int(hp),
         " meds=", bandages, "/", medkits)
 
+## v2.0 results REMATCH (bots matches): back through the lobby's
+## loading screen so the map rebuild is chunked, not a sync freeze.
+## LAN rematch needs host/peer re-sync — button hidden there.
+func can_rematch() -> bool:
+    return mode == "bots"
+
+func rematch() -> void:
+    if _exiting or not can_rematch():
+        return
+    _exiting = true
+    Sfx.stop_ambient()
+    var target := target_score
+    var parent := get_parent()
+    parent.show_lobby()  # queue_frees this match
+    var lob = parent.get("_lobby")
+    if lob and lob.has_method("begin_rematch"):
+        lob.begin_rematch(target)
+    print("[MATCH] rematch target=", target)
+
 func exit_to_lobby() -> void:
     if _exiting:
         return
@@ -2244,8 +2377,26 @@ func net_kill(killer: String, victim: String, wname: String, headshot: bool, tea
     # it right after this RPC); incrementing here credited teamkills
     # and could never represent assists.
     hud.set_score(s0, s1)
-    hud.add_killfeed(killer + "  [" + wname + (" ☠HS" if headshot else "") + "]  " + victim,
-        Player.TEAM_COLORS[team].lightened(0.35))
+    var local_killer: bool = local_player != null \
+        and killer_node == local_player.name
+    var local_victim: bool = local_player != null \
+        and victim_node == local_player.name
+    var victim_team := 1 - team
+    for p in players:
+        if p.name == victim_node:
+            victim_team = p.team  # teamkill/suicide: victim keeps own colour
+            break
+    if hud.has_method("add_kill_entry"):
+        hud.add_kill_entry(killer, team, wname, victim, victim_team,
+            headshot, local_killer, local_victim)
+    else:
+        hud.add_killfeed(killer + "  [" + wname
+            + (" ☠HS" if headshot else "") + "]  " + victim,
+            Player.TEAM_COLORS[team].lightened(0.35))
+    # v2.0 banner on the client too (host path is _kill/_note_kill_banner)
+    if local_victim:
+        _streak_count = 0
+    _note_kill_banner(local_killer, killer, team, killer == victim)
     # v1.2 LAN-client killcam: killer node is in the roster payload
     if local_player and victim_node == local_player.name and killer != victim:
         for p in players:

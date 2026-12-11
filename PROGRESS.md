@@ -360,3 +360,9 @@ names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code
 - **Audio:** 79/80 clips triggered, dead `shot_sniper` wired as mid-distance bolt crack; 7 new clips (87 total): vault grunt, landing-by-height, kill-streak + first-blood announcements, scope breath. **Distance curve was broken** (far fire got louder at swap) — continuous `distance_db()` curve, measured table, swap continuity. Lobby music loop seamless, level raised.
 - **Sky/visuals:** clouds were invisible (alpha 35/255 + billboard scale bug) — regenerated texture + custom billboard shader + horizon band; hills two darker rings; hazard worn ochre; warehouse sign readable. Draw calls unchanged. Shots `v19-before/after-*.png`.
 - Verify: import clean, QA match 33/33, v19 harness 27/27, sim FINAL 3-1, SFX 87/87. APK 118,550,737 bytes code 19, sha256 `b3880c54…`.
+
+### v2.0.0 (11 Dec 2026 ~09:45 PKT) — APK −37% + match feel
+- **APK 118.5MB → 75.1MB** (75,125,108 bytes code 20, sha256 `7a68797b…`): texture size caps 512 on prop/PBR normal+rough/gun-rough (albedos + gun base colours kept 1024), loop audio WAV→OGG (seamless, sample-exact), export exclusions (superseded albedos, 14 unused v0.1 GLBs, tests/dev scenes). PCK 94.5→51.3MB. VRAM/bandwidth win too. Merge buckets 200→190 surfaces.
+- **Perf census:** top costs characters (−48% prims hidden), shadows −19%, HUD 25% of draw calls — documented for future rounds.
+- **Kill-streak banners:** FIRST BLOOD/DOUBLE/TRIPLE/RAMPAGE centre-top, voice-synced, LAN-wired. **Results:** VICTORY/DEFEAT, big team score, MVP card, REMATCH (bots) + BACK TO LOBBY. **Countdown:** title/ring/objective + spawn camera sweep high-wide → shoulder. **Kill feed:** structured killer → weapon chip → HEADSHOT badge → victim, local marks, centred.
+- Verify: import clean, harness 13/13, sim FINAL 3-0, SFX 87/87. QA UI 31/32 — START-bots wait too short under VM load (probe: loading completes ~11s vs 8s wait; not a break, bump wait later).

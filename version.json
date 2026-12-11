@@ -1,6 +1,6 @@
 {
-  "versionCode": 19,
-  "versionName": "1.9.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v1.9.0/TDM-Arena.apk",
-  "notes": "v1.9.0: bot difficulty tiers truly separate (stance-aware aim, reaction 0.87/0.44/0.32s), bots heal/retreat/cover-reload, sane bot grenades, audio distance curve fix + 7 new sounds (87 total), clouds/hills/sign visuals."
+  "versionCode": 20,
+  "versionName": "2.0.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v2.0.0/TDM-Arena.apk",
+  "notes": "v2.0.0: APK much smaller (texture caps, OGG loops, export exclusions), kill-streak banners, victory/defeat results with MVP + rematch, countdown spawn camera sweep, structured kill feed."
 }
