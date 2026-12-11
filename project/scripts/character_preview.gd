@@ -33,28 +33,21 @@ var _emote_t := 0.0
 var _emote_dur := 0.0
 var _emote_applied := {}  # bone -> [base_quat, applied_quat]
 var _bones := {}
+var _loaded_character := 0
+# v4.1 idle zinda (Omer): look-around, haath hilana, chheenk + pocket
+# tissue, weight shift thak kar, face/head micro movement.
+var _idle_beh := ""
+var _idle_beh_t := 0.0
+var _idle_beh_dur := 1.0
+var _idle_next := 5.0
+var _tissue: MeshInstance3D  # Char5 ships its own GLB; reload on switch
 
 func _ready() -> void:
 	process_priority = 110  # gun plants after LifeRig idle-life (100)
 	_idle_timer = randf_range(7.0, 14.0)  # v3.5 lobby variety per visit
 	_soldier = Node3D.new()
 	add_child(_soldier)
-	var packed = load("res://assets/models_v03/soldier_realistic.glb")
-	if packed:
-		var inst: Node3D = packed.instantiate()
-		inst.scale = Vector3.ONE * 0.92
-		_soldier.add_child(inst)
-		_anim = _find_anim(inst)
-		if _anim:
-			for clip in ["ready_idle", "idle"]:
-				if _anim.has_animation(clip):
-					_anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
-			# v3.4 lobby default = relaxed sheet stance, gun in right
-			# hand only; ready-idle is a brief occasional variant
-			if _anim.has_animation("idle"):
-				_anim.play("idle")
-			elif _anim.has_animation("ready_idle"):
-				_anim.play("ready_idle")
+	_load_model()
 	_gun = Node3D.new()
 	add_child(_gun)
 	# gun built grip-at-origin, barrel -Z (same convention as player.gd);
@@ -77,6 +70,44 @@ func _ready() -> void:
 		orient.scale = Vector3.ONE * float(data["view_scale"])
 		orient.add_child(offset)
 		_gun.add_child(orient)
+	_build_stage()
+	_helmet = Node3D.new()
+	add_child(_helmet)
+	_backpack = Node3D.new()
+	add_child(_backpack)
+	apply_equipment()
+
+const OUTFIT_CAMO := {"teal": "woodland", "sand": "desert", "charcoal": "dark",
+	"orange": "desert", "crimson": "woodland", "violet": "dark"}
+
+## (Re)load the selected character's GLB (Char5 = Vitruvian own file,
+## chars 1-4 share the soldier GLB) and refresh anim/skeleton refs.
+func _load_model() -> void:
+	for c in _soldier.get_children():
+		_soldier.remove_child(c)
+		c.free()
+	_anim = null
+	_skel = null
+	_bones.clear()
+	_lfingers.clear()
+	_pose_applied.clear()
+	_emote_applied.clear()
+	_life_rig = null
+	_loaded_character = clampi(int(GS.profile.get("character", 1)), 1, 5)
+	var packed = load(CharacterLook.model_path(_loaded_character))
+	if packed:
+		var inst: Node3D = packed.instantiate()
+		inst.scale = Vector3.ONE * 0.92
+		_soldier.add_child(inst)
+		_anim = _find_anim(inst)
+		if _anim:
+			for clip in ["ready_idle", "idle"]:
+				if _anim.has_animation(clip):
+					_anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+			if _anim.has_animation("idle"):
+				_anim.play("idle")
+			elif _anim.has_animation("ready_idle"):
+				_anim.play("ready_idle")
 	for n in _soldier.find_children("*", "Skeleton3D", true, false):
 		_skel = n
 	if _skel:
@@ -93,15 +124,6 @@ func _ready() -> void:
 				var fb := _skel.find_bone("mixamorig_LeftHand" + finger + str(joint))
 				if fb >= 0:
 					_lfingers.append(fb)
-	_build_stage()
-	_helmet = Node3D.new()
-	add_child(_helmet)
-	_backpack = Node3D.new()
-	add_child(_backpack)
-	apply_equipment()
-
-const OUTFIT_CAMO := {"teal": "woodland", "sand": "desert", "charcoal": "dark",
-	"orange": "desert", "crimson": "woodland", "violet": "dark"}
 
 func _process(delta: float) -> void:
 	_pose_t += delta
@@ -129,6 +151,10 @@ func _process(delta: float) -> void:
 		_process_emote(delta)
 	elif _relaxed_w > 0.01:
 		_apply_relaxed_pose(delta)
+		_apply_idle_alive(delta)
+	if _gun:
+		_gun.visible = bool(GS.settings.get("show_lobby_weapon", true)) \
+			and _emote_style == ""
 	# gun: ready = both hands along the hand line; relaxed = right-hand
 	# low carry, muzzle down-forward past the shin, blended by weight
 	if _skel == null or _bone_rh < 0 or _gun == null:
@@ -141,7 +167,9 @@ func _process(delta: float) -> void:
 	if ready_dir.length() < 0.5:
 		return
 	var sway := sin(_pose_t * 1.35) * 0.02 + sin(_pose_t * 0.42) * 0.03
-	var low_dir := Vector3(-0.10 + sway, -0.58, 0.81).normalized()
+	# v4.0 PUBG lobby stance: gun diagonal across the torso, muzzle
+	# up-left-forward, both hands on it (was one-hand low carry).
+	var low_dir := Vector3(0.72 + sway, 0.38, 0.28).normalized()
 	var dir := ready_dir.lerp(low_dir, _relaxed_w).normalized()
 	var z_axis := -dir
 	var x_axis := Vector3.UP.cross(z_axis).normalized()
@@ -201,11 +229,18 @@ func _apply_relaxed_pose(delta: float) -> void:
 	var hh := float(prm[1]) + breath * 0.008 + shift * 0.006
 	var fwd := global_transform.basis.z.normalized()  # character faces +Z local
 	var right := global_transform.basis.x.normalized()
-	# right hand: low carry beside thigh, a touch forward (gun grip)
-	var r_target := to_global(Vector3(-hw, hh, 0.10 + breath * 0.01))
-	# left hand: hangs free; char3 rests it higher, near the hip
-	var l_target := to_global(Vector3(hw, hh + float(prm[2]),
-		0.04 - float(prm[2]) * 0.3))
+	# v4.0 PUBG lobby stance: right hand on grip at hip, left hand
+	# forward on handguard, gun diagonal across torso, hip turn.
+	var grip_local := Vector3(-hw * 0.82, hh + 0.10, 0.16 + breath * 0.01)
+	if not bool(GS.settings.get("show_lobby_weapon", true)):
+		grip_local = Vector3(-hw, hh, 0.02)  # simple character, haath latke
+	var r_target := to_global(grip_local)
+	var gun_dir := Vector3(0.72, 0.38, 0.28).normalized()
+	var l_target := to_global(grip_local + gun_dir * 0.38 + Vector3(0, float(prm[2]) * 0.3, 0))
+	if not bool(GS.settings.get("show_lobby_weapon", true)):
+		l_target = to_global(Vector3(hw, hh + float(prm[2]) * 0.3, 0.02))
+	_pose_bone("mixamorig_Hips", Quaternion(Vector3.UP, -0.10 * w + shift * 0.02 * w) * Quaternion(Vector3.FORWARD, 0.03 * w))
+	_pose_bone("mixamorig_Head", Quaternion(Vector3.UP, 0.12 * w + sin(_pose_t * 0.31) * 0.05 * w) * Quaternion(Vector3.RIGHT, -0.04 * w))
 	CharacterLook.solve_arm_ik(_skel, "Right", r_target, w * 0.85,
 		-fwd * 0.6 - right * 0.5 + Vector3.DOWN)
 	CharacterLook.solve_arm_ik(_skel, "Left", l_target, w * 0.85,
@@ -216,6 +251,89 @@ func _apply_relaxed_pose(delta: float) -> void:
 	_pose_bone("mixamorig_RightHand",
 		Quaternion(Vector3.RIGHT, -0.05 * w))
 	# v3.6: finger curl handled by LifeRig grip factors (see _process)
+
+## v4.1 idle zinda behaviours, har 6-13 s mein aik: idhar-udhar /
+## upar-neeche dekhna, haath hilana, chheenk (pocket tissue munh par),
+## taangon par weight shift thak kar, sar/face micro movement.
+func _apply_idle_alive(delta: float) -> void:
+	if _skel == null:
+		return
+	# face/head micro: halki saans ke saath sar hilta rahe
+	_pose_bone("mixamorig_Head",
+		Quaternion(Vector3.UP, sin(_pose_t * 0.53) * 0.045)
+		* Quaternion(Vector3.RIGHT, sin(_pose_t * 0.91) * 0.022))
+	if _idle_beh == "":
+		_idle_next -= delta
+		if _idle_next <= 0.0:
+			var opts := ["look", "wave", "sneeze", "shift", "look"]
+			_idle_beh = opts[randi() % opts.size()]
+			_idle_beh_t = 0.0
+			_idle_beh_dur = {"look": 3.2, "wave": 2.4, "sneeze": 2.6,
+				"shift": 3.6}[_idle_beh]
+		return
+	_idle_beh_t += delta
+	var t := clampf(_idle_beh_t / _idle_beh_dur, 0.0, 1.0)
+	var env := sin(t * PI)
+	match _idle_beh:
+		"look":  # left -> right -> upar -> neeche
+			var yaw := sin(t * TAU * 1.5) * 0.55 * env
+			var pitch := sin(t * TAU * 2.0 + 1.2) * 0.20 * env
+			_pose_bone("mixamorig_Head", Quaternion(Vector3.UP, yaw)
+				* Quaternion(Vector3.RIGHT, pitch))
+			_pose_bone("mixamorig_Spine2",
+				Quaternion(Vector3.UP, yaw * 0.35))
+		"wave":  # left haath utha kar hilana
+			var raise := env
+			_pose_bone("mixamorig_LeftArm",
+				Quaternion(Vector3.FORWARD, -2.25 * raise))
+			_pose_bone("mixamorig_LeftForeArm",
+				Quaternion(Vector3.FORWARD, sin(_idle_beh_t * 9.0) * 0.45 * raise))
+			_pose_bone("mixamorig_LeftHand",
+				Quaternion(Vector3.FORWARD, sin(_idle_beh_t * 9.0 + 0.6) * 0.5 * raise))
+			_pose_bone("mixamorig_Head",
+				Quaternion(Vector3.FORWARD, 0.10 * env))
+		"sneeze":  # pocket se tissue, munh par, chheenk jhatka
+			if _tissue == null:
+				_tissue = MeshInstance3D.new()
+				var quad := QuadMesh.new()
+				quad.size = Vector2(0.13, 0.15)
+				quad.material = _mat(Color(0.96, 0.96, 0.94))
+				_tissue.mesh = quad
+				_tissue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(_tissue)
+			var jerk := 0.0
+			if t > 0.42 and t < 0.62:
+				jerk = sin((t - 0.42) / 0.20 * PI)  # chheenk ka jhatka
+			_pose_bone("mixamorig_Head",
+				Quaternion(Vector3.RIGHT, -0.16 * env + 0.42 * jerk))
+			_pose_bone("mixamorig_Spine2",
+				Quaternion(Vector3.RIGHT, 0.20 * jerk))
+			# left haath pocket -> munh (IK target munh ke saamne)
+			var face := to_global(Vector3(0.05, 1.52 - 0.10 * jerk, 0.24))
+			var pocket := to_global(Vector3(0.30, 0.92, 0.10))
+			var hand_t := pocket.lerp(face, env)
+			CharacterLook.solve_arm_ik(_skel, "Left", hand_t, 0.9,
+				global_transform.basis.z * -0.5 + Vector3.DOWN)
+			if _bone_lh >= 0:
+				_tissue.global_position = (_skel.global_transform
+					* _skel.get_bone_global_pose(_bone_lh)).origin \
+					+ global_transform.basis.z * 0.05
+				_tissue.global_rotation = global_rotation
+			_tissue.visible = env > 0.25
+		"shift":  # thak kar weight aik taang se doosri par
+			var sway := sin(t * TAU) * env
+			_pose_bone("mixamorig_Hips",
+				Quaternion(Vector3.FORWARD, sway * 0.085)
+				* Quaternion(Vector3.UP, sway * 0.05))
+			_pose_bone("mixamorig_Spine2",
+				Quaternion(Vector3.FORWARD, -sway * 0.05))
+			_pose_bone("mixamorig_Head",
+				Quaternion(Vector3.RIGHT, 0.14 * env))  # thakan, sar jhuka
+	if t >= 1.0:
+		_idle_beh = ""
+		_idle_next = randf_range(6.0, 13.0)
+		if _tissue:
+			_tissue.visible = false
 
 func _model_aabb(root: Node3D) -> AABB:
 	var result := AABB()
@@ -236,11 +354,18 @@ func _model_aabb(root: Node3D) -> AABB:
 	return result
 
 func apply_equipment() -> void:
+	if clampi(int(GS.profile.get("character", 1)), 1, 5) != _loaded_character:
+		_load_model()
 	var variant: String = OUTFIT_CAMO.get(String(GS.profile.get("outfit", "teal")), "woodland")
 	# v2.5: same equipped-items resolution as the match human, so lobby
 	# preview == in-match look (shirt/pants/boots colours, gloves/mask/
 	# cap/helmet/backpack geometry).
 	var look := CharacterLook.look_from_items(CharacterLook.equipped_items())
+	if bool(GS.settings.get("hide_own_helmet", false)) \
+			or not bool(GS.settings.get("show_lobby_helmet", true)):
+		look["helmet_style"] = "none"  # v4.1 toggle; enemy hamesha show
+	if not bool(GS.settings.get("show_lobby_vest_bag", true)):
+		look["backpack_style"] = "none"  # vest chars par kit nahi, bag off
 	var pack_color: Color = look.get("backpack_color", Color(0, 0, 0, 0))
 	CharacterLook.apply(_soldier, variant, GS.outfit_color(), pack_color, true, look)
 	var skin := InventoryData.get_item(GS.inventory_equipped("gun_skin"))
@@ -428,7 +553,7 @@ func _find_anim(n: Node) -> AnimationPlayer:
 	return null
 
 func _build_stage() -> void:
-	# Realistic lobby stage: concrete platform, military crate + barrel.
+	# Clean lobby stage: concrete platform only (v4.0, no props).
 	var disc := CylinderMesh.new()
 	disc.top_radius = 1.05
 	disc.bottom_radius = 1.12
@@ -444,20 +569,7 @@ func _build_stage() -> void:
 	mi.mesh = disc
 	mi.position.y = -0.045
 	add_child(mi)
-	# v1.6.0: stage props muted (red barrel read cartoon-pure-red under
-	# lobby sun+saturation; crate/ammo likewise a touch hot). Textured
-	# GLBs: warm-grey albedo multiplier + roughness floor kills the
-	# clipping/sheen while the rust/wood texture detail survives.
-	for spec in [["res://assets/models_v03/prop_military_crate.glb", Vector3(-0.85, 0, -0.55), 0.5, Color(0.78, 0.74, 0.68)],
-			["res://assets/models_v03/prop_barrel_rusty.glb", Vector3(0.92, 0, -0.62), 0.0, Color(0.54, 0.51, 0.48)],
-			["res://assets/models_v03/prop_ammo_box.glb", Vector3(0.72, 0, 0.42), -0.4, Color(0.84, 0.81, 0.76)]]:
-		var ps = load(spec[0])
-		if ps:
-			var n: Node3D = ps.instantiate()
-			n.position = spec[1]
-			n.rotation.y = spec[2]
-			add_child(n)
-			_mute_prop(n, spec[3])
+	# v4.0 (Omer): crate/barrel/ammo stage props khatam — saaf disc.
 
 func _mute_prop(root: Node, tint: Color) -> void:
 	for node in root.find_children("*", "MeshInstance3D", true, false):

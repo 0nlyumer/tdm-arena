@@ -37,6 +37,9 @@ var _end_label: Label
 var _joystick: Control
 var _look_circles: Control  # v3.1 PUBG-halves touch circles
 var _weapon_buttons := {}
+var _loadout_panel: PanelContainer  # v4.1 respawn-window loadout picker
+var _loadout_row: HBoxContainer
+var _loadout_sig := ""
 var _fps_label: Label
 var _pause_panel: PanelContainer
 var _countdown_label: Label
@@ -209,51 +212,100 @@ class ScoreStrip:
 	var score_a := 0
 	var score_b := 0
 	var target := 40
-	var _blue: StyleBoxFlat
-	var _mid: StyleBoxFlat
-	var _red: StyleBoxFlat
 	func _init() -> void:
 		mouse_filter = MOUSE_FILTER_IGNORE
-		_blue = _sb(Color(0.22, 0.44, 0.76, 0.62), 0, Color(1, 1, 1, 0.25), 1)
-		_mid = _sb(Color(0.10, 0.13, 0.16, 0.42), 0, Color(1, 1, 1, 0.16), 1)
-		_red = _sb(Color(0.76, 0.28, 0.20, 0.62), 0, Color(1, 1, 1, 0.25), 1)
+	func _chamfer(x: float, y: float, w: float, h: float, cut: float,
+			flip: bool) -> PackedVector2Array:
+		if flip:
+			return PackedVector2Array([Vector2(x, y), Vector2(x + w, y),
+				Vector2(x + w, y + h - cut), Vector2(x + w - cut, y + h),
+				Vector2(x, y + h)])
+		return PackedVector2Array([Vector2(x, y), Vector2(x + w, y),
+			Vector2(x + w, y + h), Vector2(x + cut, y + h),
+			Vector2(x, y + h - cut)])
 	func _draw() -> void:
+		# v4.1 counter (Omer): upar latest attractive, PUBG copy nahi —
+		# chamfered team wings, beech diamond mein target, gold rule.
 		var font := get_theme_default_font()
-		draw_style_box(_blue, Rect2(39, 0, 72, 42))
-		draw_style_box(_mid, Rect2(111, 0, 118, 42))
-		draw_style_box(_red, Rect2(229, 0, 72, 42))
-		var base := _baseline(font, 28, 0, 42)
-		draw_string(font, Vector2(39, base), str(score_a),
-			HORIZONTAL_ALIGNMENT_CENTER, 72, 28, Color.WHITE)
-		draw_string(font, Vector2(229, base), str(score_b),
-			HORIZONTAL_ALIGNMENT_CENTER, 72, 28, Color.WHITE)
-		draw_string(font, Vector2(111, _baseline(font, 15, 0, 42)),
-			"FIRST TO " + str(target), HORIZONTAL_ALIGNMENT_CENTER, 118, 15,
-			Color(1, 1, 1, 0.85))
+		var blue := Color(0.13, 0.32, 0.62, 0.88)
+		var red := Color(0.62, 0.20, 0.16, 0.88)
+		draw_colored_polygon(_chamfer(8, 2, 118, 38, 14, false), blue)
+		draw_colored_polygon(_chamfer(214, 2, 118, 38, 14, true), red)
+		draw_polyline(PackedVector2Array([Vector2(8, 40), Vector2(22, 40),
+			Vector2(8, 26)]), Color(1, 1, 1, 0.55), 2.0, true)
+		draw_polyline(PackedVector2Array([Vector2(332, 40), Vector2(318, 40),
+			Vector2(332, 26)]), Color(1, 1, 1, 0.55), 2.0, true)
+		# chevron ticks showing lead
+		for i in range(3):
+			var ca := Color(0.55, 0.80, 1.0, 0.95) if score_a > score_b \
+				else Color(1, 1, 1, 0.28)
+			var cb := Color(1.0, 0.62, 0.50, 0.95) if score_b > score_a \
+				else Color(1, 1, 1, 0.28)
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(96 + i * 9, 12), Vector2(103 + i * 9, 21),
+				Vector2(96 + i * 9, 30), Vector2(100 + i * 9, 21)]), ca)
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(244 - i * 9, 12), Vector2(237 - i * 9, 21),
+				Vector2(244 - i * 9, 30), Vector2(240 - i * 9, 21)]), cb)
+		var c := Vector2(170, 21)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -21),
+			c + Vector2(34, 0), c + Vector2(0, 21), c + Vector2(-34, 0)]),
+			Color(0.05, 0.07, 0.10, 0.92))
+		draw_polyline(PackedVector2Array([c + Vector2(0, -21),
+			c + Vector2(34, 0), c + Vector2(0, 21), c + Vector2(-34, 0),
+			c + Vector2(0, -21)]), Color(0.95, 0.72, 0.25, 0.95), 2.0, true)
+		draw_line(Vector2(8, 42), Vector2(332, 42),
+			Color(0.95, 0.72, 0.25, 0.55), 2.0, true)
+		var base := _baseline(font, 27, 0, 42)
+		draw_string(font, Vector2(14, base), str(score_a),
+			HORIZONTAL_ALIGNMENT_CENTER, 74, 27, Color.WHITE)
+		draw_string(font, Vector2(252, base), str(score_b),
+			HORIZONTAL_ALIGNMENT_CENTER, 74, 27, Color.WHITE)
+		draw_string(font, Vector2(136, _baseline(font, 15, -4, 30)),
+			str(target), HORIZONTAL_ALIGNMENT_CENTER, 68, 17,
+			Color(0.98, 0.80, 0.35))
+		draw_string(font, Vector2(136, _baseline(font, 10, 14, 24)),
+			"TARGET", HORIZONTAL_ALIGNMENT_CENTER, 68, 10,
+			Color(1, 1, 1, 0.65))
 
 class HealthCluster:
 	extends _Cluster
 	var hp := 100.0
-	var _bg: StyleBoxFlat
-	var _fill_ok: StyleBoxFlat
-	var _fill_low: StyleBoxFlat
 	func _init() -> void:
 		mouse_filter = MOUSE_FILTER_IGNORE
-		_bg = _sb(Color(0, 0, 0, 0.55), 6, Color(1, 1, 1, 0.45), 1)
-		_fill_ok = _sb(Color(0.92, 0.92, 0.92), 6)
-		_fill_low = _sb(Color(0.95, 0.30, 0.22), 6)
+	func _process(_delta: float) -> void:
+		if hp <= 35.0 and hp > 0.0:
+			queue_redraw()  # low-HP pulse
 	func _draw() -> void:
+		# v4.1 health bar neeche: 10 segment, chamfered glass, HP number
+		# + cross nishan; low par laal pulse. Traffic-signal rang nahi.
 		var font := get_theme_default_font()
-		draw_style_box(_bg, Rect2(10, 8, 380, 18))
-		if hp > 0.0:
-			draw_style_box(_fill_ok if hp > 35.0 else _fill_low,
-				Rect2(10, 8, 380.0 * clampf(hp / 100.0, 0.0, 1.0), 18))
-		var txt := str(int(ceil(hp)))
-		var base := _baseline(font, 20, 28, 30)
-		draw_string(font, Vector2(151, base + 1), txt,
-			HORIZONTAL_ALIGNMENT_CENTER, 100, 20, Color(0, 0, 0, 0.8))
-		draw_string(font, Vector2(150, base), txt,
-			HORIZONTAL_ALIGNMENT_CENTER, 100, 20, Color.WHITE)
+		var bg := PackedVector2Array([Vector2(14, 6), Vector2(386, 6),
+			Vector2(398, 18), Vector2(386, 34), Vector2(14, 34),
+			Vector2(2, 18)])
+		draw_colored_polygon(bg, Color(0.03, 0.05, 0.08, 0.66))
+		draw_polyline(PackedVector2Array([bg[0], bg[1], bg[2], bg[3],
+			bg[4], bg[5], bg[0]]), Color(1, 1, 1, 0.38), 1.5, true)
+		var frac := clampf(hp / 100.0, 0.0, 1.0)
+		var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 160.0) \
+			if hp <= 35.0 else 1.0
+		var fill := Color(0.92, 0.94, 0.96) if hp > 35.0 \
+			else Color(0.95, 0.30, 0.22, pulse)
+		for i in range(10):
+			var x := 58.0 + i * 32.5
+			var seg_frac := clampf(frac * 10.0 - i, 0.0, 1.0)
+			draw_rect(Rect2(x, 12, 28, 16), Color(1, 1, 1, 0.14))
+			if seg_frac > 0.0:
+				draw_rect(Rect2(x, 12, 28 * seg_frac, 16), fill)
+		# cross nishan + number
+		draw_rect(Rect2(24, 12, 6, 16), fill)
+		draw_rect(Rect2(19, 17, 16, 6), fill)
+		var txt := str(int(ceil(maxf(hp, 0.0))))
+		draw_string(font, Vector2(150, _baseline(font, 21, 36, 24) + 1), txt,
+			HORIZONTAL_ALIGNMENT_CENTER, 100, 21, Color(0, 0, 0, 0.85))
+		draw_string(font, Vector2(149, _baseline(font, 21, 36, 24)), txt,
+			HORIZONTAL_ALIGNMENT_CENTER, 100, 21,
+			Color.WHITE if hp > 35.0 else Color(1, 0.55, 0.45))
 
 class Crosshair:
 	extends _Cluster
@@ -525,6 +577,46 @@ class EmoteIcon:
 		draw_arc(c + Vector2(0, 0.05) * u, 0.42 * u,
 			deg_to_rad(25.0), deg_to_rad(155.0), 32, col, w, true)
 
+# v4.1 advanced button art (Omer): chamfered octagon glass, double ring,
+# corner ticks, per-button accent arc — traffic-signal gol rang NAHI.
+class AdvancedBtnArt:
+	extends Control
+	var element_id := "fire"
+	func _accent() -> Color:
+		match element_id:
+			"fire", "fire_left": return Color(0.98, 0.55, 0.15)
+			"ads": return Color(0.25, 0.85, 0.90)
+			"peek_l", "peek_r": return Color(0.55, 0.80, 1.0)
+			"grenade": return Color(0.62, 0.78, 0.35)
+			"jump", "slide": return Color(0.95, 0.80, 0.35)
+			_: return Color(0.85, 0.88, 0.92)
+	func _draw() -> void:
+		if size.x < 20.0:
+			return
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.48
+		var cut := r * 0.42
+		var pts := PackedVector2Array()
+		for k in range(8):
+			var a := TAU * float(k) / 8.0 + PI / 8.0
+			pts.append(c + Vector2(cos(a), sin(a)) * r)
+		draw_colored_polygon(pts, Color(0.03, 0.05, 0.08, 0.58))
+		var rim := PackedVector2Array(pts)
+		rim.append(pts[0])
+		draw_polyline(rim, Color(1, 1, 1, 0.62), maxf(2.0, r * 0.045), true)
+		draw_arc(c, r * 0.80, 0, TAU, 56, Color(1, 1, 1, 0.20),
+			maxf(1.5, r * 0.03), true)
+		# accent arc (top sweep) + corner ticks
+		var acc := _accent()
+		draw_arc(c, r * 0.90, -PI * 0.82, -PI * 0.18, 40, acc,
+			maxf(2.5, r * 0.07), true)
+		for k in range(4):
+			var a2 := PI / 4.0 + k * PI / 2.0
+			var dir := Vector2(cos(a2), sin(a2))
+			draw_line(c + dir * r * 0.86, c + dir * r * 0.99,
+				Color(1, 1, 1, 0.75), maxf(2.0, r * 0.05), true)
+		draw_circle(c, r * 0.62, Color(1, 1, 1, 0.05))
+
 func _make_btn_icon(id: String) -> Control:
 	if id == "emote":
 		var ei := EmoteIcon.new()
@@ -672,7 +764,12 @@ class FastCompass:
 			return
 		var cx := size.x / 2.0
 		var ppd := size.x / SPAN
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.10, 0.13, 0.16, 0.20))  # v1.1 lighter/translucent PUBG band
+		# v4.1 compass (Omer): chamfered glass band, PUBG band copy nahi
+		var band := PackedVector2Array([Vector2(26, 0), Vector2(size.x - 26, 0),
+			Vector2(size.x, size.y), Vector2(0, size.y)])
+		draw_colored_polygon(band, Color(0.04, 0.07, 0.11, 0.52))
+		draw_polyline(PackedVector2Array([band[3], band[2]]),
+			Color(0.95, 0.72, 0.25, 0.65), 2.0, true)
 		if _strip_tex:
 			# source region: heading-SPAN/2 .. heading+SPAN/2 (wrap in 2 draws)
 			var src_w := SPAN * _strip_ppd
@@ -699,9 +796,18 @@ class FastCompass:
 			draw_colored_polygon(PackedVector2Array([
 				Vector2(mx - 7, 0), Vector2(mx + 7, 0), Vector2(mx, 12)]), mc)
 			draw_line(Vector2(mx, 12), Vector2(mx, size.y - 4), mc, 2.0)
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(cx - 6, 0), Vector2(cx + 6, 0), Vector2(cx, 9)]), Color(0.98, 0.55, 0.15, 0.95))
-		draw_line(Vector2(cx, 9), Vector2(cx, size.y), Color(0.98, 0.55, 0.15, 0.55), 1.0)
+		# diamond centre marker + heading degree pill
+		draw_colored_polygon(PackedVector2Array([Vector2(cx, 1),
+			Vector2(cx + 8, 10), Vector2(cx, 19), Vector2(cx - 8, 10)]),
+			Color(0.98, 0.72, 0.25, 0.97))
+		draw_line(Vector2(cx, 19), Vector2(cx, size.y - 14),
+			Color(0.98, 0.72, 0.25, 0.55), 1.5, true)
+		var font := get_theme_default_font()
+		var htxt := str(int(round(heading)) % 360) + "°"
+		draw_rect(Rect2(cx - 24, size.y - 15, 48, 15),
+			Color(0.04, 0.07, 0.11, 0.78))
+		draw_string(font, Vector2(cx - 24, size.y - 3), htxt,
+			HORIZONTAL_ALIGNMENT_CENTER, 48, 12, Color(0.98, 0.85, 0.45))
 
 # v2.1 HUD draw-call cut (was v0.9 icon rasterize): every round button
 # cost stylebox + icon texture (2 draws) and every weapon slot cost
@@ -733,55 +839,12 @@ func _rasterize_icons() -> void:
 				"w": tile, "h": tile,
 				"make": func() -> Control:
 					var root := Control.new()
-					var panel := Panel.new()
-					panel.size = Vector2(tile, tile)
-					var sb := StyleBoxFlat.new()
-					sb.bg_color = Color(0.04, 0.06, 0.08, 0.42)
-					sb.border_color = Color(1, 1, 1, 0.55)
-					sb.set_border_width_all(4)
-					sb.set_corner_radius_all(tile / 2)
-					panel.add_theme_stylebox_override("panel", sb)
-					root.add_child(panel)
+					var art := AdvancedBtnArt.new()
+					art.element_id = eid
+					art.size = Vector2(tile, tile)
+					root.add_child(art)
 					var ic := _make_btn_icon(eid)
 					ic.size = Vector2(tile, tile)
-					root.add_child(ic)
-					return root})
-	for wid in _weapon_buttons:
-		for variant in range(2):
-			var sel := variant == 1
-			var wname: String = Weapons.get_data(wid)["name"].split(" ")[0]
-			tiles.append({"key": "slot:" + wid + ":" + str(variant),
-				"w": 152, "h": 88,
-				"make": func() -> Control:
-					var root := Control.new()
-					var panel := Panel.new()
-					panel.size = Vector2(152, 88)
-					var sb := StyleBoxFlat.new()
-					sb.bg_color = Color(0.98, 0.55, 0.15, 0.30) if sel \
-						else Color(0.04, 0.06, 0.08, 0.45)
-					sb.border_color = UiKit.ACCENT if sel \
-						else Color(1, 1, 1, 0.40)
-					sb.set_border_width_all(4 if sel else 2)
-					sb.set_corner_radius_all(12)
-					panel.add_theme_stylebox_override("panel", sb)
-					root.add_child(panel)
-					var l := Label.new()
-					l.text = "\n" + wname
-					l.position = Vector2(0, -8)
-					l.size = Vector2(152, 88)
-					l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-					l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-					l.add_theme_font_size_override("font_size", 26)
-					l.add_theme_color_override("font_color",
-						Color(1, 1, 1, 0.9))
-					root.add_child(l)
-					# gun over the name, sized like the old atlas
-					# TextureRect overflow (glyph ~61x21 design px)
-					var ic := UiKit.make_icon("gun")
-					ic.position = Vector2(14, -14)
-					ic.size = Vector2(124, 124)
-					if sel:
-						ic.modulate = Color(1.25, 1.12, 0.85)
 					root.add_child(ic)
 					return root})
 	var missing: Array = tiles.filter(
@@ -837,15 +900,6 @@ func _rasterize_icons() -> void:
 		b.button_down.connect(func(): _refresh_baked_tint(b))
 		b.button_up.connect(func(): _refresh_baked_tint(b))
 		b.toggled.connect(func(_on): _refresh_baked_tint(b))
-	for wid in _weapon_buttons:
-		var b2: Button = _weapon_buttons[wid]
-		var nkey: String = "slot:" + wid + ":0"
-		var skey: String = "slot:" + wid + ":1"
-		if not is_instance_valid(b2) or not _baked_cache.has(nkey):
-			continue
-		_slot_tex[wid] = [_baked_cache[nkey], _baked_cache[skey]]
-		b2.text = ""
-		_apply_baked(b2, _baked_cache[nkey], empty)
 	if _built:
 		set_weapon()
 
@@ -1153,41 +1207,73 @@ func build(p_match: Node) -> void:
 	var weapons_group := Control.new()
 	add_child(weapons_group)
 	_elements["weapons"] = weapons_group
-	for i in range(Weapons.LOADOUT.size()):
-		var wid: String = Weapons.LOADOUT[i]
+	# v4.1 (Omer): neeche 1-7 weapon change KHATAM. Sirf carry-2 chips
+	# (selected + pistol/enemy) + melee chip. Loadout badalna sirf
+	# respawn no-damage window picker se (neeche _loadout_panel).
+	for slot_i in range(3):
 		var b := TouchButton.new()
 		b.hit_pad = Vector2(2, 10)
-		b.text = "\n" + Weapons.get_data(wid)["name"].split(" ")[0]
-		var chip_w := minf(76.0, 780.0 / Weapons.LOADOUT.size())
-		b.offset_left = 4 + i * (chip_w + 3)
-		b.offset_right = 4 + i * (chip_w + 3) + chip_w
+		b.offset_left = 70 + slot_i * 142
+		b.offset_right = 70 + slot_i * 142 + 136
 		b.offset_top = 2
 		b.offset_bottom = 46
-		b.add_theme_font_size_override("font_size", 13)
-		b.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
+		b.add_theme_font_size_override("font_size", 16)
+		b.add_theme_color_override("font_color", Color(1, 1, 1, 0.95))
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.04, 0.06, 0.08, 0.45)
+		sb.bg_color = Color(0.03, 0.05, 0.08, 0.62)
 		sb.border_color = Color(1, 1, 1, 0.40)
-		sb.set_border_width_all(1)
-		sb.set_corner_radius_all(6)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(4)
+		sb.corner_detail = 1
 		sb.set_content_margin_all(0)
 		b.add_theme_stylebox_override("normal", sb)
 		var sb2 := sb.duplicate() as StyleBoxFlat
-		sb2.bg_color = Color(1, 1, 1, 0.35)
+		sb2.bg_color = Color(1, 1, 1, 0.30)
 		b.add_theme_stylebox_override("pressed", sb2)
 		b.add_theme_stylebox_override("hover", sb)
 		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		b.focus_mode = Control.FOCUS_NONE
-		var gun_ic := UiKit.make_icon("gun")
-		gun_ic.anchor_right = 1.0
-		gun_ic.offset_left = 8
-		gun_ic.offset_right = -8
-		gun_ic.offset_top = 0
-		gun_ic.offset_bottom = 26
-		b.add_child(gun_ic)
 		weapons_group.add_child(b)
-		b.pressed.connect(func(): p.switch_weapon(wid))
-		_weapon_buttons[wid] = b
+		var si: int = slot_i
+		b.pressed.connect(func():
+			if si == 2:
+				p.switch_weapon(p.melee_id)
+			else:
+				p.switch_weapon(String(p.carried[si])))
+		_weapon_buttons[si] = b
+	# respawn loadout picker (sirf no-damage window mein dikhta hai)
+	_loadout_panel = PanelContainer.new()
+	_loadout_panel.anchor_left = 0.5
+	_loadout_panel.anchor_right = 0.5
+	_loadout_panel.anchor_top = 0.755
+	_loadout_panel.anchor_bottom = 0.755
+	_loadout_panel.offset_left = -430
+	_loadout_panel.offset_right = 430
+	_loadout_panel.offset_top = -34
+	_loadout_panel.offset_bottom = 34
+	var lpsb := StyleBoxFlat.new()
+	lpsb.bg_color = Color(0.03, 0.05, 0.08, 0.82)
+	lpsb.border_color = Color(0.95, 0.72, 0.25, 0.95)
+	lpsb.set_border_width_all(2)
+	lpsb.set_corner_radius_all(6)
+	lpsb.set_content_margin_all(8)
+	_loadout_panel.add_theme_stylebox_override("panel", lpsb)
+	_loadout_panel.visible = false
+	_loadout_panel.z_index = 57
+	add_child(_loadout_panel)
+	var lp_vb := VBoxContainer.new()
+	lp_vb.add_theme_constant_override("separation", 4)
+	_loadout_panel.add_child(lp_vb)
+	var lp_title := Label.new()
+	lp_title.text = "LOADOUT — respawn window mein weapon badlo (max 4 + pistol/melee)"
+	lp_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lp_title.add_theme_font_size_override("font_size", 15)
+	lp_title.add_theme_color_override("font_color", Color(0.98, 0.85, 0.45))
+	lp_vb.add_child(lp_title)
+	_loadout_row = HBoxContainer.new()
+	_loadout_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_loadout_row.add_theme_constant_override("separation", 8)
+	lp_vb.add_child(_loadout_row)
 
 	# gear (pause) + backpack buttons
 	_btn("gear", "⚙", 24).pressed.connect(func(): _toggle_pause(true))
@@ -2010,6 +2096,7 @@ func _process(delta: float) -> void:
 		mm.queue_redraw()
 	_update_scoreboard(delta)
 	_update_shield_pill(p)
+	_refresh_loadout_picker(p)
 	if _hitmarker.visible and _hitmarker.modulate.a > 0.0:
 		_hitmarker.modulate.a = maxf(0.0, _hitmarker.modulate.a - delta * 3.0)
 		if _hitmarker.modulate.a <= 0.0:
@@ -2060,6 +2147,53 @@ func _poll_gunfire(p: Player) -> void:
 				var d: Vector3 = pl.global_position - p.global_position
 				_compass.add_gunfire(rad_to_deg(atan2(d.x, -d.z)))
 
+# v4.1: picker sirf respawn no-damage (invincible) window mein.
+func _refresh_loadout_picker(p: Player) -> void:
+	if _loadout_panel == null or p == null:
+		return
+	var show: bool = p.alive and p.is_invincible() and p.mode == "human"
+	if _loadout_panel.visible != show:
+		_loadout_panel.visible = show
+		_loadout_sig = ""
+	if not show:
+		return
+	var lo := GS.loadout_data()
+	var ids: Array = []
+	for id in lo["primaries"]:
+		ids.append(String(id))
+	ids.append(String(lo["pistol"]))
+	ids.append(String(lo["melee"]))
+	var sig := ",".join(ids) + "|" + p.weapon_id
+	if sig == _loadout_sig:
+		return
+	_loadout_sig = sig
+	for c in _loadout_row.get_children():
+		c.queue_free()
+	for wid in ids:
+		var b := TouchButton.new()
+		b.custom_minimum_size = Vector2(128, 44)
+		b.text = String(Weapons.get_data(wid)["name"]).split(" ")[0] \
+			+ (" ✓" if wid == p.weapon_id else "")
+		b.add_theme_font_size_override("font_size", 17)
+		b.focus_mode = Control.FOCUS_NONE
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.98, 0.55, 0.15, 0.40) if wid == p.weapon_id \
+			else Color(0.10, 0.13, 0.17, 0.90)
+		sb.border_color = UiKit.ACCENT if wid == p.weapon_id \
+			else Color(1, 1, 1, 0.45)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(5)
+		b.add_theme_stylebox_override("normal", sb)
+		b.add_theme_stylebox_override("hover", sb)
+		b.add_theme_stylebox_override("pressed", sb)
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		_loadout_row.add_child(b)
+		var wcopy: String = wid
+		b.pressed.connect(func():
+			p.switch_weapon(wcopy)
+			_loadout_sig = ""
+			set_weapon())
+
 func set_health(h: float) -> void:
 	if not _built or _health_cluster == null:
 		return
@@ -2075,21 +2209,22 @@ func set_weapon() -> void:
 	_ammo_label.text = str(int(p.ammo.get(p.weapon_id, 0))) + " / ∞"
 	if _grenade_badge:
 		_grenade_badge.text = "x" + str(p.grenades)
-	for wid in _weapon_buttons:
-		var wb := _weapon_buttons[wid] as Button
-		var sel: bool = wid == p.weapon_id
-		if _slot_tex.has(wid) and _baked_tex.has(wb):
-			# v2.1 baked slot art: swap texture, no stylebox mutation
-			(_baked_tex[wb] as TextureRect).texture = \
-				_slot_tex[wid][1] if sel else _slot_tex[wid][0]
-			wb.modulate = Color.WHITE if sel else Color(1, 1, 1, 0.85)
+	var slot_ids := [String(p.carried[0]), String(p.carried[1]), p.melee_id]
+	var slot_tags := ["1 · ", "2 · ", "3 · "]
+	for si in range(3):
+		if not _weapon_buttons.has(si):
 			continue
-		wb.modulate = Color(1.25, 1.12, 0.85) if sel else Color(1, 1, 1, 0.85)
+		var wb := _weapon_buttons[si] as Button
+		var wid: String = slot_ids[si]
+		wb.text = slot_tags[si] + String(Weapons.get_data(wid)["name"]).split(" ")[0]
+		var sel: bool = wid == p.weapon_id
+		wb.modulate = Color.WHITE if sel else Color(1, 1, 1, 0.82)
 		var sb := wb.get_theme_stylebox("normal") as StyleBoxFlat
 		if sb:
 			sb.border_color = UiKit.ACCENT if sel else Color(1, 1, 1, 0.40)
-			sb.set_border_width_all(2 if sel else 1)
-			sb.bg_color = Color(0.98, 0.55, 0.15, 0.30) if sel else Color(0.04, 0.06, 0.08, 0.45)
+			sb.set_border_width_all(3 if sel else 2)
+			sb.bg_color = Color(0.98, 0.55, 0.15, 0.32) if sel \
+				else Color(0.03, 0.05, 0.08, 0.62)
 func set_score(a: int, b: int) -> void:
 	if not _built or _score_strip == null:
 		return

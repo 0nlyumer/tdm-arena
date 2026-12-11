@@ -88,7 +88,16 @@ func build() -> void:
     _sky_mat.sun_angle_max = 24.0
     _sky_mat.sun_curve = 0.08
     var sky := Sky.new()
-    sky.sky_material = _sky_mat
+    # v4.1 realistic sky (Omer): generated panorama (gradient + sun glow
+    # + fbm clouds) procedural flat sky ki jagah; fallback procedural.
+    var pano_path := "res://assets/textures/sky_panorama.png"
+    if ResourceLoader.exists(pano_path):
+        var pano := PanoramaSkyMaterial.new()
+        pano.panorama = load(pano_path)
+        pano.energy_multiplier = 1.05
+        sky.sky_material = pano
+    else:
+        sky.sky_material = _sky_mat
     sky.process_mode = Sky.PROCESS_MODE_AUTOMATIC
     sky.radiance_size = Sky.RADIANCE_SIZE_256
 
@@ -96,6 +105,7 @@ func build() -> void:
     env = Environment.new()
     env.background_mode = Environment.BG_SKY
     env.sky = sky
+    env.sky_rotation.y = deg_to_rad(38.0)  # sun glow sun direction se mila
     env.background_energy_multiplier = 1.0
     # Hemisphere-style ambient from the sky itself (blue above, warm ground).
     env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY

@@ -178,7 +178,8 @@ static func _shared_resources() -> void:
         _casing_mesh.material = _brass_mat
     if _hole_mat == null:
         _hole_mat = StandardMaterial3D.new()
-        _hole_mat.albedo_color = Color(0.05, 0.045, 0.04, 0.85)
+        _hole_mat.albedo_texture = _tex("fx_soft.png")
+        _hole_mat.albedo_color = Color(0.04, 0.035, 0.03, 0.95)
         _hole_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
         _hole_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
         _hole_mat.no_depth_test = false
@@ -221,9 +222,11 @@ static func _build_pools(host: Node) -> void:
         root.visible = false
         host.add_child(root)
         _pool_nodes += 1
-        var flash := _mi(root, _unit_quad, flash_mat)
+        # per-entry material duplicates so flash tint varies per gun
+        # (v4.0) without touching shared materials; built once here.
+        var flash := _mi(root, _unit_quad, flash_mat.duplicate())
         flash.position = Vector3(0, 0, -0.12)
-        var glow := _mi(root, _unit_quad, soft_add)
+        var glow := _mi(root, _unit_quad, soft_add.duplicate())
         var e := _entry(root)
         e["flash"] = flash
         e["glow"] = glow
@@ -265,7 +268,9 @@ static func _build_pools(host: Node) -> void:
     for i in range(PUFF_POOL):
         _puffs_pool.append(_particle_entry(host, false))
     for i in range(CASING_POOL):
-        var e := _entry(_mi(host, _casing_mesh))
+        var casing_mi := _mi(host, _casing_mesh, _brass_mat.duplicate())
+        var e := _entry(casing_mi)
+        e["mat"] = casing_mi.material_override
         e["start"] = Vector3.ZERO; e["apex"] = Vector3.ZERO
         e["land"] = Vector3.ZERO; e["right"] = Vector3.RIGHT
         e["spin"] = Vector3.ZERO
@@ -290,7 +295,7 @@ static func _build_pools(host: Node) -> void:
         host.add_child(root)
         _pool_nodes += 1
         var e := _entry(root)
-        e["flash"] = _mi(root, _unit_quad, flash_mat)
+        e["flash"] = _mi(root, _unit_quad, flash_mat.duplicate())
         e["ring"] = _mi(host, _unit_quad_y, soft_alpha)
         e["radius"] = 3.2
         _blasts.append(e)
@@ -539,33 +544,108 @@ static func _basis_looking(dir: Vector3) -> Basis:
     var up := Vector3.UP if absf(d.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT
     return Basis.looking_at(d, up)
 
+
+# ------------------------------------------------------- per-gun FX (v4.0)
+## Pure profile per weapon id/kind: flash size+tint, spark/smoke load,
+## tracer width/speed, shell kind ("none"|"pistol"|"rifle"|"shotgun"|
+## "sniper"). Melee/crossbow get no flash and no shell; crossbow tracer
+## is a slow dark bolt. Testable without a scene (dev_v40_fx asserts).
+static func weapon_fx(weapon_id: String) -> Dictionary:
+    var kind := String(Weapons.get_data(weapon_id)["kind"]) \
+        if weapon_id != "" else "AR"
+    var fx := {"flash": 1.0, "tint": Color(1.0, 0.82, 0.45),
+        "sparks": 3, "smoke": 2, "life": 0.07, "tracer_w": 0.022,
+        "tracer_speed": 260.0, "glow_a": 0.16, "shell": "rifle",
+        "shell_scale": 1.0}
+    match kind:
+        "Melee":
+            fx["flash"] = 0.0; fx["sparks"] = 0; fx["smoke"] = 0
+            fx["shell"] = "none"; fx["tracer_w"] = 0.0
+        "Crossbow":
+            fx["flash"] = 0.0; fx["sparks"] = 0; fx["smoke"] = 1
+            fx["shell"] = "none"; fx["tracer_w"] = 0.030
+            fx["tracer_speed"] = 62.0; fx["glow_a"] = 0.0
+            fx["tint"] = Color(0.35, 0.30, 0.25)
+        "Sniper":
+            fx["flash"] = 1.65; fx["sparks"] = 6; fx["smoke"] = 5
+            fx["life"] = 0.10; fx["tracer_w"] = 0.034
+            fx["tracer_speed"] = 380.0; fx["glow_a"] = 0.22
+            fx["shell"] = "sniper"; fx["shell_scale"] = 1.45
+            fx["tint"] = Color(1.0, 0.72, 0.34)
+        "Shotgun":
+            fx["flash"] = 1.55; fx["sparks"] = 8; fx["smoke"] = 6
+            fx["life"] = 0.10; fx["tracer_w"] = 0.013
+            fx["tracer_speed"] = 210.0; fx["glow_a"] = 0.10
+            fx["shell"] = "shotgun"; fx["shell_scale"] = 1.7
+            fx["tint"] = Color(1.0, 0.62, 0.28)
+        "SMG":
+            fx["flash"] = 0.72; fx["sparks"] = 2; fx["smoke"] = 1
+            fx["life"] = 0.055; fx["tracer_w"] = 0.016
+            fx["tracer_speed"] = 240.0; fx["shell"] = "pistol"
+            fx["shell_scale"] = 0.8; fx["tint"] = Color(1.0, 0.88, 0.55)
+        "Pistol":
+            fx["flash"] = 0.85; fx["sparks"] = 3; fx["smoke"] = 2
+            fx["tracer_w"] = 0.017; fx["tracer_speed"] = 230.0
+            fx["shell"] = "pistol"; fx["shell_scale"] = 0.85
+        "LMG":
+            fx["flash"] = 1.25; fx["sparks"] = 5; fx["smoke"] = 4
+            fx["tracer_w"] = 0.027; fx["tracer_speed"] = 300.0
+            fx["shell_scale"] = 1.15; fx["tint"] = Color(1.0, 0.76, 0.38)
+        "DMR":
+            fx["flash"] = 1.3; fx["sparks"] = 5; fx["smoke"] = 4
+            fx["life"] = 0.085; fx["tracer_w"] = 0.030
+            fx["tracer_speed"] = 340.0; fx["shell_scale"] = 1.25
+    if weapon_id == "bear":  # AK-class: bigger, redder flash
+        fx["flash"] = 1.3; fx["tint"] = Color(1.0, 0.66, 0.30)
+        fx["sparks"] = 5
+    return fx
+
 # ---------------------------------------------------------------- muzzle
-static func muzzle_flash(parent: Node, pos: Vector3, dir: Vector3, scale_f := 1.0) -> void:
+static func muzzle_flash(parent: Node, pos: Vector3, dir: Vector3, scale_f := 1.0,
+        weapon_id := "", suppressed := false) -> void:
     if not _ensure_pool(parent):
+        return
+    var prof := weapon_fx(weapon_id)
+    if float(prof["flash"]) <= 0.0:
+        # melee: nothing. crossbow: a breath of dust off the rail only.
+        if int(prof["smoke"]) > 0:
+            _particles(false, pos, dir * 0.4 + Vector3.UP * 0.3, 2,
+                Color(0.72, 0.70, 0.66, 0.22), 0.6, 0.5, 0.08)
         return
     var e := _borrow(_muzzles)
     var root := e["node"] as Node3D
     var basis := _basis_looking(dir) if dir.length() > 0.01 else Basis.IDENTITY
     root.global_transform = Transform3D(basis, pos)
-    var s := randf_range(0.42, 0.58) * scale_f
+    var s := randf_range(0.42, 0.58) * scale_f * float(prof["flash"]) \
+        * (0.30 if suppressed else 1.0)
+    var tint := prof["tint"] as Color
     var flash := e["flash"] as MeshInstance3D
     flash.visible = true
     flash.scale = Vector3(s, s, 1.0)
     flash.rotation = Vector3(0, 0, randf() * TAU)
+    (flash.material_override as StandardMaterial3D).albedo_color = \
+        Color(tint.r, tint.g, tint.b, 0.35 if suppressed else 1.0)
     var glow := e["glow"] as MeshInstance3D
     glow.visible = true
     glow.scale = Vector3(s * 2.4, s * 2.4, 1.0)
-    _activate(e, 0.07)
+    (glow.material_override as StandardMaterial3D).albedo_color = \
+        Color(tint.r, tint.g, tint.b, 0.25 if suppressed else 0.8)
+    var life := float(prof["life"])
+    _activate(e, life)
     # Omni light: HD+ only, max 2, nearest-to-camera wins. On
     # Smooth/Balanced the additive quads carry the flash alone.
-    if _tier_index(parent) >= 2:
-        _muzzle_light(parent, pos, scale_f)
-    # Sparks/smoke were children of the 0.07 s root before pooling, so
-    # cap their visible life at 0.07 s to keep the same look.
-    _particles(true, pos, dir, 3, Color(1.0, 0.75, 0.35), 3.2, 0.16, 0.035, 0.07)
-    _particles(false, pos, dir * 0.6 + Vector3.UP * 0.5, 2,
-        Color(0.72, 0.70, 0.66, 0.28), 0.9, 0.7, 0.10, 0.07)
-    shell_casing(parent, pos, dir)  # v0.6.0 brass eject, no hook needed
+    if _tier_index(parent) >= 2 and not suppressed:
+        _muzzle_light(parent, pos, scale_f * float(prof["flash"]))
+    if not suppressed and int(prof["sparks"]) > 0:
+        _particles(true, pos, dir, int(prof["sparks"]),
+            Color(1.0, 0.75, 0.35), 3.2, 0.16, 0.035, life)
+    # suppressed guns still vent smoke (bigger, slower puff)
+    _particles(false, pos, dir * 0.6 + Vector3.UP * 0.5,
+        int(prof["smoke"]) + (3 if suppressed else 0),
+        Color(0.72, 0.70, 0.66, 0.30 if suppressed else 0.28),
+        0.9, 0.9 if suppressed else 0.7, 0.12 if suppressed else 0.10,
+        999.0 if suppressed else life)
+    shell_casing(parent, pos, dir, weapon_id)  # per-gun brass (v4.0)
 
 static func _muzzle_light(parent: Node, pos: Vector3, scale_f: float) -> void:
     var cam := _camera_pos(parent)
@@ -593,9 +673,12 @@ static func _muzzle_light(parent: Node, pos: Vector3, scale_f: float) -> void:
     _activate(slot, 0.07)
 
 # ---------------------------------------------------------------- tracer
-static func tracer(parent: Node, from: Vector3, to: Vector3, team := 0) -> void:
+static func tracer(parent: Node, from: Vector3, to: Vector3, team := 0, weapon_id := "") -> void:
     if not _ensure_pool(parent):
         return
+    var prof := weapon_fx(weapon_id)
+    if float(prof["tracer_w"]) <= 0.0:
+        return  # melee swings leave no tracer (v4.0)
     var dist := from.distance_to(to)
     if dist < 0.5:
         return
@@ -603,27 +686,31 @@ static func tracer(parent: Node, from: Vector3, to: Vector3, team := 0) -> void:
     var start := from.lerp(to, clampf(0.7 / dist, 0.0, 0.4))
     var length := start.distance_to(to)
     var colour := Color(1.0, 0.82, 0.38) if team == 0 else Color(1.0, 0.46, 0.30)
+    if String(prof["shell"]) == "none" and weapon_id == "crossbow":
+        colour = Color(0.30, 0.26, 0.22)  # dark bolt, not a glowing round
+    var tw := float(prof["tracer_w"])
     var e := _borrow(_tracers)
     var basis := _basis_looking(to - start)
     var mid := start.lerp(to, 0.5)
     var core := e["node"] as MeshInstance3D
     core.global_transform = Transform3D(
-        basis.scaled(Vector3(0.022, 0.022, length)), mid)
+        basis.scaled(Vector3(tw, tw, length)), mid)
     var glow := e["glow"] as MeshInstance3D
     glow.visible = true
     glow.global_transform = Transform3D(
-        basis.scaled(Vector3(0.085, 0.085, length)), mid)
+        basis.scaled(Vector3(tw * 3.9, tw * 3.9, length)), mid)
     var head := e["head"] as MeshInstance3D
     head.visible = true
     head.global_position = start
     (e["core_mat"] as StandardMaterial3D).albedo_color = \
         Color(colour.r, colour.g, colour.b, 0.85)
     (e["glow_mat"] as StandardMaterial3D).albedo_color = \
-        Color(colour.r, colour.g, colour.b, 0.16)
+        Color(colour.r, colour.g, colour.b, float(prof["glow_a"]))
     e["from"] = start
     e["to"] = to
     e["colour"] = colour
-    e["travel"] = clampf(length / 260.0, 0.03, 0.22)
+    e["travel"] = clampf(length / float(prof["tracer_speed"]), 0.03, 0.45)
+    e["glow_a"] = float(prof["glow_a"])
     _activate(e, float(e["travel"]) + 0.06)
 
 # ------------------------------------------------------------- particles
@@ -654,15 +741,20 @@ static func _particles(spark: bool, pos: Vector3, dir: Vector3, amount: int,
     p.restart()
 
 # ---------------------------------------------------------------- impact
-static func impact(parent: Node, pos: Vector3, normal := Vector3.UP, kind := "concrete") -> void:
+static func impact(parent: Node, pos: Vector3, normal := Vector3.UP, kind := "concrete", strength := 1.0) -> void:
     if not _ensure_pool(parent):
         return
     var n := normal.normalized() if normal.length() > 0.01 else Vector3.UP
     var at := pos + n * 0.03
     match kind:
-        "player":  # mild hit puff (kept tasteful, PUBG-like)
-            _particles(false, at, n, 5, Color(0.58, 0.12, 0.10, 0.55), 1.3, 0.30, 0.13)
-            _particles(true, at, n, 3, Color(0.70, 0.18, 0.14), 1.7, 0.24, 0.04)
+        "player":  # hit blood: mist + directional spray (v4.0, tasteful)
+            var cnt := int(round(6.0 * strength))
+            _particles(false, at, n, cnt, Color(0.55, 0.10, 0.09, 0.55),
+                1.5, 0.34, 0.14)
+            _particles(true, at, n + Vector3.UP * 0.25, cnt,
+                Color(0.68, 0.16, 0.12), 2.3 * strength, 0.30, 0.045)
+            _particles(false, at, n, 3, Color(0.42, 0.07, 0.07, 0.45),
+                0.7, 0.5, 0.18)
         "metal":
             _particles(true, at, n, 13, Color(1.0, 0.74, 0.32), 4.6, 0.40, 0.022)
             _particles(false, at, n, 4, Color(0.55, 0.53, 0.50, 0.36), 1.1, 0.42, 0.11)
@@ -685,22 +777,23 @@ static func impact(parent: Node, pos: Vector3, normal := Vector3.UP, kind := "co
             _particles(false, at, n, 9, Color(0.64, 0.56, 0.44, 0.62) if ground \
                 else Color(0.72, 0.68, 0.60, 0.60), 1.9, 0.55, 0.15)
             _particles(true, at, n, 5, Color(0.95, 0.80, 0.55), 2.8, 0.32, 0.028)
-    if kind != "player":
-        _bullet_hole(pos, n)
+    if kind in ["concrete", "metal", "wood"]:
+        _bullet_hole(pos, n, strength)  # dirt/grass/glass leave no hole
 
-static func _bullet_hole(pos: Vector3, n: Vector3) -> void:
+static func _bullet_hole(pos: Vector3, n: Vector3, strength := 1.0) -> void:
     # Decal node needs Forward+/Mobile; in Compatibility use a dark quad
     # hugging the surface. Pooled (cap 48, each hole is a draw call).
     # Front face (+Z) along the surface normal so it faces the shooter.
     var e := _borrow(_holes_pool)
     var mi := e["node"] as MeshInstance3D
     var basis := Basis(n, randf() * TAU) * _basis_looking(-n)
+    var hs := 0.11 * clampf(strength, 0.6, 1.8)
     mi.global_transform = Transform3D(
-        basis.scaled(Vector3(0.14, 0.14, 1.0)), pos + n * 0.015)
+        basis.scaled(Vector3(hs, hs, 1.0)), pos + n * 0.015)
     _activate(e, 25.0)
 
 # ---------------------------------------------------------------- blast
-static func blast(parent: Node, pos: Vector3, radius := 3.2) -> void:
+static func blast(parent: Node, pos: Vector3, radius := 3.2, kind := "frag") -> void:
     if not _ensure_pool(parent):
         return
     var e := _borrow(_blasts)
@@ -710,6 +803,11 @@ static func blast(parent: Node, pos: Vector3, radius := 3.2) -> void:
     var flash := e["flash"] as MeshInstance3D
     flash.visible = true
     flash.scale = Vector3(radius * 1.7, radius * 1.7, 1.0)
+    e["kind"] = kind
+    # stun = white flash, molotov = orange, frag = warm (v4.0)
+    (flash.material_override as StandardMaterial3D).albedo_color = \
+        Color(1, 1, 1) if kind == "stun" else \
+        (Color(1.0, 0.45, 0.12) if kind == "molotov" else Color(1, 1, 1))
     # expanding dust shockwave ring hugging the ground
     var ring := e["ring"] as MeshInstance3D
     ring.visible = true
@@ -724,33 +822,117 @@ static func blast(parent: Node, pos: Vector3, radius := 3.2) -> void:
     light.light_energy = 5.0
     _blast_light["energy"] = 5.0
     _activate(_blast_light, 0.32)
-    _particles(false, pos, Vector3.UP, 16, Color(0.45, 0.42, 0.38, 0.70), 3.4, 0.95, 0.55)
-    _particles(false, pos, Vector3.UP, 8, Color(0.30, 0.29, 0.27, 0.55), 1.6, 1.5, 0.70)
-    _particles(true, pos, Vector3.UP, 26, Color(1.0, 0.70, 0.32), 7.0, 0.65, 0.05)
-    _scorch(pos, radius)
+    match kind:
+        "stun":  # white-out pop: pale ring, few sparks, NO scorch/dust
+            _particles(true, pos, Vector3.UP, 14, Color(1, 1, 0.95), 5.0, 0.4, 0.04)
+            _particles(false, pos, Vector3.UP, 5, Color(0.92, 0.92, 0.88, 0.4), 1.4, 0.7, 0.4)
+        "molotov":  # fireball: rising flame puffs + embers, small scorch
+            _particles(false, pos, Vector3.UP, 14, Color(0.95, 0.42, 0.10, 0.65), 2.2, 1.1, 0.5)
+            _particles(true, pos, Vector3.UP, 18, Color(1.0, 0.55, 0.16), 4.5, 0.8, 0.045)
+            _particles(false, pos, Vector3.UP, 6, Color(0.25, 0.22, 0.20, 0.55), 1.2, 1.6, 0.6)
+            _scorch(pos, radius * 0.8)
+        _:  # frag: dust + dark smoke column + debris sparks + scorch
+            _particles(false, pos, Vector3.UP, 16, Color(0.45, 0.42, 0.38, 0.70), 3.4, 0.95, 0.55)
+            _particles(false, pos, Vector3.UP, 8, Color(0.30, 0.29, 0.27, 0.55), 1.6, 1.5, 0.70)
+            _particles(true, pos, Vector3.UP, 26, Color(1.0, 0.70, 0.32), 7.0, 0.65, 0.05)
+            _particles(true, pos, Vector3.UP, 10, Color(0.55, 0.48, 0.38), 8.5, 0.8, 0.06)
+            _scorch(pos, radius)
 
 static func _scorch(pos: Vector3, radius: float) -> void:
     # Blast scorch mark on the ground (quad decal, pooled, long fade).
     var e := _borrow(_scorches_pool)
     var mi := e["node"] as MeshInstance3D
-    var d := radius * randf_range(1.5, 1.9)
+    var d := radius * randf_range(1.15, 1.45)
     mi.global_position = Vector3(pos.x, maxf(pos.y - 0.38, 0.045), pos.z)
     mi.rotation = Vector3(0, randf() * TAU, 0)
     mi.scale = Vector3(d, 1.0, d)
-    (e["mat"] as StandardMaterial3D).albedo_color = Color(1, 1, 1, 0.92)
+    (e["mat"] as StandardMaterial3D).albedo_color = Color(1, 1, 1, 0.80)
     _activate(e, 26.0)  # 22 s hold + 4 s fade, as before
 
-# ---------------------------------------------------------------- casing
-static func shell_casing(parent: Node, pos: Vector3, dir: Vector3) -> void:
+
+# ------------------------------------------------------------- melee (v4.0)
+## Melee contact FX: pan/crowbar spark+dent on hard surfaces, blade
+## weapons kick dust/splinters, player hits reuse the blood impact.
+static func melee_impact(parent: Node, pos: Vector3, normal: Vector3,
+        weapon_id: String, hit_player := false) -> void:
     if not _ensure_pool(parent):
         return
+    var n := normal.normalized() if normal.length() > 0.01 else Vector3.UP
+    if hit_player:
+        impact(parent, pos, n, "player", 1.35)
+        return
+    match weapon_id:
+        "pan", "crowbar":  # metal-on-surface sparks + small dent hole
+            _particles(true, pos + n * 0.03, n, 10, Color(1.0, 0.78, 0.36),
+                3.4, 0.38, 0.026)
+            _particles(false, pos + n * 0.03, n, 4,
+                Color(0.60, 0.57, 0.52, 0.4), 1.0, 0.4, 0.11)
+            _bullet_hole(pos, n, 0.8)
+        _:  # machete/sickle slash: pale streak sparks + dust
+            _particles(true, pos + n * 0.03, n + Vector3.UP * 0.4, 7,
+                Color(0.88, 0.90, 0.94), 2.8, 0.3, 0.022)
+            _particles(false, pos + n * 0.03, n, 6,
+                Color(0.66, 0.58, 0.44, 0.55), 1.6, 0.5, 0.13)
+
+# --------------------------------------------------------- smoke (v4.0)
+## Layered billboard smoke cloud (replaces the hard transparent
+## sphere): ~14 soft sprites in a 2.6 m ball, shared smoke texture,
+## one material per cloud so match.gd can fade the whole cloud.
+## Node meta: "radius", "mat". Caller owns lifetime/scale/fade.
+static func smoke_cloud(parent: Node, pos: Vector3, radius := 2.6) -> Node3D:
+    var root := Node3D.new()
+    root.name = "SmokeCloud"
+    parent.add_child(root)
+    root.global_position = pos
+    var mat := StandardMaterial3D.new()
+    mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    mat.albedo_texture = _tex("fx_smoke.png")
+    mat.albedo_color = Color(0.84, 0.86, 0.88, 0.95)
+    mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+    mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+    # dense radial core (fx_soft) under the wispy smoke texture, so
+    # the cloud actually occludes like the LOS rule says it does
+    var core := mat.duplicate() as StandardMaterial3D
+    core.albedo_texture = _tex("fx_soft.png")
+    core.albedo_color = Color(0.82, 0.84, 0.86, 0.85)
+    _shared_resources()
+    for i in range(30):
+        var mi := MeshInstance3D.new()
+        mi.mesh = _unit_quad
+        mi.material_override = core if i % 2 == 0 else mat
+        mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        var a := randf() * TAU
+        var r := radius * sqrt(randf()) * 0.55
+        mi.position = Vector3(cos(a) * r, randf_range(-0.20, 1.55),
+            sin(a) * r)
+        var sc := radius * randf_range(1.6, 2.4)
+        mi.scale = Vector3(sc, sc * 0.82, 1.0)
+        root.add_child(mi)
+    root.set_meta("radius", radius)
+    root.set_meta("mat", mat)
+    root.set_meta("mat_core", core)
+    # opening hiss puff so the cloud reads as bursting, not popping in
+    if _ensure_pool(parent):
+        _particles(false, pos, Vector3.UP, 12,
+            Color(0.80, 0.82, 0.84, 0.6), 2.4, 1.1, 0.55)
+    return root
+
+# ---------------------------------------------------------------- casing
+static func shell_casing(parent: Node, pos: Vector3, dir: Vector3, weapon_id := "") -> void:
+    if not _ensure_pool(parent):
+        return
+    var prof := weapon_fx(weapon_id)
+    if String(prof["shell"]) == "none":
+        return  # melee/crossbow eject nothing (v4.0)
     var flat := Vector3(dir.x, 0, dir.z)
     var right := flat.cross(Vector3.UP).normalized() if flat.length() > 0.01 \
         else Vector3.RIGHT
     var e := _borrow(_casings_pool)
     var mi := e["node"] as MeshInstance3D
     var start := pos - dir.normalized() * 0.25 + right * 0.06
-    var land := start + right * randf_range(0.55, 0.95) \
+    var eject := 1.35 if String(prof["shell"]) == "sniper" else 1.0
+    var land := start + right * randf_range(0.55, 0.95) * eject \
         - flat.normalized() * randf_range(0.05, 0.3)
     land.y = 0.035
     e["start"] = start
@@ -760,6 +942,12 @@ static func shell_casing(parent: Node, pos: Vector3, dir: Vector3) -> void:
     e["spin"] = Vector3(randf() * 9.0, randf() * 9.0, 0)
     mi.global_position = start
     mi.rotation = Vector3.ZERO
+    var ss := float(prof["shell_scale"])
+    mi.scale = Vector3(ss, ss, ss)
+    # shotgun hull is red plastic, everything else brass
+    (e["mat"] as StandardMaterial3D).albedo_color = \
+        Color(0.72, 0.10, 0.08) if String(prof["shell"]) == "shotgun" \
+        else Color(0.85, 0.64, 0.28)
     _activate(e, 2.26)
 
 # ---------------------------------------------------------------- glint
@@ -797,6 +985,11 @@ static func prewarm(parent: Node) -> void:
     impact(parent, base, Vector3.UP, "dirt")
     impact(parent, base, Vector3.UP, "player")
     blast(parent, base, 0.06)
+    blast(parent, base, 0.06, "stun")
+    blast(parent, base, 0.06, "molotov")
+    melee_impact(parent, base, Vector3.UP, "pan")
+    muzzle_flash(parent, base, fwd, 0.02, "longshot")
+    muzzle_flash(parent, base, fwd, 0.02, "viper", true)
     scope_glint(parent, base, 0.2)
     _host._prewarm_frames = 3
     _host.set_process(true)
@@ -843,7 +1036,7 @@ func _process(delta: float) -> void:
             (e["core_mat"] as StandardMaterial3D).albedo_color = \
                 Color(c.r, c.g, c.b, 0.85 * a)
             (e["glow_mat"] as StandardMaterial3D).albedo_color = \
-                Color(c.r, c.g, c.b, 0.16 * a)
+                Color(c.r, c.g, c.b, float(e.get("glow_a", 0.16)) * a)
     for pool in [_sparks_pool, _puffs_pool, _holes_pool]:
         for e in pool:
             any_active = _tick(e, delta) or any_active
@@ -856,7 +1049,7 @@ func _process(delta: float) -> void:
             any_active = true
             if float(e["t"]) > 22.0:
                 var a := clampf(1.0 - (float(e["t"]) - 22.0) / 4.0, 0.0, 1.0)
-                (e["mat"] as StandardMaterial3D).albedo_color = Color(1, 1, 1, 0.92 * a)
+                (e["mat"] as StandardMaterial3D).albedo_color = Color(1, 1, 1, 0.80 * a)
     for e in _blasts:
         if _tick(e, delta):
             any_active = true

@@ -33,3 +33,12 @@
   builder tools/character_v24/blender_mh_hair_v29.py). Scalp underlay,
   char2 beard shell and ponytail core are original geometry derived from
   the CC0 hm08 base mesh.
+- Char5 "OLIVE" (Vitruvian base): Vitruvian by Sean Buckley & Olaf
+  Delgado-Friedrichs (relicensed from "Antonia Polygon"), CharMorph
+  add-on base, CC0 1.0 (public domain; credit given as good form).
+  Contributions in CharMorph data: Skin LUT SirMaxim, original Antonia
+  rigging Upliner, eyebrow geometry Mindfront, lacrimal/sclera textures
+  J Hill. Source GLBs via ibrews/VitruvianGodot (NOTICE.md kept in
+  tools/free_chars/src/). Body/head/hair decimated, own olive-tee/denim
+  clothing colours, brows original; animation is this project's own
+  50-clip set retargeted (no Mixamo clips shipped from the source GLB).

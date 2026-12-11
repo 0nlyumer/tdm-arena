@@ -13,6 +13,8 @@ var _dmg_angle := 0.0  # radians, 0 = attacker ahead, + = to the right
 var _health_frac := 1.0
 var _kill_t := 0.0
 var _kill_text := ""
+var _stun_t := 0.0      # stun white-out remaining (v4.0)
+var _stun_total := 0.0
 var _draw: Control
 
 func _ready() -> void:
@@ -28,6 +30,17 @@ func show_hit(headshot: bool, kill: bool) -> void:
     _hit_headshot = headshot
     _hit_kill = kill
     _draw.queue_redraw()
+
+## Stun grenade white-out: full white at impact, holds, then fades
+## with a bright vignette tail. Match calls this for the local player.
+func show_stun(duration: float) -> void:
+    _stun_total = maxf(duration, 0.1)
+    _stun_t = _stun_total
+    _draw.queue_redraw()
+
+func stun_frac() -> float:
+    return clampf(_stun_t / maxf(_stun_total, 0.001), 0.0, 1.0) \
+        if _stun_t > 0.0 else 0.0
 
 func show_kill(text: String) -> void:
     _kill_text = text
@@ -53,6 +66,7 @@ func _process(delta: float) -> void:
     if _hit_t > 0.0: _hit_t -= delta; dirty = true
     if _dmg_t > 0.0: _dmg_t -= delta; dirty = true
     if _kill_t > 0.0: _kill_t -= delta; dirty = true
+    if _stun_t > 0.0: _stun_t -= delta; dirty = true
     if _health_frac < 0.35: dirty = true  # vignette pulse
     if dirty:
         _draw.queue_redraw()
@@ -62,6 +76,18 @@ func _on_draw() -> void:
     if size.x < 10.0:
         return
     var centre := size * 0.5
+    # stun white-out (v4.0): opaque white first ~45%, then fade out
+    if _stun_t > 0.0:
+        var f := stun_frac()
+        var a := 1.0 if f > 0.55 else clampf(f / 0.55, 0.0, 1.0)
+        _draw.draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, a))
+        if a < 1.0:  # bright edge tail while vision returns
+            for i in range(6):
+                var inset := float(i) * 16.0
+                _draw.draw_rect(Rect2(inset, inset,
+                    size.x - inset * 2, size.y - inset * 2),
+                    Color(1, 1, 0.96, a * 0.35 * (1.0 - float(i) / 6.0)),
+                    false, 24.0)
     # low-health vignette: stacked translucent red edge bands, pulsing
     if _health_frac < 0.35:
         var strength := (0.35 - _health_frac) / 0.35

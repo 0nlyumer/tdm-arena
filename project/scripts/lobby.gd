@@ -55,7 +55,7 @@ var _armory_selected := "viper"
 
 # inventory
 var _inv_preview: Node3D
-var _inv_category := "shirt"
+var _inv_category := "character"
 var _inv_selected := ""
 var _inv_grid: GridContainer
 var _inv_detail: VBoxContainer
@@ -487,23 +487,9 @@ func _build_lobby() -> void:
 			Sfx.play_ui("ui_equip", -11.0)
 			_preview.play_emote(style))
 
-	# ---- nameplate at character feet + character select chips
-	_name_plate = _mk_label(s, "", 16, Color.WHITE)
-	_place(_name_plate, 602.0 / 1280.0, 626.0 / 720.0, 360, 24)
-	_name_plate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_name_plate.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
-	_name_plate.add_theme_constant_override("shadow_offset_y", 1)
-	_rank_label = _mk_label(s, "", 12, Color(1, 1, 1, 0.72))
-	_place(_rank_label, 602.0 / 1280.0, 646.0 / 720.0, 360, 20)
-	_rank_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_rank_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
-	_rank_label.add_theme_constant_override("shadow_offset_y", 1)
-	_swatch_row = HBoxContainer.new()
-	_swatch_row.add_theme_constant_override("separation", 6)
-	_swatch_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_place(_swatch_row, 602.0 / 1280.0, 672.0 / 720.0, 340, 32)
-	s.add_child(_swatch_row)
-
+	# v4.1 (Omer): paon ke paas nameplate/level + neeche hoodie/cloth
+	# buttons KHATAM — kapray/character sirf INVENTORY mein select honge,
+	# jo final chhorein wahi lobby/match har jagah show hoga.
 	# ---- bottom nav: floating text tabs centre-right, no bar panel
 	var nav := HBoxContainer.new()
 	nav.alignment = BoxContainer.ALIGNMENT_END
@@ -650,38 +636,8 @@ func _build_lobby_backdrop(vp: SubViewport) -> void:
 	_tex_box(root, Vector3(9.1, 3.92, -16.8), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.19, 0.25, 0.27), 0.06)
 	_tex_box(root, Vector3(-9.8, 1.30, -15.5), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.22, 0.27, 0.21), -0.14)
 	_tex_box(root, Vector3(-4.2, 1.05, -15.5), Vector3(6.0, 2.1, 2.4), "corrugated", Color(0.21, 0.24, 0.29), 0.35)
-	# props at mid distance
-	for spec in [["prop_military_crate", Vector3(3.1, 0, -3.4), 0.4],
-			["prop_wooden_crate", Vector3(-3.6, 0, -3.0), -0.3],
-			["prop_barrel_rusty", Vector3(4.0, 0, -2.6), 0.0],
-			["prop_barrel_03", Vector3(-4.4, 0, -2.4), 0.0],
-			["prop_sandbag_wall", Vector3(5.6, 0, -5.2), 0.25],
-			["prop_concrete_barrier", Vector3(-5.8, 0, -5.0), -0.2],
-			["prop_forklift", Vector3(8.6, 0, -6.4), -0.7],
-			["prop_tyre", Vector3(2.5, 0, -2.2), 0.0],
-			["prop_ammo_box", Vector3(2.15, 0, -1.55), 0.5],
-			["prop_jerrycan_green", Vector3(-2.65, 0, -1.8), -0.4],
-			["prop_traffic_cone", Vector3(4.3, 0, -2.3), 0.0],
-			["prop_traffic_cone", Vector3(-4.2, 0, -2.4), 0.3],
-			["prop_pallet", Vector3(6.4, 0, -3.6), 0.2],
-			["prop_generator", Vector3(-6.8, 0, -4.2), 0.35],
-			["prop_grass_tuft", Vector3(4.6, 0, -0.9), 0.0],
-			["prop_grass_tuft", Vector3(-4.9, 0, -0.7), 1.2]]:
-		var ps = load("res://assets/models_v03/" + spec[0] + ".glb")
-		if ps:
-			var n: Node3D = ps.instantiate()
-			n.position = spec[1]
-			n.rotation.y = spec[2]
-			root.add_child(n)
-			# v1.6.0: same prop mute as map/stage (barrel/forklift/crate)
-			if "barrel" in spec[0]:
-				_mute_prop(n, Color(0.54, 0.51, 0.48), 0.0)
-			elif "forklift" in spec[0]:
-				_mute_prop(n, Color(0.52, 0.52, 0.52), 0.60)
-			elif "crate" in spec[0]:
-				_mute_prop(n, Color(0.58, 0.55, 0.50), 0.0)
-			else:
-				_mute_prop(n, Color(0.52, 0.51, 0.49), 0.35)
+	# v4.0 (Omer): drums/crates/props khatam — saaf PUBG lobby,
+	# sirf door ki buildings/containers + ring + light poles.
 
 ## v1.6.0: desaturate/darken a GLB prop's materials in place.
 ## Textured surfaces take the warm-grey tint as an albedo multiplier;
@@ -827,7 +783,8 @@ func _refresh_lobby_header() -> void:
 		_xp_label.text = _fmt_num(int(xp["xp"])) + " / " + _fmt_num(int(xp["needed"])) + " XP"
 	_coins_label.text = "⬢ " + _fmt_num(int(GS.profile["coins"])) + "  +"
 	_gems_label.text = "◆ " + _fmt_num(int(GS.profile["gems"])) + "  +"
-	_name_plate.text = display_name
+	if _name_plate:
+		_name_plate.text = display_name
 	if _rank_label:
 		var kd := float(GS.profile["kills"]) / maxf(1.0, float(GS.profile["deaths"]))
 		_rank_label.text = "Lv." + str(GS.profile["level"]) + "  ·  TDM 4v4  ·  K/D %.2f" % kd
@@ -876,11 +833,12 @@ func _refresh_swatches() -> void:
 	for c in _swatch_row.get_children():
 		c.queue_free()
 	var chips := {1: Color(0.92, 0.92, 0.90), 2: Color(0.16, 0.16, 0.18),
-		3: Color(0.36, 0.42, 0.26), 4: Color(0.55, 0.55, 0.55)}
-	var selected := clampi(int(GS.profile.get("character", 1)), 1, 4)
-	for ch in [1, 2, 3, 4]:
+		3: Color(0.36, 0.42, 0.26), 4: Color(0.55, 0.55, 0.55),
+		5: Color(0.42, 0.50, 0.34)}
+	var selected := clampi(int(GS.profile.get("character", 1)), 1, 5)
+	for ch in [1, 2, 3, 4, 5]:
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(78, 32)
+		b.custom_minimum_size = Vector2(68, 32)
 		b.text = "%d · %s" % [ch, CharacterLook.CHARACTERS[ch]]
 		b.add_theme_font_size_override("font_size", 12)
 		var sel: bool = ch == selected
@@ -1549,6 +1507,14 @@ func _build_settings() -> void:
 	_add_option(basic, "Bot difficulty|Bot mushkil", "bot_difficulty",
 		["easy", "normal", "hard"], Callable(), ["Easy", "Normal", "Hard"])
 	_add_check(basic, "Show FPS counter|FPS counter dikhao", "show_fps")
+	# v4.1 display toggles (Omer): kuch select na ho to simple character
+	for spec in [["Weapon haath mein dikhao", "show_lobby_weapon"],
+			["Helmet dikhao", "show_lobby_helmet"],
+			["Vest / backpack dikhao", "show_lobby_vest_bag"]]:
+		var key: String = spec[1]
+		_add_check(basic, spec[0], key, func(_on):
+			if _preview: _preview.apply_equipment()
+			if _inv_preview: _inv_preview.apply_equipment())
 
 	# --- Controls ---
 	var controls: VBoxContainer = pages["Controls"]
@@ -1979,6 +1945,48 @@ func _select_armory(wid: String) -> void:
 	var title := _mk_label(_armory_detail, String(d["name"]) + "  ·  " + String(d["kind"]).to_upper() +
 		("   ★ CENTRE SPAWN" if wid == "buzzsaw" else ""), 26, Color(1, 0.85, 0.45) if wid == "buzzsaw" else Color.WHITE)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# v4.1 loadout (Omer): max 4 primary + pistol + melee, attachments
+	# yahin lobby mein laga kar match jao. Toggle yahan se.
+	var lo := GS.loadout_data()
+	var lo_row := HBoxContainer.new()
+	lo_row.add_theme_constant_override("separation", 8)
+	lo_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_armory_detail.add_child(lo_row)
+	if wid in Weapons.PRIMARY_IDS:
+		var in_lo: bool = wid in lo["primaries"]
+		var lb := _mk_button(lo_row, ("✓ LOADOUT MEIN HAI — HATAO" if in_lo
+			else "+ LOADOUT MEIN DALO (%d/4)" % (lo["primaries"] as Array).size()),
+			17, Color(0.10, 0.35, 0.30, 0.95) if in_lo else ACCENT)
+		lb.set_meta("no_click", true)
+		lb.pressed.connect(func():
+			var err := GS.toggle_loadout_primary(wid)
+			if err != "":
+				Sfx.play_ui("ui_error", -10.0)
+				UiKit.toast(self, err.to_upper())
+			else:
+				Sfx.play_ui("ui_equip", -10.0)
+			_select_armory(wid))
+	elif wid in Weapons.PISTOL_IDS or wid in Weapons.MELEE_IDS:
+		var cur_side: bool = wid == String(lo["pistol"]) \
+			or wid == String(lo["melee"])
+		var sb2 := _mk_button(lo_row, ("✓ LOADOUT SIDEARM/MELEE" if cur_side
+			else "LOADOUT MEIN SET KARO"), 17,
+			Color(0.10, 0.35, 0.30, 0.95) if cur_side else ACCENT)
+		sb2.set_meta("no_click", true)
+		sb2.pressed.connect(func():
+			GS.set_loadout_sidearm(wid)
+			Sfx.play_ui("ui_equip", -10.0)
+			_select_armory(wid))
+	else:
+		_mk_label(lo_row, "★ Centre spawn gun — loadout mein nahi aata",
+			15, Color(1, 1, 1, 0.65))
+	var lo_names: Array = []
+	for pid in lo["primaries"]:
+		lo_names.append(String(Weapons.get_data(String(pid))["name"]).split(" ")[0])
+	_mk_label(_armory_detail, "LOADOUT: " + " · ".join(lo_names)
+		+ "  +  " + String(Weapons.get_data(String(lo["pistol"]))["name"]).split(" ")[0]
+		+ "  +  " + String(Weapons.get_data(String(lo["melee"]))["name"]),
+		15, TEAL).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Attachment preview deltas (persisted per gun; in-match hook next round)
 	var fx := {"damage": 0.0, "range": 0.0, "control": 0.0, "mag": 0, "reload": 0.0}
 	for slot in InventoryData.ATTACHMENT_SLOTS:
@@ -1999,29 +2007,49 @@ func _select_armory(wid: String) -> void:
 	chips.add_theme_constant_override("separation", 8)
 	_armory_detail.add_child(chips)
 	_mini_stat(chips, "DPS", "~" + str(int(dps)))
-	_mini_stat(chips, "RELOAD", "%.1fs" % (float(d["reload"]) + float(fx["reload"])))
+	# v4.0 (Omer): reload time user-set NAHI — standard PUBG fixed;
+	# quickdraw/ext farq attachment se khud, chip par sirf dikhta hai.
+	var _sel := {}
+	for _slot in InventoryData.ATTACHMENT_SLOTS:
+		_sel[_slot] = GS.get_attachment(wid, _slot)
+	var _std_reload := float(d["reload"])
+	var _eff_reload := Weapons.reload_time(wid, _sel)
+	_mini_stat(chips, "RELOAD", "%.1fs" % _std_reload if absf(_eff_reload - _std_reload) < 0.05 else "%.1f→%.1fs" % [_std_reload, _eff_reload])
 	_mini_stat(chips, "FIRE", "AUTO" if bool(d["auto"]) else "SEMI")
-	# --- attachments: tap slot to cycle options (saved per gun) ---
+	# --- attachments v4.0 (Omer): option click = tick equipped,
+	# dobara click = utar gaya (simple toggle, cycle khatam) ---
 	_mk_label(_armory_detail, "ATTACHMENTS", 16, TEAL)
-	var att_row := HBoxContainer.new()
-	att_row.add_theme_constant_override("separation", 6)
-	_armory_detail.add_child(att_row)
 	for slot in InventoryData.ATTACHMENT_SLOTS:
-		var cur := InventoryData.get_attachment_option(slot, GS.get_attachment(wid, slot))
-		var ab := _mk_button(att_row, slot.capitalize() + "\n" + String(cur["name"]), 13)
-		ab.custom_minimum_size = Vector2(128, 48)
-		ab.set_meta("no_click", true)
-		var sl: String = slot
-		ab.pressed.connect(func():
-			var opts := InventoryData.attachment_options(sl)
-			var idx := 0
-			for i in range(opts.size()):
-				if String(opts[i]["id"]) == GS.get_attachment(wid, sl):
-					idx = i
-			var nxt: Dictionary = opts[(idx + 1) % opts.size()]
-			GS.set_attachment(wid, sl, String(nxt["id"]))
-			Sfx.play_ui("ui_equip", -11.0)
-			_select_armory(wid))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		_armory_detail.add_child(row)
+		var slabel := _mk_label(row, slot.capitalize(), 14, Color(1, 1, 1, 0.65))
+		slabel.custom_minimum_size = Vector2(64, 40)
+		slabel.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 6)
+		flow.add_theme_constant_override("v_separation", 6)
+		flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(flow)
+		var cur_id := GS.get_attachment(wid, slot)
+		var def_id := InventoryData.default_attachment(slot)
+		for opt in InventoryData.attachment_options(slot):
+			var oid := String(opt["id"])
+			if oid == def_id:
+				continue  # none/standard = koi tick nahi
+			var equipped: bool = oid == cur_id
+			var ab := _mk_button(flow, ("✓ " if equipped else "") + String(opt["name"]), 13,
+				Color(0.10, 0.35, 0.30, 0.95) if equipped else PANEL)
+			ab.custom_minimum_size = Vector2(0, 40)
+			ab.set_meta("no_click", true)
+			var sl: String = slot
+			var oi: String = oid
+			var df: String = def_id
+			ab.pressed.connect(func():
+				var now := GS.get_attachment(wid, sl)
+				GS.set_attachment(wid, sl, df if now == oi else oi)
+				Sfx.play_ui("ui_equip", -11.0)
+				_select_armory(wid))
 	# --- gun skins: this gun's finishes (equip owned / buy with coins;
 	# pattern applies live in the preview above and in-hand in match) ---
 	_mk_label(_armory_detail, "GUN SKIN · " + String(WeaponSkins.GUN_SHORT.get(wid, wid)).to_upper(), 16, TEAL)
@@ -2136,25 +2164,36 @@ func _build_inventory() -> void:
 	cols.add_theme_constant_override("separation", 18)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(cols)
-	# left: character preview (equip shows here; drag to rotate)
+	# v4.1 (Omer): LEFT half poora character show, RIGHT half cloth
+	# section — saaray kapray wahin, click = equipped overview wahin.
 	var left := VBoxContainer.new()
-	left.custom_minimum_size.x = 320
+	left.custom_minimum_size.x = 540
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(left)
 	var preview_holder := Control.new()
-	preview_holder.custom_minimum_size = Vector2(320, 430)
+	preview_holder.custom_minimum_size = Vector2(540, 500)
+	preview_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(preview_holder)
-	_inv_preview = _make_preview(preview_holder, 0.5, 0.5, 320, 430)
+	_inv_preview = _make_preview(preview_holder, 0.5, 0.5, 540, 500)
 	_inv_loadout = _mk_label(left, "", 15, Color(1, 1, 1, 0.8))
 	_inv_loadout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_inv_loadout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	# v2.5: vertical category tabs (10 PUBG wardrobe slots)
-	var tabs := VBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 6)
-	tabs.custom_minimum_size.x = 168
-	cols.add_child(tabs)
-	for cat in InventoryData.CATEGORIES:
-		var b := _mk_button(tabs, String(cat["label"]), 16)
-		b.custom_minimum_size = Vector2(168, 44)
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 8)
+	right.custom_minimum_size.x = 560
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(right)
+	_mk_label(right, "CLOTHES — KAPRAY SELECT KARO", 18, TEAL)
+	# category tabs right half ke upar (character/clothes pehle)
+	var tabs := HFlowContainer.new()
+	tabs.add_theme_constant_override("h_separation", 6)
+	tabs.add_theme_constant_override("v_separation", 6)
+	right.add_child(tabs)
+	var all_cats := [{"id": "character", "label": "CHARACTER"}] \
+		+ InventoryData.CATEGORIES
+	for cat in all_cats:
+		var b := _mk_button(tabs, String(cat["label"]), 14)
+		b.custom_minimum_size = Vector2(0, 38)
 		_inv_tabs[String(cat["id"])] = b
 		var cid: String = cat["id"]
 		b.set_meta("no_click", true)
@@ -2163,12 +2202,9 @@ func _build_inventory() -> void:
 			_inv_category = cid
 			_inv_selected = WeaponSkins.item_id("viper",
 				GS.weapon_skin_equipped("viper")) if cid == "gun_skin" \
-				else GS.inventory_equipped(cid)
+				else ("char_" + str(int(GS.profile.get("character", 1)))
+					if cid == "character" else GS.inventory_equipped(cid))
 			_refresh_inventory())
-	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation", 10)
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cols.add_child(right)
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -2182,7 +2218,7 @@ func _build_inventory() -> void:
 	_inv_detail = VBoxContainer.new()
 	_inv_detail.add_theme_constant_override("separation", 6)
 	right.add_child(_inv_detail)
-	_inv_selected = GS.inventory_equipped(_inv_category)
+	_inv_selected = "char_" + str(int(GS.profile.get("character", 1)))
 
 func _refresh_inventory() -> void:
 	if _inv_grid == null:
@@ -2200,6 +2236,12 @@ func _refresh_inventory() -> void:
 		(_inv_tabs[cid] as Button).modulate = Color(1.3, 1.15, 0.8) if cid == _inv_category else Color.WHITE
 	for c in _inv_grid.get_children():
 		c.queue_free()
+	if _inv_category == "character":
+		_refresh_character_cards()
+		_wire_clicks(self)
+		_refresh_loadout_label()
+		_refresh_inv_detail()
+		return
 	var owned := GS.inventory_owned()
 	var equipped := GS.inventory_equipped(_inv_category)
 	for item in InventoryData.items_in(_inv_category):
@@ -2290,9 +2332,53 @@ func _refresh_loadout_label() -> void:
 			parts.append(String(it["name"]))
 	_inv_loadout.text = "  ·  ".join(parts)
 
+func _refresh_character_cards() -> void:
+	var chips := {1: Color(0.92, 0.92, 0.90), 2: Color(0.16, 0.16, 0.18),
+		3: Color(0.36, 0.42, 0.26), 4: Color(0.55, 0.55, 0.55),
+		5: Color(0.42, 0.50, 0.34)}
+	var selected := clampi(int(GS.profile.get("character", 1)), 1, 5)
+	for ch in [1, 2, 3, 4, 5]:
+		var sel: bool = ch == selected
+		var card := Button.new()
+		card.custom_minimum_size = Vector2(170, 116)
+		card.text = "\n\n%d · %s\n%s\n%s" % [ch,
+			CharacterLook.CHARACTERS[ch], CharacterLook.CHARACTER_SUB[ch],
+			"EQUIPPED ✓" if sel else "TAP = EQUIP"]
+		card.add_theme_font_size_override("font_size", 16)
+		card.add_theme_color_override("font_color",
+			Color(0.08, 0.08, 0.08) if ch in [1, 4] else Color.WHITE)
+		var col: Color = chips[ch]
+		card.add_theme_stylebox_override("normal", UiKit.style(
+			col.darkened(0.10), 12, Color.WHITE if sel else Color(0, 0, 0, 0.4),
+			4 if sel else 2))
+		card.add_theme_stylebox_override("hover", UiKit.style(col, 12, Color.WHITE, 3))
+		card.add_theme_stylebox_override("pressed",
+			UiKit.style(col.lightened(0.12), 12, Color.WHITE, 4))
+		card.focus_mode = Control.FOCUS_NONE
+		_inv_grid.add_child(card)
+		var pick: int = ch
+		card.set_meta("no_click", true)
+		card.pressed.connect(func():
+			_inv_selected = "char_" + str(pick)
+			if int(GS.profile.get("character", 1)) != pick:
+				Sfx.play_ui("ui_equip", -11.0)
+				GS.profile["character"] = pick
+				GS.save()
+				_inv_preview.apply_equipment()
+				if _preview:
+					_preview.apply_equipment()
+				UiKit.toast(self, "EQUIPPED ✓ " + CharacterLook.CHARACTERS[pick])
+			_refresh_inventory())
+
 func _refresh_inv_detail() -> void:
 	for c in _inv_detail.get_children():
 		c.queue_free()
+	if _inv_category == "character":
+		var ch := clampi(int(GS.profile.get("character", 1)), 1, 5)
+		_mk_label(_inv_detail, "%s · %s — EQUIPPED ✓ (lobby + match yehi)"
+			% [CharacterLook.CHARACTERS[ch], CharacterLook.CHARACTER_SUB[ch]],
+			19, TEAL)
+		return
 	var item := InventoryData.get_item(_inv_selected)
 	if item.is_empty():
 		return
@@ -2569,6 +2655,7 @@ const CREDITS_LINES := [
 	["SCAR-L — CC-BY 3.0", "AdamKokrito — SCAR-L world model"],
 	["CC0 ASSETS (no attribution required)", "Poly Haven + ambientCG PBR textures & props · Quaternius\nguns / characters · Kenney props · 3DAssets.dev props"],
 	["CHARACTER HEADS + HAIR — CC0 1.0", "MakeHuman Community hm08 base mesh, morph targets,\nskin texture and system hair (makehumancommunity.org)"],
+	["VITRUVIAN CHARACTER — CC0 1.0", "Vitruvian base by Sean Buckley & Olaf Delgado-Friedrichs\n(CharMorph add-on; credit as good form, none required)"],
 	["PROCEDURAL / ORIGINAL", "Camo, skin, map textures, all 73 sound effects, weapon\nattachments, character variants, icon & splash — generated\nfor this project (project/tools_src/)."],
 	["LICENSES", "CC-BY 4.0: creativecommons.org/licenses/by/4.0\nCC-BY 3.0: creativecommons.org/licenses/by/3.0\nFull list: CREDITS.md in the project repository."],
 ]

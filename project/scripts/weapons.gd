@@ -153,6 +153,18 @@ const DATA := {
         "scope": "reddot", "recoil_v": 0.008, "recoil_h": 0.004, "climb": 0.0, "pattern": [1.0, -1.0],
         "ads_time": 0.16, "bloom": 0.0, "falloff": [2.6, 2.7, 1.0], "sound": "melee_swing", "reload_sound": "weapon_switch",
         "view_scale": 1.0, "view_rot_y": PI / 2.0, "grip_frac": 0.10, "fore_frac": 0.35, "grip_y_frac": 0.50, "head_mult": 1.6, "limb_mult": 0.9, "reserve": -1, "attachments": []},
+    "crowbar": {"name": "Loha Crowbar", "kind": "Melee", "damage": 62.0, "interval": 0.55, "mag": 999, "base_mag": 999,
+        "reload": 0.1, "reload_empty": 0.1, "auto": false, "pellets": 1, "spread": 0.06, "ads_spread": 0.06,
+        "recoil": 0.28, "range": 2.5, "model": "res://assets/models_v03/gun_crowbar_world.glb", "zoom_fov": 58.0,
+        "scope": "reddot", "recoil_v": 0.009, "recoil_h": 0.004, "climb": 0.0, "pattern": [1.0, -1.0],
+        "ads_time": 0.17, "bloom": 0.0, "falloff": [2.5, 2.6, 1.0], "sound": "melee_swing", "reload_sound": "weapon_switch",
+        "view_scale": 1.0, "view_rot_y": PI / 2.0, "grip_frac": 0.20, "fore_frac": 0.48, "grip_y_frac": 0.85, "head_mult": 1.6, "limb_mult": 0.9, "reserve": -1, "attachments": []},
+    "sickle": {"name": "Tez Sickle", "kind": "Melee", "damage": 52.0, "interval": 0.42, "mag": 999, "base_mag": 999,
+        "reload": 0.1, "reload_empty": 0.1, "auto": false, "pellets": 1, "spread": 0.06, "ads_spread": 0.06,
+        "recoil": 0.22, "range": 2.4, "model": "res://assets/models_v03/gun_sickle_world.glb", "zoom_fov": 58.0,
+        "scope": "reddot", "recoil_v": 0.007, "recoil_h": 0.004, "climb": 0.0, "pattern": [1.0, -1.0],
+        "ads_time": 0.15, "bloom": 0.0, "falloff": [2.4, 2.5, 1.0], "sound": "melee_swing", "reload_sound": "weapon_switch",
+        "view_scale": 1.0, "view_rot_y": PI / 2.0, "grip_frac": 0.16, "fore_frac": 0.34, "grip_y_frac": 0.10, "head_mult": 1.6, "limb_mult": 0.9, "reserve": -1, "attachments": []},
 }
 
 ## Fitted attachments for a weapon (v0.7.0): Array of
@@ -387,7 +399,14 @@ static func damage_for_fx(id: String, zone: String, dist: float,
         dmg = maxf(dmg, MAX_HP)  # AWM-class: one shot, any zone, TDM
     return dmg
 
-const LOADOUT := ["viper", "bear", "falcon", "wasp", "hornet", "marksman", "ridge", "longshot", "kite", "twin", "pump", "pistol", "crossbow", "pan", "machete"]
+const LOADOUT := ["viper", "bear", "falcon", "wasp", "hornet", "marksman", "ridge", "longshot", "kite", "twin", "pump", "pistol", "crossbow", "pan", "machete", "crowbar", "sickle"]
+# v4.1 loadout (Omer): lobby mein max 4 primary + pistol + melee select,
+# attachments lobby se. Match mein carry sirf 2 (selected + enemy weapon).
+const PRIMARY_IDS := ["viper", "bear", "falcon", "wasp", "hornet",
+    "marksman", "ridge", "longshot", "kite", "twin", "pump", "crossbow"]
+const PISTOL_IDS := ["pistol"]
+const MELEE_IDS := ["pan", "machete", "crowbar", "sickle"]
+const LOADOUT_MAX_PRIMARY := 4
 
 static func get_data(id: String) -> Dictionary:
     return DATA.get(id, DATA["viper"])

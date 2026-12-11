@@ -84,9 +84,10 @@ const CAMO := {
     "desert": "res://assets/textures/camo_desert.jpg",
     "dark": "res://assets/textures/camo_dark.jpg",
 }
-const CHARACTERS := {1: "CLASSIC", 2: "HOODIE", 3: "JACKET", 4: "CHECK"}
+const CHARACTERS := {1: "CLASSIC", 2: "HOODIE", 3: "JACKET", 4: "CHECK",
+    5: "OLIVE"}  # Char5 = Vitruvian CC0 base (own GLB, same rig/clips)
 const CHARACTER_SUB := {1: "White tee · jeans", 2: "Beard · cargo",
-    3: "Cap · bomber", 4: "Shorts · gloves"}
+    3: "Cap · bomber", 4: "Shorts · gloves", 5: "Vitruvian · olive tee"}
 static var _tex_cache := {}
 
 static func _tex(path: String) -> Texture2D:
@@ -94,12 +95,33 @@ static func _tex(path: String) -> Texture2D:
         _tex_cache[path] = load(path)
     return _tex_cache[path]
 
+## Char5 (Vitruvian) ships as its own GLB on the same mixamorig rig
+## with our 50 clips baked in; chars 1-4 + soldier share the big GLB.
+static func model_path(character: int) -> String:
+    if character == 5:
+        return "res://assets/models_v03/vitruvian_char5.glb"
+    return "res://assets/models_v03/soldier_realistic.glb"
+
+## Which character a spawning player node will wear (mirrors
+## _resolve_look: LAN-synced > local human profile > bot hash).
+static func spawn_character(owner: Node) -> int:
+    var mode = owner.get("mode") if owner else null
+    if mode != null and String(mode) != "":
+        var synced = owner.get("net_look_items")
+        if synced is Dictionary and not (synced as Dictionary).is_empty():
+            return int(look_from_items(synced).get("character", 1))
+        if String(mode) == "human":
+            return int(_equipped_look().get("character", 1))
+        return int(bot_look(String(owner.get("pname"))).get("character", 1))
+    return int(_equipped_look().get("character", 1))
+
 ## v1.1.0 loading-screen warm-up: soldier + LOD scenes and the
 ## look textures, so first spawn does not pay resource loading.
 ## (Body LOD merges are per-look-signature and stay at spawn;
 ## measured in the v1.1.0 round report.)
 static func prewarm_resources() -> void:
     load("res://assets/models_v03/soldier_realistic.glb")
+    load("res://assets/models_v03/vitruvian_char5.glb")
     load("res://assets/models_v10/soldier_realistic_lod1.glb")
     load("res://assets/models_v10/soldier_realistic_lod2.glb")
     for path in CAMO.values():
@@ -165,7 +187,7 @@ static func bot_look(pname: String) -> Dictionary:
 static func look_signature(variant: String, accent: Color,
         lk: Dictionary, backpack_color: Color) -> String:
     var character := int(lk.get("character", 1))
-    if character >= 1 and character <= 4:
+    if character >= 1 and character <= 5:
         # v2.5: clothing/gear slots DO apply to characters now, so the
         # merged-mesh cache keys on every slot style+colour.
         var parts := ["char%d" % character]
@@ -228,7 +250,8 @@ static func prewarm_look_jobs() -> Array:
 static func prewarm_look_one(host: Node3D, job: Dictionary) -> bool:
     if _body_mesh_cache.has(String(job["sig"])):
         return false
-    var packed = load("res://assets/models_v03/soldier_realistic.glb")
+    var packed = load(model_path(int((job["look"] as Dictionary).get(
+        "character", 1))))
     if packed == null:
         return false
     var inst: Node3D = packed.instantiate()
@@ -397,8 +420,8 @@ static func sanitize_look_items(items: Dictionary) -> Dictionary:
         var item: Dictionary = InventoryData.get_item(item_id)
         if not item.is_empty() and String(item.get("category", "")) == cat:
             out[cat] = item_id
-    var ch := int(items.get("character", 0))  # v2.4 character select (1-4)
-    if ch >= 1 and ch <= 4:
+    var ch := int(items.get("character", 0))  # character select (1-5)
+    if ch >= 1 and ch <= 5:
         out["character"] = ch
     return out
 
@@ -413,7 +436,7 @@ static func equipped_items() -> Dictionary:
     var out := {}
     for cat in LOOK_CATEGORIES:
         out[cat] = String(gs.inventory_equipped(cat))
-    out["character"] = clampi(int(gs.profile.get("character", 1)), 1, 4)
+    out["character"] = clampi(int(gs.profile.get("character", 1)), 1, 5)
     return sanitize_look_items(out)
 
 static func look_from_items(items: Dictionary) -> Dictionary:
@@ -473,7 +496,12 @@ static func _resolve_look(inst: Node, look: Dictionary) -> Dictionary:
             if synced is Dictionary and not (synced as Dictionary).is_empty():
                 return look_from_items(synced)
             if String(mode) == "human":
-                return _equipped_look()
+                var own := _equipped_look()
+                # v4.0 (Omer): equipped helmet show/hide sirf APNAY
+                # character par; bot/enemy/remote hamesha show.
+                if bool(GS.settings.get("hide_own_helmet", false)):
+                    own["helmet_style"] = "none"
+                return own
             # bot / unsynced remote: deterministic variety from the name
             # so the squad does not look cloned
             return bot_look(String(n.get("pname")))
@@ -483,7 +511,7 @@ static func _resolve_look(inst: Node, look: Dictionary) -> Dictionary:
 ## v0.8 variant objects in the GLB -> visible for this look?
 static func _variant_visible(node_name: String, lk: Dictionary) -> bool:
     var character := int(lk.get("character", 1))
-    if character >= 1 and character <= 4:
+    if character >= 1 and character <= 5:
         # v2.4: only this character's bodies/details show; every soldier
         # object (main mesh, helmet, pads, variant gear) stays hidden
         return node_name.begins_with("Char%d" % character)
@@ -667,6 +695,17 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char3Lid": _mat(Color(0.56, 0.41, 0.32), 0.70),
         "Char4Lid": _mat(Color(0.54, 0.39, 0.30), 0.72),
         "CharLash": _mat(Color(0.09, 0.06, 0.05), 0.72),
+        # Char5 Vitruvian (CC0 base; own olive tee + denim, rewearable
+        # separate shirt/pants/shoes/hair objects in its GLB)
+        "Char5Skin": _mat(Color(0.98, 1.02, 1.06), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.5),
+        "Char5Mouth": _mat(Color(0.58, 0.32, 0.30), 0.48),
+        "Char5Shirt": _mat(Color(0.38, 0.47, 0.32), 0.94, _tex("res://assets/textures/char_tee_white.jpg"), 2.6, 0.0, cloth_n, 0.8),
+        "Char5Pants": _mat(Color(0.37, 0.41, 0.51), 0.92, _tex("res://assets/textures/char_denim.jpg"), 2.4, 0.0, cloth_n, 0.8),
+        "Char5Shoes": _mat(Color(0.20, 0.19, 0.20), 0.78, _tex("res://assets/textures/char_sneaker_dark.jpg"), 2.4, 0.0, cloth_n, 0.4),
+        "Char5Hair": _mat(Color(0.66, 0.53, 0.43), 0.90, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char5EyeWhite": _mat(Color(0.92, 0.90, 0.86), 0.12),
+        "Char5Iris": _mat(Color(0.32, 0.19, 0.11), 0.10),
+        "Char5Cornea": _mat(Color(1.0, 1.0, 1.0, 0.15), 0.05),
         "Char1Socket": _mat(Color(0.58, 0.43, 0.33), 0.74),
         "Char2Socket": _mat(Color(0.53, 0.39, 0.30), 0.74),
         "Char3Socket": _mat(Color(0.62, 0.47, 0.37), 0.72),
@@ -680,10 +719,13 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
     for hn in ["Char_HairDark", "Char_HairBlack", "Char_HairBrown",
             "Char_HairBrownLight", "Char_Beard", "Char1Lid", "Char2Lid",
             "Char3Lid", "Char4Lid", "CharLash", "Char1LoLid",
-            "Char2LoLid", "Char3LoLid", "Char4LoLid", "Char1Socket",
+            "Char2LoLid", "Char3LoLid", "Char4LoLid", "Char5Hair",
+            "Char1Socket",
             "Char2Socket", "Char3Socket", "Char4Socket"]:
         (mats[hn] as StandardMaterial3D).cull_mode = \
             BaseMaterial3D.CULL_DISABLED
+    (mats["Char5Cornea"] as StandardMaterial3D).transparency = \
+        BaseMaterial3D.TRANSPARENCY_ALPHA
     for hn in ["Char1MhHair", "Char2MhHair", "Char3MhHair", "Char4MhHair",
             "Char1MhCards", "Char2MhCards", "Char3MhCards", "Char4MhCards"]:
         var hm := mats[hn] as StandardMaterial3D
@@ -698,16 +740,17 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
     var shirt_col: Color = lk.get("shirt_color", Color(0, 0, 0, 0))
     if shirt_col.a > 0.0:
         for mn in ["Char_TeeWhite", "Char_TeeBlack", "Char_Hoodie",
-                "Char_Quilt", "Char_Check"]:
+                "Char_Quilt", "Char_Check", "Char5Shirt"]:
             mats[mn] = _mat(shirt_col, 0.94, null, 2.6, 0.0, cloth_n, 0.7)
     var pants_col: Color = lk.get("pants_color", Color(0, 0, 0, 0))
     if pants_col.a > 0.0:
         for mn in ["Char_Denim", "Char_DenimDark", "Char_CargoOlive",
-                "Char_Navy", "Char_Khaki"]:
+                "Char_Navy", "Char_Khaki", "Char5Pants"]:
             mats[mn] = _mat(pants_col, 0.94, null, 2.4, 0.0, cloth_n, 0.8)
     var boots_col: Color = lk.get("boots_color", Color(0, 0, 0, 0))
     if boots_col.a > 0.0:
-        for mn in ["Char_Leather", "Char_SneakerDark", "Char_SneakerWhite"]:
+        for mn in ["Char_Leather", "Char_SneakerDark", "Char_SneakerWhite",
+                "Char5Shoes"]:
             mats[mn] = _mat(boots_col, 0.78, null, 2.2, 0.0, cloth_n, 0.35)
     # equipped helmet tint on the dome (gold/steel read; default olive)
     var helm_col: Color = lk.get("helmet_color", Color(0, 0, 0, 0))
@@ -753,8 +796,18 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
     # prewarmed during loading; spawn reuses them (bucket materials
     # duplicated per player for hit-flash, meshes shared).
     var sig := look_signature(variant, accent, lk, backpack_color)
-    _merge_body(inst, applied, "PerfMergedBody", false, sig)
-    _add_body_lods(inst, lk, mats, applied, variant, accent)
+    var char_id := int(lk.get("character", 1))
+    var merged_body := _merge_body(inst, applied, "PerfMergedBody", false, sig,
+        char_id >= 1 and char_id <= 4)
+    if merged_body and char_id >= 1 and char_id <= 4:
+        _add_forearm_tubes(merged_body, char_id, mats, applied)
+    if int(lk.get("character", 1)) == 5:
+        # Char5 has no decimated LOD GLBs yet: keep LOD0 at all ranges
+        # (soldier LODs would show the wrong body past LOD1_BEGIN).
+        if merged_body:
+            merged_body.visibility_range_end = 0.0
+    else:
+        _add_body_lods(inst, lk, mats, applied, variant, accent)
     var gear := _attach_gear(inst, camo, accent, backpack_color, lk)
     _merge_gear(gear, sig)
     # idle-life + cloth-sway rig (replaced cleanly on re-apply)
@@ -931,83 +984,96 @@ static func _attach_cosmetics(skel: Skeleton3D, head: Node3D,
         if hc.a <= 0.0:
             hc = Color(0.42, 0.46, 0.40)
         var hfin := String(lk.get("helmet_finish", "factory"))
-        var hm := _gear_mat(hfin, "main", hc, cloth_n)
+        var hm := _gear_mat(hfin, "main", hc.darkened(0.22), cloth_n)
         var ha := _gear_mat(hfin, "accent", hc.darkened(0.30), cloth_n)
         var hd := _gear_mat(hfin, "dark", Color(0.13, 0.14, 0.13), cloth_n)
+        # v4.0 (Omer): realistic PUBG helmet shapes — rounded shells,
+        # bands, rails, straps; boxy plates khatam.
         if helm_level == 1:
-            # Lv1 open steel pot: shallow dome + rolled brim, face bare
-            _part(head, _sphere(20, 14), Vector3(0, 0.212, 0.002), hm,
-                Vector3(0.262, 0.172, 0.272))
-            var brim1 := CylinderMesh.new()
-            brim1.top_radius = 0.140
-            brim1.bottom_radius = 0.146
-            brim1.height = 0.016
-            brim1.radial_segments = 24
-            _part(head, brim1, Vector3(0, 0.168, 0.006), ha,
-                Vector3(1.0, 1.0, 1.05))
-            _part(head, _box(Vector3(0.10, 0.012, 0.05)),
-                Vector3(0, 0.166, 0.150), ha, Vector3.ONE,
-                Vector3(0.22, 0, 0))  # front peak lip
+            # Lv1 open steel pot: shallow dome, rolled brim, chin strap
+            _part(head, _sphere(24, 16), Vector3(0, 0.208, 0.002), hm,
+                Vector3(0.258, 0.180, 0.270))
+            var brim1 := TorusMesh.new()
+            brim1.inner_radius = 0.118
+            brim1.outer_radius = 0.148
+            brim1.rings = 28
+            brim1.ring_segments = 10
+            _part(head, brim1, Vector3(0, 0.166, 0.004), ha,
+                Vector3(1.0, 0.35, 1.06))
+            _part(head, _sphere(16, 10), Vector3(0, 0.168, 0.140), ha,
+                Vector3(0.150, 0.018, 0.070))  # front peak
+            for side in [-1.0, 1.0]:
+                _part(head, _box(Vector3(0.014, 0.110, 0.020)),
+                    Vector3(side * 0.104, 0.100, 0.010), hd,
+                    Vector3.ONE, Vector3(0, 0, side * 0.08))  # chin strap
+                _part(head, _sphere(10, 8), Vector3(side * 0.122, 0.180, 0.030),
+                    hd, Vector3(0.018, 0.018, 0.018))  # rivet
         elif helm_level == 2:
-            # Lv2 ballistic: deep dome, ear covers, side rails, NVG mount
-            _part(head, _sphere(22, 16), Vector3(0, 0.197, 0.005), hm,
-                Vector3(0.276, 0.212, 0.286))
-            var brim2 := CylinderMesh.new()
-            brim2.top_radius = 0.146
-            brim2.bottom_radius = 0.150
-            brim2.height = 0.020
-            brim2.radial_segments = 24
-            _part(head, brim2, Vector3(0, 0.152, 0.008), ha,
-                Vector3(1.0, 1.0, 1.06))
-            _part(head, _box(Vector3(0.052, 0.042, 0.032)),
-                Vector3(0, 0.220, 0.130), hd, Vector3.ONE,
+            # Lv2 ballistic: deep rounded dome, band, ear covers, rails
+            _part(head, _sphere(26, 18), Vector3(0, 0.196, 0.004), hm,
+                Vector3(0.272, 0.216, 0.284))
+            var band2 := CylinderMesh.new()
+            band2.top_radius = 0.140
+            band2.bottom_radius = 0.146
+            band2.height = 0.034
+            band2.radial_segments = 28
+            _part(head, band2, Vector3(0, 0.158, 0.006), ha,
+                Vector3(1.0, 1.0, 1.05))
+            _part(head, _box(Vector3(0.050, 0.040, 0.030)),
+                Vector3(0, 0.222, 0.126), hd, Vector3.ONE,
                 Vector3(0.3, 0, 0))  # NVG mount
+            _part(head, _box(Vector3(0.020, 0.014, 0.012)),
+                Vector3(0, 0.238, 0.132), ha)  # NVG shoe
             for side in [-1.0, 1.0]:
-                _part(head, _box(Vector3(0.020, 0.032, 0.150)),
-                    Vector3(side * 0.114, 0.172, 0.008), hd,
-                    Vector3.ONE, Vector3(0.06, 0, side * 0.10))  # rail
-                _part(head, _box(Vector3(0.022, 0.092, 0.108)),
-                    Vector3(side * 0.110, 0.108, 0.004), hm,
-                    Vector3.ONE, Vector3(0, 0, side * 0.06))  # ear cover
-                _part(head, _box(Vector3(0.016, 0.024, 0.062)),
-                    Vector3(side * 0.120, 0.194, -0.046), ha)
-            _part(head, _box(Vector3(0.150, 0.030, 0.020)),
-                Vector3(0, 0.176, -0.132), ha)  # rear counterweight pouch
+                _part(head, _sphere(16, 12), Vector3(side * 0.108, 0.108, 0.004),
+                    hm, Vector3(0.045, 0.115, 0.125))  # rounded ear cover
+                _part(head, _box(Vector3(0.018, 0.026, 0.150)),
+                    Vector3(side * 0.120, 0.178, 0.006), hd,
+                    Vector3.ONE, Vector3(0.06, 0, side * 0.08))  # rail
+                for ri in range(4):  # rail slots
+                    _part(head, _box(Vector3(0.006, 0.028, 0.012)),
+                        Vector3(side * 0.130, 0.178, -0.048 + ri * 0.032), ha)
+                _part(head, _box(Vector3(0.014, 0.100, 0.018)),
+                    Vector3(side * 0.096, 0.062, 0.052), hd,
+                    Vector3.ONE, Vector3(0.15, 0, side * 0.10))  # strap
+            _part(head, _sphere(16, 12), Vector3(0, 0.172, -0.128), ha,
+                Vector3(0.150, 0.075, 0.045))  # rear counterweight pouch
         elif helm_level == 3:
-            # Lv3 fortress: biggest shell, brow plate, visor slit guard,
-            # jaw plate, rails, rear pouch — full PUBG Lv3 read
-            _part(head, _sphere(24, 18), Vector3(0, 0.200, 0.002), hm,
-                Vector3(0.292, 0.228, 0.300))
-            var brim3 := CylinderMesh.new()
-            brim3.top_radius = 0.154
-            brim3.bottom_radius = 0.158
-            brim3.height = 0.024
-            brim3.radial_segments = 28
-            _part(head, brim3, Vector3(0, 0.150, 0.008), ha,
-                Vector3(1.0, 1.0, 1.06))
-            _part(head, _box(Vector3(0.190, 0.055, 0.026)),
-                Vector3(0, 0.190, 0.132), ha, Vector3.ONE,
-                Vector3(0.18, 0, 0))  # brow plate over the eyes
-            _part(head, _box(Vector3(0.150, 0.016, 0.014)),
-                Vector3(0, 0.162, 0.146), hd)  # visor slit shadow line
-            _part(head, _box(Vector3(0.056, 0.046, 0.034)),
-                Vector3(0, 0.238, 0.124), hd, Vector3.ONE,
+            # Lv3 fortress (Spetsnaz read): big shell, brow band, dark
+            # visor slit, curved jaw guard (no chin block), rails
+            _part(head, _sphere(28, 20), Vector3(0, 0.200, 0.002), hm,
+                Vector3(0.288, 0.230, 0.298))
+            var band3 := CylinderMesh.new()
+            band3.top_radius = 0.148
+            band3.bottom_radius = 0.154
+            band3.height = 0.040
+            band3.radial_segments = 30
+            _part(head, band3, Vector3(0, 0.154, 0.006), ha,
+                Vector3(1.0, 1.0, 1.05))
+            _part(head, _sphere(20, 12), Vector3(0, 0.190, 0.116), hm,
+                Vector3(0.205, 0.055, 0.065))  # rounded brow plate
+            _part(head, _box(Vector3(0.150, 0.020, 0.016)),
+                Vector3(0, 0.160, 0.140), hd)  # visor slit
+            _part(head, _box(Vector3(0.054, 0.044, 0.032)),
+                Vector3(0, 0.240, 0.120), hd, Vector3.ONE,
                 Vector3(0.3, 0, 0))  # NVG mount
             for side in [-1.0, 1.0]:
-                _part(head, _box(Vector3(0.024, 0.120, 0.120)),
-                    Vector3(side * 0.116, 0.096, 0.010), hm,
-                    Vector3.ONE, Vector3(0, 0, side * 0.05))  # cheek plate
-                _part(head, _box(Vector3(0.020, 0.034, 0.160)),
-                    Vector3(side * 0.122, 0.186, 0.002), hd,
-                    Vector3.ONE, Vector3(0.06, 0, side * 0.10))  # rail
-                _part(head, _box(Vector3(0.070, 0.085, 0.024)),
-                    Vector3(side * 0.062, 0.028, 0.118), ha,
-                    Vector3.ONE, Vector3(0.12, -side * 0.38, 0))  # jaw plate
-            _part(head, _box(Vector3(0.090, 0.060, 0.026)),
-                Vector3(0, 0.020, 0.128), ha, Vector3.ONE,
-                Vector3(0.15, 0, 0))  # chin plate
-            _part(head, _box(Vector3(0.160, 0.070, 0.030)),
-                Vector3(0, 0.150, -0.140), ha)  # rear pouch
+                _part(head, _sphere(18, 14), Vector3(side * 0.112, 0.098, 0.010),
+                    hm, Vector3(0.052, 0.135, 0.135))  # cheek shell
+                _part(head, _box(Vector3(0.018, 0.030, 0.160)),
+                    Vector3(side * 0.128, 0.188, 0.002), hd,
+                    Vector3.ONE, Vector3(0.06, 0, side * 0.08))  # rail
+                for ri in range(4):
+                    _part(head, _box(Vector3(0.006, 0.032, 0.012)),
+                        Vector3(side * 0.138, 0.188, -0.052 + ri * 0.034), ha)
+                # curved jaw guard segments wrapping to the chin
+                _part(head, _sphere(14, 10), Vector3(side * 0.080, 0.042, 0.088),
+                    hm, Vector3(0.075, 0.078, 0.040),
+                    Vector3(0.10, -side * 0.45, 0))
+            _part(head, _sphere(16, 12), Vector3(0, 0.034, 0.100), hm,
+                Vector3(0.108, 0.058, 0.040))  # rounded chin guard
+            _part(head, _sphere(16, 12), Vector3(0, 0.150, -0.136), ha,
+                Vector3(0.165, 0.085, 0.050))  # rear pouch
         else:  # cap / boonie helmet items read as a soft cap
             _part(head, _sphere(20, 14), Vector3(0, 0.205, 0.0), hm,
                 Vector3(0.250, 0.142, 0.260))
@@ -1055,20 +1121,24 @@ static func _attach_cosmetics(skel: Skeleton3D, head: Node3D,
             2: Vector3(0.34, 0.46, 0.19), 3: Vector3(0.39, 0.55, 0.23)}
         var dim: Vector3 = dims[pack_level]
         var tall := dim.y
-        _part(pack, _box(dim), Vector3(0, 0, -0.03), pm)
-        _part(pack, _box(Vector3(dim.x + 0.02, 0.13, dim.z + 0.02)),
-            Vector3(0, tall * 0.5 - 0.03, -0.03), pa)  # top flap
-        _part(pack, _box(Vector3(dim.x * 0.70, tall * 0.52, 0.05)),
-            Vector3(0, -0.05, -0.03 - dim.z * 0.5 - 0.02), pa)  # rear pouch
+        # v4.0 soft rounded pack body (ellipsoid), flap + rear pouch
+        _part(pack, _sphere(22, 16), Vector3(0, 0, -0.03), pm, dim)
+        _part(pack, _sphere(20, 14), Vector3(0, tall * 0.42, -0.03), pa,
+            Vector3(dim.x + 0.02, 0.16, dim.z + 0.02))  # top flap
+        _part(pack, _sphere(18, 14),
+            Vector3(0, -0.05, -0.03 - dim.z * 0.5 - 0.01), pa,
+            Vector3(dim.x * 0.72, tall * 0.54, 0.09))  # rear pouch
+        _part(pack, _box(Vector3(0.008, tall * 0.55, 0.008)),
+            Vector3(0, 0.02, -0.03 - dim.z * 0.5 - 0.052), pd)  # zip line
         # molle webbing rows on the rear pouch
         var rows: int = pack_level + 1
         for r in range(rows):
-            _part(pack, _box(Vector3(dim.x * 0.66, 0.022, 0.012)),
+            _part(pack, _box(Vector3(dim.x * 0.62, 0.015, 0.010)),
                 Vector3(0, 0.10 - float(r) * 0.085,
                     -0.03 - dim.z * 0.5 - 0.048), pd)
         # buckle straps over the flap
         for side in [-1.0, 1.0]:
-            _part(pack, _box(Vector3(0.045, tall * 0.72, 0.014)),
+            _part(pack, _box(Vector3(0.032, tall * 0.66, 0.012)),
                 Vector3(side * dim.x * 0.30, 0.04,
                     -0.03 - dim.z * 0.5 - 0.030), pd)
             _part(pack, _box(Vector3(0.055, 0.34, 0.02)),
@@ -1112,7 +1182,7 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
         backpack_color: Color, lk := {}) -> Dictionary:
     var character := int(lk.get("character", 1))
     var helm_style := String(lk.get("helmet_style", "none"))
-    if character >= 1 and character <= 4 and helm_style == "none":
+    if character >= 1 and character <= 5 and helm_style == "none":
         helm_style = "cap" if character == 3 else "bare"  # sheet look
     var skel: Skeleton3D = null
     var stack: Array = [inst]
@@ -1147,10 +1217,13 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
     # runtime eye stack sat on the cheeks, so only the blinking lid (and
     # char3 lash) is kept, repositioned to the hm08 socket (eye centre
     # ~x+-0.037 y0.131 z0.113 in holder metres). Soldier keeps full stack.
-    var mh := character >= 1 and character <= 4
+    var mh := character >= 1 and character <= 5
     var eye_x := 0.037 if mh else 0.037
     var eye_y := (0.134 if character == 3 else 0.131) if mh else 0.128
     var eye_z := (0.106 if character == 3 else 0.110) if mh else 0.1215
+    if character == 5:  # Vitruvian eye centre vs its Head bone (holder m)
+        eye_y = 0.112
+        eye_z = 0.109
     for side in [-1.0, 1.0]:
         if not mh:
             # eye: smaller + inset into the sculpted socket (was googly in v0.5)
@@ -1260,7 +1333,7 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
                 Vector3(0, side * 0.06, 0))
         _part(head, _box(Vector3(0.024, 0.016, 0.016)),
             Vector3(0, 0.158, 0.154), frame_mat, Vector3.ONE, Vector3(0.12, 0, 0))
-    if character >= 1 and character <= 4:
+    if character >= 1 and character <= 5:
         # v2.5: equipped cap/helmet/mask/backpack/gloves attach as real
         # geometry (defaults are "none" = sheet look). No vest/belt kit.
         var holders := {"head": head}
@@ -1513,7 +1586,8 @@ static func _surface_arrays(mesh: Mesh, surf: int) -> Array:
 ## arrays pass through when present (body merge). Returns null if
 ## nothing mergeable. Bucket materials appended to `applied` when given
 ## (hit-flash emission list for the body).
-static func _merge_parts(parts: Array, applied: Array = [], snap := 0.15) -> MeshInstance3D:
+static func _merge_parts(parts: Array, applied: Array = [], snap := 0.15,
+        drop_bones := {}) -> MeshInstance3D:
     var buckets := {}
     var order: Array = []
     for part in parts:
@@ -1589,17 +1663,44 @@ static func _merge_parts(parts: Array, applied: Array = [], snap := 0.15) -> Mes
             if bones.size() == verts.size() * 4:
                 (b["bones"] as Array).append_array(bones)
                 (b["weights"] as Array).append_array(weights)
+            # v4.0 forearm shard fix: chars 1-4 forearm shell in the GLB
+            # is a partial sector shell (angle histogram concentrated on
+            # one side; streamers in every pose incl. rest, measured
+            # 2026-12-11). Drop triangles fully dominant to the dropped
+            # bones; _add_forearm_tubes covers the gap with a real tube.
+            var drop_tri := func(i0: int, i1: int, i2: int) -> bool:
+                if drop_bones.is_empty() or bones.size() != verts.size() * 4:
+                    return false
+                for vi in [i0, i1, i2]:
+                    var dom := -1
+                    var domw := -1.0
+                    for k in range(4):
+                        if weights[vi * 4 + k] > domw:
+                            domw = weights[vi * 4 + k]
+                            dom = bones[vi * 4 + k]
+                    if not drop_bones.has(dom):
+                        return false
+                return true
             if indices.is_empty():
-                for i in range(verts.size()):
-                    (b["indices"] as Array).append(base + i)
+                for i in range(0, verts.size() - 2, 3):
+                    if drop_tri.call(i, i + 1, i + 2):
+                        continue
+                    for j in range(3):
+                        (b["indices"] as Array).append(base + i + j)
             else:
-                for ix in indices:
-                    (b["indices"] as Array).append(base + ix)
+                for e in range(0, indices.size() - 2, 3):
+                    if drop_tri.call(indices[e], indices[e + 1],
+                            indices[e + 2]):
+                        continue
+                    for j in range(3):
+                        (b["indices"] as Array).append(base + indices[e + j])
     if order.is_empty():
         return null
     var mesh := ArrayMesh.new()
     for key in order:
         var b: Dictionary = buckets[key]
+        if (b["indices"] as Array).is_empty():
+            continue  # v4.0: bucket fully dropped (forearm/hand shell)
         var arrays := []
         arrays.resize(Mesh.ARRAY_MAX)
         arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array(b["verts"])
@@ -1662,13 +1763,279 @@ static func _cache_put(cache: Dictionary, key: String,
         cache.erase(cache.keys()[0])
     cache[key] = mesh
 
+## v4.0 forearm tubes (chars 1-4): the GLB forearm shell is a partial
+## sector shell (streamers in rest/idle/ready/lobby; IK + grip curl were
+## measured innocent -- raw GLB at rest already strands). The merge drops
+## ForeArm-dominant triangles; this skinned tube (elbow->wrist, weights
+## Arm/ForeArm/Hand blended) replaces the forearm so preview hand-plant
+## IK and match fore-grip IK bend a solid limb. Material follows the
+## sheet + rewearable shirt slot (hoodie/quilt recolours ride mats).
+static func _add_forearm_tubes(merged: MeshInstance3D, character: int,
+        mats: Dictionary, applied: Array) -> void:
+    var skel := merged.get_parent() as Skeleton3D
+    if skel == null or merged.skin == null:
+        return
+    # [material key, base radius m] per character sheet
+    var spec: Array = {1: ["Char1Skin", 0.043], 2: ["Char_Hoodie", 0.054],
+        3: ["Char_Quilt", 0.052], 4: ["Char4Skin", 0.041]}.get(
+        character, ["Char1Skin", 0.043])
+    var bind_of := {}
+    for bi in range(merged.skin.get_bind_count()):
+        bind_of[merged.skin.get_bind_name(bi)] = bi
+    for side in ["Left", "Right"]:
+        var names := ["mixamorig_" + side + "Arm",
+            "mixamorig_" + side + "ForeArm",
+            "mixamorig_" + side + "Hand"]
+        if not (bind_of.has(names[0]) and bind_of.has(names[1])
+                and bind_of.has(names[2])):
+            continue
+        var elbow: Vector3 = merged.skin.get_bind_pose(
+            int(bind_of[names[1]])).affine_inverse().origin
+        var wrist: Vector3 = merged.skin.get_bind_pose(
+            int(bind_of[names[2]])).affine_inverse().origin
+        var axis := wrist - elbow
+        var length := axis.length()
+        if length < 0.05:
+            continue
+        axis /= length
+        var u := axis.cross(Vector3.FORWARD)
+        if u.length() < 0.05:
+            u = axis.cross(Vector3.UP)
+        u = u.normalized()
+        var v := axis.cross(u).normalized()
+        # rings: [t elbow->wrist, radius factor, w_arm, w_fore, w_hand]
+        var rings := [[-0.30, 1.22, 0.55, 0.45, 0.0],
+            [-0.14, 1.12, 0.30, 0.70, 0.0], [0.0, 1.06, 0.0, 1.0, 0.0],
+            [0.18, 1.0, 0.0, 1.0, 0.0], [0.40, 0.94, 0.0, 1.0, 0.0],
+            [0.62, 0.86, 0.0, 1.0, 0.0], [0.82, 0.78, 0.0, 0.85, 0.15],
+            [0.97, 0.72, 0.0, 0.45, 0.55], [1.10, 0.66, 0.0, 0.15, 0.85],
+            [1.24, 0.58, 0.0, 0.0, 1.0]]
+        var segs := 14
+        var verts := PackedVector3Array()
+        var normals := PackedVector3Array()
+        var uvs := PackedVector2Array()
+        var bones := PackedInt32Array()
+        var weights := PackedFloat32Array()
+        var indices := PackedInt32Array()
+        var base_r := float(spec[1])
+        for ri in range(rings.size()):
+            var ring: Array = rings[ri]
+            var centre := elbow + axis * (float(ring[0]) * length)
+            var r := base_r * float(ring[1])
+            for si in range(segs + 1):
+                var ang := TAU * float(si) / float(segs)
+                var dir := u * (cos(ang) * 1.12) + v * (sin(ang) * 0.88)
+                verts.append(centre + dir * r)
+                normals.append(dir.normalized())
+                uvs.append(Vector2(float(si) / float(segs),
+                    float(ring[0]) * 1.4))
+                bones.append_array([int(bind_of[names[0]]),
+                    int(bind_of[names[1]]), int(bind_of[names[2]]),
+                    int(bind_of[names[1]])])
+                weights.append_array([float(ring[2]), float(ring[3]),
+                    float(ring[4]), 0.0])
+        for ri in range(rings.size() - 1):
+            for si in range(segs):
+                var a0: int = ri * (segs + 1) + si
+                var b0: int = a0 + segs + 1
+                indices.append_array([a0, a0 + 1, b0, a0 + 1, b0 + 1, b0])
+        # end caps (centre fans, hidden inside upper arm / palm)
+        for end in [0, rings.size() - 1]:
+            var ring2: Array = rings[end]
+            var centre2 := elbow + axis * (float(ring2[0]) * length)
+            var ci: int = verts.size()
+            verts.append(centre2)
+            normals.append(-axis if end == 0 else axis)
+            uvs.append(Vector2(0.5, float(ring2[0]) * 1.4))
+            bones.append_array([int(bind_of[names[0]]),
+                int(bind_of[names[1]]), int(bind_of[names[2]]),
+                int(bind_of[names[1]])])
+            weights.append_array([float(ring2[2]), float(ring2[3]),
+                float(ring2[4]), 0.0])
+            for si in range(segs):
+                var a1: int = int(end) * (segs + 1) + si
+                if end == 0:
+                    indices.append_array([ci, a1 + 1, a1])
+                else:
+                    indices.append_array([ci, a1, a1 + 1])
+        var arrays := []
+        arrays.resize(Mesh.ARRAY_MAX)
+        arrays[Mesh.ARRAY_VERTEX] = verts
+        arrays[Mesh.ARRAY_NORMAL] = normals
+        arrays[Mesh.ARRAY_TEX_UV] = uvs
+        arrays[Mesh.ARRAY_BONES] = bones
+        arrays[Mesh.ARRAY_WEIGHTS] = weights
+        arrays[Mesh.ARRAY_INDEX] = indices
+        var mesh := ArrayMesh.new()
+        mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+        var src_mat: StandardMaterial3D = mats.get(String(spec[0]), null)
+        if src_mat:
+            var dup := src_mat.duplicate() as StandardMaterial3D
+            dup.resource_name = String(spec[0])
+            dup.emission_enabled = true
+            dup.emission = Color(1.0, 0.25, 0.15)
+            dup.emission_energy_multiplier = 0.0
+            mesh.surface_set_material(0, dup)
+            applied.append(dup)
+        var mi := MeshInstance3D.new()
+        mi.name = "ForearmTube" + ("L" if side == "Left" else "R")
+        mi.mesh = mesh
+        mi.transform = merged.transform
+        mi.skin = merged.skin
+        mi.skeleton = merged.skeleton
+        mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+        mi.custom_aabb = merged.custom_aabb
+        skel.add_child(mi)
+        _add_hand_tube(merged, character, mats, applied, side,
+            bind_of, u, v)
+
+
+## v4.0 procedural hand (chars 1-4): GLB hand/finger shell is the same
+## partial-sector defect as the forearm (shards under grip curl), and
+## the merge now drops Hand-dominant triangles too. Palm + finger tubes
+## skinned to the real finger bones, so LifeRig grip curl wraps them
+## around grips and the relaxed hang reads as a hand, not shards.
+static func _tube_into(acc: Dictionary, points: Array, radii: Array,
+        bone_weights: Array, u: Vector3, v: Vector3,
+        ellipse: Vector2) -> void:
+    var segs := 10
+    var base: int = (acc["verts"] as PackedVector3Array).size()
+    for pi in range(points.size()):
+        var centre: Vector3 = points[pi]
+        var r := float(radii[pi])
+        var bw: Array = bone_weights[pi]
+        for si in range(segs + 1):
+            var ang := TAU * float(si) / float(segs)
+            var dir := u * (cos(ang) * ellipse.x) \
+                + v * (sin(ang) * ellipse.y)
+            (acc["verts"] as PackedVector3Array).append(centre + dir * r)
+            (acc["normals"] as PackedVector3Array).append(dir.normalized())
+            (acc["uvs"] as PackedVector2Array).append(
+                Vector2(float(si) / float(segs), float(pi) * 0.35))
+            for k in range(4):
+                var pair: Array = bw[k] if k < bw.size() else bw[0]
+                (acc["bones"] as PackedInt32Array).append(int(pair[0]))
+                (acc["weights"] as PackedFloat32Array).append(
+                    float(pair[1]) if k < bw.size() else 0.0)
+    for pi in range(points.size() - 1):
+        for si in range(segs):
+            var a0: int = base + pi * (segs + 1) + si
+            var b0: int = a0 + segs + 1
+            (acc["indices"] as PackedInt32Array).append_array(
+                [a0, a0 + 1, b0, a0 + 1, b0 + 1, b0])
+    # tip cap fan
+    var last: int = points.size() - 1
+    var ci: int = (acc["verts"] as PackedVector3Array).size()
+    (acc["verts"] as PackedVector3Array).append(points[last])
+    (acc["normals"] as PackedVector3Array).append(v)
+    (acc["uvs"] as PackedVector2Array).append(Vector2(0.5, 1.0))
+    var bw2: Array = bone_weights[last]
+    for k in range(4):
+        var pair2: Array = bw2[k] if k < bw2.size() else bw2[0]
+        (acc["bones"] as PackedInt32Array).append(int(pair2[0]))
+        (acc["weights"] as PackedFloat32Array).append(
+            float(pair2[1]) if k < bw2.size() else 0.0)
+    for si in range(segs):
+        var a1: int = base + last * (segs + 1) + si
+        (acc["indices"] as PackedInt32Array).append_array([ci, a1, a1 + 1])
+
+static func _add_hand_tube(merged: MeshInstance3D, character: int,
+        mats: Dictionary, applied: Array, side: String,
+        bind_of: Dictionary, u: Vector3, v: Vector3) -> void:
+    var skel := merged.get_parent() as Skeleton3D
+    if skel == null or merged.skin == null:
+        return
+    var joint := func(bone_name: String) -> Vector3:
+        return merged.skin.get_bind_pose(
+            int(bind_of[bone_name])).affine_inverse().origin
+    var hand_name: String = "mixamorig_" + side + "Hand"
+    if not bind_of.has(hand_name):
+        return
+    var hand_bi := int(bind_of[hand_name])
+    var wrist: Vector3 = joint.call(hand_name)
+    var acc := {"verts": PackedVector3Array(),
+        "normals": PackedVector3Array(), "uvs": PackedVector2Array(),
+        "bones": PackedInt32Array(), "weights": PackedFloat32Array(),
+        "indices": PackedInt32Array()}
+    # palm: wrist -> middle-finger base, flattened ellipse
+    var mid_name: String = hand_name + "Middle1"
+    if bind_of.has(mid_name):
+        var mid1: Vector3 = joint.call(mid_name)
+        var palm_dir := (mid1 - wrist).normalized()
+        _tube_into(acc,
+            [wrist - palm_dir * 0.025, wrist + palm_dir * 0.01,
+                wrist.lerp(mid1, 0.55), wrist.lerp(mid1, 0.92)],
+            [0.030, 0.037, 0.038, 0.031],
+            [[[hand_bi, 1.0]], [[hand_bi, 1.0]], [[hand_bi, 1.0]],
+                [[hand_bi, 1.0]]],
+            u, v, Vector2(1.28, 0.62))
+    # fingers + thumb: joint tubes, midpoint rings blend adjacent bones
+    for finger in ["Index", "Middle", "Ring", "Pinky", "Thumb"]:
+        var pts: Array = []
+        var bis: Array = []
+        for j in range(1, 4):
+            var fn: String = hand_name + str(finger) + str(j)
+            if not bind_of.has(fn):
+                pts.clear()
+                break
+            pts.append(joint.call(fn))
+            bis.append(int(bind_of[fn]))
+        if pts.size() < 3:
+            continue
+        var tip: Vector3 = pts[2] + (pts[2] - pts[1]) * 0.85
+        var points: Array = []
+        var radii: Array = []
+        var bws: Array = []
+        var r0: float = 0.013 if finger == "Thumb" else 0.0105
+        for j in range(3):
+            points.append(pts[j])
+            radii.append(r0 * (1.0 - 0.13 * float(j)))
+            bws.append([[bis[j], 1.0]])
+            if j < 2:
+                points.append((pts[j] as Vector3).lerp(pts[j + 1], 0.5))
+                radii.append(r0 * (0.94 - 0.13 * float(j)))
+                bws.append([[bis[j], 0.5], [bis[j + 1], 0.5]])
+        points.append(tip)
+        radii.append(r0 * 0.62)
+        bws.append([[bis[2], 1.0]])
+        _tube_into(acc, points, radii, bws, u, v, Vector2(1.0, 0.92))
+    var arrays := []
+    arrays.resize(Mesh.ARRAY_MAX)
+    arrays[Mesh.ARRAY_VERTEX] = acc["verts"]
+    arrays[Mesh.ARRAY_NORMAL] = acc["normals"]
+    arrays[Mesh.ARRAY_TEX_UV] = acc["uvs"]
+    arrays[Mesh.ARRAY_BONES] = acc["bones"]
+    arrays[Mesh.ARRAY_WEIGHTS] = acc["weights"]
+    arrays[Mesh.ARRAY_INDEX] = acc["indices"]
+    var mesh := ArrayMesh.new()
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+    var mat_key: String = "Char%dHand" % character
+    var src_mat: StandardMaterial3D = mats.get(mat_key, null)
+    if src_mat:
+        var dup := src_mat.duplicate() as StandardMaterial3D
+        dup.resource_name = mat_key
+        dup.emission_enabled = true
+        dup.emission = Color(1.0, 0.25, 0.15)
+        dup.emission_energy_multiplier = 0.0
+        mesh.surface_set_material(0, dup)
+        applied.append(dup)
+    var mi := MeshInstance3D.new()
+    mi.name = "HandTube" + ("L" if side == "Left" else "R")
+    mi.mesh = mesh
+    mi.transform = merged.transform
+    mi.skin = merged.skin
+    mi.skeleton = merged.skeleton
+    mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+    mi.custom_aabb = merged.custom_aabb
+    skel.add_child(mi)
+
 ## Collapse every visible skinned mesh (main body + equip variants:
 ## helmet/beard/hair/pads/...) into ONE skinned MeshInstance3D.
 ## Originals stay in the tree hidden so a re-apply (outfit change)
 ## can rebuild for the new look.
 static func _merge_body(inst: Node, applied: Array,
         merged_name := "PerfMergedBody", strip_textures := false,
-        cache_key := "") -> MeshInstance3D:
+        cache_key := "", drop_forearm := false) -> MeshInstance3D:
     var skel: Skeleton3D = null
     var stack: Array = [inst]
     while not stack.is_empty():
@@ -1681,7 +2048,8 @@ static func _merge_body(inst: Node, applied: Array,
     if skel == null:
         return null
     for old_name in ["PerfMergedBody", "PerfMergedBodyLOD1",
-            "PerfMergedBodyLOD2"]:
+            "PerfMergedBodyLOD2", "ForearmTubeL", "ForearmTubeR",
+            "HandTubeL", "HandTubeR"]:
         var old := skel.get_node_or_null(old_name)
         if old:
             skel.remove_child(old)
@@ -1722,8 +2090,14 @@ static func _merge_body(inst: Node, applied: Array,
         # surfaces, down from 7-9. LOD2 stripped = 1 flat-tint surface.
         # Cached path passes no `applied`: bucket mats stay pristine in
         # the cache and each player gets duplicates below (hit-flash).
+        var drop_bones := {}
+        if drop_forearm and main.skin:
+            for bi in range(main.skin.get_bind_count()):
+                if "ForeArm" in main.skin.get_bind_name(bi) \
+                        or "Hand" in main.skin.get_bind_name(bi):
+                    drop_bones[bi] = true
         merged = _merge_parts(parts,
-            [] if cache_key != "" else applied, 0.45)
+            [] if cache_key != "" else applied, 0.45, drop_bones)
         if merged != null and cache_key != "":
             _cache_put(_body_mesh_cache, cache_key,
                 merged.mesh as ArrayMesh)
@@ -1870,7 +2244,9 @@ static func _add_body_lods(inst: Node, lk: Dictionary, mats: Dictionary,
                 for c in ln.get_children():
                     lstack.append(c)
             var merged := _merge_body(lod_inst, [],
-                "PerfMergedBodyLOD" + str(level), level == 2)
+                "PerfMergedBodyLOD" + str(level), level == 2, "",
+                int(lk.get("character", 1)) >= 1
+                and int(lk.get("character", 1)) <= 4)
             if merged != null:
                 mesh = merged.mesh as ArrayMesh
                 while _lod_mesh_cache.size() >= 32:
@@ -2256,6 +2632,7 @@ class LifeRig:
                 2: [0.020, 0.6, 0.055, 0.010, 0.045, 0.075, 0.045, 0.015, 0.045],
                 3: [0.075, 1.9, -0.030, -0.045, 0.030, -0.010, 0.010, -0.030, -0.045],
                 4: [0.035, 0.9, 0.045, 0.025, 0.055, 0.045, 0.005, 0.055, 0.020],
+                5: [0.015, 0.5, -0.010, 0.0, 0.020, -0.010, 0.025, 0.0, -0.005],
             }.get(character, [0, 0, 0, 0, 0, 0, 0, 0, 0])
             var w := idle_f * (1.0 if lobby else 0.55)
             _offset_bone(_bone_hips, Quaternion(Vector3.FORWARD, float(st[0]) * w))

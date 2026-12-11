@@ -1000,6 +1000,42 @@ static func _container_local(parent: Node3D, pos: Vector3, size: Vector3,
     add_tex_box(parent, centre, size, "container_side", colour, 0, true, 0.30, 0.64, 0.16,
         Vector3(size.x * 0.30, 1.0, 1.0))
     var dark := colour.darkened(0.35)
+    # v4.1 realistic container hardware (Omer: basic/cartoon shapes khatam):
+    # corner castings, bottom rail, vertical corrugation ribs proud of the
+    # side walls, door locking rods + hinges + data plate. Footprint same.
+    for sx in [-1, 1]:
+        for sz in [-1, 1]:
+            for sy in [0.10, size.y - 0.10]:
+                add_box(parent, Vector3(pos.x + sx * (size.x / 2 - 0.02),
+                    pos.y + sy, pos.z + sz * (size.z / 2 - 0.02)),
+                    Vector3(0.20, 0.20, 0.20), dark.darkened(0.25), 0, false)
+    for sz in [-1, 1]:
+        add_box(parent, Vector3(pos.x, pos.y + 0.11,
+            pos.z + sz * (size.z / 2 - 0.03)),
+            Vector3(size.x, 0.22, 0.10), dark, 0, false)
+        var ribs := maxi(4, int(size.x / 0.55))
+        for ri in range(ribs + 1):
+            var rx := pos.x - size.x / 2 + 0.28 + ri * (size.x - 0.56) / ribs
+            add_box(parent, Vector3(rx, centre.y,
+                pos.z + sz * (size.z / 2 + 0.015)),
+                Vector3(0.09, size.y - 0.30, 0.05),
+                colour.darkened(0.16), 0, false)
+    var door_x := pos.x + door_dir * (size.x / 2 + 0.09)
+    for rz in [-0.78, -0.27, 0.27, 0.78]:
+        add_cyl(parent, Vector3(door_x, centre.y, pos.z + rz * size.z / 2),
+            0.028, size.y - 0.24, _mat(Color(0.42, 0.44, 0.46), 0.45),
+            Vector3.ZERO, false, 8)
+        add_box(parent, Vector3(door_x + door_dir * 0.05,
+            pos.y + size.y * 0.42, pos.z + rz * size.z / 2),
+            Vector3(0.05, 0.30, 0.07), dark.darkened(0.3), 0, false)
+    for hz in [-0.92, 0.92]:
+        for hy in [0.35, 0.65]:
+            add_box(parent, Vector3(door_x, pos.y + size.y * hy,
+                pos.z + hz * size.z / 2), Vector3(0.07, 0.22, 0.12),
+                dark.darkened(0.3), 0, false)
+    add_box(parent, Vector3(pos.x - size.x / 2 + 0.55, pos.y + 1.05,
+        pos.z + size.z / 2 + 0.035), Vector3(0.42, 0.55, 0.02),
+        Color(0.78, 0.79, 0.76), 0, false)
     # door end (thin panel proud of the body)
     add_tex_box(parent, Vector3(pos.x + door_dir * (size.x / 2.0 + 0.03), centre.y, pos.z),
         Vector3(0.07, size.y - 0.12, size.z - 0.12), "container_door", colour, 0,
@@ -1044,6 +1080,49 @@ static func _container_local(parent: Node3D, pos: Vector3, size: Vector3,
                 sz * (size.z / 2 + 0.03)).rotated(Vector3.UP, rot_y),
                 Vector3(0, rot_y + (0 if sz > 0 else PI), 0), Vector3(size.x, 0.6, 1),
                 Color(1, 1, 1, 0.85))
+
+## v4.1 L-container ramp/slide: steel wedge both arms — daud kar bhi
+## chadho, slide kar ke bhi (slope ~29 deg, floor_max 50 deg ke andar).
+## top_edge = container roof edge point; dir = horizontal downhill dir.
+static func _ramp(parent: Node3D, top_edge: Vector3, dir: Vector2,
+        width := 1.9, height := 2.6, run := 4.6) -> void:
+    var d := dir.normalized()
+    var side := Vector2(-d.y, d.x)
+    var yaw := atan2(d.x, d.y)
+    var slope_len := sqrt(run * run + height * height)
+    var pitch := atan2(height, run)
+    var centre := top_edge + Vector3(d.x * run / 2, -height / 2, d.y * run / 2)
+    # sloped steel plate (visual + rotated collider, same transform)
+    var plate := add_tex_box(parent, centre, Vector3(width, 0.14, slope_len),
+        "corrugated", Color(0.38, 0.40, 0.42), 0, false, 0.5, 0.62, 0.35)
+    plate.transform.basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
+    var body := StaticBody3D.new()
+    var shape := CollisionShape3D.new()
+    var box := BoxShape3D.new()
+    box.size = Vector3(width, 0.30, slope_len)
+    shape.shape = box
+    body.add_child(shape)
+    body.position = centre + Vector3(0, -0.06, 0)
+    body.transform.basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
+    parent.add_child(body)
+    # grip strips across the slope + side skirts (triangle cheeks as
+    # stepped boxes, grounded look, no extra collision)
+    for i in range(7):
+        var t := (float(i) + 0.5) / 7.0
+        var gp := top_edge + Vector3(d.x * run * t, -height * t + 0.06,
+            d.y * run * t)
+        var strip := add_box(parent, gp, Vector3(width - 0.12, 0.035, 0.16),
+            Color(0.72, 0.58, 0.22), 0, false)
+        strip.transform.basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
+    for sgn in [-1, 1]:
+        for i in range(5):
+            var t2 := (float(i) + 0.5) / 5.0
+            var hh := height * (1.0 - t2)
+            var cp: Vector3 = top_edge + Vector3(d.x * run * t2, -height / 2,
+                d.y * run * t2) + Vector3(side.x, 0, side.y) * sgn * (width / 2)
+            add_box(parent, Vector3(cp.x, hh / 2, cp.z),
+                Vector3(0.08, hh, run / 5 + 0.04), Color(0.30, 0.32, 0.34),
+                yaw, false)
 
 ## Train carriage on its track bed (same footprint as v0.1).
 static func _carriage(parent: Node3D, pos: Vector3, colour: Color,
@@ -1680,26 +1759,25 @@ static func _stage_ground(parent: Node3D, st: Dictionary) -> void:
                 Color(0.48, 0.55, 0.36), atan2(b.x - a.x, b.y - a.y) + PI / 2,
                 false, 0.3, 1.0, 0, Vector3(ew * 0.3, 0.8, 1))
             tongue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    # asphalt lanes: centre full length, flanks clipped to the polygon
+    # v4.1 road KHATAM (Omer): no asphalt lanes/dashes/edge lines —
+    # worn concrete yard slabs + dirt wear bands where traffic ran.
     for z in [-14.0, 0.0, 14.0]:
-        var lane_len := 65.0 if z == 0.0 else 32.0
-        if z == 0.0:
-            add_tex_box(parent, Vector3(0, 0.015, z), Vector3(lane_len, 0.03, 4.2), "asphalt",
-                Color(0.60, 0.60, 0.58), 0, false, 0.25, 0.97, 0, Vector3(20, 1.4, 1))
-        for i in range(16):
-            var x := -33.75 + i * 4.5
-            if absf(x) > lane_len / 2.0 - 1.0:
-                continue
-            if absf(x) < 9.0 and z == 0.0:
-                continue
-            _mm_add("dash", Vector3(x, 0.045, z), Vector3.ZERO, Vector3.ONE,
-                Color(0.55, 0.46, 0.26) if z == 0.0 else Color(0.52, 0.52, 0.50))
-        if z == 0.0:
-            for ez in [-1.9, 1.9]:
-                add_box(parent, Vector3(0, 0.04, z + ez), Vector3(lane_len - 2, 0.02, 0.16),
-                    Color(0.52, 0.50, 0.46), 0, false)
-    add_box(parent, Vector3(0, 0.045, 0), Vector3(0.35, 0.02, 34),
-        Color(0.66, 0.54, 0.28), 0, false)
+        var band_len := 65.0 if z == 0.0 else 34.0
+        var band := add_tex_box(parent, Vector3(0, 0.012, z),
+            Vector3(band_len, 0.024, 4.6), "concrete",
+            Color(0.66, 0.64, 0.60), 0, false, 0.22, 0.96, 0,
+            Vector3(18, 1.6, 1))
+        band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    var wrng := RandomNumberGenerator.new()
+    wrng.seed = 31337
+    for i in range(42):
+        var wp := Vector3(wrng.randf_range(-32, 32), 0.035,
+            wrng.randf_range(-17, 17))
+        if absf(wp.x) < 9.5 and absf(wp.z) < 9.5:
+            continue
+        _mm_add("splat", wp, Vector3(0, wrng.randf() * TAU, 0),
+            Vector3(wrng.randf_range(2.0, 4.6), 1, wrng.randf_range(1.2, 2.6)),
+            Color(0.34, 0.29, 0.22, 0.38))
     var puddle_mat := StandardMaterial3D.new()
     puddle_mat.albedo_color = Color(0.23, 0.24, 0.24)
     puddle_mat.metallic = 0.15
@@ -1773,27 +1851,22 @@ static func _stage_perimeter(parent: Node3D, st: Dictionary) -> void:
         var seg := b - a
         var seg_len := seg.length()
         var rot_y := atan2(seg.x, seg.y) + PI / 2.0
-        add_tex_box(parent, Vector3(mid.x, 1.3, mid.y), Vector3(seg_len + 0.3, 2.6, 0.4),
-            "block_wall", wall_tint, rot_y, true, 0.3, 0.95, 0,
-            Vector3(seg_len * 0.3, 1.3, 1))
-        add_tex_box(parent, Vector3(mid.x, 2.68, mid.y), Vector3(seg_len + 0.35, 0.16, 0.62),
+        # v4.1 border (Omer): solid 3.5 m wall — chadha na sakay, bahir
+        # na jaye, view blocked (chainlink see-through khatam). Inward
+        # angled lip upar se bhi rokta hai; invisible tall collider same.
+        add_tex_box(parent, Vector3(mid.x, 1.75, mid.y), Vector3(seg_len + 0.3, 3.5, 0.45),
+            "concrete", wall_tint.darkened(0.22), rot_y, true, 0.3, 0.95, 0,
+            Vector3(seg_len * 0.3, 1.75, 1))
+        add_tex_box(parent, Vector3(mid.x, 3.58, mid.y), Vector3(seg_len + 0.35, 0.16, 0.68),
             "concrete", concrete_tint, rot_y, false, 0.4)
-        var fm := fence_mat.duplicate() as StandardMaterial3D
-        fm.uv1_scale = Vector3(seg_len * 0.6, 0.55, 1)
-        var fence := MeshInstance3D.new()
-        var fq := QuadMesh.new()
-        fq.size = Vector2(seg_len, 1.0)
-        fq.material = fm
-        fence.mesh = fq
-        fence.position = Vector3(mid.x, 3.3, mid.y)
-        fence.rotation.y = rot_y
-        fence.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        parent.add_child(fence)
-        var posts := maxi(2, int(seg_len / 5.0))
-        for k in range(posts + 1):
-            var pp := a.lerp(b, float(k) / float(posts))
-            _mm_add("fence_post", Vector3(pp.x, 3.3, pp.y), Vector3.ZERO,
-                Vector3.ONE, Color(0.45, 0.47, 0.49))
+        var lip_out := Vector2(seg.y, -seg.x).normalized()
+        if lip_out.dot(mid) < 0.0:
+            lip_out = -lip_out
+        var lip := add_tex_box(parent,
+            Vector3(mid.x - lip_out.x * 0.38, 3.78, mid.y - lip_out.y * 0.38),
+            Vector3(seg_len + 0.3, 0.10, 0.85), "corrugated",
+            Color(0.34, 0.36, 0.38), 0, true, 0.4, 0.7, 0.2)
+        lip.transform.basis = Basis(Vector3.UP, rot_y) * Basis(Vector3.RIGHT, 0.62)
         # invisible tall boundary just outside the segment
         var out := Vector2(seg.y, -seg.x).normalized()
         if out.dot(mid) < 0.0:
@@ -1860,7 +1933,7 @@ static func _stage_huts(parent: Node3D, st: Dictionary) -> bool:
                 Vector3(0.55, 0.16, 9.5), "concrete",
                 wall_tint.lightened(0.10), 0, false, 0.4)
             add_box(parent, Vector3(wall_x + side * 0.21, 2.42, seg_c),
-                Vector3(0.05, 0.30, 9.5), team_col, 0, false)
+                Vector3(0.05, 0.16, 9.5), Color(0.10, 0.22, 0.45) if side < 0 else Color(0.45, 0.12, 0.10), 0, false)
         # pillars at the gap + wall ends, buttress blocks on the
         # spawn side at the segment centres (reference wall blocks)
         for pz in [-11.0, -1.5, 1.5, 11.0]:
@@ -1871,23 +1944,53 @@ static func _stage_huts(parent: Node3D, st: Dictionary) -> bool:
             add_tex_box(parent, Vector3(wall_x + side * 0.45, 0.55, bz),
                 Vector3(0.55, 1.1, 1.4), "concrete",
                 wall_tint.darkened(0.14), 0, true, 0.5)
-        # team-coloured spawn floor strip + floor text (flat only)
-        var floor_mat := StandardMaterial3D.new()
-        floor_mat.albedo_color = Color(team_col.r * 0.45 + 0.3, team_col.g * 0.45 + 0.3, team_col.b * 0.45 + 0.3, 0.10)
-        floor_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-        floor_mat.roughness = 0.8
-        var sfloor := add_box(parent, Vector3(side * 36.25, 0.035, 0),
-            Vector3(5.3, 0.03, 24.6), team_col, 0, false)
-        sfloor.material_override = floor_mat
-        sfloor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        _label(parent, "ALPHA" if team == 0 else "BRAVO",
-            Vector3(side * 36.6, 0.07, 0), side * PI / 2, 1.5,
-            Color(team_col.r, team_col.g, team_col.b, 0.85), true)
+        # v4.1 spawn (Omer): neela square box KHATAM. Deewaar ke saath
+        # juda chhota band room, centre mein NAHI (z offset side par),
+        # chhat chadh sakay — side par chhota box step. Door strip ki
+        # taraf (centre-facing side), andar andhera, chhat par parapet.
+        var room_z: float = side * 7.6
+        var room_x: float = side * 35.35  # front wall 33.5 se juda, depth 3.7
+        var room_tint := Color(0.92, 0.88, 0.80)
+        # back wall (boundary side) + side walls; front = spawn wall itself
+        add_tex_box(parent, Vector3(side * 37.15, 1.35, room_z),
+            Vector3(0.28, 2.7, 4.6), "block_wall", room_tint, 0, true, 0.35, 0.95)
+        for sz in [-1, 1]:
+            var wz: float = room_z + sz * 2.3
+            if sz * side < 0:
+                # centre-facing wall with 1.15 m door gap
+                _wall_with_gaps(parent, Vector3(side * 33.6, 0, wz),
+                    Vector3(side * 37.15, 0, wz), 2.7,
+                    [[1.75, 1.15]], "block_wall", room_tint, 0.35, 0.95)
+            else:
+                add_tex_box(parent, Vector3(room_x, 1.35, wz),
+                    Vector3(3.7, 2.7, 0.28), "block_wall", room_tint,
+                    0, true, 0.35, 0.95)
+        # roof slab (chadhne wali chhat) + low parapet + team stripe
+        add_tex_box(parent, Vector3(room_x, 2.82, room_z),
+            Vector3(4.0, 0.24, 5.0), "concrete", room_tint.darkened(0.18),
+            0, true, 0.4, 0.92)
+        add_box(parent, Vector3(side * 37.2, 3.12, room_z),
+            Vector3(0.22, 0.36, 5.0), room_tint.darkened(0.25), 0, true)
+        add_box(parent, Vector3(room_x, 2.52, room_z - side * 2.46),
+            Vector3(3.7, 0.14, 0.06), team_col.darkened(0.25), 0, false)
+        # side chhota box step: zameen -> step (1.35) -> chhat (2.94)
+        add_tex_box(parent, Vector3(room_x, 0.675, room_z + side * 3.05),
+            Vector3(1.5, 1.35, 1.1), "concrete", room_tint.darkened(0.30),
+            0, true, 0.5, 0.92)
+        add_box(parent, Vector3(room_x, 1.39, room_z + side * 3.05),
+            Vector3(1.54, 0.08, 1.14), team_col.darkened(0.15), 0, false)
+        # andar: bench + wall lamp glow strip (band room read)
+        add_box(parent, Vector3(side * 36.7, 0.28, room_z),
+            Vector3(0.5, 0.56, 3.4), Color(0.36, 0.30, 0.24), 0, true)
+        var lamp := add_box(parent, Vector3(side * 36.95, 2.25, room_z),
+            Vector3(0.06, 0.10, 2.2), Color(1.0, 0.85, 0.55), 0, false)
+        lamp.material_override = _emit_mat(Color(1.0, 0.82, 0.50), 1.4)
         _label(parent, ("ALPHA SPAWN" if team == 0 else "BRAVO SPAWN"),
-            Vector3(wall_x + side * 0.28, 2.05, 6.25), -side * PI / 2, 0.52,
-            Color.WHITE)
+            Vector3(wall_x + side * 0.28, 2.05, -side * 6.25),
+            -side * PI / 2, 0.52, Color.WHITE)
         for i in range(4):
-            spawns[team].append(Vector3(side * 36.6, 0.1, -6.0 + i * 4.0))
+            var sz2: float = [-7.5, -4.0, 0.0, 3.8][i] * (1 if side > 0 else -1)
+            spawns[team].append(Vector3(side * 36.6, 0.1, sz2))
         # spawn-protection bounds = the strip behind the wall
         hut_bounds[team] = AABB(
             Vector3(SPAWN_WALL_X if side > 0 else -39.0, 0, -12.5),
@@ -1915,7 +2018,7 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
     # stay centred on each face (x=+-8.65 z=0, z=+-8.65 x=0), so the
     # centre-lane + roof bot routes pass straight through unchanged;
     # indoor containers/LMG/step crates keep their centre spots. ----
-    var cont_colours := [Color(0.62, 0.34, 0.26), Color(0.28, 0.42, 0.58), Color(0.34, 0.50, 0.36), Color(0.60, 0.50, 0.34)]  # v1.8 muted fleet palette (neutral albedo lets blue read blue)
+    var cont_colours := [Color(0.50, 0.20, 0.14), Color(0.16, 0.28, 0.46), Color(0.30, 0.38, 0.22), Color(0.42, 0.30, 0.18)]  # v1.8 muted fleet palette (neutral albedo lets blue read blue)
     st["cont_colours"] = cont_colours
     var ware_tint := Color(0.60, 0.65, 0.57)  # v1.8 sage-grey cladding (neutral albedo; was teal slab)
     _wall_with_gaps(parent, Vector3(-8.65, 0, -8.65), Vector3(-8.65, 0, 8.65), 4.6,
@@ -2131,10 +2234,11 @@ static func _stage_yards(parent: Node3D, st: Dictionary) -> void:
     # elements v2.4 nudged <=2 m off the measured spot for the old bot
     # corridors now sit at the EXACT measured centres; match.gd bot
     # routes weave around them (validated by tests/v26_route_test).
-    var cream := Color(0.78, 0.76, 0.70)
-    var sage := Color(0.46, 0.56, 0.48)
-    var rust := Color(0.62, 0.40, 0.30)
-    var slate := Color(0.40, 0.49, 0.58)
+    # v4.1 realistic fleet colours (pastel cartoon khatam, rang badle)
+    var cream := Color(0.20, 0.30, 0.42)   # deep navy
+    var sage := Color(0.34, 0.40, 0.27)    # olive drab
+    var rust := Color(0.46, 0.24, 0.18)    # rust red
+    var slate := Color(0.28, 0.34, 0.40)   # slate grey-blue
     for s in [1, -1]:  # s=1 north half, s=-1 rotational twin
         var r := 0.0 if s > 0 else PI
         # spawn-exit container across the centre lane at the measured
@@ -2148,7 +2252,7 @@ static func _stage_yards(parent: Node3D, st: Dictionary) -> void:
         _barrel(parent, Vector3(s * 25.3, 0, -s * 6.7), slate)
         # diagonal train carriage, dark roof, step crates at its side
         add_tex_box(parent, Vector3(s * 15.7, 0.06, -s * 4.3), Vector3(3.8, 0.12, 12.6),
-            "asphalt", Color(0.60, 0.60, 0.58), r + 0.24, false, 0.25, 0.95, 0,
+            "gravel", Color(0.55, 0.52, 0.48), r + 0.24, false, 0.25, 0.98, 0,
             Vector3(1.2, 4, 1))
         _carriage(parent, Vector3(s * 15.7, 0.35, -s * 4.3),
             slate if s > 0 else rust, r + PI / 2 + 0.24, 0.9)
@@ -2161,6 +2265,10 @@ static func _stage_yards(parent: Node3D, st: Dictionary) -> void:
         _container(parent, Vector3(s * 16.5, 0, s * 4.8), Vector3(5.4, 2.6, 2.6),
             rust, -s, r)
         _crate(parent, Vector3(s * 20.8, 0, s * 4.6), 1.2, 0.3)
+        # v4.1 L-container ramps dono taraf: bar arm ke bahir wale sirre
+        # se + leg arm ke sirre se — daud/slide chadh kar chhat par.
+        _ramp(parent, Vector3(s * 19.5, 2.6, s * 10.7), Vector2(0, s))
+        _ramp(parent, Vector3(s * 13.8, 2.6, s * 4.8), Vector2(-s, 0))
         # flank container at the measured spot (13.9,12), across the
         # flank lane; bot flank route detours around its outer end
         _container(parent, Vector3(s * 13.9, 0, s * 12.0), Vector3(6.6, 2.6, 2.6),

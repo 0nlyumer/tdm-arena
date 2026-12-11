@@ -18,12 +18,13 @@ extends RefCounted
 
 const GUNS := ["viper", "bear", "falcon", "wasp", "hornet", "marksman",
 	"ridge", "longshot", "kite", "twin", "pump", "pistol", "crossbow",
-	"pan", "machete", "buzzsaw"]
+	"pan", "machete", "crowbar", "sickle", "buzzsaw"]
 const GUN_SHORT := {"viper": "Viper", "bear": "Bear", "falcon": "Falcon",
 	"wasp": "Wasp", "hornet": "Hornet", "marksman": "Marksman",
 	"ridge": "Ridge", "longshot": "Longshot", "kite": "Kite",
 	"twin": "Twin", "pump": "Pump", "pistol": "Sidearm",
 	"crossbow": "Crossbow", "pan": "Pan", "machete": "Machete",
+	"crowbar": "Crowbar", "sickle": "Sickle",
 	"buzzsaw": "Buzzsaw"}
 
 # finish fields: name/rarity/price/display/desc (catalog), color (legacy

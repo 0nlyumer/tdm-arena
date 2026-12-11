@@ -487,3 +487,12 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - Attachments start simple none fitted; scopes/grips/mags/muzzle/stocks/laser equip/remove armory, real numbers recoil/ADS/reload/capacity/range/suppressor -9dB.
 - Character hair slab->cards, char3 chin, hands geometry/weights measured clean but posed shard remains IK/pose gap. **Honest ~75-81% — 100% gate NOT met.** Vitruvian CC0 verified but clone execution-risk check failed, pending Omer go-ahead; Kamden/Valery/Ellah account-gated.
 - Screenshots 55 skin/gear bari. Verify import clean sim FINAL 3-2. APK 93,142,871 code 39 sha256 cced1667...
+
+## v4.0.0 (12 Dec 2026, ~01:20 PKT) — Vitruvian + Omer feedback rounds
+- Vitruvian Char5 OLIVE playable lobby id5 CC0 credits, 50 clips retarget, rewearable. Sheet4 morph staged. Kamden/Valery/Ellah account-gated.
+- Hands streamers FIXED root partial-sector shell, procedural forearm/hand tubes. Chars honest ~82-86% gate NOT met.
+- Guns detail priority4 Viper/Bear/Falcon/Wasp screws/pins/rails/ribs/selector etc. Lobby clean drums/crates gone, stance diagonal carry, reload fixed no user set, attachments tick-toggle, helmet Lv1-3 realistic hide-own enemy shows, vest 30/40/55 verified, bags soft.
+- Map realistic containers hardware, road gone, sky panorama, L ramps both sides, spawn room wall-attached roof step blue boxes gone, border blocked view.
+- Loadout lobby max4+pistol/melee attachments lobby, match 1-7 gone carry chips, change respawn no-damage window, enemy weapon secondary. HUD counter above compass attractive, health bottom, octagon glass buttons. Inventory left character right cloth, lobby cloth buttons/nameplate gone. Settings toggles weapon/helmet/vest-bag, idle alive look/wave/sneeze/shift. Friend lobby together NOT implemented data path ready.
+- Bag options A/B/C + lobby bg A/B/C screenshots pending Omer select, not locked. Effects per-gun muzzle/tracer/shell, wall holes, blood, grenades, stun whiteout, smoke LOS, crowbar/sickle.
+- Verify import clean sim FINAL 0-3. APK 97,367,973 code40 sha256 e2c1bc71...

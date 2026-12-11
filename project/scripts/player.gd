@@ -26,6 +26,11 @@ var shots_hit := 0
 var frozen := false  # match-start countdown: look around, no move/fire
 var recent_damagers := {}  # attacker instance id -> {player, dmg, at} (assists)
 var weapon_id := "viper"
+# v4.1 carry-2 (Omer): [selected primary, secondary]. Secondary shuru
+# mein pistol; enemy weapon equip ho to secondary woh ban jata hai.
+# Melee alag quick slot. Loadout change sirf respawn no-damage window.
+var carried: Array = ["viper", "pistol"]
+var melee_id := "pan"
 var ammo := {}
 var invincible_until := 0.0
 var last_damage_time := -99.0
@@ -279,7 +284,7 @@ func _poll_buffered_presses(now: float) -> void:
         elif Input.is_action_just_pressed("grenade"):
             _buf_vault_action = "grenade"
         else:
-            for i in range(7):
+            for i in range(3):
                 if Input.is_action_just_pressed("weapon_%d" % (i + 1)):
                     _buf_vault_action = "weapon_%d" % i
                     break
@@ -293,7 +298,8 @@ func _poll_buffered_presses(now: float) -> void:
         elif act == "grenade":
             start_cook()
         elif act.begins_with("weapon_"):
-            switch_weapon(Weapons.LOADOUT[int(act.trim_prefix("weapon_"))])
+            var wi := int(act.trim_prefix("weapon_"))
+            switch_weapon(melee_id if wi == 2 else String(carried[wi]))
     # queued slide executes the frame it becomes legal
     if _buf_slide_until > 0.0:
         if now > _buf_slide_until or sliding:
@@ -585,7 +591,8 @@ func _ready() -> void:
 
     _model = Node3D.new()
     add_child(_model)
-    var packed = load("res://assets/models_v03/soldier_realistic.glb")
+    var packed = load(CharacterLook.model_path(
+        CharacterLook.spawn_character(self)))
     if packed:
         var inst: Node3D = packed.instantiate()
         inst.rotation.y = MODEL_YAW
@@ -1365,9 +1372,61 @@ func _update_lod(delta: float) -> void:
         return
     _lod_update(global_position.distance_to(cam.global_position), delta)
 
+func reset_loadout_carry() -> void:
+    # respawn/match-start: carry = selected primary + pistol, melee slot
+    if mode == "human":
+        var lo := GS.loadout_data()
+        var prims: Array = lo["primaries"]
+        var sel := String(carried[0]) if carried.size() > 0 else ""
+        if sel not in prims:
+            sel = String(prims[0])
+        carried = [sel, String(lo["pistol"])]
+        melee_id = String(lo["melee"])
+        if weapon_id != sel:
+            _force_weapon(sel)
+    elif weapon_id == "buzzsaw":
+        _force_weapon("viper")
+
+func _force_weapon(id: String) -> void:
+    weapon_id = id
+    _reload_until = 0.0
+    _equip_total = Weapons.switch_time(id)
+    _equip_t = _equip_total
+    _equip_model()
+
+## Enemy ka weapon uthaya: secondary slot mein equip (carry-2 rule).
+func equip_enemy_weapon(id: String) -> void:
+    if not Weapons.DATA.has(id):
+        return
+    if carried.size() < 2:
+        carried = [weapon_id, id]
+    else:
+        carried[1] = id
+    ammo[id] = mag_size(id)
+    _force_weapon(id)
+    if mode == "human" and match_ref and match_ref.has_method("on_hud_weapon"):
+        match_ref.on_hud_weapon()
+
+func can_switch_to(id: String) -> bool:
+    if mode != "human":
+        return true  # bots/remote apni marzi (loadout sirf local human)
+    if id in carried or id == melee_id or id == "buzzsaw":
+        return true
+    # loadout se change SIRF respawn no-damage (invincible) window mein
+    if is_invincible():
+        var lo := GS.loadout_data()
+        return id in lo["primaries"] or id == String(lo["pistol"]) \
+            or id == String(lo["melee"])
+    return false
+
 func switch_weapon(id: String) -> void:
     if id == weapon_id or not Weapons.DATA.has(id) or is_vaulting():
         return  # hands are on the obstacle mid-vault
+    if not can_switch_to(id):
+        return  # v4.1: match beech mein loadout change NAHI
+    if mode == "human" and is_invincible() and id in Weapons.PRIMARY_IDS \
+            and id in GS.loadout_primaries():
+        carried[0] = id  # respawn window mein selected badla
     weapon_id = id
     _reload_until = 0.0
     _reload_ammo_left = -1
@@ -1542,6 +1601,7 @@ func _update_death(delta: float) -> void:
                 (n as GeometryInstance3D).transparency = fade
 
 func on_respawn() -> void:
+    reset_loadout_carry()
     clear_input_buffer()
     stance = "stand"
     _apply_stance()
@@ -2606,13 +2666,11 @@ func _human_move(delta: float) -> void:
         release_crouch()
     if Input.is_action_just_pressed("prone"):
         press_prone()
-    if Input.is_action_just_pressed("weapon_1"): switch_weapon(Weapons.LOADOUT[0])
-    if Input.is_action_just_pressed("weapon_2"): switch_weapon(Weapons.LOADOUT[1])
-    if Input.is_action_just_pressed("weapon_3"): switch_weapon(Weapons.LOADOUT[2])
-    if Input.is_action_just_pressed("weapon_4"): switch_weapon(Weapons.LOADOUT[3])
-    if Input.is_action_just_pressed("weapon_5"): switch_weapon(Weapons.LOADOUT[4])
-    if Input.is_action_just_pressed("weapon_6"): switch_weapon(Weapons.LOADOUT[5])
-    if Input.is_action_just_pressed("weapon_7"): switch_weapon(Weapons.LOADOUT[6])
+    # v4.1: neeche 1-7 weapon change KHATAM — 1 primary, 2 secondary
+    # (pistol/enemy), 3 melee. Loadout change respawn window mein HUD se.
+    if Input.is_action_just_pressed("weapon_1"): switch_weapon(String(carried[0]))
+    if Input.is_action_just_pressed("weapon_2"): switch_weapon(String(carried[1]))
+    if Input.is_action_just_pressed("weapon_3"): switch_weapon(melee_id)
     if Input.is_action_just_pressed("grenade"):
         start_cook()
     if _grenade_held:

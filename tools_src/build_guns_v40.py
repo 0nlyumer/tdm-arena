@@ -165,6 +165,45 @@ def build_machete():
     box("pommel", 0.004, 0.004, 0.014, 0.044, 0.032, M("GunMetalDark"))
     return "gun_machete_world.glb"
 
+
+# ---- CROWBAR melee (0.60 m, red painted hex bar + claw fork) ----
+def build_crowbar():
+    clear(); setup_mats()
+    mat("GunCrowbarRed", (0.42, 0.05, 0.04), 0.45, 0.55)
+    cyl_x("shaft", 0.05, 0.50, 0.0135, M("GunCrowbarRed"), verts=6)
+    cyl_x("grip", 0.015, 0.155, 0.0165, M("GunRubber"), verts=14)
+    for i in range(4):
+        cyl_x("grip_rib", 0.035 + i*0.032, 0.043 + i*0.032, 0.0175,
+              M("GunMetalDark"), verts=14)
+    prism("chisel", [(-0.035, -0.004), (0.02, -0.013), (0.02, 0.013),
+                     (-0.035, 0.004)], 0.020, M("GunMetalMid"))
+    # bent claw: three pitched segments + split fork prongs
+    box("claw1", 0.515, -0.012, 0.055, 0.024, 0.024, M("GunCrowbarRed"), rot_y=0.45)
+    box("claw2", 0.548, -0.045, 0.055, 0.022, 0.026, M("GunCrowbarRed"), rot_y=0.95)
+    for side in (-1, 1):
+        box("fork", 0.562, -0.082, 0.050, 0.016, 0.010, M("GunMetalMid"),
+            cy=side*0.011, rot_y=1.35)
+    return "gun_crowbar_world.glb"
+
+# ---- SICKLE melee (0.52 m, curved blade + wood handle) ----
+def build_sickle():
+    clear(); setup_mats()
+    cyl_x("handle", 0.0, 0.155, 0.016, M("GunWood"), verts=14)
+    cyl_x("pommel", -0.008, 0.008, 0.019, M("GunMetalDark"), verts=14)
+    cyl_x("ferrule", 0.145, 0.175, 0.018, M("GunMetalMid"), verts=14)
+    cx, cz = 0.32, 0.10
+    def arc(r, a0, a1, n=14):
+        return [(cx + r*math.cos(math.radians(a0 + (a1-a0)*i/n)),
+                 cz + r*math.sin(math.radians(a0 + (a1-a0)*i/n)))
+                for i in range(n+1)]
+    outer = arc(0.212, 218, 18)
+    inner = arc(0.164, 18, 218)
+    prism("blade", outer + inner, 0.005, M("GunMetalMid"), bevel=0.001)
+    edge = arc(0.176, 30, 205) + arc(0.164, 205, 30)
+    prism("edge", edge, 0.0035, M("GunMagSteel"), bevel=0.0008)
+    box("tang", 0.175, -0.012, 0.045, 0.034, 0.010, M("GunMetalDark"), rot_y=-0.35)
+    return "gun_sickle_world.glb"
+
 # ---- grenades: frag / smoke / stun / molotov ----
 def build_grenade(kind):
     clear(); setup_mats()
@@ -190,7 +229,8 @@ def build_grenade(kind):
 BUILDERS = {"ridge": build_ridge, "kite": build_kite, "hornet": build_hornet,
             "pistol": build_pistol, "pump": build_pump,
             "crossbow": build_crossbow, "pan": build_pan,
-            "machete": build_machete,
+            "machete": build_machete, "crowbar": build_crowbar,
+            "sickle": build_sickle,
             "frag": lambda: build_grenade("frag"),
             "smoke": lambda: build_grenade("smoke"),
             "stun": lambda: build_grenade("stun"),

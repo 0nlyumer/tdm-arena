@@ -633,7 +633,30 @@ func bot_nearest_cover(bot: Player) -> Vector3:
             best_dist = d
     return best
 
-func has_los(a: Vector3, b: Vector3, exclude: Player) -> bool:
+## Smoke blocks sight (v4.0): segment a-b passing through an active
+## smoke cloud (centre within 0.85 x radius of the segment, cloud at
+## least 0.35 s old so it has bloomed) counts as no line of sight.
+## Bot perception, aim assist, scope glint and cover checks all route
+## through has_los, so smoke is real cover for bots too.
+func smoke_blocks(a: Vector3, b: Vector3) -> bool:
+    var now := Time.get_ticks_msec() / 1000.0
+    for c in _smoke_clouds:
+        if now - float(c.get("born", 0.0)) < 0.35:
+            continue
+        var centre: Vector3 = c["pos"] + Vector3(0, 0.6, 0)
+        var radius := float(c.get("radius", 2.6)) * 0.85
+        var ab := b - a
+        var t := 0.0
+        if ab.length_squared() > 0.001:
+            t = clampf((centre - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+        if a.lerp(b, t).distance_to(centre) < radius:
+            return true
+    return false
+
+func has_los(a: Vector3, b: Vector3, exclude: Player,
+        ignore_smoke := false) -> bool:
+    if not ignore_smoke and smoke_blocks(a, b):
+        return false
     var space := get_world_3d().direct_space_state
     var query := PhysicsRayQueryParameters3D.create(a, b, 1)
     if exclude:
@@ -655,9 +678,10 @@ func resolve_shot(shooter: Player, origin: Vector3, dir: Vector3, weapon_id: Str
         if not hit.is_empty():
             end = hit["position"]
             _spawn_impact(hit["position"], hit["normal"],
-                FxEffects.surface_kind(hit))  # v0.7.0 surface kinds
-        _spawn_muzzle(shooter, dir)  # FX-HOOK (graphics pass)
-        _spawn_tracer(shooter.muzzle_global(), end, shooter.team)
+                FxEffects.surface_kind(hit), weapon_id)
+        _spawn_muzzle(shooter, dir, weapon_id,
+            bool(fx.get("suppressed", false)))
+        _spawn_tracer(shooter.muzzle_global(), end, shooter.team, weapon_id)
         rpc_id(1, "net_shoot", origin, dir, weapon_id)
         return
     if not is_authority():
@@ -695,8 +719,7 @@ func resolve_shot(shooter: Player, origin: Vector3, dir: Vector3, weapon_id: Str
     if shooter.mode == "human" and origin.distance_to(shooter.eye_pos()) > 0.4 \
             and not has_los(shooter.eye_pos(), origin, shooter):
         origin = shooter.eye_pos()
-    if not bool(fx.get("suppressed", false)):
-        _spawn_muzzle(shooter, dir)  # FX-HOOK; suppressor hides flash
+    _spawn_muzzle(shooter, dir, weapon_id, bool(fx.get("suppressed", false)))
     # spread cone in the shot's own frame (world-axis rotation skewed
     # the cone whenever the shooter pitched up/down)
     var right := dir.cross(Vector3.UP)
@@ -725,16 +748,24 @@ func resolve_shot(shooter: Player, origin: Vector3, dir: Vector3, weapon_id: Str
                     collider.head_height(), collider.stance_top())
                 var dmg := Weapons.damage_for_fx(weapon_id, zone,
                     shooter.global_position.distance_to(hit["position"]), fx)
-                _spawn_impact(hit["position"], hit["normal"], "player")  # FX-HOOK
+                _spawn_impact(hit["position"], hit["normal"], "player",
+                    weapon_id, 1.6 if zone == "head" else 1.0)
                 shooter.shots_hit += 1
                 _apply_damage(collider, dmg, shooter, weapon_id, zone == "head", zone)
-            elif pellet == 0:
+            elif collider is Player and collider.team == shooter.team:
+                pass  # teammate blocks the shot, no blood/hole FX
+            else:
+                # every pellet marks the wall (shotgun pattern of holes);
+                # impact sound only on the first pellet to avoid stacking
                 _spawn_impact(hit["position"], hit["normal"],
-                    FxEffects.surface_kind(hit))  # v0.7.0 surface kinds
+                    FxEffects.surface_kind(hit), weapon_id,
+                    0.7 if int(data["pellets"]) > 1 else 1.0,
+                    pellet == 0)
         # tracer leaves the barrel, lands exactly on the hit point
-        _spawn_tracer(shooter.muzzle_global(), end, shooter.team)
+        _spawn_tracer(shooter.muzzle_global(), end, shooter.team, weapon_id)
         if Net.is_online:
-            rpc("net_tracer", shooter.muzzle_global(), end, shooter.team)
+            rpc("net_tracer", shooter.muzzle_global(), end, shooter.team,
+                weapon_id)
 
 func _raycast(origin: Vector3, dir: Vector3, max_dist: float, exclude: Player) -> Dictionary:
     var space := get_world_3d().direct_space_state
@@ -904,6 +935,7 @@ func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) 
                 helper.assists += 1
     victim.recent_damagers.clear()
     victim.on_death(attacker)  # Death clip plays; body hidden just before respawn
+    _drop_enemy_weapon(victim)  # v4.1: enemy weapon equip ke liye gira
     victim.set_deferred("collision_layer", 0)
     var wname: String = "Frag Grenade" if weapon_id == "grenade" \
         else String(Weapons.get_data(weapon_id)["name"])
@@ -1189,13 +1221,26 @@ func _update_grenades(delta: float) -> void:
 func _update_grenade_zones(delta: float) -> void:
     var now := Time.get_ticks_msec() / 1000.0
     for c in _smoke_clouds.duplicate():
-        var node: MeshInstance3D = c["node"]
+        var node: Node3D = c["node"]
         var left := float(c["until"]) - now
         if left <= 0.0:
             node.queue_free()
             _smoke_clouds.erase(c)
-        elif left < 3.0:
-            node.scale = Vector3.ONE * clampf(left / 3.0, 0.05, 1.0)
+            continue
+        var age := now - float(c.get("born", now))
+        # bloom to full size over ~1.1 s, slow drift/rotation, fade last 3 s
+        var grow := clampf(age / 1.1, 0.15, 1.0)
+        node.scale = Vector3.ONE * (0.35 + 0.65 * grow)
+        node.rotation.y += delta * 0.05
+        if node.has_meta("mat"):
+            var mat := node.get_meta("mat") as StandardMaterial3D
+            var a := 0.95 * clampf(age / 0.5, 0.0, 1.0)
+            if left < 3.0:
+                a *= clampf(left / 3.0, 0.0, 1.0)
+            mat.albedo_color.a = a
+            if node.has_meta("mat_core"):
+                (node.get_meta("mat_core") as StandardMaterial3D)\
+                    .albedo_color.a = a * 0.9
     for z in _fire_zones.duplicate():
         if now >= float(z["until"]):
             _fire_zones.erase(z)
@@ -1204,7 +1249,8 @@ func _update_grenade_zones(delta: float) -> void:
         if float(z["tick"]) <= 0.0:
             z["tick"] = 0.5
             FxEffects.blast(self, z["pos"] + Vector3(
-                randf_range(-1.2, 1.2), 0.25, randf_range(-1.2, 1.2)), 1.5)
+                randf_range(-1.2, 1.2), 0.25, randf_range(-1.2, 1.2)),
+                1.5, "molotov")
             if is_authority():
                 for p in players:
                     if p.alive and p.global_position.distance_to(z["pos"]) < 2.6:
@@ -1216,25 +1262,15 @@ func _update_grenade_zones(delta: float) -> void:
 func _explode(pos: Vector3, thrower: Player, gtype := "frag") -> void:
     if gtype == "smoke":
         Sfx.play_at("grenade_smoke", pos, 0.0)
-        var cloud := MeshInstance3D.new()
-        var sm := SphereMesh.new()
-        sm.radius = 2.6
-        sm.height = 4.2
-        var smat := StandardMaterial3D.new()
-        smat.albedo_color = Color(0.78, 0.80, 0.82, 0.55)
-        smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-        smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-        sm.material = smat
-        cloud.mesh = sm
-        cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        add_child(cloud)
-        cloud.global_position = pos + Vector3(0, 1.1, 0)
-        _smoke_clouds.append({"node": cloud,
+        var cloud := FxEffects.smoke_cloud(self,
+            pos + Vector3(0, 0.55, 0), 2.6)
+        _smoke_clouds.append({"node": cloud, "pos": pos, "radius": 2.6,
+            "born": Time.get_ticks_msec() / 1000.0,
             "until": Time.get_ticks_msec() / 1000.0 + 14.0})
         print("[MATCH] smoke grenade at ", pos.round())
         return
     if gtype == "stun":
-        FxEffects.blast(self, pos + Vector3(0, 0.4, 0), 1.6)
+        FxEffects.blast(self, pos + Vector3(0, 0.4, 0), 1.9, "stun")
         Sfx.play_at("grenade_stun", pos, 2.0)
         if is_authority():
             for p in players:
@@ -1243,22 +1279,29 @@ func _explode(pos: Vector3, thrower: Player, gtype := "frag") -> void:
                 var dist := pos.distance_to(
                     p.global_position + Vector3(0, 0.9, 0))
                 if dist < 11.0 and has_los(pos + Vector3(0, 0.3, 0),
-                        p.global_position + Vector3(0, 1.4, 0), p):
+                        p.global_position + Vector3(0, 1.4, 0), p, true):
                     var dur := lerpf(3.2, 0.7,
                         clampf(dist / 11.0, 0.0, 1.0))
                     p.blind_until = Time.get_ticks_msec() / 1000.0 + dur
                     p.add_shake(0.45)
+                    if p == local_player:
+                        feedback.show_stun(dur)  # white-out (v4.0)
+                        Sfx.play("stun_ring", -7.0)
+                    elif Net.is_online and Net.is_host and p.peer_id > 1:
+                        rpc_id(p.peer_id, "net_blind", dur)
         print("[MATCH] stun grenade at ", pos.round())
         return
     if gtype == "molotov":
-        FxEffects.blast(self, pos + Vector3(0, 0.3, 0), 2.2)
+        FxEffects.blast(self, pos + Vector3(0, 0.3, 0), 2.2, "molotov")
         Sfx.play_at("grenade_molotov", pos, 1.0)
+        Sfx.play_at("molotov_crackle", pos, -3.0)
         _fire_zones.append({"pos": pos, "thrower": thrower, "tick": 0.0,
             "until": Time.get_ticks_msec() / 1000.0 + 7.0})
         print("[MATCH] molotov at ", pos.round())
         return
-    FxEffects.blast(self, pos + Vector3(0, 0.4, 0))  # FX-HOOK (graphics pass)
+    FxEffects.blast(self, pos + Vector3(0, 0.4, 0), 3.2, "frag")
     Sfx.play_at("explosion", pos, 2.0)
+    Sfx.play_at("impact_dirt", pos, -6.0, 0.72)  # debris thump layer
     if local_player and local_player.alive:
         var d := pos.distance_to(local_player.global_position)
         if d < 16.0:
@@ -1282,7 +1325,7 @@ func _explode(pos: Vector3, thrower: Player, gtype := "frag") -> void:
             var exposed := 0
             for frac in [0.18, 0.55, 0.92]:
                 if has_los(pos + Vector3(0, 0.3, 0),
-                        p.global_position + Vector3(0, top * frac, 0), p):
+                        p.global_position + Vector3(0, top * frac, 0), p, true):
                     exposed += 1
             if exposed == 0:
                 continue  # fully behind cover: blast blocked
@@ -1468,8 +1511,38 @@ func _update_scope_glints(delta: float) -> void:
         FxEffects.scope_glint(self, p.glint_pos(), 1.3)
         print("[MATCH] scope glint from ", p.pname, " dist=", snappedf(dist, 0.1))
 
-func _spawn_impact(pos: Vector3, normal := Vector3.UP, kind := "concrete") -> void:
-    FxEffects.impact(self, pos, normal, kind)  # FX-HOOK (graphics pass)
+## Impact FX + sound (v4.0): melee contact (pan_hit/crowbar_hit/
+## sickle_hit/melee_hit), player blood, per-surface bullet impact
+## clips. Sound is positional and quiet; caller gates pellet spam.
+func _spawn_impact(pos: Vector3, normal := Vector3.UP, kind := "concrete",
+        weapon_id := "", strength := 1.0, with_sound := true) -> void:
+    var is_melee := weapon_id != "" and String(
+        Weapons.get_data(weapon_id)["kind"]) == "Melee"
+    if is_melee:
+        FxEffects.melee_impact(self, pos, normal, weapon_id, kind == "player")
+    else:
+        FxEffects.impact(self, pos, normal, kind, strength)
+    if not with_sound:
+        return
+    var clip := ""
+    var db := -13.0
+    if is_melee:
+        match weapon_id:
+            "pan": clip = "pan_hit"; db = -4.0
+            "crowbar": clip = "crowbar_hit"; db = -6.0
+            "sickle": clip = "sickle_hit"; db = -7.0
+            _: clip = "melee_hit"; db = -7.0
+        if kind != "player" and weapon_id in ["machete", "sickle"]:
+            clip = "impact_wood" if kind == "wood" else "impact_metal"
+            db = -11.0
+    elif kind == "player":
+        clip = "melee_hit"; db = -16.0
+    else:
+        clip = "impact_" + (kind if kind in ["metal", "wood", "glass",
+            "dirt"] else "concrete")
+        if kind == "grass":
+            clip = "impact_dirt"
+    Sfx.play_at(clip, pos, db, randf_range(0.94, 1.06))
 
 # ------------------------------------------------------- v1.2 killcam --
 ## Simple killcam: 0.55 s of death-fall on the victim camera, then cut
@@ -1730,6 +1803,39 @@ func _build_pickups() -> void:
             "respawn": float(def["respawn"]), "label": String(def["label"]),
             "base_y": node.position.y})
 
+## v4.1 enemy weapon drop: mara hua player apna weapon girata hai;
+## uthane wala secondary slot mein equip karta hai (carry-2). 25 s baad
+## gayab. LAN client par sync staged hai (authority/host par chalta hai).
+func _drop_enemy_weapon(victim: Player) -> void:
+    if Net.is_online and not Net.is_host:
+        return
+    var wid := victim.weapon_id
+    if wid in Weapons.MELEE_IDS or wid == "buzzsaw":
+        return
+    var node := Node3D.new()
+    node.position = victim.global_position + Vector3(0, 0.35, 0)
+    add_child(node)
+    var packed = load(String(Weapons.get_data(wid)["model"]))
+    if packed:
+        var inst: Node3D = packed.instantiate()
+        inst.rotation.y = PI / 2.0
+        node.add_child(inst)
+    var label := Label3D.new()
+    label.text = String(Weapons.get_data(wid)["name"]).to_upper()
+    label.font_size = 64
+    label.pixel_size = 0.005
+    label.modulate = Color(1, 0.8, 0.25)
+    label.outline_size = 14
+    label.position.y = 0.75
+    label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+    label.no_depth_test = true
+    node.add_child(label)
+    _pickups.append({"kind": "enemy_weapon", "weapon": wid,
+        "pos": victim.global_position, "node": node, "available": true,
+        "respawn_at": Time.get_ticks_msec() / 1000.0 + 25.0,
+        "respawn": 99999.0, "label": String(Weapons.get_data(wid)["name"]),
+        "base_y": node.position.y, "expires": true})
+
 func _set_pickup_available(pk: Dictionary, available: bool) -> void:
     pk["available"] = available
     (pk["node"] as Node3D).visible = available
@@ -1744,6 +1850,8 @@ func _pickup_useful(p: Player, pk: Dictionary) -> bool:
                 or p.is_reloading()
         "grenade":
             return p.grenades < GRENADE_CAP
+        "enemy_weapon":
+            return String(pk.get("weapon", "")) not in p.carried
         _:  # LMG: re-grabbing at full belt just wastes the respawn
             return p.weapon_id != "buzzsaw" \
                 or int(p.ammo.get("buzzsaw", 0)) < p.mag_size("buzzsaw")
@@ -1773,6 +1881,10 @@ func _grant_pickup(p: Player, pk: Dictionary) -> bool:
             p.refill_current_mag()
         "grenade":
             p.grenades = mini(GRENADE_CAP, p.grenades + 1)
+        "enemy_weapon":
+            p.equip_enemy_weapon(String(pk["weapon"]))
+            _announce(p.pname + " ne enemy weapon uthaya: "
+                + String(Weapons.get_data(String(pk["weapon"]))["name"]))
     _set_pickup_available(pk, false)
     pk["respawn_at"] = Time.get_ticks_msec() / 1000.0 + float(pk["respawn"])
     if is_local_human:
@@ -1843,6 +1955,10 @@ func _update_pickups() -> void:
         return
     if is_authority():
         for pk in _pickups:
+            if pk.get("expires", false) and now >= float(pk["respawn_at"]):
+                (pk["node"] as Node3D).queue_free()
+                _pickups.erase(pk)
+                continue
             if not pk["available"]:
                 if now >= float(pk["respawn_at"]):
                     _set_pickup_available(pk, true)
@@ -1932,6 +2048,11 @@ func _process(delta: float) -> void:
     _update_grenades(delta)
     _update_grenade_zones(delta)
     _update_scope_glints(delta)
+    # stun-blinded bots cannot track: drop target while blind (v4.0)
+    var _now_s := Time.get_ticks_msec() / 1000.0
+    for p in players:
+        if p.mode == "bot" and p.alive and p.blind_until > _now_s:
+            p._bot_target = null
     _update_damage_numbers(delta)
     _update_killcam(delta)
     _update_barks(delta)
@@ -1966,14 +2087,16 @@ func _process(delta: float) -> void:
                 text += ("● " if p.alive else "○ ") + p.pname + "  HP " + str(int(maxf(0.0, p.health))) + "  K " + str(p.kills) + "\n"
         hud.set_team_list(text)
 
-func _spawn_tracer(from: Vector3, to: Vector3, team: int) -> void:
-    FxEffects.tracer(self, from, to, team)  # FX-HOOK (graphics pass)
+func _spawn_tracer(from: Vector3, to: Vector3, team: int,
+        weapon_id := "") -> void:
+    FxEffects.tracer(self, from, to, team, weapon_id)
 
-func _spawn_muzzle(shooter: Player, dir: Vector3) -> void:
-    # FX-HOOK (graphics pass): flash at the gun, approximated from the body.
-    var flat := Vector3(dir.x, 0, dir.z).normalized()
-    var muzzle := shooter.global_position + Vector3(0, 1.38, 0) + flat * 0.62
-    FxEffects.muzzle_flash(self, muzzle, dir)
+func _spawn_muzzle(shooter: Player, dir: Vector3, weapon_id := "",
+        suppressed := false) -> void:
+    # flash at the real muzzle node (v4.0; was body-approximated),
+    # per-gun size/tint/shell inside FxEffects.weapon_fx.
+    FxEffects.muzzle_flash(self, shooter.muzzle_global(), dir, 1.0,
+        weapon_id, suppressed)
 
 # HUD callbacks
 func on_hud_health() -> void:
@@ -2865,8 +2988,19 @@ func net_shoot(origin: Vector3, dir: Vector3, weapon_id: String) -> void:
             return
 
 @rpc("authority", "call_remote", "unreliable")
-func net_tracer(from: Vector3, to: Vector3, team: int) -> void:
-    _spawn_tracer(from, to, team)
+func net_tracer(from: Vector3, to: Vector3, team: int,
+        weapon_id := "") -> void:
+    _spawn_tracer(from, to, team, weapon_id)
+
+## Stun white-out on the victim's own screen (LAN guest).
+@rpc("authority", "call_remote", "reliable")
+func net_blind(duration: float) -> void:
+    if local_player:
+        local_player.blind_until = \
+            Time.get_ticks_msec() / 1000.0 + duration
+    if feedback:
+        feedback.show_stun(duration)
+    Sfx.play("stun_ring", -7.0)
 
 @rpc("authority", "call_remote", "reliable")
 func net_player_state(node_name: String, hp: float, is_alive: bool, pos: Vector3) -> void:

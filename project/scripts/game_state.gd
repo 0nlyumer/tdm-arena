@@ -75,6 +75,12 @@ var settings := {
 	# scattered across hud/match/lobby): PUBG halves on, tutorial
 	# overlay shows once on a fresh install.
 	"look_mode": "pubg_halves",  # pubg_halves | classic
+	"hide_own_helmet": false,  # v4.0 own character helmet hide; enemy hamesha show
+	# v4.1 lobby display toggles (Omer): weapon/helmet/vest-backpack
+	# show ya na; teeno off = simple character.
+	"show_lobby_weapon": true,
+	"show_lobby_helmet": true,
+	"show_lobby_vest_bag": true,
 	"tutorial_seen": false,
 }
 var profile := {
@@ -105,6 +111,9 @@ var profile := {
 	# Weapon skins: equipped finish per gun + owned per-gun item ids
 	# (weapon_skins.gd catalog; legacy global skins migrate in).
 	"weapon_skins": {"equipped": {}, "owned": [], "migrated": false},
+	# v4.1 loadout: max 4 primary + pistol + melee (lobby armory select)
+	"loadout": {"primaries": ["viper", "bear", "falcon", "wasp"],
+		"pistol": "pistol", "melee": "pan"},
 }
 var friends: Array = []  # [{name, note}]
 var match_target_score := 40
@@ -456,6 +465,55 @@ func grenade_equipped() -> Dictionary:
 # builds the selection per equipped gun and Weapons.attachment_effects()
 # turns it into mag size / scope zoom / recoil / suppressor / laser
 # behaviour + attach_* mesh visibility.
+# ------------------------------------------------------------- loadout ----
+func loadout_data() -> Dictionary:
+	if not (profile.get("loadout") is Dictionary):
+		profile["loadout"] = {"primaries": ["viper", "bear", "falcon", "wasp"],
+			"pistol": "pistol", "melee": "pan"}
+	var lo: Dictionary = profile["loadout"]
+	var prims: Array = []
+	for id in lo.get("primaries", []):
+		if String(id) in Weapons.PRIMARY_IDS and String(id) not in prims:
+			prims.append(String(id))
+	if prims.is_empty():
+		prims = ["viper"]
+	lo["primaries"] = prims.slice(0, Weapons.LOADOUT_MAX_PRIMARY)
+	if String(lo.get("pistol", "")) not in Weapons.PISTOL_IDS:
+		lo["pistol"] = "pistol"
+	if String(lo.get("melee", "")) not in Weapons.MELEE_IDS:
+		lo["melee"] = "pan"
+	return lo
+
+func loadout_primaries() -> Array:
+	return (loadout_data()["primaries"] as Array).duplicate()
+
+## Toggle a primary in/out of the lobby loadout. Max 4, min 1.
+## Returns "" ok, else reason (full / last one).
+func toggle_loadout_primary(id: String) -> String:
+	if id not in Weapons.PRIMARY_IDS:
+		return "primary nahi hai"
+	var lo := loadout_data()
+	var prims: Array = lo["primaries"]
+	if id in prims:
+		if prims.size() <= 1:
+			return "kam az kam 1 weapon lazmi hai"
+		prims.erase(id)
+	else:
+		if prims.size() >= Weapons.LOADOUT_MAX_PRIMARY:
+			return "loadout full — max 4 weapons"
+		prims.append(id)
+	lo["primaries"] = prims
+	save()
+	return ""
+
+func set_loadout_sidearm(id: String) -> void:
+	var lo := loadout_data()
+	if id in Weapons.PISTOL_IDS:
+		lo["pistol"] = id
+	elif id in Weapons.MELEE_IDS:
+		lo["melee"] = id
+	save()
+
 func get_attachment(weapon_id: String, slot: String) -> String:
 	var per_gun: Dictionary = profile.get("attachments", {}).get(weapon_id, {})
 	if per_gun.has(slot):
