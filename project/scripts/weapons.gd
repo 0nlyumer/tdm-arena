@@ -13,6 +13,13 @@ extends RefCounted
 #   view_scale   model scale so every gun is a believable length in hand
 #   view_rot_y   model yaw so the barrel points -Z (forward)
 #   grip_frac    where along the model AABB the firing hand grips (0=stock)
+#   grip_y_frac  grip height in AABB (default 0.45; v3.6 metre guns set it
+#                so the hand sits at the real grip, mag/optic in AABB)
+# v3.6 UNIFIED METRE SCALE (Viper/Bear/Wasp done, rest pending):
+#   model built in metres (1 unit = 1 m), muzzle +X, view_scale = 1.0,
+#   body lengths Viper 0.90 / Bear 0.88 / Wasp 0.64 m (AABB incl.
+#   suppressor 1.05 / 1.04 / 0.76). grip/fore fracs derived from the
+#   named grip/fore positions over that full AABB. See GUNS-V36.md.
 #   fore_frac    where the support (left) hand grips; both hands stay on the gun
 #   reload_sound per-gun reload clip in the Sfx bank
 #   head_mult / limb_mult  hit-zone multipliers (see DAMAGE-MATH.md)
@@ -44,14 +51,14 @@ const DATA := {
         "scope": "reddot", "recoil_v": 0.0105, "recoil_h": 0.0022, "climb": 0.045,
         "pattern": [0.1, 0.3, 0.5, 0.8, 1.0, 0.9, 0.6, 0.8, 1.0, 0.9],
         "ads_time": 0.22, "bloom": 0.065, "falloff": [50.0, 100.0, 0.75], "sound": "shot_ar", "reload_sound": "reload",
-        "view_scale": 0.427, "view_rot_y": PI / 2.0, "grip_frac": 0.341, "fore_frac": 0.585, "head_mult": 2.35, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "red_dot", "label": "Red Dot", "mesh": "attach_red_dot", "model": "res://assets/models_v07/attach_red_dot.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "grip", "type": "foregrip", "label": "Foregrip", "mesh": "attach_foregrip", "model": "res://assets/models_v07/attach_foregrip.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
+        "view_scale": 1.0, "view_rot_y": PI / 2.0, "grip_frac": 0.285, "fore_frac": 0.618, "grip_y_frac": 0.559, "head_mult": 2.35, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "red_dot", "label": "Red Dot", "mesh": "attach_red_dot", "model": "res://assets/models_v07/attach_red_dot.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "grip", "type": "foregrip", "label": "Foregrip", "mesh": "attach_foregrip", "model": "res://assets/models_v07/attach_foregrip.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
     "bear": {"name": "AK-7 Bear", "kind": "AR", "damage": 48.0, "interval": 0.100, "mag": 40, "base_mag": 30,
         "reload": 2.3, "reload_empty": 2.95, "auto": true, "pellets": 1, "spread": 0.028, "ads_spread": 0.007,
         "recoil": 0.95, "range": 220.0, "model": "res://assets/models_v03/gun_ak47_world.glb", "zoom_fov": 50.0,
         "scope": "reddot", "recoil_v": 0.0175, "recoil_h": 0.0060, "climb": 0.07,
         "pattern": [0.3, 0.7, 1.1, 1.4, 1.2, 0.6, -0.2, -0.9, -1.3, -1.0],
         "ads_time": 0.27, "bloom": 0.080, "falloff": [45.0, 95.0, 0.72], "sound": "shot_ak", "reload_sound": "reload_heavy",
-        "view_scale": 0.594, "view_rot_y": PI / 2.0, "grip_frac": 0.26, "fore_frac": 0.579, "head_mult": 2.35, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "red_dot", "label": "Red Dot", "mesh": "attach_red_dot", "model": "res://assets/models_v07/attach_red_dot.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "grip", "type": "foregrip", "label": "Foregrip", "mesh": "attach_foregrip", "model": "res://assets/models_v07/attach_foregrip.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
+        "view_scale": 1.0, "view_rot_y": PI / 2.0, "grip_frac": 0.303, "fore_frac": 0.596, "grip_y_frac": 0.618, "head_mult": 2.35, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "red_dot", "label": "Red Dot", "mesh": "attach_red_dot", "model": "res://assets/models_v07/attach_red_dot.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "grip", "type": "foregrip", "label": "Foregrip", "mesh": "attach_foregrip", "model": "res://assets/models_v07/attach_foregrip.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
     "marksman": {"name": "K-98 Marksman", "kind": "Sniper", "damage": 79.0, "interval": 1.9, "mag": 5, "base_mag": 5,
         "reload": 4.0, "reload_empty": 4.5, "auto": false, "pellets": 1, "spread": 0.045, "ads_spread": 0.0,
         "recoil": 2.2, "range": 400.0, "model": "res://assets/models_v03/gun_bolt_rifle_ph.glb", "zoom_fov": 22.0,
@@ -79,7 +86,7 @@ const DATA := {
         "scope": "reddot", "recoil_v": 0.0062, "recoil_h": 0.0028, "climb": 0.03,
         "pattern": [0.4, 0.8, 0.5, -0.2, -0.7, -0.9, -0.5, 0.1, 0.6, 0.8],
         "ads_time": 0.16, "bloom": 0.045, "falloff": [25.0, 50.0, 0.50], "sound": "shot_smg", "reload_sound": "reload_smg",
-        "view_scale": 0.574, "view_rot_y": PI / 2.0, "grip_frac": 0.33, "fore_frac": 0.675, "head_mult": 1.8, "limb_mult": 0.95, "reserve": -1, "attachments": [{"slot": "optic", "type": "red_dot", "label": "Red Dot", "mesh": "attach_red_dot", "model": "res://assets/models_v07/attach_red_dot.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "grip", "type": "foregrip", "label": "Foregrip", "mesh": "attach_foregrip", "model": "res://assets/models_v07/attach_foregrip.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
+        "view_scale": 1.0, "view_rot_y": PI / 2.0, "grip_frac": 0.447, "fore_frac": 0.618, "grip_y_frac": 0.617, "head_mult": 1.8, "limb_mult": 0.95, "reserve": -1, "attachments": [{"slot": "optic", "type": "red_dot", "label": "Red Dot", "mesh": "attach_red_dot", "model": "res://assets/models_v07/attach_red_dot.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}]},
     "longshot": {"name": "AW-300 Longshot", "kind": "Sniper", "damage": 105.0, "interval": 1.85, "mag": 5, "base_mag": 5, "tdm_oneshot": true,
         "reload": 4.6, "reload_empty": 5.1, "auto": false, "pellets": 1, "spread": 0.05, "ads_spread": 0.0,
         "recoil": 2.6, "range": 450.0, "model": "res://assets/models_v03/gun_awm_world.glb", "zoom_fov": 18.0,

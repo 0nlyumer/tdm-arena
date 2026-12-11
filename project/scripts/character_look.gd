@@ -650,9 +650,22 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char3Hand": _mat(Color(1.05, 1.10, 1.16), 0.54, _tex("res://assets/textures/hand_skin.jpg"), 1.0, 0.0, skin_n, 0.3),
         "Char4Hand": _mat(Color(1.02, 1.08, 1.14), 0.56, _tex("res://assets/textures/hand_skin.jpg"), 1.0, 0.0, skin_n, 0.35),
         "CharNail": _mat(Color(0.92, 0.76, 0.70), 0.32),
+        # v3.6 eyelid shells (Blender geometry over seated eyeballs) + lash
+        "Char1Lid": _mat(Color(0.63, 0.46, 0.36), 0.62),
+        "Char2Lid": _mat(Color(0.57, 0.40, 0.31), 0.62),
+        "Char3Lid": _mat(Color(0.68, 0.50, 0.40), 0.60),
+        "Char4Lid": _mat(Color(0.65, 0.48, 0.37), 0.62),
+        "CharLash": _mat(Color(0.09, 0.06, 0.05), 0.72),
+        # lower lids face down into shadow (char3 cap) -> lighter tone
+        "Char1LoLid": _mat(Color(0.82, 0.64, 0.52), 0.66),
+        "Char2LoLid": _mat(Color(0.76, 0.57, 0.46), 0.66),
+        "Char3LoLid": _mat(Color(0.86, 0.68, 0.56), 0.64),
+        "Char4LoLid": _mat(Color(0.84, 0.66, 0.54), 0.66),
     }
     for hn in ["Char_HairDark", "Char_HairBlack", "Char_HairBrown",
-            "Char_HairBrownLight", "Char_Beard"]:
+            "Char_HairBrownLight", "Char_Beard", "Char1Lid", "Char2Lid",
+            "Char3Lid", "Char4Lid", "CharLash", "Char1LoLid",
+            "Char2LoLid", "Char3LoLid", "Char4LoLid"]:
         (mats[hn] as StandardMaterial3D).cull_mode = \
             BaseMaterial3D.CULL_DISABLED
     for hn in ["Char1MhHair", "Char2MhHair", "Char3MhHair", "Char4MhHair",
@@ -769,7 +782,10 @@ static func _part(parent: Node3D, mesh: Mesh, pos: Vector3, mat: Material,
     mi.position = pos
     mi.scale = scale
     mi.rotation = rot
-    mesh.material = mat
+    if mesh is PrimitiveMesh:
+        (mesh as PrimitiveMesh).material = mat
+    elif mesh is ArrayMesh:
+        (mesh as ArrayMesh).surface_set_material(0, mat)  # v3.6 lid shell
     parent.add_child(mi)
     return mi
 
@@ -782,6 +798,37 @@ static func _sphere(seg := 14, rings := 10) -> SphereMesh:
     m.radial_segments = seg
     m.rings = rings
     return m
+
+## v3.6 almond eyelid shell (unit space: x -0.5..0.5 across, y 0 top
+## to -1 rim, z bulge). Node scale (width, open_h, depth); blink grows
+## scale.y so the rim sweeps down over the eyeball. Replaces the flat
+## sphere lids that read as pale bands + under-eye lines.
+static func _lid_shell_mesh() -> ArrayMesh:
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var cols := 13
+    var rows := 5
+    var pts: Array = []
+    for r in range(rows):
+        var v := float(r) / float(rows - 1)  # 0 top -> 1 rim
+        var row: Array = []
+        for c in range(cols):
+            var u := -1.0 + 2.0 * float(c) / float(cols - 1)
+            var x := u * 0.5 * (1.0 - 0.10 * v * u * u)
+            var y := -v * (1.0 - 0.24 * u * u) - 0.06 * (1.0 - u * u) * v
+            var z := 0.55 * (1.0 - u * u) * sin(v * PI * 0.72) - 0.38 * u * u
+            row.append(Vector3(x, y, z))
+        pts.append(row)
+    for r in range(rows - 1):
+        for c in range(cols - 1):
+            var a: Vector3 = pts[r][c]
+            var b: Vector3 = pts[r][c + 1]
+            var d: Vector3 = pts[r + 1][c]
+            var e: Vector3 = pts[r + 1][c + 1]
+            st.add_vertex(a); st.add_vertex(d); st.add_vertex(b)
+            st.add_vertex(b); st.add_vertex(d); st.add_vertex(e)
+    st.generate_normals()
+    return st.commit()
 
 static func _box(size: Vector3) -> BoxMesh:
     var m := BoxMesh.new()
@@ -976,8 +1023,8 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
     # ~x+-0.037 y0.131 z0.113 in holder metres). Soldier keeps full stack.
     var mh := character >= 1 and character <= 4
     var eye_x := 0.037 if mh else 0.037
-    var eye_y := 0.131 if mh else 0.128
-    var eye_z := 0.113 if mh else 0.1215
+    var eye_y := (0.134 if character == 3 else 0.131) if mh else 0.128
+    var eye_z := (0.106 if character == 3 else 0.110) if mh else 0.1215
     for side in [-1.0, 1.0]:
         if not mh:
             # eye: smaller + inset into the sculpted socket (was googly in v0.5)
@@ -993,22 +1040,28 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
             hl.emission_energy_multiplier = 0.85
             _part(head, _sphere(), Vector3(side * (eye_x - 0.004), eye_y + 0.005, eye_z + 0.0175), hl,
                 Vector3(0.004, 0.004, 0.0025))
+        # v3.6: baked GLB upper/lower lid shells + lash strip carry the
+        # static eye read; runtime keeps ONLY the blinking almond shell
+        # (sphere lids/lash/under-eye bands removed — they were the
+        # pale stripe + paint-line look). Soldier keeps sphere lid.
+        var lid: MeshInstance3D
         if mh:
-            # v3.4 lash line all chars (eye definition), char3 makeup-strong
-            _part(head, _sphere(), Vector3(side * eye_x, eye_y + 0.0098, eye_z + 0.015),
-                _mat(Color(0.10, 0.07, 0.06), 0.7),
-                Vector3(0.037, 0.0052 if character == 3 else 0.0034, 0.014), Vector3(0.25, 0, side * -0.10))
-        var lid := _part(head, _sphere(),
-            Vector3(side * eye_x, eye_y + 0.0080, eye_z + 0.012),
-            skin_shadow, Vector3(0.036, 0.0085, 0.016))
-        if mh:
-            _part(head, _sphere(),
-                Vector3(side * eye_x, eye_y - 0.0125, eye_z + 0.010),
-                skin_shadow, Vector3(0.034, 0.0055, 0.014))
+            var lid_mat := skin_shadow.duplicate() as StandardMaterial3D
+            lid_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+            lid_mat.albedo_texture = null
+            lid_mat.albedo_color = lid_col.darkened(0.42)  # v3.6 blink tone
+            lid = _part(head, _lid_shell_mesh(),
+                Vector3(side * eye_x, eye_y + 0.0135, eye_z + 0.0135),
+                lid_mat, Vector3(0.034, 0.0090, 0.016))
+        else:
+            lid = _part(head, _sphere(),
+                Vector3(side * eye_x, eye_y + 0.0080, eye_z + 0.012),
+                skin_shadow, Vector3(0.036, 0.0085, 0.016))
         lid.set_meta("perf_keep", true)  # blinking: stays its own mesh
         lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         lid.visibility_range_end = 11.0  # v2.1 blink unreadable past 11 m
-        gear["eyelids"].append([lid, lid.position, lid.scale])
+        gear["eyelids"].append([lid, lid.position, lid.scale,
+            0.023 if mh else 0.023, 0.002 if mh else 0.008])
         # helmet chin strap, outside the baked beard (dome/visor only)
         if helm_style in ["dome", "visor"]:
             _part(head, _box(Vector3(0.014, 0.125, 0.030)),
@@ -1820,6 +1873,9 @@ class LifeRig:
     var move_local := Vector2.ZERO  # v3.1 body-space vel (x strafe, y back)
     var sprinting := false
     var debug_look := Vector2(999, 999)  # QA override (yaw, pitch)
+    var debug_blink := false  # QA: hold eyes closed
+    var grip_left := 1.0   # v3.6 per-hand curl factor (preview relaxed)
+    var grip_right := 1.0
     var debug_inspect := false
 
     var _skel: Skeleton3D
@@ -1908,15 +1964,20 @@ class LifeRig:
                         + "Hand" + finger + str(joint))
                     if b < 0:
                         continue
-                    var curl: float = [0.52, 0.62, 0.38][joint - 1]
+                    # v3.6 natural curl: proximal-led, distal loose,
+                    # pinky wraps more, index less (was uniform claw)
+                    var curl: float = [0.44, 0.50, 0.26][joint - 1]
+                    curl *= {"Index": 0.86, "Middle": 1.0, "Ring": 1.06,
+                        "Pinky": 1.16}.get(finger, 1.0)
                     if side_name == "Right" and finger == "Index":
-                        curl = [0.20, 0.30, 0.18][joint - 1]  # trigger finger
+                        curl = [0.18, 0.26, 0.14][joint - 1]  # trigger finger
                     elif finger == "Thumb":
-                        curl = [0.34, 0.30, 0.16][joint - 1]
+                        curl = [0.30, 0.26, 0.12][joint - 1]
                     elif side_name == "Left":
-                        curl *= 0.88  # fore-grip is fatter than pistol grip
+                        curl *= 0.90  # fore-grip is fatter than pistol grip
                     _fingers.append([b, curl,
-                        Vector3.FORWARD if finger == "Thumb" else Vector3.RIGHT])
+                        Vector3.FORWARD if finger == "Thumb" else Vector3.RIGHT,
+                        side_name, finger])
 
     func set_state(speed: float, p_stance: String, p_alive: bool, p_aiming: bool) -> void:
         state_speed = speed
@@ -2149,18 +2210,22 @@ class LifeRig:
                 * Quaternion(Vector3.RIGHT, inspect_env * 0.10))
         # grip tightens in ADS/fire, relaxes a touch at ready idle, opens
         # on death; micro-fidget rides on top of the base curl
-        var grip_want := 0.82
+        var grip_want := 0.80
         if aiming:
-            grip_want = 1.0
+            grip_want = 0.98
         elif lobby:
-            grip_want = 0.9
+            grip_want = 0.86
         if not alive:
             grip_want = 0.25
         _grip_f = lerpf(_grip_f, grip_want, delta * 6.0)
         for i in range(_fingers.size()):
             var spec: Array = _fingers[i]
-            var curl: float = float(spec[1]) * _grip_f \
-                + sin(_t * 1.6 + float(i) * 0.85) * 0.030 * fidget
+            var side_f := grip_left if String(spec[3]) == "Left" else grip_right
+            # fidget phase per finger (not per joint — joint ripple = claw)
+            var phase := float(["Index", "Middle", "Ring", "Pinky",
+                "Thumb"].find(String(spec[4]))) * 0.9
+            var curl: float = float(spec[1]) * _grip_f * side_f \
+                + sin(_t * 1.6 + phase) * 0.012 * fidget
             _offset_bone(int(spec[0]), Quaternion(spec[2], curl))
         # ---- v3.1 movement life: arm pump + torso/hip counter-rotation.
         # Mocap owns the legs; this layers the PUBG upper-body read on
@@ -2219,11 +2284,13 @@ class LifeRig:
                     _lid_close = 0.0
         else:
             _lid_close = lerpf(_lid_close, 1.0, delta * 2.5)
+        if debug_blink:
+            _lid_close = 1.0
         for spec in _eyelids:
             var lid: Node3D = spec[0]
             if is_instance_valid(lid):
-                lid.scale = Vector3(spec[2].x, lerpf(spec[2].y, 0.023, _lid_close), spec[2].z)
-                lid.position = Vector3(spec[1].x, lerpf(spec[1].y, spec[1].y - 0.008, _lid_close), spec[1].z)
+                lid.scale = Vector3(spec[2].x, lerpf(spec[2].y, float(spec[3]), _lid_close), spec[2].z)
+                lid.position = Vector3(spec[1].x, lerpf(spec[1].y, spec[1].y - float(spec[4]), _lid_close), spec[1].z)
         # ---- cloth / gear secondary motion (spring lag)
         if speed > 0.35 and alive:
             _step += delta * (3.1 + speed * 1.30)

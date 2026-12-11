@@ -935,7 +935,7 @@ func _equip_model() -> void:
     var aabb: AABB = cached.get("aabb", AABB())
     var lod_groups: Array = cached.get("lods", [])
     var grip := aabb.position + Vector3(
-        aabb.size.x * float(data["grip_frac"]), aabb.size.y * 0.45, aabb.size.z * 0.5)
+        aabb.size.x * float(data["grip_frac"]), aabb.size.y * float(data.get("grip_y_frac", 0.45)), aabb.size.z * 0.5)
     for level in range(lod_groups.size()):
         var groups: Array = lod_groups[level]
         if groups.is_empty():
@@ -1089,7 +1089,8 @@ static func _gun_cache_entry(host: Node3D, wid: String,
             aabb = _model_aabb(inst)
         var grip0 := aabb.position + Vector3(
             aabb.size.x * float(data["grip_frac"]),
-            aabb.size.y * 0.45, aabb.size.z * 0.5)
+            aabb.size.y * float(data.get("grip_y_frac", 0.45)),
+            aabb.size.z * 0.5)
         var offset0 := Node3D.new()
         offset0.position = -grip0
         offset0.add_child(inst)

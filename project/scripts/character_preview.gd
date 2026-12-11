@@ -25,6 +25,7 @@ var _roll_timer := 9.0
 var _roll_phase := -1.0
 var _pose_applied := {}
 var _lfingers: Array = []
+var _life_rig: Node = null  # v3.6 grip factors for relaxed fingers
 # v2.5 procedural emotes (bone offsets over the idle clip; gun hidden
 # while emoting, PUBG lobby style)
 var _emote_style := ""
@@ -62,9 +63,12 @@ func _ready() -> void:
 	if gun_packed:
 		var gun: Node3D = gun_packed.instantiate()
 		var data := Weapons.get_data("viper")
+		for n in gun.find_children("attach_*", "Node3D", true, false):
+			if n.name != "attach_red_dot":
+				n.visible = false
 		var aabb := _model_aabb(gun)
 		var grip := aabb.position + Vector3(aabb.size.x * float(data["grip_frac"]),
-			aabb.size.y * 0.45, aabb.size.z * 0.5)
+			aabb.size.y * float(data.get("grip_y_frac", 0.45)), aabb.size.z * 0.5)
 		var offset := Node3D.new()
 		offset.position = -grip
 		offset.add_child(gun)
@@ -116,6 +120,11 @@ func _process(delta: float) -> void:
 				_anim.play(clip, 0.55)
 	var relaxed_target := 1.0 if (_idle_alt and _emote_style == "") else 0.0
 	_relaxed_w = move_toward(_relaxed_w, relaxed_target, delta * 1.6)
+	if _life_rig:
+		# v3.6 relaxed: left hand hangs with natural slight curl (not
+		# grip-claw, not forced straight), right low-carry loose grip
+		_life_rig.set("grip_left", lerpf(1.0, 0.30, _relaxed_w))
+		_life_rig.set("grip_right", lerpf(1.0, 0.66, _relaxed_w))
 	if _emote_style != "":
 		_process_emote(delta)
 	elif _relaxed_w > 0.01:
@@ -206,16 +215,7 @@ func _apply_relaxed_pose(delta: float) -> void:
 		Quaternion(Vector3.RIGHT, -0.10 * w + breath * 0.03 * w))
 	_pose_bone("mixamorig_RightHand",
 		Quaternion(Vector3.RIGHT, -0.05 * w))
-	for fb in _lfingers:
-		var cur := _skel.get_bone_pose_rotation(fb)
-		var base := cur
-		if _pose_applied.has(fb):
-			var rec: Array = _pose_applied[fb]
-			if absf(cur.dot(rec[1])) > 0.99999:
-				base = rec[0]
-		var applied := base * Quaternion(Vector3.RIGHT, -0.30 * w)
-		_skel.set_bone_pose_rotation(fb, applied)
-		_pose_applied[fb] = [base, applied]
+	# v3.6: finger curl handled by LifeRig grip factors (see _process)
 
 func _model_aabb(root: Node3D) -> AABB:
 	var result := AABB()
@@ -245,6 +245,8 @@ func apply_equipment() -> void:
 	CharacterLook.apply(_soldier, variant, GS.outfit_color(), pack_color, true, look)
 	var skin := InventoryData.get_item(GS.inventory_equipped("gun_skin"))
 	_tint(_gun, skin.get("color", Color.WHITE))
+	for n in find_children("LifeRig", "", true, false):
+		_life_rig = n  # v3.6: rig is replaced on every apply
 
 func _tint(root: Node, tint: Color) -> void:
 	if root == null:
