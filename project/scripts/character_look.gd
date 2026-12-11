@@ -621,10 +621,10 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char2MhSkin": _mat(Color(0.95, 0.91, 0.88), 0.60, _tex("res://assets/textures/mh_skin2.jpg"), 1.0, 0.0, skin_n, 0.30),
         "Char3MhSkin": _mat(Color(0.98, 0.94, 0.92), 0.54, _tex("res://assets/textures/mh_skin3.jpg"), 1.0, 0.0, skin_n, 0.25),
         "Char4MhSkin": _mat(Color(0.97, 0.93, 0.90), 0.58, _tex("res://assets/textures/mh_skin4.jpg"), 1.0, 0.0, skin_n, 0.30),
-        "Char1MhEye": _mat(Color(0.84, 0.80, 0.76), 0.18, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
-        "Char2MhEye": _mat(Color(0.80, 0.72, 0.65), 0.18, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
-        "Char3MhEye": _mat(Color(0.86, 0.82, 0.78), 0.16, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
-        "Char4MhEye": _mat(Color(0.86, 0.82, 0.78), 0.18, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
+        "Char1MhEye": _mat(Color(0.90, 0.86, 0.82), 0.08, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
+        "Char2MhEye": _mat(Color(0.86, 0.80, 0.75), 0.08, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
+        "Char3MhEye": _mat(Color(0.92, 0.88, 0.84), 0.07, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
+        "Char4MhEye": _mat(Color(0.92, 0.88, 0.84), 0.08, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
         # v2.9 CC0 MakeHuman hair cards (short03/short01/ponytail01/
         # short02): alpha-scissor strand diffuse, uv scale 1 (authored
         # card UVs); tint = sheet hair tone over the CC0 diffuse colour.
@@ -638,11 +638,11 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char1MhCards": _mat(Color(1.02, 0.98, 0.94), 0.82, _tex("res://assets/textures/hair_cards1.png"), 1.0),
         "Char2MhCards": _mat(Color(1.05, 1.02, 0.98), 0.86, _tex("res://assets/textures/hair_cards2.png"), 1.0),
         "Char3MhCards": _mat(Color(1.02, 0.98, 0.94), 0.80, _tex("res://assets/textures/hair_cards3.png"), 1.0),
-        "Char4MhCards": _mat(Color(1.02, 0.98, 0.94), 0.82, _tex("res://assets/textures/hair_cards4.png"), 1.0),
-        "Char1MhScalp": _mat(Color(0.30, 0.22, 0.17), 0.96),
-        "Char2MhScalp": _mat(Color(0.13, 0.11, 0.10), 0.96),
-        "Char3MhScalp": _mat(Color(0.30, 0.20, 0.14), 0.96),
-        "Char4MhScalp": _mat(Color(0.44, 0.33, 0.24), 0.96),
+        "Char4MhCards": _mat(Color(0.94, 0.90, 0.86), 0.82, _tex("res://assets/textures/hair_cards4.png"), 1.0),
+        "Char1MhScalp": _mat(Color(0.42, 0.32, 0.25), 0.96),
+        "Char2MhScalp": _mat(Color(0.16, 0.13, 0.12), 0.96),
+        "Char3MhScalp": _mat(Color(0.44, 0.31, 0.22), 0.96),
+        "Char4MhScalp": _mat(Color(0.46, 0.35, 0.26), 0.96),
     }
     for hn in ["Char_HairDark", "Char_HairBlack", "Char_HairBrown",
             "Char_HairBrownLight", "Char_Beard"]:
@@ -652,7 +652,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
             "Char1MhCards", "Char2MhCards", "Char3MhCards", "Char4MhCards"]:
         var hm := mats[hn] as StandardMaterial3D
         hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-        hm.alpha_scissor_threshold = 0.32  # v3.3 strand gaps
+        hm.alpha_scissor_threshold = 0.42  # v3.3 strand gaps
         hm.cull_mode = BaseMaterial3D.CULL_DISABLED
     # v2.5 clothing slots: equipped shirt/pants/boots colour replaces
     # the painted sheet material (albedo texture dropped so the colour
@@ -986,18 +986,18 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
             hl.emission_energy_multiplier = 0.85
             _part(head, _sphere(), Vector3(side * (eye_x - 0.004), eye_y + 0.005, eye_z + 0.0175), hl,
                 Vector3(0.004, 0.004, 0.0025))
-        if character == 3:
-            # lash line: thin dark crescent over the upper eye (sheet makeup)
-            _part(head, _sphere(), Vector3(side * eye_x, eye_y + 0.0115, eye_z + 0.014),
+        if mh:
+            # v3.4 lash line all chars (eye definition), char3 makeup-strong
+            _part(head, _sphere(), Vector3(side * eye_x, eye_y + 0.0098, eye_z + 0.015),
                 _mat(Color(0.10, 0.07, 0.06), 0.7),
-                Vector3(0.036, 0.0075, 0.014), Vector3(0.25, 0, side * -0.10))
+                Vector3(0.037, 0.0052 if character == 3 else 0.0034, 0.014), Vector3(0.25, 0, side * -0.10))
         var lid := _part(head, _sphere(),
-            Vector3(side * eye_x, eye_y + 0.0070, eye_z + 0.011),
-            skin_shadow, Vector3(0.034, 0.011, 0.016))
+            Vector3(side * eye_x, eye_y + 0.0080, eye_z + 0.012),
+            skin_shadow, Vector3(0.036, 0.0085, 0.016))
         if mh:
             _part(head, _sphere(),
-                Vector3(side * eye_x, eye_y - 0.0115, eye_z + 0.009),
-                skin_shadow, Vector3(0.032, 0.007, 0.014))
+                Vector3(side * eye_x, eye_y - 0.0125, eye_z + 0.010),
+                skin_shadow, Vector3(0.034, 0.0055, 0.014))
         lid.set_meta("perf_keep", true)  # blinking: stays its own mesh
         lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         lid.visibility_range_end = 11.0  # v2.1 blink unreadable past 11 m

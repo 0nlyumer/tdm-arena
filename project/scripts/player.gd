@@ -370,6 +370,11 @@ var _sprint_lower := 0.0  # 0..1 sprint gun-lowered blend
 var _equip_total := 0.30  # weapon-switch raise duration (Weapons.switch_time)
 var _switch_until := 0.0  # cannot fire/ADS until the raise mostly finishes
 var _loco := "idle"  # hysteresis state: idle|walk|run|sprint (no clip flicker)
+# v3.4 body language: turn lean, stance-transition dip, slide leg pose
+var _turn_lean := 0.0
+var _prev_yaw_anim := 0.0
+var _stance_trans_t := 9.0
+var _slide_pose_w := 0.0
 var _speed_scale_smooth := 1.0
 var _life_rig: Node = null  # CharacterLook.LifeRig (idle life + cloth sway)
 var _upper: Node = null  # CharacterLook.UpperBodyLayer (v0.7.0 reload/throw)
@@ -1838,6 +1843,9 @@ func _animate(delta: float, speed: float) -> void:
         _speed_scale_smooth = lerpf(_speed_scale_smooth, want_scale, delta * 7.0)
         _anim.speed_scale = _speed_scale_smooth
     # idle life + cloth sway state (breathing/head/blink/springs in LifeRig)
+    if stance != _prev_stance_anim:
+        _stance_trans_t = 0.0
+    _stance_trans_t += delta
     _prev_stance_anim = stance
     if _life_rig and is_instance_valid(_life_rig):
         _life_rig.set_state(speed, stance, alive, ads or firing)
@@ -1849,6 +1857,9 @@ func _animate(delta: float, speed: float) -> void:
     # mocap crouch-directional root sits high; squash keeps the
     # PUBG low crouch silhouette while strafing/backpedalling
     var scale_y_want := 0.88 if (stance == "crouch" and dir_kind != "") else 1.0
+    # v3.4 landing squash: knees absorb (body compresses with gun dip)
+    if alive and stance == "stand":
+        scale_y_want -= clampf(_land_dip * 0.55, 0.0, 0.12)
     _model.scale.y = lerpf(_model.scale.y, scale_y_want, delta * 10.0)
     if alive:
         _model.rotation.x = lerpf(_model.rotation.x, -_flinch * 0.08, delta * 8.0)
@@ -1861,6 +1872,13 @@ func _animate(delta: float, speed: float) -> void:
         ground_y = -0.20 if dir_kind != "" else 0.02
     if not alive:
         ground_y = 0.0
+    # v3.4: stance-change dip (crouch/prone entry + stand-up push) and
+    # stride bob synced to the bob phase so run weight reads in the body
+    if alive:
+        var trans_env := sin(clampf(_stance_trans_t / 0.38, 0.0, 1.0) * PI)
+        ground_y -= 0.045 * trans_env
+        if stance == "stand" and speed > 1.2 and is_on_floor() and not sliding:
+            ground_y += absf(cos(_bob_phase)) * 0.022 * clampf(speed / 5.5, 0.0, 1.0)
     if alive:
         _model.position.y = lerpf(_model.position.y, ground_y, delta * 7.0)
     var lean := -_peek_smooth * (0.10 if stance == "prone" else 0.28)  # ~16 deg peek (v1.3)
@@ -1869,6 +1887,21 @@ func _animate(delta: float, speed: float) -> void:
     # sideways run reads as a strafe, not a forward run sliding sideways.
     if alive and stance in ["stand", "crouch"]:
         lean += clampf(local_vel.x * 0.026, -0.14, 0.14)
+    # v3.4 turn lean: roll into a fast turn (stronger at speed), plus a
+    # small stride-synced roll so the run counter-rotation reads
+    if alive and delta > 0.0001:
+        var yaw_rate := clampf(wrapf(yaw - _prev_yaw_anim, -PI, PI) / delta,
+            -6.0, 6.0)
+        var turn_want := clampf(yaw_rate * 0.065, -0.20, 0.20) \
+            * (0.35 + 0.65 * clampf(speed / 4.5, 0.0, 1.0))
+        if stance == "prone" or ads:
+            turn_want *= 0.3
+        _turn_lean = lerpf(_turn_lean, turn_want, delta * 7.0)
+    _prev_yaw_anim = yaw
+    if alive:
+        lean += _turn_lean
+        if stance == "stand" and speed > 1.2 and is_on_floor() and not sliding:
+            lean += sin(_bob_phase) * 0.020 * clampf(speed / 5.5, 0.0, 1.0)
     if alive:
         _model.rotation.z = lerpf(_model.rotation.z, lean, delta * 8.0)
         var twist := 0.0
@@ -1877,16 +1910,21 @@ func _animate(delta: float, speed: float) -> void:
         _model.rotation.y = lerpf(_model.rotation.y, twist, delta * 7.0)
     if alive and stance == "stand" and is_on_floor():
         var pitch_lean := clampf(-local_vel.z * 0.011, -0.055, 0.075)
+        pitch_lean += clampf(_land_dip * 0.85, 0.0, 0.16)  # v3.4 land pitch
         if sprinting and speed > 5.0:
             pitch_lean = 0.145  # PUBG sprint: clear forward drive lean
         _model.rotation.x = lerpf(_model.rotation.x,
             -_flinch * 0.08 - pitch_lean, delta * 6.0)
+    _slide_pose_w = move_toward(_slide_pose_w,
+        1.0 if (sliding and alive) else 0.0, delta * (7.0 if sliding else 5.0))
     if sliding and alive:
-        # slide pose: hips drop, torso leans back, slight roll --
-        # legs-forward read without a slide clip
-        _model.position.y = lerpf(_model.position.y, -0.16, delta * 10.0)
-        _model.rotation.x = lerpf(_model.rotation.x, 0.42, delta * 10.0)
-        _model.rotation.z = lerpf(_model.rotation.z, 0.14, delta * 10.0)
+        # v3.4 slide pose: hips drop lower, torso leans back and twists
+        # toward the lead leg; legs planted forward by IK in
+        # _apply_hand_ik (lead extended, trail bent under)
+        _model.position.y = lerpf(_model.position.y, -0.28, delta * 10.0)
+        _model.rotation.x = lerpf(_model.rotation.x, 0.64, delta * 10.0)
+        _model.rotation.z = lerpf(_model.rotation.z, 0.16, delta * 10.0)
+        _model.rotation.y = lerpf(_model.rotation.y, 0.20, delta * 8.0)
     if is_vaulting():
         # mantle pitch: lean over the obstacle, deepest mid-vault; climb
         # leans less (hands plant, body rises more upright). Sideways
@@ -1997,6 +2035,22 @@ func _apply_hand_ik() -> void:
         return
     if is_vaulting() and _plant_weight > 0.01:
         _apply_vault_leg_tuck()
+    elif _slide_pose_w > 0.02 and stance != "prone":
+        # v3.4 legs-forward slide: lead foot spears ahead low, trail
+        # foot tucks bent behind; pole forward keeps knees up
+        var fwd := -global_transform.basis.z
+        fwd.y = 0.0
+        fwd = fwd.normalized() if fwd.length() > 0.01 else Vector3.FORWARD
+        var rgt := global_transform.basis.x
+        rgt.y = 0.0
+        rgt = rgt.normalized() if rgt.length() > 0.01 else Vector3.RIGHT
+        var pole := fwd + Vector3.UP * 0.55
+        CharacterLook.solve_leg_ik(_skel, "Left",
+            global_position + fwd * 0.88 - rgt * 0.15 + Vector3.UP * 0.10,
+            _slide_pose_w * 0.88, pole)
+        CharacterLook.solve_leg_ik(_skel, "Right",
+            global_position - fwd * 0.30 + rgt * 0.22 + Vector3.UP * 0.08,
+            _slide_pose_w * 0.88, pole)
     if mode == "human" and bool(GS.settings.get("fpp", false)):
         return
     var facing := -global_transform.basis.z

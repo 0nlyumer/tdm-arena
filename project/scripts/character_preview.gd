@@ -17,8 +17,14 @@ var _skel: Skeleton3D
 var _bone_rh := -1
 var _bone_lh := -1
 var _anim: AnimationPlayer
-var _idle_timer := 7.0
-var _idle_alt := false
+var _idle_timer := 12.0
+var _idle_alt := true  # v3.4: true = relaxed sheet stance (default)
+var _relaxed_w := 1.0  # smoothed relaxed-pose weight (gun low carry)
+var _pose_t := 0.0
+var _roll_timer := 9.0
+var _roll_phase := -1.0
+var _pose_applied := {}
+var _lfingers: Array = []
 # v2.5 procedural emotes (bone offsets over the idle clip; gun hidden
 # while emoting, PUBG lobby style)
 var _emote_style := ""
@@ -41,7 +47,11 @@ func _ready() -> void:
 			for clip in ["ready_idle", "idle"]:
 				if _anim.has_animation(clip):
 					_anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
-			if _anim.has_animation("ready_idle"):
+			# v3.4 lobby default = relaxed sheet stance, gun in right
+			# hand only; ready-idle is a brief occasional variant
+			if _anim.has_animation("idle"):
+				_anim.play("idle")
+			elif _anim.has_animation("ready_idle"):
 				_anim.play("ready_idle")
 	_gun = Node3D.new()
 	add_child(_gun)
@@ -69,8 +79,15 @@ func _ready() -> void:
 		_bone_lh = _skel.find_bone("mixamorig_LeftHand")
 		for bn in ["mixamorig_RightArm", "mixamorig_LeftArm",
 				"mixamorig_RightForeArm", "mixamorig_LeftForeArm",
+				"mixamorig_RightShoulder", "mixamorig_LeftShoulder",
+				"mixamorig_RightHand", "mixamorig_LeftHand",
 				"mixamorig_Head", "mixamorig_Spine2", "mixamorig_Hips"]:
 			_bones[bn] = _skel.find_bone(bn)
+		for finger in ["Index", "Middle", "Ring", "Pinky", "Thumb"]:
+			for joint in range(1, 4):
+				var fb := _skel.find_bone("mixamorig_LeftHand" + finger + str(joint))
+				if fb >= 0:
+					_lfingers.append(fb)
 	_build_stage()
 	_helmet = Node3D.new()
 	add_child(_helmet)
@@ -82,34 +99,122 @@ const OUTFIT_CAMO := {"teal": "woodland", "sand": "desert", "charcoal": "dark",
 	"orange": "desert", "crimson": "woodland", "violet": "dark"}
 
 func _process(delta: float) -> void:
-	# lobby idle variants: alternate ready-idle with the longer relaxed
-	# idle clip; LifeRig layers breathing/head-look/blink/inspect on top
+	_pose_t += delta
+	# v3.4 lobby body language: relaxed sheet stance is the home pose
+	# (arms hang, weight on one leg, gun low in the right hand only);
+	# ready-idle shows briefly, then settles back. LifeRig layers
+	# breathing / weight shift / head look-around / blink underneath.
 	if _anim and _emote_style == "" and (_emote_tween == null
 			or not _emote_tween.is_valid() or not _emote_tween.is_running()):
 		_idle_timer -= delta
 		if _idle_timer <= 0.0:
-			_idle_timer = randf_range(6.0, 10.0)
 			_idle_alt = not _idle_alt
+			_idle_timer = randf_range(10.0, 15.0) if _idle_alt else randf_range(3.5, 5.0)
 			var clip := "idle" if _idle_alt else "ready_idle"
 			if _anim.has_animation(clip) and _anim.current_animation != clip:
-				_anim.play(clip, 0.45)
+				_anim.play(clip, 0.55)
+	var relaxed_target := 1.0 if (_idle_alt and _emote_style == "") else 0.0
+	_relaxed_w = move_toward(_relaxed_w, relaxed_target, delta * 1.6)
 	if _emote_style != "":
 		_process_emote(delta)
-	# both hands on the gun: grip in right hand, barrel along hand line
+	elif _relaxed_w > 0.01:
+		_apply_relaxed_pose(delta)
+	# gun: ready = both hands along the hand line; relaxed = right-hand
+	# low carry, muzzle down-forward past the shin, blended by weight
 	if _skel == null or _bone_rh < 0 or _gun == null:
 		return
 	var rh := to_local((_skel.global_transform
 		* _skel.get_bone_global_pose(_bone_rh)).origin)
 	var lh := to_local((_skel.global_transform
 		* _skel.get_bone_global_pose(_bone_lh)).origin)
-	var dir := (lh - rh).normalized()
-	if dir.length() < 0.5:
+	var ready_dir := (lh - rh).normalized()
+	if ready_dir.length() < 0.5:
 		return
+	var sway := sin(_pose_t * 1.35) * 0.02 + sin(_pose_t * 0.42) * 0.03
+	var low_dir := Vector3(-0.10 + sway, -0.58, 0.81).normalized()
+	var dir := ready_dir.lerp(low_dir, _relaxed_w).normalized()
 	var z_axis := -dir
 	var x_axis := Vector3.UP.cross(z_axis).normalized()
 	var y_axis := z_axis.cross(x_axis).normalized()
 	_gun.transform = Transform3D(Basis(x_axis, y_axis, z_axis),
 		rh + dir * 0.015 + Vector3(0, 0.012, 0))
+
+## Non-accumulating bone offset (same contract as LifeRig/emote).
+func _pose_bone(bone_name: String, offset: Quaternion) -> void:
+	if _skel == null:
+		return
+	var bone: int = int(_bones.get(bone_name, -1))
+	if bone < 0:
+		return
+	var cur := _skel.get_bone_pose_rotation(bone)
+	var base := cur
+	if _pose_applied.has(bone):
+		var rec: Array = _pose_applied[bone]
+		if absf(cur.dot(rec[1])) > 0.99999:
+			base = rec[0]
+	var applied := base * offset
+	_skel.set_bone_pose_rotation(bone, applied)
+	_pose_applied[bone] = [base, applied]
+
+## v3.4 relaxed arms/hands: IK-plant both hands beside the thighs
+## (per-sheet width/height), shoulders dropped, left fingers uncurl
+## (free hand), breathing + weight-shift sway, occasional shoulder
+## roll. Runs at priority 110, after LifeRig (100), before gun plant.
+func _apply_relaxed_pose(delta: float) -> void:
+	var w := _relaxed_w
+	var ch := int(GS.profile.get("character", 1))
+	# [hand half-width, hand height, left-hand raise, shoulder drop]
+	var prm: Array = {1: [0.33, 0.80, 0.0, 0.05], 2: [0.38, 0.78, 0.0, 0.09],
+		3: [0.31, 0.82, 0.13, 0.06], 4: [0.32, 0.79, 0.04, 0.10]}.get(
+		ch, [0.33, 0.80, 0.0, 0.05])
+	var breath := sin(_pose_t * 1.35)
+	var shift := sin(_pose_t * 0.42)
+	# occasional shoulder roll (loosen up, ~every 9-14 s, 1.6 s)
+	_roll_timer -= delta
+	if _roll_timer <= 0.0 and _roll_phase < 0.0:
+		_roll_phase = 0.0
+	var roll_env := 0.0
+	if _roll_phase >= 0.0:
+		_roll_phase += delta / 1.6
+		roll_env = sin(clampf(_roll_phase, 0.0, 1.0) * PI)
+		if _roll_phase >= 1.0:
+			_roll_phase = -1.0
+			_roll_timer = randf_range(9.0, 14.0)
+	var drop := float(prm[3]) * w + breath * 0.012 * w
+	_pose_bone("mixamorig_LeftShoulder",
+		Quaternion(Vector3.FORWARD, drop + roll_env * 0.10 * w)
+		* Quaternion(Vector3.RIGHT, roll_env * 0.14 * w))
+	_pose_bone("mixamorig_RightShoulder",
+		Quaternion(Vector3.FORWARD, -drop - roll_env * 0.10 * w)
+		* Quaternion(Vector3.RIGHT, roll_env * 0.14 * w))
+	var hw := float(prm[0])
+	var hh := float(prm[1]) + breath * 0.008 + shift * 0.006
+	var fwd := global_transform.basis.z.normalized()  # character faces +Z local
+	var right := global_transform.basis.x.normalized()
+	# right hand: low carry beside thigh, a touch forward (gun grip)
+	var r_target := to_global(Vector3(-hw, hh, 0.10 + breath * 0.01))
+	# left hand: hangs free; char3 rests it higher, near the hip
+	var l_target := to_global(Vector3(hw, hh + float(prm[2]),
+		0.04 - float(prm[2]) * 0.3))
+	CharacterLook.solve_arm_ik(_skel, "Right", r_target, w * 0.85,
+		-fwd * 0.6 - right * 0.5 + Vector3.DOWN)
+	CharacterLook.solve_arm_ik(_skel, "Left", l_target, w * 0.85,
+		-fwd * 0.6 + right * 0.5 + Vector3.DOWN)
+	# loose wrists + free left hand opens (LifeRig grip curl countered)
+	_pose_bone("mixamorig_LeftHand",
+		Quaternion(Vector3.RIGHT, -0.10 * w + breath * 0.03 * w))
+	_pose_bone("mixamorig_RightHand",
+		Quaternion(Vector3.RIGHT, -0.05 * w))
+	for fb in _lfingers:
+		var cur := _skel.get_bone_pose_rotation(fb)
+		var base := cur
+		if _pose_applied.has(fb):
+			var rec: Array = _pose_applied[fb]
+			if absf(cur.dot(rec[1])) > 0.99999:
+				base = rec[0]
+		var applied := base * Quaternion(Vector3.RIGHT, -0.30 * w)
+		_skel.set_bone_pose_rotation(fb, applied)
+		_pose_applied[fb] = [base, applied]
 
 func _model_aabb(root: Node3D) -> AABB:
 	var result := AABB()
@@ -259,8 +364,13 @@ func _process_emote(delta: float) -> void:
 				Quaternion(Vector3(0, 0, 1), -2.35 * env))
 			_emote_bone("mixamorig_RightForeArm",
 				Quaternion(Vector3(1, 0, 0), (-0.35 + sin(t * 9.0) * 0.55) * env))
+			# v3.4: free hand plants on the hip, hips sway into it
 			_emote_bone("mixamorig_LeftArm",
-				Quaternion(Vector3(0, 0, 1), 0.35 * env))
+				Quaternion(Vector3(0, 0, 1), -0.55 * env))
+			_emote_bone("mixamorig_LeftForeArm",
+				Quaternion(Vector3(1, 0, 0), 0.85 * env))
+			_emote_bone("mixamorig_Hips",
+				Quaternion(Vector3(0, 0, 1), 0.06 * env))
 			_emote_bone("mixamorig_Head",
 				Quaternion(Vector3(0, 0, 1), 0.14 * env))
 		"dance":
@@ -279,16 +389,31 @@ func _process_emote(delta: float) -> void:
 				Quaternion(Vector3(0, 0, 1), sway * 0.13 * env))
 			_emote_bone("mixamorig_Head",
 				Quaternion(Vector3(0, 0, 1), -sway * 0.16 * env))
+			# v3.4 shoulder shimmy against the hip sway
+			_emote_bone("mixamorig_RightShoulder",
+				Quaternion(Vector3(0, 0, 1), -sway * 0.10 * env))
+			_emote_bone("mixamorig_LeftShoulder",
+				Quaternion(Vector3(0, 0, 1), sway * 0.10 * env))
 		"spin", "jump":
 			_emote_bone("mixamorig_RightArm",
 				Quaternion(Vector3(0, 0, 1), -1.45 * env))
 			_emote_bone("mixamorig_LeftArm",
 				Quaternion(Vector3(0, 0, 1), 1.45 * env))
+			# v3.4 slight back arch + chin up sells the lift
+			_emote_bone("mixamorig_Spine2",
+				Quaternion(Vector3(1, 0, 0), -0.12 * env))
+			_emote_bone("mixamorig_Head",
+				Quaternion(Vector3(1, 0, 0), -0.18 * env))
 		"bow":
+			# v3.4 arms sweep back, head drops with the torso
 			_emote_bone("mixamorig_RightArm",
-				Quaternion(Vector3(1, 0, 0), 0.5 * env))
+				Quaternion(Vector3(1, 0, 0), 0.5 * env)
+				* Quaternion(Vector3(0, 0, 1), 0.30 * env))
 			_emote_bone("mixamorig_LeftArm",
-				Quaternion(Vector3(1, 0, 0), 0.5 * env))
+				Quaternion(Vector3(1, 0, 0), 0.5 * env)
+				* Quaternion(Vector3(0, 0, 1), -0.30 * env))
+			_emote_bone("mixamorig_Head",
+				Quaternion(Vector3(1, 0, 0), 0.28 * env))
 
 func _find_anim(n: Node) -> AnimationPlayer:
 	if n is AnimationPlayer:
