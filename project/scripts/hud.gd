@@ -1830,11 +1830,7 @@ func _build_bag() -> void:
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_bag_label = UiKit.label(vb, "", 19)
 	_bag_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	vb.add_child(row)
-	UiKit.button(row, "USE BANDAGE (+25)", 19, Color(0.12, 0.40, 0.22, 0.95)).pressed.connect(func(): _use_med(false))
-	UiKit.button(row, "USE MEDKIT (FULL)", 19, Color(0.45, 0.16, 0.14, 0.95)).pressed.connect(func(): _use_med(true))
+	# v3.2: PUBG TDM issues no manual meds (regen/boost only) — med row removed.
 	_bag_scope_label = UiKit.label(vb, "SCOPE", 17, UiKit.TEAL)
 	_bag_scope_row = HBoxContainer.new()
 	_bag_scope_row.add_theme_constant_override("separation", 8)
@@ -1876,7 +1872,7 @@ func _refresh_bag() -> void:
 		if wid != p.weapon_id:
 			lines.append("  %s — %d" % [String(Weapons.get_data(wid)["name"]), int(p.ammo[wid])])
 	lines.append("Frag grenades: x%d" % p.grenades)
-	lines.append("Bandages: x%d      Medkits: x%d" % [_bandages, _medkits])
+	lines.append("Boost: %d%%" % int(p.boost_gauge))
 	_bag_label.text = "\n".join(lines)
 
 func _use_med(full: bool) -> void:

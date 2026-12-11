@@ -436,3 +436,9 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - **Aim/camera halves:** default pubg_halves right aim circle / left camera free-look orbit spring-back, classic toggle pause panel, fire button-only, touch harness 64/64. Proof v31b-after-halves-diagram.png.
 - **Omer checklist:** 1 Characters 100% NOT claimed. 2 Map spawn DONE v3.0. 3 Slide DONE. 4 Reload DONE. 5 Damage DONE. 6 Healing DONE (med stock note). 7 Movement DONE (phone feel pending). 8 Halves DONE (phone feel pending). Lobby DONE v3.0.
 - Verify import clean, QA UI 32/32 match 33/33, v31 harness 63/63, sim FINAL 3-2. APK 81,155,235 code 31 sha256 `fec4660b…`.
+
+### v3.2.0 (11 Dec 2026 ~17:45 PKT) — character identity push + meds research
+- **Characters ~60-68% sheet match honest (NOT 100%, gate holds):** morph refinement, 1024 per-char skin, hair corrections (neater fringe/curl volume/ponytail thicker/parting), outfit geometry+texture detail. Element gaps: face 55-65, hair 50-65, skin 65, outfit silhouette 80. Proof v32-charN-composite.png.
+- **Meds:** research PUBG TDM issues no manual meds; stock 0/0 regen/boost only, dead med UI removed by coordinator, boost shown in bag. Collision test 33/33, lobby look-mode settings row, backdrop neutral textures, ring/title polish. QA sweep green.
+- **Omer checklist:** 1 Characters in progress ~60-68%. 2-8 + lobby done v3.0/v3.1 (phone feel pending).
+- Verify import clean, QA UI 32/32, sim FINAL 3-0. APK 83,470,303 code 32 sha256 `7144bdd9…`.

@@ -77,10 +77,26 @@ var _exiting := false
 var _net_msg: CanvasLayer = null
 var _net_weapon_sent := {}  # node name -> weapon last broadcast (host)
 var _local_weapon_sent := ""
-const MED_BANDAGE_HEAL := 25.0
-const MED_START_BANDAGES := 3
-const MED_START_MEDKITS := 1
-const HEAL_COOLDOWN := 0.9
+# v3.2 med-stock decision (researched, DAMAGE-MATH.md v3.1 note closed):
+# PUBG TDM (Mobile Warehouse 4v4-to-40 and PC Arcade 8v8) issues NO
+# manual meds -- loadout = weapons/attachments/Lv2 armour, and healing
+# is out-of-combat regen only (Mobile guides: hide and HP recovers;
+# PC official rules: boost gauge 50% spawn, +50 kill/+20 assist, regen
+# 10 HP/s after 5 s -- already implemented in Weapons.regen_step).
+# Classic BR meds (bandage +10 cap 75 cast 4 s, first aid to 75 cast
+# 6 s, med kit to 100 cast 8 s) belong to the loot economy; an 8 s
+# cast exceeds our 2.5 s respawn, and the old instant +25 x3 + full
+# medkit stacked a second heal system on top of regen. So starting
+# stock is 0/0 for humans and bots alike (regen/boost is the heal).
+# The host-validated heal machinery stays for LAN compatibility
+# (reconnect restore / older peers) with classic effect numbers if
+# stock is ever granted: bandage +10 capped at 75, medkit to 100.
+# First aid has no slot (TDM issues none; HUD bag has two med rows).
+const MED_BANDAGE_HEAL := 10.0
+const MED_BANDAGE_CAP := 75.0
+const MED_START_BANDAGES := 0
+const MED_START_MEDKITS := 0
+const HEAL_COOLDOWN := 0.9  # machinery guard only; no stock in TDM
 const DEPARTED_TTL := 600.0  # reconnect K/D restore window (seconds)
 const ATTACH_SLOTS := ["scope", "grip", "mag", "muzzle", "stock", "laser"]
 const ATTACH_OPTIONS := {
@@ -262,6 +278,9 @@ func start(p_mode: String, prebuilt_map: Node3D = null,
         local_player = _spawn_player(0, String(GS.profile["name"]), "human", multiplayer.get_unique_id(), "P_" + str(multiplayer.get_unique_id()))
         _fill_bots()
         hud.build(self)
+        # v3.2: HUD bag defaults (3/1) must not outlive TDM stock 0/0
+        if hud.has_method("set_meds"):
+            hud.set_meds(MED_START_BANDAGES, MED_START_MEDKITS)
         _begin_countdown(3.0)
         if mode == "lan_host":
             Net.peer_joined.connect(_on_peer_joined)
@@ -272,6 +291,8 @@ func start(p_mode: String, prebuilt_map: Node3D = null,
         _fill_bots(true)
         local_player = players[0]
         hud.build(self)
+        if hud.has_method("set_meds"):
+            hud.set_meds(MED_START_BANDAGES, MED_START_MEDKITS)
         _begin_countdown(3.0)
         var cam := Camera3D.new()
         cam.position = Vector3(0, 34, 38)
@@ -1933,9 +1954,10 @@ func _med_key(p: Player) -> String:
         return "bot_" + p.name
     return p.net_token if p.net_token != "" else "peer_" + str(p.peer_id)
 
-## Bot med use (v1.9): same stock/rules as humans (3 bandages + 1
-## medkit per match, host-validated). Medkit only when badly hurt,
-## bandage otherwise, with fallback if the preferred item is out.
+## Bot med use (v1.9): same stock/rules as humans -- since v3.2 that
+## stock is 0/0 (researched TDM: regen/boost only), so this returns
+## false and bots heal by breaking contact, like PUBG TDM. Kept so a
+## granted stock (LAN restore) still works host-validated.
 func bot_request_heal(p: Player) -> bool:
     if p.health < 30.0 and _apply_heal(p, true):
         return true
@@ -1963,7 +1985,9 @@ func request_heal(full: bool) -> bool:
     return false
 
 ## Authority heal validation: alive, hurt, med in stock (host-tracked
-## count), 0.9 s between heals. Returns false = nothing consumed.
+## count), 0.9 s between heals. Bandage = classic +10, cap 75 (not
+## usable at/above cap, nothing consumed); medkit = to 100.
+## Returns false = nothing consumed.
 func _apply_heal(p: Player, full: bool) -> bool:
     if not is_authority() or match_over or countdown_active \
             or not p.alive or p.health >= 100.0:
@@ -1974,14 +1998,15 @@ func _apply_heal(p: Player, full: bool) -> bool:
         return false
     if full and int(meds["medkits"]) <= 0:
         return false
-    if not full and int(meds["bandages"]) <= 0:
+    if not full and (int(meds["bandages"]) <= 0
+            or p.health >= MED_BANDAGE_CAP):
         return false
     if full:
         meds["medkits"] = int(meds["medkits"]) - 1
         p.health = 100.0
     else:
         meds["bandages"] = int(meds["bandages"]) - 1
-        p.health = minf(100.0, p.health + MED_BANDAGE_HEAL)
+        p.health = minf(MED_BANDAGE_CAP, p.health + MED_BANDAGE_HEAL)
     meds["last_heal"] = now
     if p.mode == "bot":
         bot_stats["heals"] += 1

@@ -109,8 +109,8 @@ static func prewarm_resources() -> void:
     _tex("res://assets/textures/cloth_folds_normal.png")
     _tex("res://assets/textures/skin_normal.png")
     _tex("res://assets/textures/hair_strands.jpg")
-    for t in ["mh_skin", "mh_skin_female", "mh_eye"]:
-        _tex("res://assets/textures/" + t + ".jpg")  # v2.8 hm08 heads
+    for t in ["mh_skin1", "mh_skin2", "mh_skin3", "mh_skin4", "mh_eye"]:
+        _tex("res://assets/textures/" + t + ".jpg")  # v3.2 per-char 1024 skin
     for t in ["mh_hair1", "mh_hair2", "mh_hair3", "mh_hair4"]:
         _tex("res://assets/textures/" + t + ".png")  # v2.9 CC0 hair
     for t in ["char_denim", "char_check", "char_quilt", "char_hoodie",
@@ -580,15 +580,15 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Soldier_Forearm": _mat(Color(0.80, 0.62, 0.48), 0.58, skin_tex, 1.8, 0.0, skin_n, 0.8),
         "Soldier_Strap": _mat(Color(0.13, 0.14, 0.12), 0.95),
         # v2.4 approved-character clothing (painted from the sheets)
-        "Char_TeeWhite": _mat(Color(0.94, 0.94, 0.92), 0.92, _tex("res://assets/textures/char_tee_white.jpg"), 2.6, 0.0, cloth_n, 0.7),
+        "Char_TeeWhite": _mat(Color(0.90, 0.90, 0.88), 0.92, _tex("res://assets/textures/char_tee_white.jpg"), 2.6, 0.0, cloth_n, 0.7),
         "Char_TeeBlack": _mat(Color(1.0, 1.0, 1.0), 0.94, _tex("res://assets/textures/char_tee_black.jpg"), 2.6, 0.0, cloth_n, 0.7),
-        "Char_Denim": _mat(Color(0.30, 0.37, 0.60), 0.92, _tex("res://assets/textures/char_denim.jpg"), 2.4, 0.0, cloth_n, 0.8),
-        "Char_DenimDark": _mat(Color(0.24, 0.29, 0.45), 0.92, _tex("res://assets/textures/char_denim.jpg"), 2.4, 0.0, cloth_n, 0.8),
+        "Char_Denim": _mat(Color(0.30, 0.36, 0.50), 0.92, _tex("res://assets/textures/char_denim.jpg"), 2.4, 0.0, cloth_n, 0.8),
+        "Char_DenimDark": _mat(Color(0.24, 0.29, 0.42), 0.92, _tex("res://assets/textures/char_denim.jpg"), 2.4, 0.0, cloth_n, 0.8),
         "Char_Hoodie": _mat(Color(1.0, 1.0, 1.05), 0.96, _tex("res://assets/textures/char_hoodie.jpg"), 2.6, 0.0, cloth_n, 0.9),
         "Char_CargoOlive": _mat(Color(0.34, 0.37, 0.29), 0.94, _tex("res://assets/textures/char_cargo_olive.jpg"), 2.4, 0.0, cloth_n, 0.9),
-        "Char_Quilt": _mat(Color(0.36, 0.39, 0.31), 0.88, _tex("res://assets/textures/char_quilt.jpg"), 2.8, 0.0, cloth_n, 0.5),
-        "Char_Navy": _mat(Color(0.34, 0.40, 0.62), 0.94, _tex("res://assets/textures/char_navy.jpg"), 2.4, 0.0, cloth_n, 0.8),
-        "Char_Check": _mat(Color(0.97, 0.97, 0.97), 0.94, _tex("res://assets/textures/char_check.jpg"), 2.6, 0.0, cloth_n, 0.6),
+        "Char_Quilt": _mat(Color(0.40, 0.44, 0.34), 0.88, _tex("res://assets/textures/char_quilt.jpg"), 8.0, 0.0, cloth_n, 0.5),
+        "Char_Navy": _mat(Color(0.18, 0.22, 0.40), 0.94, _tex("res://assets/textures/char_navy.jpg"), 2.4, 0.0, cloth_n, 0.8),
+        "Char_Check": _mat(Color(0.97, 0.97, 0.97), 0.94, _tex("res://assets/textures/char_check.jpg"), 10.0, 0.0, cloth_n, 0.6),
         "Char_Khaki": _mat(Color(0.55, 0.51, 0.43), 0.94, _tex("res://assets/textures/char_khaki.jpg"), 2.4, 0.0, cloth_n, 0.9),
         "Char_Leather": _mat(Color(0.52, 0.43, 0.36), 0.72, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
         "Char_Sole": _mat(Color(0.78, 0.77, 0.74), 0.85),
@@ -598,8 +598,8 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char_Skin": _mat(Color(0.94, 0.82, 0.72), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.6),
         "Char_HairDark": _mat(Color(0.62, 0.52, 0.44), 0.90, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
         "Char_HairBlack": _mat(Color(0.42, 0.38, 0.34), 0.92, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
-        "Char_HairBrown": _mat(Color(0.85, 0.68, 0.52), 0.88, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
-        "Char_HairBrownLight": _mat(Color(0.90, 0.72, 0.55), 0.88, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char_HairBrown": _mat(Color(0.48, 0.38, 0.30), 0.88, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char_HairBrownLight": _mat(Color(0.72, 0.58, 0.46), 0.88, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
         "Char_Beard": _mat(Color(0.68, 0.56, 0.47), 0.94, _tex("res://assets/textures/hair_strands.jpg"), 3.0),
         # v2.6 painted faces (sheet skin/brows/eyes/nose/lips/stubble/
         # beard-edge/makeup per character, mapped on the face-panel UV)
@@ -613,25 +613,25 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char2Skin": _mat(Color(0.91, 1.03, 1.17), 0.58, skin_tex, 1.6, 0.0, skin_n, 0.5),
         "Char3Skin": _mat(Color(1.04, 1.18, 1.34), 0.54, skin_tex, 1.6, 0.0, skin_n, 0.45),
         "Char4Skin": _mat(Color(1.02, 1.16, 1.32), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.5),
-        # v2.8 hm08 heads: shared 512 JPEG skin (male 1/2/4, female
+        # v3.2 per-char 1024 skin: shared 512 JPEG skin (male 1/2/4, female
         # makeup grade 3), per-character tint = sheet tone; uv scale 1
         # (hm08 atlas UVs are authored, not tiled)
-        "Char1MhSkin": _mat(Color(0.97, 0.89, 0.81), 0.52, _tex("res://assets/textures/mh_skin.jpg"), 1.0, 0.0, skin_n, 0.30),
-        "Char2MhSkin": _mat(Color(0.91, 0.83, 0.75), 0.54, _tex("res://assets/textures/mh_skin.jpg"), 1.0, 0.0, skin_n, 0.30),
-        "Char3MhSkin": _mat(Color(1.00, 0.93, 0.87), 0.48, _tex("res://assets/textures/mh_skin_female.jpg"), 1.0, 0.0, skin_n, 0.25),
-        "Char4MhSkin": _mat(Color(0.99, 0.91, 0.83), 0.52, _tex("res://assets/textures/mh_skin.jpg"), 1.0, 0.0, skin_n, 0.30),
-        "Char1MhEye": _mat(Color(0.95, 0.90, 0.85), 0.18, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
+        "Char1MhSkin": _mat(Color(1.00, 0.96, 0.93), 0.52, _tex("res://assets/textures/mh_skin1.jpg"), 1.0, 0.0, skin_n, 0.30),
+        "Char2MhSkin": _mat(Color(0.98, 0.94, 0.91), 0.54, _tex("res://assets/textures/mh_skin2.jpg"), 1.0, 0.0, skin_n, 0.30),
+        "Char3MhSkin": _mat(Color(1.01, 0.97, 0.95), 0.48, _tex("res://assets/textures/mh_skin3.jpg"), 1.0, 0.0, skin_n, 0.25),
+        "Char4MhSkin": _mat(Color(1.00, 0.96, 0.93), 0.52, _tex("res://assets/textures/mh_skin4.jpg"), 1.0, 0.0, skin_n, 0.30),
+        "Char1MhEye": _mat(Color(0.84, 0.80, 0.76), 0.18, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
         "Char2MhEye": _mat(Color(0.80, 0.72, 0.65), 0.18, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
-        "Char3MhEye": _mat(Color(1.0, 0.95, 0.90), 0.16, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
-        "Char4MhEye": _mat(Color(1.05, 0.98, 0.90), 0.18, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
+        "Char3MhEye": _mat(Color(0.86, 0.82, 0.78), 0.16, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
+        "Char4MhEye": _mat(Color(0.86, 0.82, 0.78), 0.18, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
         # v2.9 CC0 MakeHuman hair cards (short03/short01/ponytail01/
         # short02): alpha-scissor strand diffuse, uv scale 1 (authored
         # card UVs); tint = sheet hair tone over the CC0 diffuse colour.
         # Scalp underlay + brows + beard keep the solid Char_Hair* mats.
-        "Char1MhHair": _mat(Color(0.42, 0.36, 0.34), 0.88, _tex("res://assets/textures/mh_hair1.png"), 1.0),
+        "Char1MhHair": _mat(Color(0.34, 0.29, 0.27), 0.88, _tex("res://assets/textures/mh_hair1.png"), 1.0),
         "Char2MhHair": _mat(Color(1.05, 1.00, 0.95), 0.90, _tex("res://assets/textures/mh_hair2.png"), 1.0),
-        "Char3MhHair": _mat(Color(0.72, 0.58, 0.48), 0.86, _tex("res://assets/textures/mh_hair3.png"), 1.0),
-        "Char4MhHair": _mat(Color(1.10, 0.98, 0.88), 0.88, _tex("res://assets/textures/mh_hair4.png"), 1.0),
+        "Char3MhHair": _mat(Color(0.88, 0.74, 0.64), 0.86, _tex("res://assets/textures/mh_hair3.png"), 1.0),
+        "Char4MhHair": _mat(Color(0.96, 0.86, 0.76), 0.88, _tex("res://assets/textures/mh_hair4.png"), 1.0),
     }
     for hn in ["Char_HairDark", "Char_HairBlack", "Char_HairBrown",
             "Char_HairBrownLight", "Char_Beard"]:

@@ -1,6 +1,6 @@
 {
-  "versionCode": 31,
-  "versionName": "3.1.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v3.1.0/TDM-Arena.apk",
-  "notes": "v3.1.0: slide, reload animations + extended-mag slower timings tactical/empty, damage exact, PUBG TDM regen, directional movement animations, aim/camera halves layout."
+  "versionCode": 32,
+  "versionName": "3.2.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v3.2.0/TDM-Arena.apk",
+  "notes": "v3.2.0: character identity push (morphs, 1024 skin, hair/outfit detail) approx 60-68% sheet match honest, TDM meds removed regen only, lobby settings/backdrop polish."
 }

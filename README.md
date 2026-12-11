@@ -2,7 +2,7 @@
 
 Original 4v4 team-deathmatch mobile shooter built in **Godot 4.3**
 (GL Compatibility renderer, so it runs on the widest range of Android
-phones). Current release: **v3.1.0** (versionCode 28, APK ~77 MB).
+phones). Current release: **v3.2.0** (versionCode 28, APK ~77 MB).
 
 One arena map — **Depot Yard**, an elongated hexagon rebuilt from
 measured reference proportions (180° rotational layout, container-wall
@@ -189,7 +189,7 @@ Godot/Blender/keystore (not in git); `builds/` — APKs.
 
 - **Engine:** Godot 4.3 — MIT.
 - **CC0:** MakeHuman Community hm08 head mesh + morph targets + skin
-  texture (v3.1.0 character heads); Poly Haven + ambientCG PBR
+  texture (v3.2.0 character heads); Poly Haven + ambientCG PBR
   textures/props; Quaternius guns and characters; Kenney props.
 - **CC-BY (attribution required, also on the in-game CREDITS
   screen):** BAMEN "FREE [Military Soldier] RIGGED" (body/rig the
@@ -267,7 +267,7 @@ Full detail: [`project/CREDITS.md`](project/CREDITS.md),
 - **v2.7.0** — LAN emote sync, emote button in HUD editor, exact
   minimap, warehouse measured 17.3×17.3 m, head-mesh research
   (MakeHuman CC0 chosen).
-- **v3.1.0** — MakeHuman CC0 heads on all four characters
+- **v3.2.0** — MakeHuman CC0 heads on all four characters
   (per-character morphs, eyeballs, brow geometry), full QA sweep
   green, measured weapon feel (recoil/bloom/ADS ordering/stance
   spread) and aim sensitivity curve.

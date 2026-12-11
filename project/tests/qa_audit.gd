@@ -562,14 +562,21 @@ func _run_match() -> void:
 	await _wait(0.2)
 	check("bag opens, pause closes", m.hud._bag_panel.visible and not m.hud._pause_panel.visible)
 	await _shot("qa-bag.png")
-	# meds: bandage at full hp not consumed; at 50hp heals; dead cannot heal
-	var band0: int = m.hud._bandages
-	m.local_player.health = 100.0
-	m.hud._use_med(false)
-	check("bandage not consumed at full hp", m.hud._bandages == band0)
+	# meds v3.2: researched TDM issues no manual med stock (regen/
+	# boost only) -- bag counts 0/0 and USE does nothing at 50 hp.
+	# Machinery check: a granted bandage heals classic +10 cap 75.
+	check("TDM med stock 0/0", m.hud._bandages == 0 and m.hud._medkits == 0,
+		"%d/%d" % [m.hud._bandages, m.hud._medkits])
 	m.local_player.health = 50.0
 	m.hud._use_med(false)
-	check("bandage +25", m.local_player.health == 75.0 and m.hud._bandages == band0 - 1)
+	check("no stock = no manual heal", m.local_player.health == 50.0)
+	var granted: Dictionary = m._med_counts(m._med_key(m.local_player))
+	granted["bandages"] = 1
+	m.hud.set_meds(1, 0)
+	m.hud._use_med(false)
+	check("granted bandage +10 classic", m.local_player.health == 60.0
+		and m.hud._bandages == 0,
+		"hp=%.0f b=%d" % [m.local_player.health, m.hud._bandages])
 	m.hud._toggle_bag(false)
 
 	# --- score 39-39 -> winning kill -> end once, profile counted once

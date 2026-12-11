@@ -141,8 +141,10 @@ func build(p_main: Node) -> void:
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
-	var title := _mk_label(self, "T D M   A R E N A", 17, Color(1, 1, 1, 0.80))
-	_place(title, 0.5, 0.022, 400, 24)
+	# v3.2: title sat behind the hero's hair (centre, head top ~7%H);
+	# raised + shrunk so the whole line clears the head.
+	var title := _mk_label(self, "T D M   A R E N A", 15, Color(1, 1, 1, 0.75))
+	_place(title, 0.5, 8.0 / 720.0, 400, 20)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
 	title.add_theme_constant_override("shadow_offset_x", 1)
@@ -723,17 +725,21 @@ func _mute_prop(root: Node, tint: Color, desat: float) -> void:
 	_tex_box(root, Vector3(18.6, 3.92, -26.4), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.44, 0.34, 0.24), -0.05)
 	_tex_box(root, Vector3(-20, 1.3, -24), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.34, 0.40, 0.30), 0.12)
 	# painted ring + glossy puddle on the yard floor
+	# v3.2: ring alpha had no transparency flag, so it rendered as an
+	# opaque yellow hose loop across the yard/nameplate. Now a small
+	# flat transparent painted ring at the hero's feet.
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
-	torus.inner_radius = 1.63
-	torus.outer_radius = 1.72
+	torus.inner_radius = 0.82
+	torus.outer_radius = 0.90
 	ring.mesh = torus
-	ring.position = Vector3(0.1, -0.085, 0)
+	ring.position = Vector3(0.1, -0.088, 0)
+	ring.scale = Vector3(1.0, 0.18, 1.0)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var ring_mat := StandardMaterial3D.new()
-	ring_mat.albedo_color = Color(0.60, 0.50, 0.22, 0.08)
-	ring_mat.emission_enabled = true
-	ring_mat.emission = Color(0.72, 0.50, 0.12)
-	ring_mat.emission_energy_multiplier = 0.0  # v1.5 ring was garish yellow
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring_mat.albedo_color = Color(0.78, 0.62, 0.28, 0.38)
+	ring_mat.roughness = 0.85
 	ring.material_override = ring_mat
 	root.add_child(ring)
 	var puddle := MeshInstance3D.new()
@@ -777,7 +783,16 @@ func _mute_prop(root: Node, tint: Color, desat: float) -> void:
 
 func _pbr_mat(tex: String, tint: Color, uv: Vector3) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_texture = load("res://assets/pbr/" + tex + "_albedo.jpg")
+	# v3.2 mint fix: raw corrugated/painted/roof/asphalt albedos carry
+	# a fixed green/teal/rust/brown hue every tint multiplied through
+	# (backdrop containers read mint). Use the v1.8 neutral variants
+	# like map_builder; normal/rough stay on the base set, tints now
+	# decide the colour.
+	const NEUTRAL := {"corrugated": "container_neutral",
+		"painted_metal": "painted_neutral",
+		"metal_roof": "roof_neutral", "asphalt": "asphalt_neutral"}
+	m.albedo_texture = load("res://assets/pbr/"
+		+ String(NEUTRAL.get(tex, tex)) + "_albedo.jpg")
 	m.albedo_color = tint
 	m.normal_enabled = true
 	m.normal_texture = load("res://assets/pbr/" + tex + "_normal.jpg")
@@ -1503,6 +1518,12 @@ func _build_settings() -> void:
 	_add_check(basic, "Peek & Fire (hold peek = fire too)|Peek & Fire (peek dabao = fire bhi)", "peek_fire")
 	_add_option(basic, "Peek mode|Peek tareeqa", "peek_mode", ["hold", "tap"],
 		Callable(), ["Hold", "Tap toggle"])
+	# v3.2: look_mode was pause-panel only; seed + row in lobby too.
+	if not GS.settings.has("look_mode"):
+		GS.settings["look_mode"] = "pubg_halves"
+	_add_option(basic, "Look / aim halves|Look / aim halves", "look_mode",
+		["pubg_halves", "classic"], Callable(),
+		["Halves (right aim, left camera)", "Classic (right side aim)"])
 	_add_check(basic, "Left fire button (claw)|Left fire button (claw)", "left_fire")
 	_add_check(basic, "Left fire always on (off = hides in ADS)|Left fire hamesha on (off = ADS mein chhupe)", "left_fire_always")
 	_add_check(basic, "ADS hold (off = tap toggle)|ADS hold (off = tap toggle)", "", func(on): GS.settings["ads_mode"] = "hold" if on else "tap", String(GS.settings["ads_mode"]) == "hold")

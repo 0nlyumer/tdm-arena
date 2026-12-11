@@ -214,10 +214,17 @@ func _host_full() -> void:
 			m.rpc("net_pickup_state", m._pickups.find(pk), true, "")
 	g = _guest()
 	g.invincible_until = Time.get_ticks_msec() / 1000.0 + 120.0
+	# v3.2: TDM stock is 0/0 (regen only); grant 1/1 here so the
+	# host-validated heal RPC + classic +10 stay covered.
+	var grant: Dictionary = m._med_counts(m._med_key(g))
+	check("guest TDM med stock 0/0", int(grant["bandages"]) == 0
+		and int(grant["medkits"]) == 0, str(grant))
+	grant["bandages"] = 1
+	grant["medkits"] = 1
 	var heal_t := 0.0
 	while heal_t < 60.0:
 		var meds_now: Dictionary = m._med_counts(m._med_key(g))
-		if int(meds_now["bandages"]) < 3:
+		if int(meds_now["bandages"]) < 1:
 			break
 		if g.health > 55.0:
 			g.last_damage_time = Time.get_ticks_msec() / 1000.0
@@ -227,13 +234,13 @@ func _host_full() -> void:
 		await _wait(1.0)
 		heal_t += 1.0
 	check("guest bandage heal host-applied",
-		int(m._med_counts(m._med_key(g))["bandages"]) == 2
-		and g.health >= 70.0, "hp=" + str(g.health))
+		int(m._med_counts(m._med_key(g))["bandages"]) == 0
+		and g.health >= 59.0, "hp=" + str(g.health))
 	var meds: Dictionary = m._med_counts(m._med_key(g))
-	check("host med count decremented", int(meds["bandages"]) == 2,
+	check("host med count decremented", int(meds["bandages"]) == 0,
 		str(meds))
 	await _wait(1.5)
-	check("heal not overwritten by sync", g.health >= 74.9,
+	check("heal not overwritten by sync", g.health >= 59.9,
 		"hp=" + str(g.health))
 	check("ammo pickup granted to guest", await _wait_until(
 		func(): return not m._pickups[1]["available"], 60.0))
@@ -316,13 +323,13 @@ func _client_full() -> void:
 	check("request_heal accepted locally", heal_ok,
 		"hp=%s cd=%s alive=%s" % [m.local_player.health,
 			m.countdown_active, m.local_player.alive])
-	check("heal result hp 75", await _wait_until(
-		func(): return m.local_player.health >= 74.9, 15.0),
+	check("heal result hp 60 (classic +10)", await _wait_until(
+		func(): return m.local_player.health >= 59.9, 15.0),
 		"hp=" + str(m.local_player.health))
 	await _wait(1.5)
-	check("heal persists (no overwrite)", m.local_player.health >= 74.9,
+	check("heal persists (no overwrite)", m.local_player.health >= 59.9,
 		"hp=" + str(m.local_player.health))
-	check("hud meds synced 2/1", int(m.hud.get("_bandages")) == 2
+	check("hud meds synced 0/1", int(m.hud.get("_bandages")) == 0
 		and int(m.hud.get("_medkits")) == 1,
 		"%s/%s" % [m.hud.get("_bandages"), m.hud.get("_medkits")])
 	# ammo pickup walk-over
@@ -527,8 +534,8 @@ func _client_rematch() -> void:
 		"score=%s K%d hp%.0f" % [str(m.score),
 			m.local_player.kills if m.local_player else -1,
 			m.local_player.health if m.local_player else -1.0])
-	check("rematch meds reset", int(m.hud.get("_bandages")) == 3
-		and int(m.hud.get("_medkits")) == 1,
+	check("rematch meds reset 0/0 (TDM)", int(m.hud.get("_bandages")) == 0
+		and int(m.hud.get("_medkits")) == 0,
 		"%s/%s" % [m.hud.get("_bandages"), m.hud.get("_medkits")])
 	check("rematch GO on client", await _wait_until(func(): return not m.countdown_active, 30.0))
 	# synchronizer packets resumed after gating ack: a host bot moves

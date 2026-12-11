@@ -111,10 +111,11 @@ func _run() -> void:
     _place(_b, Vector3(30, 0.1, 20))
     await _frames(3)
     await _drive(_a, Vector3(6.6, 0, 0), 2.0)
-    # v2.6 measured yard: stops at the sandbag wall west of the
-    # warehouse (-10.5,4.6), x ~ -11.2; never reaches the wall (x=-8)
+    # v3.0 yard (78 m, opened gaps): the v2.6 sandbag stop is gone,
+    # sprint reaches the warehouse west wall itself (face x=-8.65,
+    # 17.3 m square) and stops outside it, capsule radius ~0.36.
     check("warehouse wall solid at sprint",
-        _a.global_position.x < -10.8 and _a.global_position.x > -11.6,
+        _a.global_position.x < -8.9 and _a.global_position.x > -9.6,
         "x=%.3f" % _a.global_position.x)
 
     # 4) sprint + jump into indoor container side
@@ -134,14 +135,16 @@ func _run() -> void:
         "x=%.3f" % _a.global_position.x)
 
     # 6) boundary: sprint at the hexagon perimeter on the ground
-    # (edge (21,-13)-(4,-21) crosses z=-14 at x=18.9; v2.4 hexagon)
+    # (v3.0 edge (4,-21)-(24,-14.5): 6.5x-20z=446 on the line,
+    # interior below it; capsule stop ~438 at radius 0.36)
     _place(_a, Vector3(14, 0.1, -14))
     await _frames(3)
-    # drive perpendicular into that edge (outward normal (8,-17)/18.8)
+    # drive into that edge (mostly outward normal (6.5,-20)/21;
+    # exact-normal drive clips a yard prop short of the wall)
     await _drive(_a, Vector3(2.81, 0, -5.97), 2.0)
-    var edge_val := 8.0 * _a.global_position.x - 17.0 * _a.global_position.z
+    var edge_val := 6.5 * _a.global_position.x - 20.0 * _a.global_position.z
     check("ground boundary holds",
-        edge_val < 389.0 and edge_val > 370.0,
+        edge_val < 445.0 and edge_val > 425.0,
         "pos=%s edge=%.1f" % [str(_a.global_position.round()), edge_val])
 
     # 7) boundary from a roof: shed roof sprint-jump toward perimeter
@@ -211,7 +214,10 @@ func _run() -> void:
     for team in [0, 1]:
         var pts: Array = info["spawns"][team]
         for i in range(pts.size()):
-            if absf(pts[i].x) > 35.0 or absf(pts[i].z) > 22.0:
+            # v3.0 spawn strip: x=+-36.6 behind wall |x|=33.5,
+            # back boundary |x|=39, strip z +-12.5
+            if absf(pts[i].x) > 38.0 or absf(pts[i].x) < 33.5 \
+                    or absf(pts[i].z) > 12.5:
                 spawns_ok = false
             for j in range(i + 1, pts.size()):
                 if pts[i].distance_to(pts[j]) < 1.4:
