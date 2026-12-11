@@ -244,12 +244,36 @@ func _build_stage() -> void:
 	mi.mesh = disc
 	mi.position.y = -0.045
 	add_child(mi)
-	for spec in [["res://assets/models_v03/prop_military_crate.glb", Vector3(-0.85, 0, -0.55), 0.5],
-			["res://assets/models_v03/prop_barrel_rusty.glb", Vector3(0.92, 0, -0.62), 0.0],
-			["res://assets/models_v03/prop_ammo_box.glb", Vector3(0.72, 0, 0.42), -0.4]]:
+	# v1.6.0: stage props muted (red barrel read cartoon-pure-red under
+	# lobby sun+saturation; crate/ammo likewise a touch hot). Textured
+	# GLBs: warm-grey albedo multiplier + roughness floor kills the
+	# clipping/sheen while the rust/wood texture detail survives.
+	for spec in [["res://assets/models_v03/prop_military_crate.glb", Vector3(-0.85, 0, -0.55), 0.5, Color(0.78, 0.74, 0.68)],
+			["res://assets/models_v03/prop_barrel_rusty.glb", Vector3(0.92, 0, -0.62), 0.0, Color(0.54, 0.51, 0.48)],
+			["res://assets/models_v03/prop_ammo_box.glb", Vector3(0.72, 0, 0.42), -0.4, Color(0.84, 0.81, 0.76)]]:
 		var ps = load(spec[0])
 		if ps:
 			var n: Node3D = ps.instantiate()
 			n.position = spec[1]
 			n.rotation.y = spec[2]
 			add_child(n)
+			_mute_prop(n, spec[3])
+
+func _mute_prop(root: Node, tint: Color) -> void:
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for s in range(mi.mesh.get_surface_count()):
+			var mat := mi.get_surface_override_material(s)
+			if mat == null:
+				mat = mi.mesh.surface_get_material(s)
+			if not (mat is StandardMaterial3D):
+				continue
+			var dup := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+			var base := dup.albedo_color
+			dup.albedo_color = Color(base.r * tint.r, base.g * tint.g,
+				base.b * tint.b, base.a)
+			dup.roughness = maxf(dup.roughness, 0.74)
+			dup.metallic = minf(dup.metallic, 0.25)
+			mi.set_surface_override_material(s, dup)

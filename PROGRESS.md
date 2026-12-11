@@ -329,3 +329,10 @@ names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code
   blue horizon/fog, clouds lower.
 - Verified import clean, sim FINAL 3-0 (target3; target5 OOM shared VM),
   SFX 80/80. APK 114,596,790 v1.5.0 code 15 sha256 cd2fd976...
+
+### v1.6.0 (11 Dec 2026 ~06:55 PKT) — bot roof route + vault polish + prop colours + lobby settings
+- **Bot roof route verified (log proof):** two real bugs fixed — sniper prone-hold freeze on the way (route priority, >10m targets don't stop a roof-bound bot), and route diagonal crossing the warehouse west wall (now enters via door then turns). Observed full cycle: route-pick 20/40, climb step crate → container roof (y=2.62) → prone dwell → descend. Shot `screenshots/v16-bot-roof.png`.
+- **Vault polish:** leg-tuck IK (both feet pulled over ledge edge; sideways obstacle-side foot over, other trails) — mid-mantle bone clearance sideways +0.053m, forward +0.067m (was −0.246m shin clip). Shots `v16-vault-sideways/forward.png`.
+- **Fore-grip IK bug fixed:** target update was behind a legacy null guard — support hand was being pulled toward the feet. Now left hand on fore-grip all gun classes (0.007–0.070m, long guns arm-reach limited). Shots `v16-grip-*.png`.
+- **Prop cartoon saturation fixed:** saturated accent paint (red/blue) replaced with muted military/industrial tones; lobby settings completed (auto-vault + throw mode live rows), skylight/apron tune. Shots `v16-lobby.png`, `v16-map.png`.
+- Verify: import 0 errors, harness 27 PASS/0 fail, sim FINAL 3-1 (target=3), QA UI 31/32 (1 load-flaky), APK 114,617,651 bytes code 16, sha256 `cc3ece27…`.

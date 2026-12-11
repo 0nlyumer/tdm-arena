@@ -113,8 +113,8 @@ func build(p_main: Node) -> void:
 	var bg := TextureRect.new()
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.48, 0.68, 1.0])
-	grad.colors = PackedColorArray([Color(0.20, 0.42, 0.72), Color(0.52, 0.68, 0.82),
-		Color(0.82, 0.80, 0.70), Color(0.36, 0.33, 0.28)])  # v1.5 PUBG daylight lobby sky
+	grad.colors = PackedColorArray([Color(0.15, 0.32, 0.56), Color(0.42, 0.57, 0.70),
+		Color(0.78, 0.75, 0.66), Color(0.36, 0.33, 0.28)])  # v1.6 bright-blue sky toned down
 	var gtex := GradientTexture2D.new()
 	gtex.gradient = grad
 	gtex.fill_from = Vector2(0.5, 0.0)
@@ -509,19 +509,19 @@ func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float, ba
 		vp.add_child(rim)
 		var fill := DirectionalLight3D.new()
 		fill.rotation_degrees = Vector3(-18, 42, 0)
-		fill.light_energy = 0.34
-		fill.light_color = Color(0.72, 0.82, 0.98)
+		fill.light_energy = 0.24  # v1.6 blue fill eased (props went cartoon)
+		fill.light_color = Color(0.74, 0.82, 0.94)
 		vp.add_child(fill)
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0, 0, 0, 0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.76, 0.82, 0.90)
-	env.ambient_light_energy = 0.46
+	env.ambient_light_color = Color(0.73, 0.78, 0.84)  # v1.6 less blue ambient
+	env.ambient_light_energy = 0.42
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.10  # v1.5 outfit/gun vibrancy in lobby
+	env.adjustment_saturation = 1.02  # v1.6 was 1.10: barrel/crate clipped cartoon
 	env.adjustment_contrast = 1.05
 	if backdrop:
 		# v1.5 depth: backdrop hazes with distance, hero stays crisp
@@ -594,6 +594,39 @@ func _build_lobby_backdrop(vp: SubViewport) -> void:
 			n.position = spec[1]
 			n.rotation.y = spec[2]
 			root.add_child(n)
+			# v1.6.0: same prop mute as map/stage (barrel/forklift/crate)
+			if "barrel" in spec[0]:
+				_mute_prop(n, Color(0.54, 0.51, 0.48), 0.0)
+			elif "forklift" in spec[0]:
+				_mute_prop(n, Color(0.52, 0.52, 0.52), 0.60)
+			elif "crate" in spec[0]:
+				_mute_prop(n, Color(0.68, 0.65, 0.60), 0.0)
+
+## v1.6.0: desaturate/darken a GLB prop's materials in place.
+## Textured surfaces take the warm-grey tint as an albedo multiplier;
+## flat-colour surfaces (forklift yellow/orange) also lerp toward
+## their luminance grey by `desat` — tint alone cannot desaturate.
+func _mute_prop(root: Node, tint: Color, desat: float) -> void:
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for s in range(mi.mesh.get_surface_count()):
+			var mat := mi.get_surface_override_material(s)
+			if mat == null:
+				mat = mi.mesh.surface_get_material(s)
+			if not (mat is StandardMaterial3D):
+				continue
+			var dup := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+			var base := dup.albedo_color
+			if desat > 0.0 and dup.albedo_texture == null:
+				var lum := base.r * 0.299 + base.g * 0.587 + base.b * 0.114
+				base = base.lerp(Color(lum, lum, lum, base.a), desat)
+			dup.albedo_color = Color(base.r * tint.r, base.g * tint.g,
+				base.b * tint.b, base.a)
+			dup.roughness = maxf(dup.roughness, 0.68)
+			dup.metallic = minf(dup.metallic, 0.25)
+			mi.set_surface_override_material(s, dup)
 	# distant crane silhouette + far container stacks (depth layers)
 	var crane_mat := _pbr_mat("painted_metal", Color(0.16, 0.18, 0.20), Vector3(1, 4, 1))
 	for spec in [[Vector3(-19, 6.5, -30), Vector3(0.5, 13, 0.5)],
@@ -1218,6 +1251,18 @@ func _build_settings() -> void:
 	_add_slider(basic, "Camera height (m)|Camera unchai (m)", "camera_height", -0.3, 0.5)
 	_add_option(basic, "Gyroscope|Gyroscope", "gyro_mode", ["off", "scope", "always"],
 		Callable(), ["Off", "Scope only", "Always"])
+	# v1.6.0: match settings complete in lobby too (were pause/HUD-only):
+	# auto-vault + throw mode join damage numbers + bot difficulty here.
+	# Seed defaults first — these keys live outside game_state defaults
+	# (player.gd/hud.gd own them) and _add_check indexes the dict.
+	if not GS.settings.has("auto_vault"):
+		GS.settings["auto_vault"] = true
+	if not GS.settings.has("throw_mode"):
+		GS.settings["throw_mode"] = "auto"
+	_add_check(basic, "Auto-vault (sprint into cover)|Auto-vault (cover par chadho)", "auto_vault")
+	_add_option(basic, "Grenade throw mode|Grenade phenkna", "throw_mode",
+		["auto", "under", "over"], Callable(),
+		["Auto (aim decides)", "Underhand (roll)", "Overhand (lob)"])
 	_add_check(basic, "Damage numbers (floating)|Damage number (udte hue)", "damage_numbers")
 	_add_option(basic, "Bot difficulty|Bot mushkil", "bot_difficulty",
 		["easy", "normal", "hard"], Callable(), ["Easy", "Normal", "Hard"])

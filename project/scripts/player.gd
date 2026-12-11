@@ -1476,6 +1476,8 @@ func _animate(delta: float, speed: float) -> void:
 func _apply_hand_ik() -> void:
     if _skel == null or not alive or _model == null or not _model.visible:
         return
+    if is_vaulting() and _plant_weight > 0.01:
+        _apply_vault_leg_tuck()
     if mode == "human" and bool(GS.settings.get("fpp", false)):
         return
     var facing := -global_transform.basis.z
@@ -1497,6 +1499,36 @@ func _apply_hand_ik() -> void:
         CharacterLook.solve_arm_ik(_skel, "Left",
             _ik_target.global_position, _ik_amount,
             -right_vec * 0.55 + Vector3.DOWN - facing * 0.55)
+
+## v1.6 mantle leg tuck: the dip that lets the palms reach the ledge
+## drops the Jump-clip legs through the obstacle. Pull both feet up to
+## just over the top edge (world-fixed, like the palm plants) with
+## knees pole-forward, on the same plant envelope. Sideways vault:
+## obstacle-side foot steps over, far foot trails clear behind.
+func _apply_vault_leg_tuck() -> void:
+    var dir := _vault_dir
+    dir.y = 0.0
+    dir = dir.normalized() if dir.length() > 0.01 else Vector3(0, 0, -1)
+    var lateral := Vector3(-dir.z, 0, dir.x)  # right of travel
+    var pole := dir + Vector3.UP * 0.35
+    var w := _plant_weight
+    if _vault_sideways:
+        var over := _vault_ledge + dir * 0.12 + Vector3(0, 0.26, 0)
+        var trail := _vault_ledge - dir * 0.58 \
+            - lateral * _vault_side_sign * 0.18 + Vector3(0, -0.30, 0)
+        if _vault_side_sign > 0.0:
+            CharacterLook.solve_leg_ik(_skel, "Right", over, w, pole)
+            CharacterLook.solve_leg_ik(_skel, "Left", trail, w, pole)
+        else:
+            CharacterLook.solve_leg_ik(_skel, "Left", over, w, pole)
+            CharacterLook.solve_leg_ik(_skel, "Right", trail, w, pole)
+    else:
+        CharacterLook.solve_leg_ik(_skel, "Left",
+            _vault_ledge + dir * 0.06 - lateral * 0.17
+            + Vector3(0, 0.24, 0), w, pole)
+        CharacterLook.solve_leg_ik(_skel, "Right",
+            _vault_ledge + dir * 0.06 + lateral * 0.17
+            + Vector3(0, 0.24, 0), w, pole)
 
 ## v1.5 vault hands: palms plant on the ledge (world-fixed targets, so
 ## the hands stay put while the body passes over), gun drops to a hip
@@ -1572,8 +1604,11 @@ func _align_gun_hands(delta: float, speed: float, firing: bool,
     elif ads or firing or stance == "prone":
         ik_want = 0.92
     _ik_amount = lerpf(_ik_amount, ik_want, delta * 9.0)
-    if _ik and _ik_target:
-        _ik.interpolation = _ik_amount
+    # v1.6 fix: this was guarded by the legacy _ik (always null since the
+    # analytic solver replaced SkeletonIK3D), so the fore-grip target
+    # never moved off the player origin and the support hand was pulled
+    # toward the feet instead of the fore-grip.
+    if _ik_target:
         _ik_target.global_position = _gun_mount.global_transform * \
             Vector3(0.0, -0.038, -_fore_dist)
 
@@ -2378,6 +2413,18 @@ func _bot_move(delta: float) -> void:
     var speed := 4.9
     sprinting = false
     var has_target := _bot_target and is_instance_valid(_bot_target) and _bot_target.alive
+    # v1.6: a bot still travelling to a raised (roof) route spot keeps
+    # moving instead of dropping prone for a distant target -- the
+    # sniper prone-hold otherwise froze roof-bound snipers at the first
+    # sightline and the roof route never happened. Close enemies
+    # (<10 m) still interrupt; once on the spot the dwell/combat
+    # branches take over as before.
+    if has_target and _bot_route.size() > 0 \
+            and (_bot_route[_bot_route.size() - 1] as Vector3).y > 1.5 \
+            and not (_bot_route_idx >= _bot_route.size() - 1
+                and global_position.y > 1.5) \
+            and global_position.distance_to(_bot_target.global_position) > 10.0:
+        has_target = false
     if has_target:
         var to_t := _bot_target.global_position - global_position
         to_t.y = 0

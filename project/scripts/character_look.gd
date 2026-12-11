@@ -191,11 +191,27 @@ static func prewarm_cache_stats() -> Dictionary:
 ## weight blends the target toward the clip hand position (envelope).
 static func solve_arm_ik(skel: Skeleton3D, side: String,
         target_world: Vector3, weight: float, pole_world: Vector3) -> void:
+    solve_limb_ik(skel, "mixamorig_" + side + "Arm",
+        "mixamorig_" + side + "ForeArm", "mixamorig_" + side + "Hand",
+        target_world, weight, pole_world)
+
+## v1.6: same two-bone solver for legs (UpLeg -> Leg -> Foot), used for
+## the mantle leg tuck so shins clear the obstacle top edge instead of
+## clipping through it while the palms are planted.
+static func solve_leg_ik(skel: Skeleton3D, side: String,
+        target_world: Vector3, weight: float, pole_world: Vector3) -> void:
+    solve_limb_ik(skel, "mixamorig_" + side + "UpLeg",
+        "mixamorig_" + side + "Leg", "mixamorig_" + side + "Foot",
+        target_world, weight, pole_world)
+
+static func solve_limb_ik(skel: Skeleton3D, upper_name: String,
+        fore_name: String, end_name: String,
+        target_world: Vector3, weight: float, pole_world: Vector3) -> void:
     if skel == null or weight <= 0.01:
         return
-    var arm := skel.find_bone("mixamorig_" + side + "Arm")
-    var fore := skel.find_bone("mixamorig_" + side + "ForeArm")
-    var hand := skel.find_bone("mixamorig_" + side + "Hand")
+    var arm := skel.find_bone(upper_name)
+    var fore := skel.find_bone(fore_name)
+    var hand := skel.find_bone(end_name)
     if arm < 0 or fore < 0 or hand < 0:
         return
     var inv := skel.global_transform.affine_inverse()

@@ -464,6 +464,45 @@ static func _apply_tint(node: Node, tint: Color) -> void:
     for c in node.get_children():
         _apply_tint(c, tint)
 
+## v1.6.0: desaturate/darken a GLB prop's materials. Textured surfaces
+## take the warm-grey tint as an albedo multiplier (value down, texture
+## detail survives); flat-colour surfaces also lerp toward luminance
+## grey by `desat` — a multiplier alone cannot desaturate. Duplicates
+## cached by source-material id + params so _merge_static bucketing
+## (keyed by material) is unchanged.
+static var _muted_mat_cache := {}
+static func _mute_glb_prop(root: Node, tint: Color, desat: float,
+        rough_min: float) -> void:
+    var stack: Array = [root]
+    while not stack.is_empty():
+        var n: Node = stack.pop_back()
+        if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+            var mi := n as MeshInstance3D
+            for s in range(mi.mesh.get_surface_count()):
+                var mat := mi.get_surface_override_material(s)
+                if mat == null:
+                    mat = mi.mesh.surface_get_material(s)
+                if not (mat is StandardMaterial3D):
+                    continue
+                var key := "%d|%s|%.2f|%.2f" % [mat.get_instance_id(),
+                    tint, desat, rough_min]
+                if not _muted_mat_cache.has(key):
+                    var dup := (mat as StandardMaterial3D).duplicate() \
+                        as StandardMaterial3D
+                    var base := dup.albedo_color
+                    if desat > 0.0 and dup.albedo_texture == null:
+                        var lum := base.r * 0.299 + base.g * 0.587 \
+                            + base.b * 0.114
+                        base = base.lerp(Color(lum, lum, lum, base.a), desat)
+                    dup.albedo_color = Color(base.r * tint.r,
+                        base.g * tint.g, base.b * tint.b, base.a)
+                    dup.roughness = maxf(dup.roughness, rough_min)
+                    dup.metallic = minf(dup.metallic, 0.25)
+                    _muted_mat_cache[key] = dup
+                mi.set_surface_override_material(s, _muted_mat_cache[key])
+        for c in n.get_children():
+            stack.append(c)
+
 
 # ---------------------------------------------------------------- merging
 ## v0.6.0 PERFORMANCE: bake every static opaque primitive (boxes/cylinders/
@@ -771,7 +810,7 @@ static func _wall_with_gaps(parent: Node3D, from: Vector3, to: Vector3, height: 
             Vector3(seg_len * uv_per_m, 1.0, 1.0))
 
 static func _crate(parent: Node3D, pos: Vector3, size: float, rot_y := 0.0,
-        tint := Color(1, 0.97, 0.92), collide := true) -> void:
+        tint := Color(0.74, 0.70, 0.65), collide := true) -> void:  # v1.6 was near-white: crate face ran hot orange
     _mm_add("crate", pos + Vector3(0, size / 2.0, 0), Vector3(0, rot_y, 0),
         Vector3.ONE * size, tint)
     if collide:
@@ -1114,14 +1153,14 @@ static func _stage_ground(parent: Node3D, st: Dictionary) -> void:
     # ---- ground ----------------------------------------------------------
     # outer dirt apron + distant ground, then the concrete yard slab
     add_tex_box(parent, Vector3(0, -0.55, 0), Vector3(900, 0.5, 900), "dirt",
-        Color(0.66, 0.62, 0.52), 0, false, 0.1, 1.0, 0, Vector3(90, 90, 1))  # v1.5 apron grey-olive, not desert beige
+        Color(0.74, 0.65, 0.50), 0, false, 0.1, 1.0, 0, Vector3(90, 90, 1))  # v1.6 sandy apron: warmer, blue channel down, not pale desert
     # v1.2 gravel shoulder ring just outside the walls: overview no longer
     # jumps from yard slab to blank beige dirt
     for gs in [-1, 1]:
         add_tex_box(parent, Vector3(0, -0.28, gs * (D / 2 + 5.5)), Vector3(W + 22, 0.5, 11),
-            "gravel", Color(0.75, 0.69, 0.59), 0, false, 0.2, 0.98, 0, Vector3(24, 3, 1))
+            "gravel", Color(0.73, 0.66, 0.54), 0, false, 0.2, 0.98, 0, Vector3(24, 3, 1))  # v1.6 sandy gravel
         add_tex_box(parent, Vector3(gs * (W / 2 + 5.5), -0.28, 0), Vector3(11, 0.5, D + 22),
-            "gravel", Color(0.75, 0.69, 0.59), 0, false, 0.2, 0.98, 0, Vector3(3, 18, 1))
+            "gravel", Color(0.73, 0.66, 0.54), 0, false, 0.2, 0.98, 0, Vector3(3, 18, 1))
     # v1.3.0 sandy notches: wind-blown dirt tongues breaking the gravel
     # ring's ruler-straight outer edge (overview read as a drawn border)
     var nrng := RandomNumberGenerator.new()
@@ -1138,7 +1177,7 @@ static func _stage_ground(parent: Node3D, st: Dictionary) -> void:
         var nw := nrng.randf_range(4.5, 9.0)
         var notch := add_tex_box(parent, np + Vector3(0, -0.015, 0),
             Vector3(nw, 0.03, nrng.randf_range(2.2, 4.2)), "dirt",
-            Color(0.76, 0.64, 0.46), nrot, false, 0.22, 1.0, 0,
+            Color(0.82, 0.70, 0.52), nrot, false, 0.22, 1.0, 0,  # v1.6 lighter sand tongues read against gravel
             Vector3(nw * 0.22, 0.7, 1))
         notch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_tex_box(parent, Vector3(0, -0.25, 0), Vector3(W + 8, 0.5, D + 8), "concrete",
@@ -1226,7 +1265,7 @@ static func _stage_ground(parent: Node3D, st: Dictionary) -> void:
 static func _stage_perimeter(parent: Node3D, st: Dictionary) -> void:
     var concrete_tint: Color = st["concrete_tint"]
     # ---- perimeter: block wall + coping + chain-link + posts -------------
-    var wall_tint := Color(0.82, 0.78, 0.72)
+    var wall_tint := Color(0.74, 0.70, 0.65)
     add_tex_box(parent, Vector3(0, 1.6, -D / 2), Vector3(W, 3.2, 0.4), "block_wall", wall_tint, 0, true, 0.3, 0.95, 0, Vector3(W * 0.3, 1.6, 1))
     add_tex_box(parent, Vector3(0, 1.6, D / 2), Vector3(W, 3.2, 0.4), "block_wall", wall_tint, 0, true, 0.3, 0.95, 0, Vector3(W * 0.3, 1.6, 1))
     add_tex_box(parent, Vector3(-W / 2, 1.6, 0), Vector3(0.4, 3.2, D), "block_wall", wall_tint, 0, true, 0.3, 0.95, 0, Vector3(D * 0.3, 1.6, 1))
@@ -1454,10 +1493,10 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
             Color(0.38, 0.40, 0.43), 0, false)
         add_box(parent, Vector3(s * 8.18, 5.02, 0), Vector3(0.24, 0.28, 14.6),
             Color(0.38, 0.40, 0.43), 0, false)
-    for sx in [-6.0, 0.0, 6.0]:  # skylight strips (glow softly at dusk tiers)
+    for sx in [-6.0, 0.0, 6.0]:  # skylight strips
         var sky_box := add_box(parent, Vector3(sx, 4.98, 0), Vector3(3.4, 0.16, 10.0),
-            Color(0.30, 0.42, 0.54), 0, false)  # v1.5 dark reflective skylight glass
-        sky_box.material_override = _emit_mat(Color(0.16, 0.26, 0.38), 0.0)  # v1.5b no emission: sun reflection only
+            Color(0.16, 0.22, 0.27), 0, false)  # v1.6 grey-blue glass, was bright blue
+        sky_box.material_override = _mat(Color(0.16, 0.22, 0.27), 0.52)
     for p in [Vector2(-6.5, -5), Vector2(6.5, 5), Vector2(-6.5, 5), Vector2(6.5, -5)]:
         add_cyl(parent, Vector3(p.x, 5.25, p.y), 0.34, 0.7,
             _mat(Color(0.55, 0.57, 0.59), 0.45), Vector3.ZERO, false, 14)
@@ -1474,9 +1513,9 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
     # the interior light reads from the lanes.
     for s in [-1, 1]:
         add_tex_box(parent, Vector3(0, 3.75, s * 7.22), Vector3(12.0, 0.95, 0.08),
-            "window", Color(0.42, 0.54, 0.64), 0, false, 0.5, 0.16, 0.55, Vector3(12, 1, 1))
+            "window", Color(0.36, 0.46, 0.54), 0, false, 0.5, 0.16, 0.55, Vector3(12, 1, 1))
         add_tex_box(parent, Vector3(s * 8.22, 3.75, 0), Vector3(0.08, 0.95, 10.0),
-            "window", Color(0.42, 0.54, 0.64), 0, false, 0.5, 0.16, 0.55, Vector3(10, 1, 1))
+            "window", Color(0.36, 0.46, 0.54), 0, false, 0.5, 0.16, 0.55, Vector3(10, 1, 1))
         for i in range(9):
             var mx := -6.0 + float(i) * 1.5
             add_box(parent, Vector3(mx, 3.75, s * 7.28), Vector3(0.09, 1.02, 0.06),
@@ -1712,7 +1751,7 @@ static func _forklift(parent: Node3D, pos: Vector3, rot_y: float) -> void:
     root.position = pos
     root.rotation.y = rot_y
     parent.add_child(root)
-    var body_col := Color(0.92, 0.62, 0.14)
+    var body_col := Color(0.60, 0.43, 0.19)  # v1.6 industrial ochre, was cartoon orange
     add_tex_box(root, Vector3(0, 0.62, 0), Vector3(2.3, 0.85, 1.15), "corrugated",
         body_col, 0, false, 0.6, 0.45, 0.4)
     add_box(root, Vector3(-0.55, 1.55, 0), Vector3(1.15, 0.1, 1.1),
@@ -1737,7 +1776,7 @@ static func _forklift(parent: Node3D, pos: Vector3, rot_y: float) -> void:
             add_cyl(root, Vector3(px, 0.34, pz), 0.34, 0.22,
                 _mat(Color(0.10, 0.10, 0.11), 0.9), Vector3(PI / 2, 0, 0), false, 16)
     var beacon := add_cyl(root, Vector3(-0.55, 1.68, 0), 0.09, 0.14,
-        _emit_mat(Color(1.0, 0.55, 0.15), 1.8), Vector3.ZERO, false, 12)
+        _emit_mat(Color(0.92, 0.48, 0.16), 1.1), Vector3.ZERO, false, 12)  # v1.6 beacon eased
     beacon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     _collide(parent, pos + Vector3(0, 0.8, 0), Vector3(3.2, 1.6, 1.3), rot_y)
 
@@ -2089,6 +2128,16 @@ static func _prop(parent: Node3D, path: String, pos: Vector3, rot_y := 0.0,
     parent.add_child(n)
     if use_lod:
         _remap_materials(n, path)
+    # v1.6.0: cartoon-saturation fix for the worst GLB props. Red barrel
+    # clipped pure-red, forklift flat yellow/orange read toy-like, crates
+    # ran hot orange. Muted duplicates are cached per source material so
+    # static merging still collapses to one surface per material.
+    if "barrel" in path:
+        _mute_glb_prop(n, Color(0.54, 0.51, 0.48), 0.0, 0.74)
+    elif "forklift" in path:
+        _mute_glb_prop(n, Color(0.52, 0.52, 0.52), 0.60, 0.66)  # v1.6b sun clipped lighter passes to cream
+    elif "crate" in path:
+        _mute_glb_prop(n, Color(0.68, 0.65, 0.60), 0.0, 0.85)
     # v0.6.0 prop culling: tiny dressing culled at range + out of the
     # shadow pass; substantial cover props always drawn (gameplay reads).
     var small := "grass" in path or "traffic_cone" in path \

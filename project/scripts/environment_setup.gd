@@ -65,8 +65,8 @@ func build() -> void:
 
     # ---- Sky -------------------------------------------------------------
     _sky_mat = ProceduralSkyMaterial.new()
-    _sky_mat.sky_top_color = Color(0.13, 0.34, 0.70)  # v1.5 deeper PUBG blue zenith
-    _sky_mat.sky_horizon_color = Color(0.74, 0.80, 0.82)  # v1.5 pale blue-warm horizon (was beige wash)
+    _sky_mat.sky_top_color = Color(0.15, 0.32, 0.56)  # v1.6 bright-blue zenith toned down
+    _sky_mat.sky_horizon_color = Color(0.72, 0.78, 0.80)  # v1.6 horizon desaturated a step
     _sky_mat.sky_curve = 0.13
     _sky_mat.sky_energy_multiplier = 1.0
     _sky_mat.ground_bottom_color = Color(0.70, 0.63, 0.52)
@@ -87,7 +87,7 @@ func build() -> void:
     env.background_energy_multiplier = 1.0
     # Hemisphere-style ambient from the sky itself (blue above, warm ground).
     env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-    env.ambient_light_sky_contribution = 0.46  # v1.5 sky fill so shadow sides go cool blue like PUBG
+    env.ambient_light_sky_contribution = 0.38  # v1.6 eased: blue fill was tinting props cartoon
     env.ambient_light_color = Color(0.72, 0.76, 0.80)  # v1.5 neutral-cool fill (warm sun carries warmth)
     env.ambient_light_energy = 0.26  # v1.5 lower ambient = darker contact shadows
     env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
@@ -242,21 +242,21 @@ func apply_settings() -> void:
         "Classic":
             env.adjustment_saturation = 1.00
             env.adjustment_contrast = 1.04
-            _sky_mat.sky_top_color = Color(0.16, 0.38, 0.70)
-            _sky_mat.sky_horizon_color = Color(0.76, 0.81, 0.82)
+            _sky_mat.sky_top_color = Color(0.17, 0.35, 0.58)  # v1.6 toned down
+            _sky_mat.sky_horizon_color = Color(0.74, 0.79, 0.80)
         "Colorful":
-            env.adjustment_saturation = 1.16  # v1.5 PUBG Colorful vibrancy
+            env.adjustment_saturation = 1.08  # v1.6 was 1.16: props clipped cartoon
             env.adjustment_contrast = 1.05
-            _sky_mat.sky_top_color = Color(0.15, 0.42, 0.82)
-            _sky_mat.sky_horizon_color = Color(0.78, 0.85, 0.86)
+            _sky_mat.sky_top_color = Color(0.17, 0.38, 0.66)  # v1.6 toned down
+            _sky_mat.sky_horizon_color = Color(0.74, 0.81, 0.83)
         "Realistic":
-            env.adjustment_saturation = 1.02  # v1.5 was 0.90: default style read washed-out vs PUBG
+            env.adjustment_saturation = 1.00  # v1.6 was 1.02, with prop tints now carrying the mute
             env.adjustment_contrast = 1.08
-            _sky_mat.sky_top_color = Color(0.13, 0.34, 0.70)
-            _sky_mat.sky_horizon_color = Color(0.74, 0.80, 0.82)
+            _sky_mat.sky_top_color = Color(0.15, 0.32, 0.56)  # v1.6 toned down
+            _sky_mat.sky_horizon_color = Color(0.72, 0.78, 0.80)
         "Movie":
             env.adjustment_saturation = 0.74
             env.adjustment_contrast = 1.13
             _sky_mat.sky_top_color = Color(0.16, 0.30, 0.48)
             _sky_mat.sky_horizon_color = Color(0.82, 0.76, 0.68)  # warm haze
-    env.fog_light_color = _sky_mat.sky_horizon_color.lerp(Color(0.84, 0.80, 0.70), 0.22)  # v1.5 mostly blue haze, hint of dust
+    env.fog_light_color = _sky_mat.sky_horizon_color.lerp(Color(0.84, 0.80, 0.70), 0.35)  # v1.6 dustier haze, less blue wash

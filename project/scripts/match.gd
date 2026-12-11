@@ -361,8 +361,13 @@ func _make_roof_route(team: int, lane: int) -> Array:
     var dir := 1.0 if team == 0 else -1.0
     var sz := -1.0 if lane == 0 else (1.0 if lane == 2
         else (1.0 if randf() < 0.5 else -1.0))
+    # v1.6 fix: enter through the door (z=0) and only then turn toward
+    # the step crate -- the old diagonal from (-11,0) to (-6.4,+-3.2)
+    # crossed the warehouse west wall and the bot stuck-jumped against
+    # it forever (observed in the dedicated roof harness).
     return [Vector3(-24 * dir, 0, 0), Vector3(-18 * dir, 0, 0),
-        Vector3(-11 * dir, 0, 0), Vector3(-6.4 * dir, 0, sz * 3.2),
+        Vector3(-11 * dir, 0, 0), Vector3(-6.4 * dir, 0, 0),
+        Vector3(-6.4 * dir, 0, sz * 3.2),
         Vector3(-4.0 * dir, 1.3, sz * 3.2),
         Vector3(-1.8 * dir, 2.6, sz * 3.2),
         Vector3(0.8 * dir, 2.62, sz * 3.2)]

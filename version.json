@@ -1,6 +1,6 @@
 {
-  "versionCode": 15,
-  "versionName": "1.5.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v1.5.0/TDM-Arena.apk",
-  "notes": "v1.5.0: vault hand-plant IK (analytic solver, fore-grip IK now real), auto/sideways vault, throw toggle, sniper roof routes, daylight lobby, vibrant camo, container palette, contact shadows."
+  "versionCode": 16,
+  "versionName": "1.6.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v1.6.0/TDM-Arena.apk",
+  "notes": "v1.6.0: bot container-roof sniper routes verified, vault leg tuck, fore-grip IK bug fix all guns, prop colours muted, lobby settings complete, skylight/apron tune."
 }
