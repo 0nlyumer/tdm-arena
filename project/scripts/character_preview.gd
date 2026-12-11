@@ -41,6 +41,11 @@ var _idle_beh_t := 0.0
 var _idle_beh_dur := 1.0
 var _idle_next := 5.0
 var _tissue: MeshInstance3D  # Char5 ships its own GLB; reload on switch
+# v4.2 dost preview: remote entry (Net lobby roster) — exact character/
+# kapray/helmet/bag/weapon/skin, local GS settings is par NAHI lagte.
+var remote_entry := {}
+var _gun_weapon := ""
+var _gun_attach_sig := ""
 
 func _ready() -> void:
 	process_priority = 110  # gun plants after LifeRig idle-life (100)
@@ -50,26 +55,7 @@ func _ready() -> void:
 	_load_model()
 	_gun = Node3D.new()
 	add_child(_gun)
-	# gun built grip-at-origin, barrel -Z (same convention as player.gd);
-	# _process then plants the grip in the right hand along the hand line
-	var gun_packed = load("res://assets/models_v03/gun_m4a1_world.glb")
-	if gun_packed:
-		var gun: Node3D = gun_packed.instantiate()
-		var data := Weapons.get_data("viper")
-		for n in gun.find_children("attach_*", "Node3D", true, false):
-			if n.name != "attach_red_dot":
-				n.visible = false
-		var aabb := _model_aabb(gun)
-		var grip := aabb.position + Vector3(aabb.size.x * float(data["grip_frac"]),
-			aabb.size.y * float(data.get("grip_y_frac", 0.45)), aabb.size.z * 0.5)
-		var offset := Node3D.new()
-		offset.position = -grip
-		offset.add_child(gun)
-		var orient := Node3D.new()
-		orient.rotation.y = float(data["view_rot_y"])
-		orient.scale = Vector3.ONE * float(data["view_scale"])
-		orient.add_child(offset)
-		_gun.add_child(orient)
+	_build_gun(_preview_weapon())
 	_build_stage()
 	_helmet = Node3D.new()
 	add_child(_helmet)
@@ -93,7 +79,7 @@ func _load_model() -> void:
 	_pose_applied.clear()
 	_emote_applied.clear()
 	_life_rig = null
-	_loaded_character = clampi(int(GS.profile.get("character", 1)), 1, 9)
+	_loaded_character = _preview_character()
 	var packed = load(CharacterLook.model_path(_loaded_character))
 	if packed:
 		var inst: Node3D = packed.instantiate()
@@ -153,7 +139,8 @@ func _process(delta: float) -> void:
 		_apply_relaxed_pose(delta)
 		_apply_idle_alive(delta)
 	if _gun:
-		_gun.visible = bool(GS.settings.get("show_lobby_weapon", true)) \
+		_gun.visible = (not remote_entry.is_empty()
+			or bool(GS.settings.get("show_lobby_weapon", true))) \
 			and _emote_style == ""
 	# gun: ready = both hands along the hand line; relaxed = right-hand
 	# low carry, muzzle down-forward past the shin, blended by weight
@@ -200,7 +187,7 @@ func _pose_bone(bone_name: String, offset: Quaternion) -> void:
 ## roll. Runs at priority 110, after LifeRig (100), before gun plant.
 func _apply_relaxed_pose(delta: float) -> void:
 	var w := _relaxed_w
-	var ch := int(GS.profile.get("character", 1))
+	var ch := _preview_character()
 	# [hand half-width, hand height, left-hand raise, shoulder drop]
 	var prm: Array = {1: [0.33, 0.80, 0.0, 0.05], 2: [0.38, 0.78, 0.0, 0.09],
 		3: [0.31, 0.82, 0.13, 0.06], 4: [0.32, 0.79, 0.04, 0.10]}.get(
@@ -353,9 +340,85 @@ func _model_aabb(root: Node3D) -> AABB:
 			stack.append([c, xf])
 	return result
 
+func _preview_character() -> int:
+	if not remote_entry.is_empty():
+		var look: Dictionary = remote_entry.get("look", {})
+		return clampi(int(look.get("character", 1)), 1, 9)
+	return clampi(int(GS.profile.get("character", 1)), 1, 9)
+
+func _preview_weapon() -> String:
+	if not remote_entry.is_empty():
+		var w := String(remote_entry.get("weapon", "viper"))
+		return w if Weapons.DATA.has(w) else "viper"
+	var prims := GS.loadout_primaries()
+	return String(prims[0]) if not prims.is_empty() else "viper"
+
+## Dost ka entry lagao (lobby roster se). Khali = wapas local.
+func set_remote_entry(entry: Dictionary) -> void:
+	remote_entry = entry.duplicate(true)
+	if _soldier:
+		apply_equipment()
+
+## Selected weapon ka model grip-at-origin (player.gd convention);
+## attachments selection ke hisaab se fitted meshes on/off.
+func _build_gun(wid: String) -> void:
+	if _gun == null:
+		return
+	var attach: Dictionary = {}
+	if not remote_entry.is_empty():
+		attach = remote_entry.get("attach", {})
+	else:
+		for slot in ["scope", "grip", "mag", "muzzle", "stock", "laser"]:
+			attach[slot] = GS.get_attachment(wid, slot)
+	var sig := wid + "|" + JSON.stringify(attach)
+	if sig == _gun_attach_sig and _gun_weapon == wid:
+		return
+	_gun_weapon = wid
+	_gun_attach_sig = sig
+	_base_albedo.clear()
+	for c in _gun.get_children():
+		_gun.remove_child(c)
+		c.queue_free()
+	var data := Weapons.get_data(wid)
+	var packed = load(String(data["model"]))
+	if packed == null:
+		return
+	var gun: Node3D = packed.instantiate()
+	var aabb := _model_aabb(gun)
+	var grip := aabb.position + Vector3(aabb.size.x * float(data["grip_frac"]),
+		aabb.size.y * float(data.get("grip_y_frac", 0.45)), aabb.size.z * 0.5)
+	var offset := Node3D.new()
+	offset.position = -grip
+	offset.add_child(gun)
+	var orient := Node3D.new()
+	orient.rotation.y = float(data["view_rot_y"])
+	orient.scale = Vector3.ONE * float(data["view_scale"])
+	orient.add_child(offset)
+	_gun.add_child(orient)
+	# match wala hi attachment logic: optic swap samait exact meshes
+	Player._apply_attachment_meshes(gun, data, wid, attach)
+
 func apply_equipment() -> void:
-	if clampi(int(GS.profile.get("character", 1)), 1, 9) != _loaded_character:
+	if _preview_character() != _loaded_character:
 		_load_model()
+	if not remote_entry.is_empty():
+		# dost exact: us ke items, us ka outfit rang, helmet/bag hamesha
+		# show (local hide toggles sirf apne character par)
+		var rlook := CharacterLook.look_from_items(
+			remote_entry.get("look", {}))
+		var outfit_key := String(remote_entry.get("outfit", "teal"))
+		var rvariant: String = OUTFIT_CAMO.get(outfit_key, "woodland")
+		var rpack: Color = rlook.get("backpack_color", Color(0, 0, 0, 0))
+		CharacterLook.apply(_soldier, rvariant,
+			GS.OUTFITS.get(outfit_key, GS.OUTFITS["teal"]),
+			rpack, true, rlook)
+		_build_gun(_preview_weapon())
+		var rskin := InventoryData.get_item(
+			String(remote_entry.get("gun_skin", "skin_factory")))
+		_tint(_gun, rskin.get("color", Color.WHITE))
+		for n in find_children("LifeRig", "", true, false):
+			_life_rig = n
+		return
 	var variant: String = OUTFIT_CAMO.get(String(GS.profile.get("outfit", "teal")), "woodland")
 	# v2.5: same equipped-items resolution as the match human, so lobby
 	# preview == in-match look (shirt/pants/boots colours, gloves/mask/
@@ -368,6 +431,7 @@ func apply_equipment() -> void:
 		look["backpack_style"] = "none"  # vest chars par kit nahi, bag off
 	var pack_color: Color = look.get("backpack_color", Color(0, 0, 0, 0))
 	CharacterLook.apply(_soldier, variant, GS.outfit_color(), pack_color, true, look)
+	_build_gun(_preview_weapon())
 	var skin := InventoryData.get_item(GS.inventory_equipped("gun_skin"))
 	_tint(_gun, skin.get("color", Color.WHITE))
 	for n in find_children("LifeRig", "", true, false):

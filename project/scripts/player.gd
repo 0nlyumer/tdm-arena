@@ -31,6 +31,7 @@ var weapon_id := "viper"
 # Melee alag quick slot. Loadout change sirf respawn no-damage window.
 var carried: Array = ["viper", "pistol"]
 var melee_id := "pan"
+var net_loadout := {}  # v4.2 host-validated loadout (remote guest)
 var ammo := {}
 var invincible_until := 0.0
 var last_damage_time := -99.0
@@ -707,6 +708,7 @@ func _ready() -> void:
         _camera.current = true
 
 func _prepare_model(inst: Node3D) -> void:
+    CharacterLook.ensure_shared_anims(inst)  # v4.2 char6-9 shared clips
     _anim = _find_anim(inst)
     if _anim:
         for clip in _anim.get_animation_list():

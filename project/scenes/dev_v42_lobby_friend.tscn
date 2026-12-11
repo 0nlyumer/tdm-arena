@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://devv42lobby01"]
+
+[ext_resource type="Script" path="res://scripts/dev_v42_lobby_friend.gd" id="1"]
+
+[node name="DevV42LobbyFriend" type="Node"]
+script = ExtResource("1")

@@ -1,6 +1,6 @@
 {
-  "versionCode": 41,
-  "versionName": "4.1.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v4.1.0/TDM-Arena.apk",
-  "notes": "v4.1.0: sheet4 Vitruvian morphs Char6-9 CLASSIC/HOODIE/JACKET/CHECK V additive honest ~78-84% not 100, LODs 5-9, remaining gun detail 10 models, hold/hang back+belt slots."
+  "versionCode": 42,
+  "versionName": "4.2.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v4.2.0/TDM-Arena.apk",
+  "notes": "v4.2.0: APK trim anim dedup/textures/audio, friend lobby together exact look roster, enemy drop LAN sync, loadout host validate."
 }

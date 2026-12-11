@@ -6,6 +6,7 @@ extends Node
 #   --v09=host-reconnect|client-reconnect  K/D + meds restore by token
 #   --v09=host-crash|client-crash      host killed -> retries -> lobby
 #   --v09=host-rematch|client-rematch  v2.1 host LAN rematch re-sync
+#   --v09=host-lobby|client-lobby    v4.2 dost lobby roster + drop + loadout
 # Prints [V09] PASS/FAIL; exit code = failures. Save backed up/restored.
 
 const MatchScript := preload("res://scripts/match.gd")
@@ -54,6 +55,8 @@ func _ready() -> void:
 		"client-leave": _client_leave()
 		"host-reconnect": _host_reconnect()
 		"client-reconnect": _client_reconnect()
+		"host-lobby": _host_lobby()
+		"client-lobby": _client_lobby()
 		"host-rematch": _host_rematch()
 		"client-rematch": _client_rematch()
 		"host-crash": _host_crash()
@@ -106,7 +109,12 @@ func _setup_client_profile() -> void:
 		"stock": "tactical", "laser": "none"}}
 	GS.profile["inventory"]["equipped"] = {"helmet": "helm_cap",
 		"beard": "beard_goatee", "backpack": "bag_assault",
-		"outfit": "out_open"}
+		"outfit": "out_open", "gun_skin": "skin_gold",
+		"shirt": "shirt_crimson"}
+	GS.profile["character"] = 3
+	GS.profile["outfit"] = "crimson"
+	GS.profile["loadout"] = {"primaries": ["viper", "bear"],
+		"pistol": "pistol", "melee": "machete"}
 	GS.settings["auto_pickup"] = true
 	GS.settings["pickup_style"] = "auto"
 	GS.settings["pickup_range"] = 2.0
@@ -545,6 +553,153 @@ func _client_rematch() -> void:
 			start_pos[p.name] = p.global_position
 	var moved := await _wait_until(func(): return _any_moved(start_pos), 30.0)
 	check("bot sync resumed after rematch", moved, "bots=" + str(start_pos.size()))
+	check("returned to lobby after host leave", await _wait_until(
+		func(): return _lobby_shown, 40.0))
+	_finish()
+
+# ------------------------------------------- v4.2 lobby + drop + loadout ----
+func _lobby_other() -> Dictionary:
+	var mine := str(multiplayer.get_unique_id())
+	for k in Net.lobby_roster:
+		if String(k) != mine:
+			return Net.lobby_roster[k]
+	return {}
+
+func _host_lobby() -> void:
+	GS.profile["name"] = "HostOmer"
+	GS.profile["character"] = 2
+	GS.profile["outfit"] = "sand"
+	var err := Net.host_game("V42Room")
+	check("host_game ok", err == OK, str(err))
+	check("host own lobby entry", Net.lobby_roster.has("1")
+		and String(Net.lobby_roster["1"]["name"]) == "HostOmer")
+	# dost lobby mein aaye: exact entry host roster mein
+	check("guest lobby entry exact", await _wait_until(func():
+		var e := _lobby_other()
+		return (String(e.get("name", "")) == "GuestAli"
+			and String(e.get("weapon", "")) == "viper"
+			and String(e.get("gun_skin", "")) == "skin_gold"
+			and String(e.get("outfit", "")) == "crimson"
+			and int(e.get("look", {}).get("character", 0)) == 3
+			and String(e.get("look", {}).get("helmet", "")) == "helm_cap"
+			and String(e.get("look", {}).get("shirt", "")) == "shirt_crimson"
+			and (e.get("loadout", {}).get("primaries", []) as Array) == ["viper", "bear"]
+			and String(e.get("loadout", {}).get("melee", "")) == "machete"), 60.0),
+		str(_lobby_other()))
+	await _wait(2.0)  # client ko host entry mil jaye
+	Net.announce_match_start()
+	_make_match("lan_host")
+	check("guest adopted from lobby (ready)", await _wait_until(func():
+		var g := _guest()
+		return (g != null and g.pname == "GuestAli"), 180.0))
+	var g := _guest()
+	if g:
+		check("guest loadout host copy", g.carried == ["viper", "pistol"]
+			and g.melee_id == "machete"
+			and (g.net_loadout.get("primaries", []) as Array) == ["viper", "bear"],
+			"carried=%s melee=%s" % [str(g.carried), g.melee_id])
+	for p in m.players:
+		if p.mode == "bot":
+			p.frozen = true
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 20.0))
+	g = _guest()
+	g.invincible_until = 0.0  # loadout window band: illegal switch reject
+	# client illegal longshot maangega, phir legal pistol, phir viper
+	check("illegal weapon rejected on host", await _wait_until(func():
+		var gg := _guest()
+		return (gg != null and gg.weapon_id == "pistol"), 30.0),
+		"wp=" + (g.weapon_id if g else "?"))
+	check("legal switch back to viper", await _wait_until(func():
+		var gg := _guest()
+		return (gg != null and gg.weapon_id == "viper"), 30.0))
+	# enemy weapon drop: bot ki bear girao, guest uthayega
+	var victim: Player = null
+	for p in m.players:
+		if p.team == 0 and p.mode == "bot":
+			victim = p
+			break
+	victim.switch_weapon("bear")
+	# VM starvation mein 25 s expiry guzar sakti hai: grant tak re-drop
+	var drop_ok := false
+	for attempt in range(5):
+		m._drop_enemy_weapon(victim)
+		if attempt == 0:
+			check("drop spawned on host", m._pickups.any(func(pk):
+				return (String(pk["kind"]) == "enemy_weapon"
+					and String(pk["weapon"]) == "bear")))
+		drop_ok = await _wait_until(func():
+			var gg := _guest()
+			return (gg != null and gg.weapon_id == "bear"
+				and String(gg.carried[1]) == "bear"
+				and not m._pickups.any(func(pk):
+					return String(pk["kind"]) == "enemy_weapon")), 30.0)
+		if drop_ok:
+			break
+	check("drop granted to guest + node gone", drop_ok,
+		"wp=%s carried=%s" % [g.weapon_id if g else "?",
+			str(g.carried) if g else "?"])
+	await _wait(2.0)
+	m.exit_to_lobby()
+	await _wait_until(func(): return _lobby_shown, 10.0)
+	_finish()
+
+func _client_lobby() -> void:
+	_setup_client_profile()
+	var err := Net.join_game("127.0.0.1")
+	check("join_game ok", err == OK, str(err))
+	# host meri screen par: exact naam/character/outfit
+	check("host lobby entry exact", await _wait_until(func():
+		var e := _lobby_other()
+		return (String(e.get("name", "")) == "HostOmer"
+			and int(e.get("look", {}).get("character", 0)) == 2
+			and String(e.get("outfit", "")) == "sand"), 60.0),
+		str(_lobby_other()))
+	check("match starting signal", await _wait_until(
+		func(): return Net.lobby_match_started, 60.0))
+	_make_match("lan_client")
+	check("roster 8 from lobby", await _wait_until(func():
+		return (m.local_player != null and m.players.size() == 8), 240.0),
+		"players=" + str(m.players.size()))
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 20.0))
+	await _wait(1.0)
+	# illegal: longshot loadout mein nahi (invincible window bhi band
+	# host par staged) -> reject, weapon viper hi rahe
+	m.rpc_id(1, "net_weapon_request", "longshot")
+	await _wait(1.5)
+	check("illegal weapon not equipped locally",
+		m.local_player.weapon_id == "viper",
+		"wp=" + m.local_player.weapon_id)
+	m.local_player.switch_weapon("pistol")
+	check("legal pistol switch", await _wait_until(
+		func(): return m.local_player.weapon_id == "pistol", 10.0))
+	await _wait(1.0)
+	m.local_player.switch_weapon("viper")
+	# drop node client par sync, walk-over se grant
+	check("drop node synced to client", await _wait_until(func():
+		return m._pickups.any(func(pk):
+			return (String(pk["kind"]) == "enemy_weapon"
+				and String(pk["weapon"]) == "bear")), 240.0))
+	var drop_pos := Vector3.ZERO
+	for pk in m._pickups:
+		if String(pk["kind"]) == "enemy_weapon":
+			drop_pos = pk["pos"]
+	var t := 0.0
+	while t < 120.0 and is_instance_valid(m) and m.local_player \
+			and m.local_player.weapon_id != "bear":
+		m.local_player.global_position = drop_pos + Vector3(0, 0.1, 0)
+		m.local_player.velocity = Vector3.ZERO
+		await _wait(1.0)
+		t += 1.0
+	check("enemy weapon equipped via drop grant",
+		m.local_player.weapon_id == "bear"
+		and String(m.local_player.carried[1]) == "bear",
+		"wp=%s carried=%s" % [m.local_player.weapon_id,
+			str(m.local_player.carried)])
+	check("drop node removed on client", await _wait_until(func():
+		return not m._pickups.any(func(pk):
+			return String(pk["kind"]) == "enemy_weapon"), 15.0))
 	check("returned to lobby after host leave", await _wait_until(
 		func(): return _lobby_shown, 40.0))
 	_finish()

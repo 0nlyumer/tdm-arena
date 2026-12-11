@@ -501,3 +501,8 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - Char6 CLASSIC V, 7 HOODIE V beard heavy, 8 JACKET V female cap ponytail, 9 CHECK V slim shorts gloves mask — additive ids 6-9, rewearable, LOD1/2 chars5-9. Honest ~78-84% sheet gate NOT met.
 - Gun detail remaining 10 models, hold heavy two-hand pistol single, stow back diagonal + pistol belt hang sway/swing.
 - Verify import clean sim FINAL 3-1. APK 116,233,261 code41 sha256 3f0b6d1a... size barha hai trim next.
+
+## v4.2.0 (12 Dec 2026, ~03:10 PKT) — APK trim + friend lobby
+- Trim anim dedup char6-9 shared library, textures lossy/ETC2 mips, audio QOA, mesh flags. APK 116.2MB -> 83,435,592 code42 sha256 5581b3f0...
+- Friend lobby together roster exact look/loadout/attachments/skin, host start broadcast, enemy drop LAN sync host validate, loadout host validate anti-cheat switch/shoot. LAN harness host10/10 client11/11.
+- Verify import sim FINAL 3-2. Pending Omer bag/bg/lobby placement/carry confirm.

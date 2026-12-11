@@ -25,6 +25,12 @@ var _friends_strip: Control
 var _mode_map: Label
 var _name_plate: Label
 var _preview: Node3D
+# v4.2 dost lobby saath: 2 friend slots (right pehla dost, left doosra)
+var _friend_previews: Array = []
+var _friend_labels: Array = []
+var _friend_sigs: Array = ["", ""]
+var _room_chip: Label
+var _leave_room_b: Button
 var _last_drag_msec := 0
 var _mode_idx := 0
 var _mode_title: Label
@@ -162,6 +168,9 @@ func build(p_main: Node) -> void:
 	_build_searching()
 	_build_credits()
 	_build_tutorial()
+	Net.lobby_roster_changed.connect(_refresh_friend_previews)
+	Net.lobby_match_starting.connect(_on_lobby_match_starting)
+	Net.host_lost.connect(_on_lobby_host_lost)
 	show_screen("lobby")
 	# First launch only: controls basics overlay (skip = seen, persisted).
 	if not bool(GS.settings.get("tutorial_seen", false)):
@@ -211,6 +220,7 @@ func show_screen(sname: String) -> void:
 			_refresh_swatches()
 			if _preview:
 				_preview.apply_equipment()
+			_refresh_friend_previews()
 		"profile":
 			_refresh_profile()
 		"friends":
@@ -269,6 +279,41 @@ func _build_lobby() -> void:
 	# edge, chat+emote bottom-right, floating text nav. One amber accent.
 	var s := _new_screen("lobby")
 	_preview = _make_preview(s, 0.5, 0.5, 1280, 720, true)
+	# v4.2: dost saath khara — same backdrop/viewport, right slot pehla
+	# dost, left slot doosra; exact look Net roster se (host-validated)
+	var vp := _preview.get_parent()
+	for i in range(2):
+		var fp := Node3D.new()
+		fp.set_script(CharacterPreviewScript)
+		fp.position = Vector3(0.88 if i == 0 else -0.88, 0.0, -0.30)
+		fp.rotation.y = -0.45 if i == 0 else -0.75
+		fp.scale = Vector3.ONE * 0.94
+		fp.visible = false
+		vp.add_child(fp)
+		_friend_previews.append(fp)
+		var fl := _mk_label(s, "", 16, Color.WHITE)
+		_place(fl, 0.795 if i == 0 else 0.195, 0.150 if i == 0 else 0.190, 260, 30)
+		fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		fl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		fl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fl.add_theme_stylebox_override("normal", _sb(DARK))
+		fl.visible = false
+		_friend_labels.append(fl)
+	# room status chip (sirf LAN room mein) + leave
+	_room_chip = _mk_label(s, "", 14, Color(1, 0.9, 0.6))
+	_place(_room_chip, 0.5, 52.0 / 720.0, 560, 30)
+	_room_chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_room_chip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_room_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_room_chip.add_theme_stylebox_override("normal", _sb(DARK))
+	_room_chip.visible = false
+	_leave_room_b = _dark_button(s, "LEAVE ROOM", 13)
+	_place(_leave_room_b, 0.5, 668.0 / 720.0, 150, 30)
+	_leave_room_b.visible = false
+	_leave_room_b.pressed.connect(func():
+		Net.leave()
+		_refresh_friend_previews()
+		UiKit.toast(self, "Room chhor diya."))
 	# soft top/bottom scrims (gradient, no hard edge, no nav bar panel)
 	for spec in [[0.0, 0.16, true], [0.84, 1.0, false]]:
 		var grad := Gradient.new()
@@ -819,6 +864,61 @@ func _refresh_lobby_header() -> void:
 		invite.tooltip_text = "INVITE / ADD"
 		invite.pressed.connect(func(): show_screen("friends"))
 
+## Net roster -> friend slots + room chip. Apna entry skip; dost exact
+## entry ke saath (character/kapray/helmet/weapon/skin sab usi ka).
+func _refresh_friend_previews() -> void:
+	if _friend_previews.is_empty():
+		return
+	var mine := str(multiplayer.get_unique_id())
+	var others: Array = []
+	var keys := Net.lobby_roster.keys()
+	keys.sort()
+	for k in keys:
+		if String(k) != mine:
+			others.append(Net.lobby_roster[k])
+	for i in range(_friend_previews.size()):
+		var fp: Node3D = _friend_previews[i]
+		var fl: Label = _friend_labels[i]
+		if i < others.size():
+			var entry: Dictionary = others[i]
+			var sig := JSON.stringify(entry)
+			if sig != _friend_sigs[i]:
+				_friend_sigs[i] = sig
+				fp.set_remote_entry(entry)
+			fp.visible = true
+			fl.text = String(entry.get("name", "Dost")) + "  ·  " \
+				+ String(Weapons.get_data(
+					String(entry.get("weapon", "viper")))["name"])
+			fl.visible = true
+		else:
+			_friend_sigs[i] = ""
+			fp.visible = false
+			fl.visible = false
+	if _room_chip:
+		_room_chip.visible = Net.is_online
+		_leave_room_b.visible = Net.is_online
+		if Net.is_online:
+			var n := Net.lobby_roster.size()
+			if Net.is_host:
+				_room_chip.text = "ROOM LIVE · " \
+					+ ", ".join(Net.get_local_ips()) + " · " + str(n) \
+					+ " player(s) — START dabao, dost saath jayega"
+			else:
+				_room_chip.text = "ROOM JOINED · " + str(n) \
+					+ " player(s) — host ke START ka intezaar"
+
+func _on_lobby_match_starting() -> void:
+	if Net.is_host or not Net.is_online or _starting:
+		return
+	_mode_idx = 2
+	_start_with_loading("lan_client", 40)
+
+func _on_lobby_host_lost() -> void:
+	_refresh_friend_previews()
+	if _screens.get("lobby") and _screens["lobby"].visible \
+			and not _starting:
+		UiKit.toast(self, "Host se connection toot gaya.")
+
 func _refresh_mode_card() -> void:
 	var mode: Dictionary = MODES[_mode_idx]
 	_mode_title.text = String(mode["title"])
@@ -875,6 +975,13 @@ func _outfit_item(outfit_name: String) -> Dictionary:
 	return {}
 
 func _on_start() -> void:
+	if Net.is_online and Net.is_host:
+		Net.announce_match_start()  # dost lobby se saath match mein
+		_start_with_loading("lan_host", 40)
+		return
+	if Net.is_online:
+		UiKit.toast(self, "Host ke START ka intezaar karo — dost saath khara hai.")
+		return
 	var mode: Dictionary = MODES[_mode_idx]
 	if String(mode["id"]) == "lan":
 		show_screen("offline")
@@ -2463,12 +2570,17 @@ func _build_offline() -> void:
 	host_b.pressed.connect(func():
 		var err := Net.host_game(String(GS.profile["name"]) + "'s Room")
 		if err == OK:
-			_room_status.text = "Room live! Dost ko ye IP batao: " + ", ".join(Net.get_local_ips()) + "\nPhir START MATCH dabao — dost beech match mein join kar lega."
+			_mode_idx = 2
+			_refresh_mode_card()
+			show_screen("lobby")  # dost yahin saath khara hoga
+			UiKit.toast(self, "Room live! Dost ko IP batao: "
+				+ ", ".join(Net.get_local_ips()))
 		else:
 			_room_status.text = "Host failed (error " + str(err) + ")")
 	var start_b := _mk_button(vb, "START MATCH (HOST + BOTS)", 24, Color(0.10, 0.35, 0.38, 0.95))
 	start_b.pressed.connect(func():
 		if Net.is_host:
+			Net.announce_match_start()
 			_start_with_loading("lan_host", 40)
 		else:
 			_room_status.text = "Pehle CREATE ROOM dabao.")
@@ -2550,8 +2662,13 @@ func _join(ip: String) -> void:
 	_searching.visible = false
 	if _search_cancelled:
 		return
+	if _starting:
+		return  # match chal raha tha, signal ne loading shuru kar di
 	if ok:
-		_start_with_loading("lan_client", 40)
+		_mode_idx = 2
+		_refresh_mode_card()
+		show_screen("lobby")  # host saath khara, START ka intezaar
+		UiKit.toast(self, "Room join ho gaya — host ke START ka intezaar.")
 	else:
 		_room_status.text = "Connect nahi hua — IP / Wi-Fi check karo."
 		Net.leave()
@@ -2615,7 +2732,11 @@ func _refresh_login() -> void:
 # --------------------------------------------------------------- process ----
 func _process(delta: float) -> void:
 	var idle := Time.get_ticks_msec() - _last_drag_msec > 2500
-	if _preview and _screens.get("lobby") and _screens["lobby"].visible and idle:
+	var friend_here := false
+	for fp in _friend_previews:
+		if (fp as Node3D).visible:
+			friend_here = true
+	if _preview and _screens.get("lobby") and _screens["lobby"].visible and idle and not friend_here:
 		_preview.rotation.y += delta * 0.5
 	if _inv_preview and _screens.get("inventory") and _screens["inventory"].visible and idle:
 		_inv_preview.rotation.y += delta * 0.4

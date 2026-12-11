@@ -9,6 +9,9 @@ signal host_lost          # server disconnected (host phone died/left)
 signal reconnecting(attempt: int)
 signal reconnected
 signal reconnect_failed   # 3 auto-reconnect tries exhausted (v0.9.0)
+signal lobby_roster_changed  # v4.2: dost lobby mein saath (roster dict)
+signal lobby_match_starting  # host ne START dabaya / match chal raha hai
+signal client_match_ready(peer_id)  # guest ka match node tayyar hai
 
 const PORT := 7777
 const DISCOVERY_PORT := 7778
@@ -32,10 +35,40 @@ var _ever_connected := false       # auto-reconnect only after a real join
 var _intentional_leave := false    # we left on purpose: never reconnect
 var _host_leaving := false         # host said goodbye (graceful): no retry
 var _reconnecting_active := false
+# v4.2 lobby-together: host-authoritative roster, peer-id(str) -> entry
+# {name, look, outfit, gun_skin, weapon, loadout, attach}. Lobby phase
+# mein dost saath khara dikhta hai; match start host announce karta hai.
+var lobby_roster := {}
+var lobby_match_started := false
+var _match_ready_local := false  # client: mera match node ban gaya
+var _ready_peers := {}           # host: peer_id -> true (match ready)
+var _lobby_poll_t := 0.0
+var _lobby_sent_sig := ""
+const InventoryData := preload("res://scripts/inventory_data.gd")
+const ATTACH_SLOTS := ["scope", "grip", "mag", "muzzle", "stock", "laser"]
+const ATTACH_OPTIONS := {
+    "scope": ["none", "iron", "red_dot", "holo", "scope2", "scope3", "scope4", "scope8"],
+    "grip": ["none", "vertical", "angled", "foregrip"],
+    "mag": ["standard", "extended", "quickdraw", "ext_mag"],
+    "muzzle": ["none", "compensator", "suppressor"],
+    "stock": ["none", "tactical"],
+    "laser": ["none", "laser"],
+}
 
 func _ready() -> void:
-    multiplayer.peer_connected.connect(func(id): peer_joined.emit(id))
-    multiplayer.peer_disconnected.connect(func(id): peer_left.emit(id))
+    multiplayer.peer_connected.connect(func(id):
+        peer_joined.emit(id)
+        if is_host:
+            # naye dost ko foran poora roster (host samait) — us ki
+            # screen par main, meri screen par wo (profile aate hi)
+            rpc_id(id, "net_lobby_roster", lobby_roster,
+                lobby_match_started))
+    multiplayer.peer_disconnected.connect(func(id):
+        peer_left.emit(id)
+        if is_host:
+            _ready_peers.erase(id)
+            if lobby_roster.erase(str(id)):
+                _broadcast_lobby_roster())
     multiplayer.connected_to_server.connect(func():
         _ever_connected = true
         if _reconnecting_active:
@@ -43,12 +76,18 @@ func _ready() -> void:
             _reconnect_left = 0
             print("[NET] reconnected to ", last_join_ip)
             reconnected.emit()
+        _send_lobby_profile()
+        if _match_ready_local:
+            rpc_id(1, "net_client_match_ready")
         connected_to_host.emit())
     multiplayer.connection_failed.connect(func():
         connection_failed.emit()
         _maybe_reconnect())
     multiplayer.server_disconnected.connect(func():
         print("[NET] host lost")
+        lobby_roster.clear()
+        lobby_match_started = false
+        lobby_roster_changed.emit()
         host_lost.emit()
         _maybe_reconnect())
 
@@ -72,6 +111,12 @@ func host_game(p_room_name: String) -> int:
     _intentional_leave = false
     _host_leaving = false
     _reconnecting_active = false
+    lobby_match_started = false
+    _ready_peers.clear()
+    _match_ready_local = false
+    lobby_roster = {"1": local_lobby_entry()}
+    _lobby_sent_sig = JSON.stringify(lobby_roster["1"])
+    lobby_roster_changed.emit()
     # answer room-list ping probes so joiners see a real RTT
     _host_listen = PacketPeerUDP.new()
     if _host_listen.bind(DISCOVERY_PORT) != OK:
@@ -99,6 +144,9 @@ func join_game(ip: String, is_reconnect := false) -> int:
     last_join_ip = ip
     ping_ms = -1
     if not is_reconnect:
+        lobby_roster.clear()
+        lobby_match_started = false
+        lobby_roster_changed.emit()
         _ever_connected = false
         _intentional_leave = false
         _host_leaving = false
@@ -186,6 +234,12 @@ func leave() -> void:
     _intentional_leave = true
     _host_leaving = false
     ping_ms = -1
+    lobby_roster.clear()
+    lobby_match_started = false
+    _ready_peers.clear()
+    _match_ready_local = false
+    _lobby_sent_sig = ""
+    lobby_roster_changed.emit()
     multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
     is_host = false
     is_online = false
@@ -212,7 +266,167 @@ func get_local_ips() -> Array:
             out.append(ip)
     return out
 
+# ------------------------------------------------- v4.2 lobby roster ----
+## Is device ka lobby entry: naam + exact look items + outfit colour +
+## gun skin + selected primary + poora loadout + us gun ke attachments.
+func local_lobby_entry() -> Dictionary:
+    var lo: Dictionary = GS.loadout_data()
+    var prims: Array = lo.get("primaries", ["viper"])
+    var weapon := String(prims[0]) if not prims.is_empty() else "viper"
+    var attach := {}
+    for slot in ATTACH_SLOTS:
+        attach[slot] = GS.get_attachment(weapon, slot)
+    return {"name": String(GS.profile.get("name", "Player")),
+        "look": CharacterLook.equipped_items(),
+        "outfit": String(GS.profile.get("outfit", "teal")),
+        "gun_skin": String(GS.inventory_equipped("gun_skin")),
+        "weapon": weapon,
+        "loadout": {"primaries": prims.duplicate(),
+            "pistol": String(lo.get("pistol", "pistol")),
+            "melee": String(lo.get("melee", "pan"))},
+        "attach": attach}
+
+## Loadout host-validate: max 4 primary (catalog), 1 pistol, 1 melee.
+static func sanitize_loadout(lo: Dictionary) -> Dictionary:
+    var prims: Array = []
+    var raw: Array = lo.get("primaries", []) \
+        if lo.get("primaries") is Array else []
+    for id in raw:
+        if String(id) in Weapons.PRIMARY_IDS and String(id) not in prims:
+            prims.append(String(id))
+    if prims.is_empty():
+        prims = ["viper"]
+    prims = prims.slice(0, Weapons.LOADOUT_MAX_PRIMARY)
+    var pistol := String(lo.get("pistol", "pistol"))
+    if pistol not in Weapons.PISTOL_IDS:
+        pistol = "pistol"
+    var melee := String(lo.get("melee", "pan"))
+    if melee not in Weapons.MELEE_IDS:
+        melee = "pan"
+    return {"primaries": prims, "pistol": pistol, "melee": melee}
+
+static func sanitize_attach(sel_in: Dictionary) -> Dictionary:
+    var sel := {}
+    for slot in ATTACH_SLOTS:
+        var opt := String(sel_in.get(slot, ""))
+        if opt in ATTACH_OPTIONS[slot]:
+            sel[slot] = opt
+    return sel
+
+## Guest entry host par saaf: naam cap, look catalog-valid, outfit/
+## gun-skin catalog-valid, weapon loadout ke andar, loadout sanitize.
+func sanitize_lobby_entry(entry: Dictionary) -> Dictionary:
+    var lo := sanitize_loadout(entry.get("loadout", {}) \
+        if entry.get("loadout") is Dictionary else {})
+    var weapon := String(entry.get("weapon", ""))
+    if weapon not in lo["primaries"]:
+        weapon = String(lo["primaries"][0])
+    var outfit := String(entry.get("outfit", "teal"))
+    if not GS.OUTFITS.has(outfit):
+        outfit = "teal"
+    var skin := String(entry.get("gun_skin", ""))
+    var skin_item: Dictionary = InventoryData.get_item(skin)
+    if skin_item.is_empty() \
+            or String(skin_item.get("category", "")) != "gun_skin":
+        skin = "skin_factory"
+    var nm := String(entry.get("name", "Player")).strip_edges().substr(0, 16)
+    return {"name": nm if nm != "" else "Player",
+        "look": CharacterLook.sanitize_look_items(
+            entry.get("look", {}) if entry.get("look") is Dictionary
+            else {}),
+        "outfit": outfit, "gun_skin": skin, "weapon": weapon,
+        "loadout": lo,
+        "attach": sanitize_attach(entry.get("attach", {})
+            if entry.get("attach") is Dictionary else {})}
+
+func _broadcast_lobby_roster() -> void:
+    lobby_roster_changed.emit()
+    if is_host and is_online:
+        rpc("net_lobby_roster", lobby_roster, lobby_match_started)
+
+func _send_lobby_profile() -> void:
+    if is_online and not is_host:
+        var entry := local_lobby_entry()
+        _lobby_sent_sig = JSON.stringify(entry)
+        rpc_id(1, "net_lobby_profile", entry)
+
+## Lobby mein equip/loadout badle to roster refresh (poll se bhi chalta
+## hai; match shuru hone ke baad profile match.gd sambhalta hai).
+func refresh_local_lobby() -> void:
+    if not is_online or lobby_match_started:
+        return
+    if is_host:
+        var entry := local_lobby_entry()
+        var sig := JSON.stringify(entry)
+        if sig != _lobby_sent_sig:
+            _lobby_sent_sig = sig
+            lobby_roster["1"] = entry
+            _broadcast_lobby_roster()
+    elif not multiplayer.get_peers().is_empty():
+        var entry2 := local_lobby_entry()
+        if JSON.stringify(entry2) != _lobby_sent_sig:
+            _send_lobby_profile()
+
+## Host START: sab doston ko match mein bulao (lobby se loading).
+func announce_match_start() -> void:
+    if not is_host:
+        return
+    lobby_match_started = true
+    _broadcast_lobby_roster()
+    print("[NET] lobby match start announced peers=",
+        multiplayer.get_peers().size())
+
+## Client match node tayyar: host tab hi roster bhejta hai jab guest ka
+## match node ban chuka ho (lobby se aane par race khatam).
+func set_match_ready() -> void:
+    _match_ready_local = true
+    if is_online and not is_host \
+            and not multiplayer.get_peers().is_empty():
+        rpc_id(1, "net_client_match_ready")
+
+func ready_peers() -> Array:
+    return _ready_peers.keys()
+
+@rpc("any_peer", "call_remote", "reliable")
+func net_lobby_profile(entry: Dictionary) -> void:
+    if not is_host:
+        return
+    var sender := multiplayer.get_remote_sender_id()
+    if sender <= 1:
+        return
+    lobby_roster[str(sender)] = sanitize_lobby_entry(entry)
+    print("[NET] lobby profile peer=", sender, " name=",
+        lobby_roster[str(sender)]["name"], " roster=",
+        lobby_roster.size())
+    _broadcast_lobby_roster()
+
+@rpc("authority", "call_remote", "reliable")
+func net_lobby_roster(roster: Dictionary, started: bool) -> void:
+    if is_host:
+        return
+    lobby_roster = roster
+    var was_started := lobby_match_started
+    lobby_match_started = started
+    lobby_roster_changed.emit()
+    if started and not was_started:
+        lobby_match_starting.emit()
+
+@rpc("any_peer", "call_remote", "reliable")
+func net_client_match_ready() -> void:
+    if not is_host:
+        return
+    var sender := multiplayer.get_remote_sender_id()
+    if sender > 1 and not _ready_peers.has(sender):
+        _ready_peers[sender] = true
+        print("[NET] client match ready peer=", sender)
+        client_match_ready.emit(sender)
+
 func _process(delta: float) -> void:
+    if is_online and not lobby_match_started:
+        _lobby_poll_t -= delta
+        if _lobby_poll_t <= 0.0:
+            _lobby_poll_t = 1.5
+            refresh_local_lobby()
     if _reconnect_t > 0.0:
         _reconnect_t -= delta
         if _reconnect_t <= 0.0 and not is_host and last_join_ip != "":

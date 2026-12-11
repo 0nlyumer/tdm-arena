@@ -3,25 +3,27 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bvrxv0cews6pc"
-path="res://.godot/imported/skin_royal_gold_rough.jpg-1d784593c24efaafb26f4e504d71f89a.ctex"
+path.s3tc="res://.godot/imported/skin_royal_gold_rough.jpg-1d784593c24efaafb26f4e504d71f89a.s3tc.ctex"
+path.etc2="res://.godot/imported/skin_royal_gold_rough.jpg-1d784593c24efaafb26f4e504d71f89a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/skins/skin_royal_gold_rough.jpg"
-dest_files=["res://.godot/imported/skin_royal_gold_rough.jpg-1d784593c24efaafb26f4e504d71f89a.ctex"]
+dest_files=["res://.godot/imported/skin_royal_gold_rough.jpg-1d784593c24efaafb26f4e504d71f89a.s3tc.ctex", "res://.godot/imported/skin_royal_gold_rough.jpg-1d784593c24efaafb26f4e504d71f89a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

@@ -79,6 +79,7 @@ var _exiting := false
 var _net_msg: CanvasLayer = null
 var _net_weapon_sent := {}  # node name -> weapon last broadcast (host)
 var _local_weapon_sent := ""
+var _next_drop_id := 1  # v4.2 enemy-weapon drop stable id (LAN sync)
 # v3.2 med-stock decision (researched, DAMAGE-MATH.md v3.1 note closed):
 # PUBG TDM (Mobile Warehouse 4v4-to-40 and PC Arcade 8v8) issues NO
 # manual meds -- loadout = weapons/attachments/Lv2 armour, and healing
@@ -102,7 +103,7 @@ const HEAL_COOLDOWN := 0.9  # machinery guard only; no stock in TDM
 const DEPARTED_TTL := 600.0  # reconnect K/D restore window (seconds)
 const ATTACH_SLOTS := ["scope", "grip", "mag", "muzzle", "stock", "laser"]
 const ATTACH_OPTIONS := {
-    "scope": ["none", "scope2", "scope4", "scope8"],
+    "scope": ["none", "iron", "red_dot", "holo", "scope2", "scope3", "scope4", "scope8"],
     "grip": ["none", "vertical", "angled", "foregrip"],
     "mag": ["standard", "extended", "quickdraw", "ext_mag"],
     "muzzle": ["none", "compensator", "suppressor"],
@@ -285,8 +286,12 @@ func start(p_mode: String, prebuilt_map: Node3D = null,
             hud.set_meds(MED_START_BANDAGES, MED_START_MEDKITS)
         _begin_countdown(3.0)
         if mode == "lan_host":
-            Net.peer_joined.connect(_on_peer_joined)
             Net.peer_left.connect(_on_peer_left)
+            Net.client_match_ready.connect(_on_peer_joined)
+            # v4.2 lobby se aaye dost pehle se connected hain; jo ready
+            # hain unhe foran adopt karo, baaki ready signal par aayenge
+            for peer_id in Net.ready_peers():
+                _on_peer_joined(int(peer_id))
             print("[NETTEST] HOST_READY room=", Net.room_name, " ips=", Net.get_local_ips())
     elif mode == "sim":
         local_team = 0
@@ -304,6 +309,7 @@ func start(p_mode: String, prebuilt_map: Node3D = null,
         print("[SIM] bots match started, target=", target_score)
     elif mode == "lan_client":
         local_team = 1
+        Net.set_match_ready()  # host ab roster bhej sakta hai
         # HUD built when roster arrives (needs local_player)
         Net.host_lost.connect(_on_host_lost)
         Net.reconnecting.connect(_on_reconnecting)
@@ -1803,17 +1809,28 @@ func _build_pickups() -> void:
             "respawn": float(def["respawn"]), "label": String(def["label"]),
             "base_y": node.position.y})
 
-## v4.1 enemy weapon drop: mara hua player apna weapon girata hai;
-## uthane wala secondary slot mein equip karta hai (carry-2). 25 s baad
-## gayab. LAN client par sync staged hai (authority/host par chalta hai).
+## v4.1 enemy weapon drop + v4.2 LAN sync: host drop banata hai, stable
+## drop_id ke saath sab clients ko node milta hai; uthana host validate
+## karta hai (distance + useful), grant sirf uthane wale ko, node sab
+## se gayab. 25 s expiry bhi host broadcast karta hai.
 func _drop_enemy_weapon(victim: Player) -> void:
     if Net.is_online and not Net.is_host:
         return
     var wid := victim.weapon_id
     if wid in Weapons.MELEE_IDS or wid == "buzzsaw":
         return
+    var drop_id := _next_drop_id
+    _next_drop_id += 1
+    _spawn_weapon_drop(drop_id, wid, victim.global_position)
+    if Net.is_online and Net.is_host:
+        rpc("net_weapon_drop", drop_id, wid, victim.global_position)
+
+func _spawn_weapon_drop(drop_id: int, wid: String, pos: Vector3) -> void:
+    for pk in _pickups:
+        if int(pk.get("drop_id", -1)) == drop_id:
+            return
     var node := Node3D.new()
-    node.position = victim.global_position + Vector3(0, 0.35, 0)
+    node.position = pos + Vector3(0, 0.35, 0)
     add_child(node)
     var packed = load(String(Weapons.get_data(wid)["model"]))
     if packed:
@@ -1831,10 +1848,48 @@ func _drop_enemy_weapon(victim: Player) -> void:
     label.no_depth_test = true
     node.add_child(label)
     _pickups.append({"kind": "enemy_weapon", "weapon": wid,
-        "pos": victim.global_position, "node": node, "available": true,
+        "drop_id": drop_id,
+        "pos": pos, "node": node, "available": true,
         "respawn_at": Time.get_ticks_msec() / 1000.0 + 25.0,
         "respawn": 99999.0, "label": String(Weapons.get_data(wid)["name"]),
         "base_y": node.position.y, "expires": true})
+
+@rpc("authority", "call_remote", "reliable")
+func net_weapon_drop(drop_id: int, wid: String, pos: Vector3) -> void:
+    if Weapons.DATA.has(wid) and wid not in Weapons.MELEE_IDS \
+            and wid != "buzzsaw":
+        _spawn_weapon_drop(drop_id, wid, pos)
+
+@rpc("authority", "call_remote", "reliable")
+func net_weapon_drop_taken(drop_id: int, who: String) -> void:
+    for pk in _pickups.duplicate():
+        if int(pk.get("drop_id", -1)) == drop_id:
+            if who != "":
+                _announce(who + " ne enemy weapon uthaya: "
+                    + String(pk["label"]))
+            (pk["node"] as Node3D).queue_free()
+            _pickups.erase(pk)
+            return
+
+@rpc("authority", "call_remote", "reliable")
+func net_drop_grant(wid: String) -> void:
+    if local_player and Weapons.DATA.has(wid):
+        local_player.equip_enemy_weapon(wid)
+        _local_weapon_sent = wid
+        hud.set_weapon()
+
+@rpc("any_peer", "call_remote", "reliable")
+func net_drop_pickup_request(drop_id: int) -> void:
+    if not Net.is_host:
+        return
+    var sender := multiplayer.get_remote_sender_id()
+    for p in players:
+        if p.peer_id == sender and p.alive and p.mode == "remote":
+            for pk in _pickups:
+                if int(pk.get("drop_id", -1)) == drop_id \
+                        and p.global_position.distance_to(pk["pos"]) <= 5.0:
+                    _grant_pickup(p, pk)
+            return
 
 func _set_pickup_available(pk: Dictionary, available: bool) -> void:
     pk["available"] = available
@@ -1887,6 +1942,9 @@ func _grant_pickup(p: Player, pk: Dictionary) -> bool:
                 + String(Weapons.get_data(String(pk["weapon"]))["name"]))
     _set_pickup_available(pk, false)
     pk["respawn_at"] = Time.get_ticks_msec() / 1000.0 + float(pk["respawn"])
+    if kind == "enemy_weapon" and not (Net.is_online and Net.is_host):
+        (pk["node"] as Node3D).queue_free()
+        _pickups.erase(pk)
     if is_local_human:
         Sfx.play("pickup_lmg" if kind == "lmg" else "pickup", -6.0)
         hud.set_weapon()
@@ -1894,7 +1952,14 @@ func _grant_pickup(p: Player, pk: Dictionary) -> bool:
         Sfx.play_at("pickup", p.global_position, -4.0)
     print("[MATCH] pickup ", kind, " by ", p.pname)
     if Net.is_online and Net.is_host:
-        rpc("net_pickup_state", _pickups.find(pk), false, p.pname)
+        if kind == "enemy_weapon":
+            rpc("net_weapon_drop_taken", int(pk["drop_id"]), p.pname)
+            if p.peer_id > 1 and p.mode == "remote":
+                rpc_id(p.peer_id, "net_drop_grant", String(pk["weapon"]))
+            (pk["node"] as Node3D).queue_free()
+            _pickups.erase(pk)
+        else:
+            rpc("net_pickup_state", _pickups.find(pk), false, p.pname)
         if kind == "lmg" and p.mode == "remote":
             var att: Dictionary = p.net_attach.duplicate(true)
             att["buzzsaw"] = p.attach_selection("buzzsaw")
@@ -1939,7 +2004,10 @@ func try_manual_pickup() -> void:
     if is_authority():
         _grant_pickup(local_player, pk)
     elif Net.is_online:
-        rpc_id(1, "net_pickup_request", _pickups.find(pk))
+        if String(pk["kind"]) == "enemy_weapon":
+            rpc_id(1, "net_drop_pickup_request", int(pk["drop_id"]))
+        else:
+            rpc_id(1, "net_pickup_request", _pickups.find(pk))
 
 func _update_pickups() -> void:
     var now := Time.get_ticks_msec() / 1000.0
@@ -1954,7 +2022,9 @@ func _update_pickups() -> void:
             hud.show_pickup_prompt("")
         return
     if is_authority():
-        for pk in _pickups:
+        for pk in _pickups.duplicate():
+            if pk not in _pickups:
+                continue
             if pk.get("expires", false) and now >= float(pk["respawn_at"]):
                 (pk["node"] as Node3D).queue_free()
                 _pickups.erase(pk)
@@ -2139,9 +2209,13 @@ func local_profile_payload() -> Dictionary:
     if local_player:
         for wid in Weapons.DATA:
             attach[wid] = local_player.attach_selection(wid)
+    var lo: Dictionary = GS.loadout_data()
     return {"name": String(GS.profile.get("name", "Player")),
         "token": _local_token(),
-        "look": CharacterLook.equipped_items(), "attach": attach}
+        "look": CharacterLook.equipped_items(), "attach": attach,
+        "loadout": {"primaries": (lo["primaries"] as Array).duplicate(),
+            "pistol": String(lo["pistol"]),
+            "melee": String(lo["melee"])}}
 
 ## Roster/spawn profile for an existing player (host human + remotes
 ## carry their synced choices; bots send empty = deterministic look).
@@ -2308,8 +2382,13 @@ func _lan_rematch() -> void:
         if is_instance_valid(g["node"]):
             (g["node"] as Node).queue_free()
     _grenades.clear()
-    for pk in _pickups:
-        _set_pickup_available(pk, true)
+    for pk in _pickups.duplicate():
+        if String(pk["kind"]) == "enemy_weapon":
+            rpc("net_weapon_drop_taken", int(pk["drop_id"]), "")
+            (pk["node"] as Node3D).queue_free()
+            _pickups.erase(pk)
+        else:
+            _set_pickup_available(pk, true)
     var spawns_used := {0: 0, 1: 0}
     for p in players:
         p.kills = 0
@@ -2653,6 +2732,9 @@ func net_ping(sent_msec: int) -> void:
 func net_pong(sent_msec: int) -> void:
     Net.ping_ms = Time.get_ticks_msec() - sent_msec
 func _on_peer_joined(peer_id: int) -> void:
+    for p0 in players:
+        if p0.peer_id == peer_id and p0.mode == "remote":
+            return  # ready signal dobara (reconnect race)
     print("[NETTEST] PEER_JOINED id=", peer_id)
     # no sync packets to the new peer until its roster is built + acked
     _hide_all_syncs_from(peer_id)
@@ -2676,7 +2758,11 @@ func _on_peer_joined(peer_id: int) -> void:
     roster.append({"node": "P_" + str(peer_id),
         "pname": "Guest-" + str(peer_id % 1000), "team": 1,
         "peer": peer_id, "pos": map_info["spawns"][1][0],
-        "yaw": PI / 2.0, "weapon": "viper", "look": {}, "attach": {},
+        "yaw": PI / 2.0,
+        "weapon": String(Net.lobby_roster.get(str(peer_id), {}).get(
+            "weapon", "viper")),
+        "look": Net.lobby_roster.get(str(peer_id), {}).get("look", {}),
+        "attach": {},
         "kills": 0, "deaths": 0, "assists": 0, "health": 100.0,
         "alive": true})
     if replaced:
@@ -2685,6 +2771,19 @@ func _on_peer_joined(peer_id: int) -> void:
         _free_player_now(replaced)
     var guest := _spawn_player(1, "Guest-" + str(peer_id % 1000),
         "remote", peer_id, "P_" + str(peer_id))
+    # v4.2 lobby roster se exact look/loadout pehle hi seed (profile RPC
+    # baad mein confirm karega) — pehle frame se sahi kapray/weapon
+    var lobby_entry: Dictionary = Net.lobby_roster.get(str(peer_id), {})
+    if not lobby_entry.is_empty():
+        guest.set_pname(String(lobby_entry.get("name", guest.pname)))
+        guest.set_net_look(lobby_entry.get("look", {}))
+        guest.net_loadout = Net.sanitize_loadout(
+            lobby_entry.get("loadout", {}))
+        guest.carried = [String(guest.net_loadout["primaries"][0]),
+            String(guest.net_loadout["pistol"])]
+        guest.melee_id = String(guest.net_loadout["melee"])
+        guest.switch_weapon(String(lobby_entry.get(
+            "weapon", guest.carried[0])))
     guest.global_position = map_info["spawns"][1][0]
     guest.frozen = countdown_active
     # guest SyncHealth (host-owned) must not race net_spawn_player to
@@ -2701,6 +2800,11 @@ func _on_peer_joined(peer_id: int) -> void:
             rpc_id(other, "net_spawn_player", "P_" + str(peer_id),
                 guest.pname, 1, peer_id, guest.global_position, {}, {})
     _announce(guest.pname + " joined the room")
+    # zameen par pare enemy-weapon drops naye dost ko bhi dikhen
+    for pk in _pickups:
+        if String(pk["kind"]) == "enemy_weapon" and pk["available"]:
+            rpc_id(peer_id, "net_weapon_drop", int(pk["drop_id"]),
+                String(pk["weapon"]), pk["pos"])
 
 func _on_peer_left(peer_id: int) -> void:
     print("[NETTEST] PEER_LEFT id=", peer_id)
@@ -2746,6 +2850,10 @@ func net_roster(roster: Array, s0: int, s1: int, target: int,
         if is_instance_valid(g["node"]):
             (g["node"] as Node).queue_free()
     _grenades.clear()
+    for pk in _pickups.duplicate():
+        if String(pk["kind"]) == "enemy_weapon":
+            (pk["node"] as Node3D).queue_free()
+            _pickups.erase(pk)
     # reconnect/rematch: drop the stale roster before rebuilding it.
     # Immediate free (v2.1): queue_free left same-name stale nodes in
     # the tree, the respawns were auto-renamed and synchronizer
@@ -2820,6 +2928,13 @@ func net_profile(payload: Dictionary) -> void:
         p.set_net_look(payload.get("look", {}))
         p.set_net_attachments(sanitize_attachments(
             payload.get("attach", {})))
+        # v4.2 loadout host-validate: carry host copy isi se banti hai
+        p.net_loadout = Net.sanitize_loadout(payload.get("loadout", {})
+            if payload.get("loadout") is Dictionary else {})
+        if String(p.carried[1]) not in Weapons.PRIMARY_IDS:
+            p.carried = [String(p.net_loadout["primaries"][0]),
+                String(p.net_loadout["pistol"])]
+        p.melee_id = String(p.net_loadout["melee"])
         var restored := false
         if token != "" and _departed.has(token):
             var d: Dictionary = _departed[token]
@@ -2909,6 +3024,20 @@ func net_meds_sync(bandages: int, medkits: int) -> void:
 
 ## Held-weapon sync so attachment meshes on remotes match the gun the
 ## owner actually has out (damage already used the net_shoot weapon).
+## v4.2 loadout host-validate: guest sirf carried/melee, host-granted
+## buzzsaw, ya respawn no-damage window mein apne loadout primaries par
+## switch kar sakta hai. Ghalat request reject + asal weapon wapas bhejo.
+func _host_can_switch(p: Player, weapon_id: String) -> bool:
+    if weapon_id in p.carried or weapon_id == p.melee_id:
+        return true
+    if weapon_id == "buzzsaw":
+        return int(p.ammo.get("buzzsaw", 0)) > 0
+    if p.is_invincible() and not p.net_loadout.is_empty():
+        return weapon_id in p.net_loadout["primaries"] \
+            or weapon_id == String(p.net_loadout["pistol"]) \
+            or weapon_id == String(p.net_loadout["melee"])
+    return false
+
 @rpc("any_peer", "call_remote", "reliable")
 func net_weapon_request(weapon_id: String) -> void:
     if not Net.is_host or not Weapons.DATA.has(weapon_id):
@@ -2916,8 +3045,17 @@ func net_weapon_request(weapon_id: String) -> void:
     var sender := multiplayer.get_remote_sender_id()
     for p in players:
         if p.peer_id == sender and p.mode == "remote":
-            p.switch_weapon(weapon_id)
-            rpc("net_player_weapon", p.name, weapon_id)
+            if _host_can_switch(p, weapon_id):
+                if p.is_invincible() and weapon_id in Weapons.PRIMARY_IDS \
+                        and not p.net_loadout.is_empty() \
+                        and weapon_id in p.net_loadout["primaries"]:
+                    p.carried[0] = weapon_id
+                p.switch_weapon(weapon_id)
+                rpc("net_player_weapon", p.name, weapon_id)
+            else:
+                print("[NETTEST] WEAPON_REJECT ", p.pname, " -> ",
+                    weapon_id, " carried=", p.carried)
+                rpc_id(sender, "net_player_weapon", p.name, p.weapon_id)
             return
 
 @rpc("authority", "call_remote", "reliable")
@@ -2925,8 +3063,14 @@ func net_player_weapon(node_name: String, weapon_id: String) -> void:
     if not Weapons.DATA.has(weapon_id):
         return
     for p in players:
-        if p.name == node_name and p != local_player:
-            p.switch_weapon(weapon_id)
+        if p.name == node_name:
+            if p == local_player:
+                if p.weapon_id != weapon_id:
+                    p._force_weapon(weapon_id)  # host reject: wapas asal
+                    _local_weapon_sent = weapon_id
+                    hud.set_weapon()
+            else:
+                p.switch_weapon(weapon_id)
             return
 
 ## v2.1 sync gating acks: guest built its roster / a spawned player,
@@ -2984,6 +3128,8 @@ func net_shoot(origin: Vector3, dir: Vector3, weapon_id: String) -> void:
     var sender := multiplayer.get_remote_sender_id()
     for p in players:
         if p.peer_id == sender and p.alive:
+            if weapon_id != p.weapon_id:
+                return  # loadout se bahar ki goli host nahi manta
             resolve_shot(p, origin, dir, weapon_id)
             return
 

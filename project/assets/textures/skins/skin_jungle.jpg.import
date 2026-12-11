@@ -3,25 +3,27 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bxla4l6w57n3x"
-path="res://.godot/imported/skin_jungle.jpg-d82f247efd8d54e4a65bd5b472bf45dd.ctex"
+path.s3tc="res://.godot/imported/skin_jungle.jpg-d82f247efd8d54e4a65bd5b472bf45dd.s3tc.ctex"
+path.etc2="res://.godot/imported/skin_jungle.jpg-d82f247efd8d54e4a65bd5b472bf45dd.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/skins/skin_jungle.jpg"
-dest_files=["res://.godot/imported/skin_jungle.jpg-d82f247efd8d54e4a65bd5b472bf45dd.ctex"]
+dest_files=["res://.godot/imported/skin_jungle.jpg-d82f247efd8d54e4a65bd5b472bf45dd.s3tc.ctex", "res://.godot/imported/skin_jungle.jpg-d82f247efd8d54e4a65bd5b472bf45dd.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

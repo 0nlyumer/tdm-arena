@@ -105,6 +105,41 @@ static func model_path(character: int) -> String:
         return "res://assets/models_v03/vitruvian_char%d.glb" % character
     return "res://assets/models_v03/soldier_realistic.glb"
 
+## v4.2 APK trim: char6-9 GLBs ship only idle/ready_idle; their other
+## 48 clips were byte-identical copies of char5's (same rig + node
+## names). Inject char5's shared AnimationLibrary so every consumer
+## (player clip table, lobby emotes, upper-body layer) sees all 50.
+static var _shared_anim_lib: AnimationLibrary
+
+static func ensure_shared_anims(inst: Node) -> void:
+    var player: AnimationPlayer = null
+    var stack: Array = [inst]
+    while not stack.is_empty():
+        var n: Node = stack.pop_back()
+        if n is AnimationPlayer:
+            player = n
+            break
+        for c in n.get_children():
+            stack.append(c)
+    if player == null or player.get_animation_list().size() >= 50:
+        return
+    if inst.get_node_or_null("VitruvianRig/Skeleton3D") == null:
+        return  # soldier rig: clips are its own, never replace
+    if _shared_anim_lib == null:
+        var src: Node = load(model_path(5)).instantiate()
+        for c in src.get_children():
+            if c is AnimationPlayer:
+                _shared_anim_lib = c.get_animation_library("")
+        src.free()
+    if _shared_anim_lib == null:
+        return
+    var was_playing := player.current_animation
+    if player.has_animation_library(""):
+        player.remove_animation_library("")
+    player.add_animation_library("", _shared_anim_lib)
+    if was_playing != "" and player.has_animation(was_playing):
+        player.play(was_playing)
+
 ## Which character a spawning player node will wear (mirrors
 ## _resolve_look: LAN-synced > local human profile > bot hash).
 static func spawn_character(owner: Node) -> int:
@@ -564,6 +599,7 @@ static func _helm_tint(lk: Dictionary, fallback: Color) -> Color:
 static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 0.3),
         backpack_color := Color(0, 0, 0, 0), lobby := false,
         look := {}) -> Array:
+    ensure_shared_anims(inst)  # v4.2: char6-9 shared clips (see above)
     var lk := _resolve_look(inst, look)
     if backpack_color.a <= 0.0 and lk.has("backpack_color"):
         backpack_color = lk["backpack_color"]
