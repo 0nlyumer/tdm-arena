@@ -8,8 +8,26 @@ const UpdaterScript := preload("res://scripts/updater.gd")
 var _lobby: CanvasLayer
 var _match: Node3D
 
+# LAN join retry: the first handshake can fail outright while the host
+# is still building its match (WS upgrade unanswered / ENet no reply),
+# and Net only auto-reconnects joins that connected once. Retry a
+# fresh, never-connected join a few times (the pattern the lan_v09
+# harness uses) so one tap on JOIN is enough. Guards: never for the
+# host, never after a successful connect (Net's reconnect owns drops
+# after that), never after leave/cancel (Net.is_online goes off).
+var _join_ever_connected := false
+var _join_retries_left := 0
+var _join_retry_wait := 0.0
+var _join_attempt_age := 0.0
+var _join_was_online := false
+
 func _ready() -> void:
     randomize()
+    Net.connected_to_host.connect(func():
+        _join_ever_connected = true
+        _join_retries_left = 0
+        _join_retry_wait = 0.0)
+    Net.connection_failed.connect(_on_join_failed)
     var updater := CanvasLayer.new()
     updater.set_script(UpdaterScript)
     updater.layer = 50
@@ -49,6 +67,52 @@ func _ready() -> void:
         _screenshot(String(opts["--screenshot-match"]), 4.0, true)
     else:
         show_lobby()
+
+func _on_join_failed() -> void:
+    if _join_ever_connected or _join_retries_left <= 0 \
+            or _join_retry_wait > 0.0:
+        return
+    if Net.is_online and not Net.is_host and Net.last_join_ip != "" \
+            and multiplayer.get_peers().is_empty():
+        _join_retry_wait = 1.2  # host may still be building its match
+
+func _retry_join() -> void:
+    if _join_ever_connected or _join_retries_left <= 0:
+        return
+    if not Net.is_online or Net.is_host or Net.last_join_ip == "" \
+            or not multiplayer.get_peers().is_empty():
+        return
+    _join_retries_left -= 1
+    _join_attempt_age = 0.0
+    print("[NET] join retry to ", Net.last_join_ip,
+        " (left ", _join_retries_left, ")")
+    Net.join_game(Net.last_join_ip)
+
+func _process(delta: float) -> void:
+    var joining := Net.is_online and not Net.is_host \
+            and Net.last_join_ip != ""
+    if not joining:
+        _join_was_online = false
+        _join_ever_connected = false
+        _join_retries_left = 0
+        _join_retry_wait = 0.0
+        _join_attempt_age = 0.0
+        return
+    if not _join_was_online:
+        _join_was_online = true
+        _join_ever_connected = false
+        _join_retries_left = 4
+        _join_retry_wait = 0.0
+        _join_attempt_age = 0.0
+    if _join_ever_connected or not multiplayer.get_peers().is_empty():
+        return
+    _join_attempt_age += delta
+    if _join_retry_wait > 0.0:
+        _join_retry_wait -= delta
+        if _join_retry_wait <= 0.0:
+            _retry_join()
+    elif _join_attempt_age >= 6.0:
+        _retry_join()  # handshake hung with no failure signal
 
 func show_lobby() -> void:
     if _match:

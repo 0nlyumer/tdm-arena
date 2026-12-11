@@ -111,6 +111,8 @@ static func prewarm_resources() -> void:
     _tex("res://assets/textures/hair_strands.jpg")
     for t in ["mh_skin", "mh_skin_female", "mh_eye"]:
         _tex("res://assets/textures/" + t + ".jpg")  # v2.8 hm08 heads
+    for t in ["mh_hair1", "mh_hair2", "mh_hair3", "mh_hair4"]:
+        _tex("res://assets/textures/" + t + ".png")  # v2.9 CC0 hair
     for t in ["char_denim", "char_check", "char_quilt", "char_hoodie",
             "char_cargo_olive", "char_navy", "char_khaki", "char_tee_white",
             "char_tee_black", "char_leather_brown", "char_sneaker_white",
@@ -594,11 +596,11 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char_SneakerWhite": _mat(Color(1.0, 1.0, 1.0), 0.82, _tex("res://assets/textures/char_sneaker_white.jpg"), 2.4, 0.0, cloth_n, 0.4),
         "Char_Black": _mat(Color(0.07, 0.07, 0.08), 0.85, null, 2.4, 0.0, cloth_n, 0.5),
         "Char_Skin": _mat(Color(0.94, 0.82, 0.72), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.6),
-        "Char_HairDark": _mat(Color(0.34, 0.27, 0.22), 0.90, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
-        "Char_HairBlack": _mat(Color(0.20, 0.17, 0.15), 0.92, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
-        "Char_HairBrown": _mat(Color(0.55, 0.42, 0.32), 0.88, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
-        "Char_HairBrownLight": _mat(Color(0.58, 0.44, 0.33), 0.88, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
-        "Char_Beard": _mat(Color(0.26, 0.21, 0.17), 0.94, _tex("res://assets/textures/hair_strands.jpg"), 3.0),
+        "Char_HairDark": _mat(Color(0.62, 0.52, 0.44), 0.90, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char_HairBlack": _mat(Color(0.42, 0.38, 0.34), 0.92, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char_HairBrown": _mat(Color(0.85, 0.68, 0.52), 0.88, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char_HairBrownLight": _mat(Color(0.90, 0.72, 0.55), 0.88, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char_Beard": _mat(Color(0.68, 0.56, 0.47), 0.94, _tex("res://assets/textures/hair_strands.jpg"), 3.0),
         # v2.6 painted faces (sheet skin/brows/eyes/nose/lips/stubble/
         # beard-edge/makeup per character, mapped on the face-panel UV)
         "Char1Face": _mat(Color(0.94, 0.86, 0.80), 0.52, _tex("res://assets/textures/char_face1.png"), 1.0, 0.0, skin_n, 0.35),
@@ -622,11 +624,24 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char2MhEye": _mat(Color(0.80, 0.72, 0.65), 0.18, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
         "Char3MhEye": _mat(Color(1.0, 0.95, 0.90), 0.16, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
         "Char4MhEye": _mat(Color(1.05, 0.98, 0.90), 0.18, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
+        # v2.9 CC0 MakeHuman hair cards (short03/short01/ponytail01/
+        # short02): alpha-scissor strand diffuse, uv scale 1 (authored
+        # card UVs); tint = sheet hair tone over the CC0 diffuse colour.
+        # Scalp underlay + brows + beard keep the solid Char_Hair* mats.
+        "Char1MhHair": _mat(Color(0.42, 0.36, 0.34), 0.88, _tex("res://assets/textures/mh_hair1.png"), 1.0),
+        "Char2MhHair": _mat(Color(1.05, 1.00, 0.95), 0.90, _tex("res://assets/textures/mh_hair2.png"), 1.0),
+        "Char3MhHair": _mat(Color(0.72, 0.58, 0.48), 0.86, _tex("res://assets/textures/mh_hair3.png"), 1.0),
+        "Char4MhHair": _mat(Color(1.10, 0.98, 0.88), 0.88, _tex("res://assets/textures/mh_hair4.png"), 1.0),
     }
     for hn in ["Char_HairDark", "Char_HairBlack", "Char_HairBrown",
             "Char_HairBrownLight", "Char_Beard"]:
         (mats[hn] as StandardMaterial3D).cull_mode = \
             BaseMaterial3D.CULL_DISABLED
+    for hn in ["Char1MhHair", "Char2MhHair", "Char3MhHair", "Char4MhHair"]:
+        var hm := mats[hn] as StandardMaterial3D
+        hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+        hm.alpha_scissor_threshold = 0.20
+        hm.cull_mode = BaseMaterial3D.CULL_DISABLED
     # v2.5 clothing slots: equipped shirt/pants/boots colour replaces
     # the painted sheet material (albedo texture dropped so the colour
     # reads clean on every character; cloth normal keeps fabric feel).
@@ -665,10 +680,10 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
             if String(mi.name).begins_with("PerfMerged"):
                 continue
             mi.visible = _variant_visible(String(mi.name), lk)
-            if mi.mesh and mi.skin and mi.mesh.get_surface_count() > 5:
+            if mi.mesh and mi.skin and _surface_count(mi.mesh) > 5:
                 mi.mesh = _heavier(mi.mesh)
             if mi.mesh:
-                for s in range(mi.mesh.get_surface_count()):
+                for s in range(_surface_count(mi.mesh)):
                     var src := mi.mesh.surface_get_material(s)
                     if src is StandardMaterial3D and mats.has(src.resource_name):
                         var dup: StandardMaterial3D = mats[src.resource_name].duplicate()
@@ -1138,7 +1153,7 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
                 var pn: Node = pstack.pop_back()
                 if pn is MeshInstance3D and (pn as MeshInstance3D).mesh:
                     var pmi := pn as MeshInstance3D
-                    for si in range(pmi.mesh.get_surface_count()):
+                    for si in range(_surface_count(pmi.mesh)):
                         var src := pmi.mesh.surface_get_material(si)
                         if src is StandardMaterial3D and pack_mats.has(src.resource_name):
                             pmi.set_surface_override_material(si,
@@ -1271,6 +1286,21 @@ static func _bucket_key(sm: StandardMaterial3D, snap := 0.15) -> String:
         snappedf(sm.emission_energy_multiplier, 0.25) if sm.emission_enabled else 0.0,
         sm.transparency, sm.cull_mode, sm.shading_mode]
 
+## Surface count without touching RenderingServer: PrimitiveMesh
+## .get_surface_count() queries the RS mesh RID; primitives always
+## have exactly one surface and ArrayMesh counts are CPU-side, so
+## neither needs the RS round-trip. (The headless dummy-renderer
+## 'Parameter "m" is null' mesh_get_surface_count spam seen in sim
+## logs does NOT come from these calls — count unchanged with this
+## guard; 55 lines occur during map build, 1 per character spawn,
+## source still unidentified, headless-only.)
+static func _surface_count(mesh: Mesh) -> int:
+    if mesh == null:
+        return 0
+    if mesh is PrimitiveMesh:
+        return 1
+    return mesh.get_surface_count()
+
 static func _surface_arrays(mesh: Mesh, surf: int) -> Array:
     if mesh is PrimitiveMesh:
         return (mesh as PrimitiveMesh).get_mesh_arrays()
@@ -1291,7 +1321,7 @@ static func _merge_parts(parts: Array, applied: Array = [], snap := 0.15) -> Mes
         var xf: Transform3D = part[1]
         if mi.mesh == null:
             continue
-        for surf in range(mi.mesh.get_surface_count()):
+        for surf in range(_surface_count(mi.mesh)):
             var mat := mi.get_surface_override_material(surf)
             if mat == null:
                 mat = mi.mesh.surface_get_material(surf)
@@ -1387,7 +1417,7 @@ static func _merge_parts(parts: Array, applied: Array = [], snap := 0.15) -> Mes
         if int(b["mat_count"]) > 0:
             bm2.roughness = float(b["rough_sum"]) / float(b["mat_count"])
             bm2.metallic = float(b["metal_sum"]) / float(b["mat_count"])
-        mesh.surface_set_material(mesh.get_surface_count() - 1, bm2)
+        mesh.surface_set_material(_surface_count(mesh) - 1, bm2)
     var out := MeshInstance3D.new()
     out.mesh = mesh
     return out
@@ -1402,7 +1432,7 @@ static func merge_parts(parts: Array, snap := 0.35) -> MeshInstance3D:
     # polymer/wood buckets (already rough, non-metal) keep their read
     # via the metallic floor staying below full metal.
     if out and out.mesh:
-        for s in range(out.mesh.get_surface_count()):
+        for s in range(_surface_count(out.mesh)):
             var m := out.mesh.surface_get_material(s) as StandardMaterial3D
             if m:
                 m.metallic = clampf(m.metallic + 0.45, 0.35, 0.85)
@@ -1463,7 +1493,7 @@ static func _merge_body(inst: Node, applied: Array,
             var mi := c as MeshInstance3D
             if mi.skin != null and mi.visible and mi.mesh != null:
                 sources.append(mi)
-                if main == null or mi.mesh.get_surface_count() > main.mesh.get_surface_count():
+                if main == null or _surface_count(mi.mesh) > _surface_count(main.mesh):
                     main = mi
     if main == null or sources.size() < 2:
         return null
@@ -1500,7 +1530,7 @@ static func _merge_body(inst: Node, applied: Array,
     if merged == null:
         return null
     if cache_key != "":
-        for surf in range(merged.mesh.get_surface_count()):
+        for surf in range(_surface_count(merged.mesh)):
             var bm := merged.mesh.surface_get_material(surf)
             if bm is StandardMaterial3D:
                 var dup := (bm as StandardMaterial3D).duplicate() \
@@ -1527,7 +1557,7 @@ static func _merge_body(inst: Node, applied: Array,
 static func _strip_part_textures(parts: Array) -> void:
     for part in parts:
         var mi: MeshInstance3D = part[0]
-        for surf in range(mi.mesh.get_surface_count()):
+        for surf in range(_surface_count(mi.mesh)):
             var mat := mi.get_surface_override_material(surf)
             if mat == null:
                 mat = mi.mesh.surface_get_material(surf)
@@ -1571,6 +1601,7 @@ static func _strip_part_textures(parts: Array) -> void:
                     avg = Color(0.16, 0.16, 0.18)
             sm.albedo_color = sm.albedo_color * avg
             sm.albedo_texture = null
+            sm.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED  # v2.9 hair cards: no alpha tex at LOD2
             sm.normal_enabled = false
             sm.normal_texture = null
             sm.roughness = 0.9
@@ -1627,7 +1658,7 @@ static func _add_body_lods(inst: Node, lk: Dictionary, mats: Dictionary,
                     var lmi := ln as MeshInstance3D
                     lmi.visible = _variant_visible(String(lmi.name), lk)
                     if lmi.mesh:
-                        for s in range(lmi.mesh.get_surface_count()):
+                        for s in range(_surface_count(lmi.mesh)):
                             var src := lmi.mesh.surface_get_material(s)
                             if src is StandardMaterial3D and mats.has(src.resource_name):
                                 var dup: StandardMaterial3D = mats[src.resource_name].duplicate()
@@ -1659,7 +1690,7 @@ static func _add_body_lods(inst: Node, lk: Dictionary, mats: Dictionary,
         mi.visibility_range_begin = LOD1_BEGIN if level == 1 else LOD2_BEGIN
         if level == 1:
             mi.visibility_range_end = LOD2_BEGIN
-        for s in range(mesh.get_surface_count()):
+        for s in range(_surface_count(mesh)):
             var bm := mesh.surface_get_material(s)
             if bm is StandardMaterial3D:
                 var dup := (bm as StandardMaterial3D).duplicate() as StandardMaterial3D

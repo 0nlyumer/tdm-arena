@@ -415,3 +415,9 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - **Full QA sweep green:** UI 32/32, match 33/33, collision 33/33, route 57/57, touch 48/48, account 24/24, v17b 20/20, v18b 24/24, v19 27/27, v28b 46/46, LAN rematch/reconnect/emote pairs. Test-rot fixes documented.
 - **Weapon feel measured:** recoil patterns per class (Bear S-drift learnable), bloom up, ADS ordering SMG<SG<AR<LMG<sniper, stance spread crouch x0.75 prone x0.55. **Sensitivity curve:** fine aim 0.61x, flick 1.52x, 15px drag = 1.0 normalization.
 - Verify: import clean, sim FINAL 0-3. APK 80,626,023 bytes code 28, sha256 `ac7de9c7…`.
+
+### v2.9.0 (11 Dec 2026 ~15:40 PKT) — CC0 strand hair + join retry + report
+- **MakeHuman CC0 alpha-card hair all 4** (short03 sweep / short01+beard shell / ponytail01 under cap / short02 wavy), scalp underlay (no gap/bowl fringe), strand textures, credits. Proof `v29-charN-composite.png` (sheet|v2.8|v2.9). Honest: biggest jump since heads; still not sheet-photoreal (fringe/curl/ponytail differences, identity ceiling).
+- LAN join retry (4 retries, proven client-before-host), MORNING-REPORT/README refreshed Roman Urdu.
+- **Omer checklist (14:56/14:59):** 1 Characters 100% — NOT claimed, gap remains (hair improved, identity/skin next). 2 Map spawn chhota+wall+3 exits — NEXT round. 3 Slide — queued. 4 Reload anim/timings ext-mag — queued. 5 Damage gun x body — base done v2.5, exact verify queued. 6 Healing exact — queued. 7 Movement anims PUBG — queued. 8 Aim/camera halves — queued. Lobby research exact sizes/positions mature colours — NEXT round parallel.
+- Verify: import clean, QA UI 32/32, sim FINAL 3-0. APK 81,147,043 bytes code 29, sha256 `75c810a5…`.

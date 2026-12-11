@@ -26,3 +26,10 @@
   (helmet/target motif, tools_src/gen_icon.py) — no third-party licence.
 - In-game CREDITS screen (lobby.gd) lists the CC-BY attributions above.
 - v2.8.0 character heads: MakeHuman Community hm08 base mesh + morph targets + system skin texture, CC0 1.0 (makehumancommunity.org; sources in tools/head_proto/, builder tools/character_v24/blender_mh_heads_v28.py). Eye texture + brow/hair/beard geometry original.
+- v2.9.0 character hair: MakeHuman Community system hair assets short03 /
+  short01 / ponytail01 / short02 (mesh + mhclo proxy + diffuse texture),
+  CC0 1.0 explicitly released Sept 2020 (makehuman_system_assets_cc0.zip;
+  per-asset CC0 headers kept with sources in tools/head_proto/mh_hair/,
+  builder tools/character_v24/blender_mh_hair_v29.py). Scalp underlay,
+  char2 beard shell and ponytail core are original geometry derived from
+  the CC0 hm08 base mesh.
