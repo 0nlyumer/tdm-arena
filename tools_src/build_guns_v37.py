@@ -1,0 +1,246 @@
+# TDM Arena v3.7 guns part 2 — own procedural models (no ripped assets).
+# Falcon (SCAR-L proportions) / Marksman (Kar98) / Twin (S686 over/under).
+# Unified metre scale like v3.6: 1 unit = 1 m, +X muzzle, Z up (Blender).
+# Helpers/materials reused from build_guns_v36.py (exec up to its builders).
+# Run: tools/blender -b --factory-startup -noaudio \
+#   --python tools_src/build_guns_v37.py -- falcon|marksman|twin|all
+import os, sys
+_here = os.path.dirname(os.path.abspath(__file__))
+_src = open(os.path.join(_here, "build_guns_v36.py")).read()
+exec(_src.split("BUILDERS =")[0])  # helpers + export(); v36 builders unused
+
+def setup37():
+    setup_mats()
+    tan_tex = make_tex("tex_tan", (0.42, 0.33, 0.20), 0.22)
+    walnut_tex = make_tex("tex_walnut", (0.24, 0.12, 0.055), 0.2, wood=True)
+    mat("GunTan", None, 0.8, 0.0, tan_tex)
+    mat("GunTanDark", (0.15, 0.11, 0.06), 0.82, 0.0)
+    mat("GunWalnut", None, 0.62, 0.0, walnut_tex)
+    mat("GunBrass", (0.45, 0.32, 0.10), 0.35, 0.85)
+    mat("GunShellRed", (0.42, 0.05, 0.04), 0.55, 0.0)
+
+def scope(cx, rail_z, length, r_tube, r_obj, group):
+    """Long slim scope tube on two ring mounts; centre x=cx."""
+    cz = rail_z + 0.032
+    cyl_x("scope_tube", cx - length / 2, cx + length / 2, r_tube,
+          M("GunMetalDark"), group, cz=cz, verts=20)
+    cyl_x("scope_objective", cx + length / 2 - 0.035, cx + length / 2 + 0.008,
+          r_obj, M("GunMetalDark"), group, cz=cz, verts=20)
+    cyl_x("scope_lens", cx + length / 2 + 0.007, cx + length / 2 + 0.010,
+          r_obj * 0.82, M("GunLensDark"), group, cz=cz, verts=20)
+    cyl_x("scope_ocular", cx - length / 2 - 0.018, cx - length / 2 + 0.012,
+          r_tube * 1.25, M("GunRubber"), group, cz=cz, verts=18)
+    cyl_z("scope_turret_top", cx, cz + r_tube - 0.004, cz + r_tube + 0.018,
+          0.013, M("GunMetalMid"), group)
+    cyl_y("scope_turret_side", cx, cz, 0.013, 0.052, M("GunMetalMid"), group)
+    for mx in (cx - length * 0.30, cx + length * 0.30):
+        box("scope_mount", mx, rail_z + 0.010, 0.020, 0.024, 0.034,
+            M("GunMetalDark"), group)
+        cyl_x("scope_ring", mx - 0.008, mx + 0.008, r_tube + 0.004,
+              M("GunMetalMid"), group, cz=cz, verts=18)
+
+# ================= FALCON (SCAR-L proportions, 0.89 m) =================
+def build_falcon():
+    clear(); setup37()
+    # folding "boot" stock: tall angled butt, concave underside, cheek riser
+    prism("stock", [(0.018, 0.038), (0.232, 0.036), (0.246, 0.002),
+                    (0.205, -0.026), (0.135, -0.014), (0.082, -0.042),
+                    (0.052, -0.084), (0.018, -0.086)], 0.044, M("GunTan"))
+    prism("cheek_riser", [(0.022, 0.060), (0.165, 0.060), (0.205, 0.038),
+                          (0.022, 0.028)], 0.047, M("GunTanDark"))
+    box("buttpad", 0.014, -0.024, 0.016, 0.132, 0.047, M("GunRubber"), rot_y=0.06)
+    box("stock_hinge", 0.248, 0.012, 0.030, 0.078, 0.054, M("GunMetalDark"))
+    cyl_y("hinge_pin", 0.248, 0.030, 0.009, 0.060, M("GunMetalMid"))
+    box("stock_latch", 0.228, -0.018, 0.040, 0.013, 0.020, M("GunTanDark"), rot_y=0.2)
+    # boxy monolithic upper receiver + lower (tan, dark controls)
+    box("upper", 0.475, 0.038, 0.455, 0.072, 0.056, M("GunTan"))
+    box("lower", 0.405, -0.018, 0.215, 0.062, 0.050, M("GunTan"))
+    prism("magwell", [(0.410, -0.038), (0.492, -0.038), (0.500, -0.095),
+                      (0.424, -0.098)], 0.042, M("GunTanDark"))
+    box("eject_port", 0.455, 0.042, 0.080, 0.028, 0.004, M("GunRubber"), cy=-0.029)
+    cyl_y("selector", 0.335, -0.020, 0.010, 0.058, M("GunMetalDark"))
+    box("selector_lever", 0.322, -0.020, 0.036, 0.010, 0.007, M("GunMetalDark"), cy=-0.031)
+    box("mag_release", 0.498, -0.018, 0.018, 0.022, 0.009, M("GunMetalDark"), cy=-0.028)
+    box("bolt_release", 0.405, 0.006, 0.014, 0.034, 0.007, M("GunMetalDark"), cy=-0.028)
+    # large reciprocating charging-handle knob (side tell)
+    cyl_y("charging_stem", 0.585, 0.034, 0.007, 0.040, M("GunMetalDark"), cy=-0.040)
+    cyl_y("charging_knob", 0.585, 0.034, 0.014, 0.026, M("GunPolymer"), cy=-0.062)
+    # grip + trigger
+    prism("grip", [(0.302, -0.038), (0.344, -0.042), (0.322, -0.148),
+                   (0.280, -0.136)], 0.035, M("GunPolymer"))
+    box("grip_cap", 0.301, -0.145, 0.046, 0.010, 0.037, M("GunRubber"), rot_y=-0.28)
+    trigger_group(0.350, 0.408, -0.050, -0.090)
+    # short railed handguard (front of monolithic upper) + side/bottom stubs
+    box("handguard", 0.640, 0.018, 0.175, 0.082, 0.062, M("GunTan"))
+    for i in range(6):
+        x = 0.575 + i * 0.027
+        box("hg_side_rail", x, 0.012, 0.010, 0.052, 0.008, M("GunTanDark"), cy=0.034, bevel=0.001)
+        box("hg_side_rail", x, 0.012, 0.010, 0.052, 0.008, M("GunTanDark"), cy=-0.034, bevel=0.001)
+        box("hg_bot_rail", x, -0.028, 0.010, 0.011, 0.034, M("GunTanDark"), bevel=0.001)
+    # uninterrupted top rail receiver -> handguard
+    box("top_rail", 0.490, 0.080, 0.470, 0.013, 0.036, M("GunTanDark"))
+    for i in range(25):
+        box("rail_tooth", 0.268 + i * 0.0185, 0.089, 0.009, 0.007, 0.038,
+            M("GunTanDark"), bevel=0.0008)
+    # barrel, gas block + tall flip front sight, rear flip sight, muzzle brake
+    cyl_x("barrel", 0.715, 0.862, 0.011, M("GunMetalDark"))
+    box("gas_block", 0.745, 0.032, 0.036, 0.075, 0.036, M("GunMetalDark"))
+    box("sight_front_base", 0.745, 0.074, 0.030, 0.014, 0.034, M("GunMetalDark"))
+    box("sight_front_ear", 0.745, 0.096, 0.008, 0.034, 0.006, M("GunMetalDark"), cy=0.015)
+    box("sight_front_ear", 0.745, 0.096, 0.008, 0.034, 0.006, M("GunMetalDark"), cy=-0.015)
+    cyl_z("sight_front_post", 0.745, 0.078, 0.110, 0.003, M("GunMetalMid"))
+    box("sight_rear_base", 0.285, 0.094, 0.032, 0.012, 0.036, M("GunMetalDark"))
+    box("sight_rear_ear", 0.285, 0.108, 0.008, 0.020, 0.006, M("GunMetalDark"), cy=0.014)
+    box("sight_rear_ear", 0.285, 0.108, 0.008, 0.020, 0.006, M("GunMetalDark"), cy=-0.014)
+    cyl_x("muzzle_brake", 0.855, 0.890, 0.016, M("GunMetalDark"))
+    for i in range(3):
+        cyl_x("brake_slot", 0.862 + i * 0.009, 0.866 + i * 0.009, 0.017,
+              M("GunMetalMid"), verts=18)
+    # curved STANAG mag, correct size (dark against tan)
+    mag_curve("mag", [(0.454, -0.065), (0.456, -0.110), (0.465, -0.150),
+                      (0.480, -0.186)], 0.027, 0.027, M("GunMagSteel"))
+    # attachments re-proportioned (2x fitted optic)
+    scope(0.400, 0.093, 0.165, 0.019, 0.025, "attach_scope_2x")
+    suppressor(0.862, 0.180, 0.019)
+    mag_curve("ext_mag", [(0.454, -0.065), (0.456, -0.118), (0.467, -0.168),
+                          (0.487, -0.214)], 0.0295, 0.031, M("GunMagSteel"),
+              group="attach_ext_mag")
+    prism("foregrip", [(0.618, -0.032), (0.654, -0.032), (0.648, -0.128),
+                       (0.616, -0.124)], 0.033, M("GunPolymer"),
+          group="attach_foregrip")
+    laser(0.700, 0.012, -0.044)
+    return "gun_scarl_world.glb"
+
+# ================= MARKSMAN (Kar98 proportions, 1.11 m) =================
+def build_marksman():
+    clear(); setup37()
+    # full-length wood stock: dropped butt, straight wrist, fore-stock to
+    # near the muzzle. NO pistol grip, NO protruding magazine.
+    prism("stock", [(0.012, 0.004), (0.215, -0.004), (0.295, -0.016),
+                    (0.540, -0.012), (0.890, -0.004), (0.928, -0.020),
+                    (0.895, -0.046), (0.545, -0.066), (0.375, -0.074),
+                    (0.315, -0.096), (0.255, -0.078), (0.105, -0.114),
+                    (0.012, -0.128)], 0.044, M("GunWood"))
+    box("buttplate", 0.006, -0.062, 0.012, 0.140, 0.046, M("GunMetalDark"), rot_y=0.05)
+    box("sling_slot", 0.150, -0.062, 0.055, 0.014, 0.004, M("GunRubber"), cy=0.023)
+    box("sling_slot", 0.150, -0.062, 0.055, 0.014, 0.004, M("GunRubber"), cy=-0.023)
+    for i in range(4):  # wrist checkering ribs
+        box("wrist_rib", 0.268 + i * 0.012, -0.052, 0.005, 0.055, 0.047,
+            M("GunWalnut"), rot_y=0.5, bevel=0.001)
+    # receiver + barrel (600 mm) + stepped muzzle
+    box("receiver", 0.395, 0.008, 0.190, 0.052, 0.046, M("GunMetalDark"))
+    cyl_x("receiver_ring", 0.465, 0.495, 0.026, M("GunMetalDark"), cz=0.012, verts=18)
+    cyl_x("barrel_rear", 0.480, 0.760, 0.0145, M("GunMetalMid"), cz=0.012)
+    cyl_x("barrel_front", 0.755, 1.095, 0.0105, M("GunMetalMid"), cz=0.012)
+    cyl_x("muzzle", 1.088, 1.110, 0.013, M("GunMetalDark"), cz=0.012)
+    # wood top handguard over most of the barrel
+    prism("handguard", [(0.505, 0.034), (0.890, 0.030), (0.910, 0.008),
+                        (0.505, -0.002)], 0.038, M("GunWood"))
+    # two barrel bands (frame around stock + barrel)
+    for bx, top, bot in [(0.625, 0.036, -0.064), (0.865, 0.032, -0.052)]:
+        box("band_top", bx, top, 0.015, 0.008, 0.050, M("GunMetalDark"))
+        box("band_bot", bx, bot, 0.015, 0.008, 0.050, M("GunMetalDark"))
+        box("band_side", bx, (top + bot) / 2, 0.015, top - bot, 0.006,
+            M("GunMetalDark"), cy=0.024)
+        box("band_side", bx, (top + bot) / 2, 0.015, top - bot, 0.006,
+            M("GunMetalDark"), cy=-0.024)
+    # internal magazine: flush floorplate only, barely proud of the stock
+    prism("floorplate", [(0.375, -0.058), (0.472, -0.058), (0.468, -0.078),
+                         (0.382, -0.080)], 0.036, M("GunMetalDark"))
+    trigger_group(0.312, 0.372, -0.052, -0.092)
+    # turned-down bolt handle with round knob (reload tell)
+    cyl_x("bolt_body", 0.285, 0.360, 0.017, M("GunMetalMid"), cz=0.014, verts=16)
+    box("bolt_shroud", 0.282, 0.014, 0.028, 0.040, 0.038, M("GunMetalDark"))
+    cyl_y("bolt_stem", 0.330, 0.008, 0.006, 0.045, M("GunMetalMid"), cy=-0.038)
+    cyl_z("bolt_drop", 0.330, -0.038, 0.006, 0.006, M("GunMetalMid"), cy=-0.058)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=14, ring_count=10,
+                                         radius=0.0145, location=(0.330, -0.058, -0.042))
+    knob = bpy.context.active_object
+    knob.name = "bolt_knob"
+    finish(knob, M("GunMetalDark"), "body", 0)
+    # tangent rear sight + hooded front sight
+    box("rs_base", 0.515, 0.040, 0.055, 0.014, 0.034, M("GunMetalDark"))
+    box("rs_leaf", 0.510, 0.050, 0.052, 0.007, 0.020, M("GunMetalMid"), rot_y=-0.16)
+    box("fs_base", 1.035, 0.026, 0.034, 0.020, 0.028, M("GunMetalDark"))
+    cyl_z("fs_post", 1.035, 0.030, 0.058, 0.003, M("GunMetalMid"))
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.016, minor_radius=0.0035,
+                                     major_segments=18, minor_segments=8,
+                                     location=(1.035, 0, 0.048),
+                                     rotation=(0, math.radians(90), 0))
+    hood = bpy.context.active_object
+    hood.name = "fs_hood"
+    finish(hood, M("GunMetalDark"), "body", 0)
+    # scope mounts on receiver (bases stay with body) + long slim 4x scope.
+    # Extended mag is INTERNAL: no attach_ext_mag mesh at all.
+    for mx in (0.345, 0.455):
+        box("scope_base", mx, 0.040, 0.030, 0.014, 0.036, M("GunMetalDark"))
+    scope(0.400, 0.047, 0.275, 0.016, 0.024, "attach_scope_4x")
+    suppressor(1.082, 0.200, 0.018)
+    # suppressor() builds around z=0; barrel line is z=0.012 — shift its parts
+    for obj, g in PARTS:
+        if g == "attach_suppressor":
+            obj.location.z += 0.012
+    return "gun_bolt_rifle_ph.glb"
+
+# ================= TWIN (S686 over/under rebuild, 1.08 m) =================
+def build_twin():
+    clear(); setup37()
+    # walnut stock with pistol-grip wrist
+    prism("stock", [(0.012, 0.002), (0.200, 0.000), (0.272, -0.012),
+                    (0.300, -0.040), (0.278, -0.105), (0.240, -0.118),
+                    (0.205, -0.082), (0.105, -0.110), (0.012, -0.126)],
+          0.046, M("GunWalnut"))
+    box("buttpad", 0.007, -0.062, 0.014, 0.136, 0.048, M("GunRubber"), rot_y=0.05)
+    for i in range(4):
+        box("grip_rib", 0.252 + i * 0.011, -0.072, 0.005, 0.070, 0.049,
+            M("GunWood"), rot_y=0.45, bevel=0.001)
+    # break-action receiver: hinge pin, top lever, safety, fences
+    box("receiver", 0.368, -0.002, 0.150, 0.080, 0.052, M("GunMetalDark"))
+    box("receiver_top", 0.380, 0.048, 0.120, 0.012, 0.044, M("GunMetalMid"))
+    cyl_y("hinge_pin", 0.428, -0.018, 0.011, 0.058, M("GunMetalMid"))
+    box("top_lever", 0.330, 0.052, 0.055, 0.010, 0.016, M("GunMetalMid"), rot_y=-0.12)
+    box("safety", 0.300, 0.040, 0.022, 0.010, 0.014, M("GunMetalMid"))
+    box("fence", 0.438, 0.018, 0.020, 0.075, 0.056, M("GunMetalDark"))
+    trigger_group(0.282, 0.340, -0.042, -0.082)
+    # TWIN barrels, stacked over/under (figure-8 muzzle) — the identity
+    cyl_x("barrel_upper", 0.430, 1.080, 0.0165, M("GunMetalDark"), cz=0.030, verts=22)
+    cyl_x("barrel_lower", 0.430, 1.080, 0.0165, M("GunMetalDark"), cz=0.000, verts=22)
+    cyl_x("bore_upper", 1.078, 1.082, 0.010, M("GunRubber"), cz=0.030, verts=18)
+    cyl_x("bore_lower", 1.078, 1.082, 0.010, M("GunRubber"), cz=0.000, verts=18)
+    box("barrel_web", 0.750, 0.015, 0.640, 0.010, 0.020, M("GunMetalDark"))
+    # ventilated rib + bead sight
+    for i in range(9):
+        box("rib_post", 0.470 + i * 0.072, 0.049, 0.030, 0.008, 0.013,
+            M("GunMetalDark"), bevel=0.001)
+    box("rib", 0.755, 0.055, 0.630, 0.006, 0.015, M("GunMetalMid"))
+    cyl_z("bead", 1.055, 0.056, 0.066, 0.004, M("GunBrass"))
+    # walnut forend under the barrels (no pump, no mag tube)
+    prism("forend", [(0.445, -0.008), (0.705, -0.010), (0.722, -0.034),
+                     (0.690, -0.056), (0.470, -0.058), (0.442, -0.038)],
+          0.050, M("GunWalnut"))
+    for i in range(5):
+        box("forend_groove", 0.505 + i * 0.040, -0.038, 0.008, 0.038, 0.053,
+            M("GunWood"), rot_y=0.25, bevel=0.001)
+    box("forend_latch", 0.575, -0.060, 0.045, 0.010, 0.024, M("GunMetalDark"))
+    # attachments: choke tubes + bullet loops only (PUBG S686 identity).
+    # No red dot, no suppressor, no ext tube, no laser.
+    for cz in (0.030, 0.000):
+        cyl_x("choke", 1.055, 1.088, 0.019, M("GunMetalMid"),
+              "attach_choke", cz=cz, verts=22)
+        cyl_x("choke_bore", 1.086, 1.089, 0.010, M("GunRubber"),
+              "attach_choke", cz=cz, verts=18)
+    for i in range(4):  # shells in loops on the stock side
+        sx = 0.085 + i * 0.034
+        cyl_z("shell_body", sx, -0.082, -0.038, 0.0105, M("GunShellRed"),
+              "attach_bullet_loops", cy=-0.030, verts=14)
+        cyl_z("shell_brass", sx, -0.038, -0.024, 0.011, M("GunBrass"),
+              "attach_bullet_loops", cy=-0.030, verts=14)
+        box("loop_strap", sx, -0.062, 0.026, 0.014, 0.006, M("GunRubber"),
+            "attach_bullet_loops", cy=-0.038, bevel=0.001)
+    return "gun_shotgun_world.glb"
+
+BUILDERS = {"falcon": build_falcon, "marksman": build_marksman, "twin": build_twin}
+which = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "all"
+for name, fn in BUILDERS.items():
+    if which in ("all", name):
+        export(fn())

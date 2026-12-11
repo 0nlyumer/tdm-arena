@@ -650,22 +650,29 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char3Hand": _mat(Color(1.05, 1.10, 1.16), 0.54, _tex("res://assets/textures/hand_skin.jpg"), 1.0, 0.0, skin_n, 0.3),
         "Char4Hand": _mat(Color(1.02, 1.08, 1.14), 0.56, _tex("res://assets/textures/hand_skin.jpg"), 1.0, 0.0, skin_n, 0.35),
         "CharNail": _mat(Color(0.92, 0.76, 0.70), 0.32),
-        # v3.6 eyelid shells (Blender geometry over seated eyeballs) + lash
-        "Char1Lid": _mat(Color(0.63, 0.46, 0.36), 0.62),
-        "Char2Lid": _mat(Color(0.57, 0.40, 0.31), 0.62),
-        "Char3Lid": _mat(Color(0.68, 0.50, 0.40), 0.60),
-        "Char4Lid": _mat(Color(0.65, 0.48, 0.37), 0.62),
+        # v3.6 eyelid shells + v3.7 socket-fill annulus (Blender geometry
+        # over seated eyeballs); v3.7 tones deeper/warmer — v3.6 lids blew
+        # out to pale grey slabs under sun+ACES, socket fill matches cheek
+        "Char1Lid": _mat(Color(0.44, 0.30, 0.22), 0.72),
+        "Char2Lid": _mat(Color(0.40, 0.27, 0.20), 0.72),
+        "Char3Lid": _mat(Color(0.49, 0.34, 0.26), 0.70),
+        "Char4Lid": _mat(Color(0.46, 0.32, 0.24), 0.72),
         "CharLash": _mat(Color(0.09, 0.06, 0.05), 0.72),
+        "Char1Socket": _mat(Color(0.43, 0.30, 0.23), 0.74),
+        "Char2Socket": _mat(Color(0.39, 0.27, 0.21), 0.74),
+        "Char3Socket": _mat(Color(0.47, 0.34, 0.27), 0.72),
+        "Char4Socket": _mat(Color(0.45, 0.32, 0.25), 0.74),
         # lower lids face down into shadow (char3 cap) -> lighter tone
-        "Char1LoLid": _mat(Color(0.82, 0.64, 0.52), 0.66),
-        "Char2LoLid": _mat(Color(0.76, 0.57, 0.46), 0.66),
-        "Char3LoLid": _mat(Color(0.86, 0.68, 0.56), 0.64),
-        "Char4LoLid": _mat(Color(0.84, 0.66, 0.54), 0.66),
+        "Char1LoLid": _mat(Color(0.64, 0.47, 0.37), 0.70),
+        "Char2LoLid": _mat(Color(0.59, 0.43, 0.34), 0.70),
+        "Char3LoLid": _mat(Color(0.68, 0.51, 0.41), 0.68),
+        "Char4LoLid": _mat(Color(0.66, 0.49, 0.39), 0.70),
     }
     for hn in ["Char_HairDark", "Char_HairBlack", "Char_HairBrown",
             "Char_HairBrownLight", "Char_Beard", "Char1Lid", "Char2Lid",
             "Char3Lid", "Char4Lid", "CharLash", "Char1LoLid",
-            "Char2LoLid", "Char3LoLid", "Char4LoLid"]:
+            "Char2LoLid", "Char3LoLid", "Char4LoLid", "Char1Socket",
+            "Char2Socket", "Char3Socket", "Char4Socket"]:
         (mats[hn] as StandardMaterial3D).cull_mode = \
             BaseMaterial3D.CULL_DISABLED
     for hn in ["Char1MhHair", "Char2MhHair", "Char3MhHair", "Char4MhHair",
@@ -1049,10 +1056,11 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
             var lid_mat := skin_shadow.duplicate() as StandardMaterial3D
             lid_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
             lid_mat.albedo_texture = null
-            lid_mat.albedo_color = lid_col.darkened(0.42)  # v3.6 blink tone
+            lid_mat.albedo_color = Color(lid_col.r * 0.72, lid_col.g * 0.56,
+                lid_col.b * 0.45)  # v3.7 warm blink tone (was grey)
             lid = _part(head, _lid_shell_mesh(),
-                Vector3(side * eye_x, eye_y + 0.0135, eye_z + 0.0135),
-                lid_mat, Vector3(0.034, 0.0090, 0.016))
+                Vector3(side * eye_x, eye_y + 0.0115, eye_z + 0.0135),
+                lid_mat, Vector3(0.028, 0.0075, 0.012))
         else:
             lid = _part(head, _sphere(),
                 Vector3(side * eye_x, eye_y + 0.0080, eye_z + 0.012),
@@ -1061,7 +1069,7 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
         lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         lid.visibility_range_end = 11.0  # v2.1 blink unreadable past 11 m
         gear["eyelids"].append([lid, lid.position, lid.scale,
-            0.023 if mh else 0.023, 0.002 if mh else 0.008])
+            0.0185 if mh else 0.023, 0.002 if mh else 0.008])
         # helmet chin strap, outside the baked beard (dome/visor only)
         if helm_style in ["dome", "visor"]:
             _part(head, _box(Vector3(0.014, 0.125, 0.030)),

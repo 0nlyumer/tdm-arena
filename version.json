@@ -1,6 +1,6 @@
 {
-  "versionCode": 36,
-  "versionName": "3.6.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v3.6.0/TDM-Arena.apk",
-  "notes": "v3.6.0: guns part1 Viper 0.90m M416 proportions, Bear banana mag, Wasp Uzi rebuild mag-through-grip; eyelid geometry, finger pose, mouth (honest ~72-78% sheet, not 100)."
+  "versionCode": 37,
+  "versionName": "3.7.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v3.7.0/TDM-Arena.apk",
+  "notes": "v3.7.0: guns part2 Falcon SCAR, Marksman Kar98 no ext-mag, Twin over/under rebuild (6/8 metre scale); character socket fill, mouth, chest/joints/feet body work, outfit rewearable verified (honest ~73-79% sheet, not 100)."
 }

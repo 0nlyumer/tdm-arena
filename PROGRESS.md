@@ -469,3 +469,8 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - Character: eyelid shells+lash strip geometry, blink almond shell verified, eye seating (char3 bulge gone), finger natural curl/grip factors, weights smoothed, mouth sculpt r5, under-eye paint removed. **Honest ~72-78% (v3.5 70-76) — 100% gate NOT met.** Eyes ~72, face 66-73, hands 58-66. Proof v36-char{1..4}-composite.png, v36-all4.png. Gap char3 under-eye band socket fill needed.
 - Omer checklist: characters ~72-78 NOT 100 · map/slide/reload/damage/healing/halves/lobby DONE · movement improved · guns 3/8 shapes done.
 - Verify import clean sim FINAL 3-0 QA 32/32. APK 81,489,994 code 36 sha256 f67f885f...
+
+## v3.7.0 (11 Dec 2026, ~20:50 PKT) — guns part 2 + body/socket
+- Guns: Falcon SCAR 0.888m boot stock/cheek riser/tan upper/curved mag; Marksman Kar98 1.113m ext-mag REMOVED internal mag wood stock bolt; Twin REBUILD over/under 1.085m twin barrels break action walnut. 6/8 metre scale, harness 19/19, silhouette proof v37-gun-*. Longshot/Buzzsaw remain.
+- Character (Omer 20:16 body-first, clothes rewearable): socket fill all chars (char3 maroon band gone), mouth/cheek r6, hair tips soften, chest/waist/toe sculpt, joint weight smoothing ~4400 verts/char. Outfit separation verified recolour+helmet+backpack equip v37-outfit-recolour.png. **Honest ~73-79% (v3.6 72-78) — 100% gate NOT met, bohat kaam baqi.** Eyes/socket ~74, face 67-74, hair 66-73, body 73-79, hands 58-66. Next: hair flow naturalness biggest, socket blend, hands detail, neck/jaw, feet/ankle, joint deformation motion.
+- Verify import clean sim FINAL 3-1. APK 81,128,149 code 37 sha256 0af20ab3...
