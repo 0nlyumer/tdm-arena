@@ -1,6 +1,10 @@
 extends RefCounted
 # Inventory catalog — all names/designs original (no PUBG items).
-# Categories: outfit | helmet | backpack | beard | gun_skin | emote
+# Categories (v2.5 PUBG-style tabs): shirt | pants | boots | gloves |
+# mask | cap | helmet | backpack | gun_skin (FIREARMS) | emote.
+# Legacy outfit/beard items stay in the catalog for save compat but
+# have no tab; clothing slots retint/replace character materials in
+# character_look.gd (style "orig"/"none" = approved sheet look).
 # v0.8: outfit items may carry look fields (jacket/sleeves/pads/gloves/
 # boots) and helmet/backpack/beard style keys drive real variant geometry
 # in character_look.gd (lobby + match).
@@ -18,11 +22,15 @@ const RARITIES := {
 }
 
 const CATEGORIES := [
-	{"id": "outfit", "label": "OUTFITS"},
-	{"id": "helmet", "label": "HELMET"},
-	{"id": "backpack", "label": "BACKPACK"},
-	{"id": "beard", "label": "BEARD"},
-	{"id": "gun_skin", "label": "GUN SKINS"},
+	{"id": "shirt", "label": "SHIRTS"},
+	{"id": "pants", "label": "PANTS"},
+	{"id": "boots", "label": "BOOTS"},
+	{"id": "gloves", "label": "GLOVES"},
+	{"id": "mask", "label": "MASK"},
+	{"id": "cap", "label": "CAPS"},
+	{"id": "helmet", "label": "HELMETS"},
+	{"id": "backpack", "label": "BACKPACKS"},
+	{"id": "gun_skin", "label": "FIREARMS"},
 	{"id": "emote", "label": "EMOTES"},
 ]
 
@@ -36,7 +44,44 @@ const ITEMS := [
 	{"id": "out_charcoal", "name": "Kaala Saaya", "category": "outfit", "rarity": "legend", "price": 9000, "outfit": "charcoal", "jacket": "open", "pads": true, "gloves": true, "boots": true, "color": Color(0.28, 0.30, 0.32), "display": Color(0.16, 0.17, 0.20), "icon": "◆", "desc": "Kaala saaya — legend andhera"},
 	{"id": "out_open", "name": "Khuli Jacket", "category": "outfit", "rarity": "khas", "price": 1800, "outfit": "teal", "jacket": "open", "gloves": true, "color": Color(0.38, 0.44, 0.32), "display": Color(0.20, 0.70, 0.55), "icon": "◆", "desc": "Khuli jacket, tee nazar aaye"},
 	{"id": "out_rolled", "name": "Rolled Sleeves", "category": "outfit", "rarity": "khas", "price": 1800, "outfit": "sand", "sleeves": "rolled", "pads": true, "boots": true, "color": Color(0.62, 0.55, 0.40), "display": Color(0.90, 0.60, 0.25), "icon": "◆", "desc": "Aasteen upar, pads aur boot tayyar"},
+	# --- v2.5 clothing slots (painted variants; color = worn colour) ---
+	{"id": "shirt_orig", "name": "Asal Shirt", "category": "shirt", "rarity": "aam", "price": 0, "style": "orig", "color": Color(0.94, 0.94, 0.92), "display": Color(0.92, 0.92, 0.90), "icon": "◆", "desc": "Asal shirt"},
+	{"id": "shirt_white", "name": "Safed Tee", "category": "shirt", "rarity": "aam", "price": 0, "style": "paint", "color": Color(0.96, 0.96, 0.94), "display": Color(0.96, 0.96, 0.94), "icon": "◆", "desc": "Safed tee"},
+	{"id": "shirt_crimson", "name": "Laal Shirt", "category": "shirt", "rarity": "khas", "price": 1200, "style": "paint", "color": Color(0.72, 0.10, 0.14), "display": Color(0.85, 0.14, 0.18), "icon": "◆", "desc": "Laal shirt"},
+	{"id": "shirt_teal", "name": "Neeli Shirt", "category": "shirt", "rarity": "khas", "price": 1200, "style": "paint", "color": Color(0.05, 0.48, 0.52), "display": Color(0.08, 0.62, 0.66), "icon": "◆", "desc": "Neeli shirt"},
+	{"id": "shirt_orange", "name": "Narangi Shirt", "category": "shirt", "rarity": "shahi", "price": 3000, "style": "paint", "color": Color(0.92, 0.42, 0.06), "display": Color(0.98, 0.50, 0.10), "icon": "◆", "desc": "Narangi shirt"},
+	{"id": "shirt_violet", "name": "Baingani Shirt", "category": "shirt", "rarity": "shahi", "price": 3000, "style": "paint", "color": Color(0.40, 0.20, 0.72), "display": Color(0.52, 0.30, 0.92), "icon": "◆", "desc": "Baingani shirt"},
+	{"id": "shirt_black", "name": "Kaali Shirt", "category": "shirt", "rarity": "legend", "price": 6000, "style": "paint", "color": Color(0.08, 0.08, 0.10), "display": Color(0.16, 0.17, 0.20), "icon": "◆", "desc": "Kaali shirt"},
+	{"id": "pants_orig", "name": "Asal Pants", "category": "pants", "rarity": "aam", "price": 0, "style": "orig", "color": Color(0.30, 0.37, 0.60), "display": Color(0.32, 0.42, 0.68), "icon": "▽", "desc": "Asal pants"},
+	{"id": "pants_denim", "name": "Neeli Jeans", "category": "pants", "rarity": "aam", "price": 0, "style": "paint", "color": Color(0.16, 0.28, 0.62), "display": Color(0.20, 0.36, 0.78), "icon": "▽", "desc": "Neeli jeans"},
+	{"id": "pants_teal", "name": "Neeli Sabz Pants", "category": "pants", "rarity": "khas", "price": 1200, "style": "paint", "color": Color(0.04, 0.42, 0.44), "display": Color(0.06, 0.58, 0.60), "icon": "▽", "desc": "Neeli sabz pants"},
+	{"id": "pants_crimson", "name": "Laal Pants", "category": "pants", "rarity": "shahi", "price": 3000, "style": "paint", "color": Color(0.62, 0.08, 0.12), "display": Color(0.80, 0.12, 0.16), "icon": "▽", "desc": "Laal pants"},
+	{"id": "pants_khaki", "name": "Khaki Cargo", "category": "pants", "rarity": "khas", "price": 1200, "style": "paint", "color": Color(0.52, 0.46, 0.32), "display": Color(0.68, 0.60, 0.42), "icon": "▽", "desc": "Khaki cargo"},
+	{"id": "pants_black", "name": "Kaali Pants", "category": "pants", "rarity": "legend", "price": 6000, "style": "paint", "color": Color(0.07, 0.07, 0.09), "display": Color(0.15, 0.16, 0.19), "icon": "▽", "desc": "Kaali pants"},
+	{"id": "boots_orig", "name": "Asal Boots", "category": "boots", "rarity": "aam", "price": 0, "style": "orig", "color": Color(0.42, 0.30, 0.20), "display": Color(0.55, 0.40, 0.28), "icon": "▲", "desc": "Asal boots"},
+	{"id": "boots_brown", "name": "Bhooray Boots", "category": "boots", "rarity": "aam", "price": 0, "style": "paint", "color": Color(0.40, 0.26, 0.15), "display": Color(0.56, 0.38, 0.22), "icon": "▲", "desc": "Bhooray boots"},
+	{"id": "boots_black", "name": "Kaalay Boots", "category": "boots", "rarity": "khas", "price": 1400, "style": "paint", "color": Color(0.08, 0.08, 0.09), "display": Color(0.16, 0.17, 0.20), "icon": "▲", "desc": "Kaalay boots"},
+	{"id": "boots_red", "name": "Laal Sneakers", "category": "boots", "rarity": "shahi", "price": 3200, "style": "paint", "color": Color(0.78, 0.10, 0.14), "display": Color(0.92, 0.16, 0.20), "icon": "▲", "desc": "Laal sneakers"},
+	{"id": "boots_white", "name": "Safed Sneakers", "category": "boots", "rarity": "khas", "price": 1400, "style": "paint", "color": Color(0.94, 0.94, 0.92), "display": Color(0.96, 0.96, 0.94), "icon": "▲", "desc": "Safed sneakers"},
+	{"id": "boots_gold", "name": "Sunehray Boots", "category": "boots", "rarity": "legend", "price": 7000, "style": "paint", "color": Color(0.85, 0.62, 0.16), "display": Color(1.00, 0.78, 0.22), "icon": "♛", "desc": "Sunehray boots"},
+	{"id": "gloves_none", "name": "No Gloves", "category": "gloves", "rarity": "aam", "price": 0, "style": "none", "color": Color(0.80, 0.62, 0.48), "display": Color(0.85, 0.68, 0.52), "icon": "✋", "desc": "No gloves"},
+	{"id": "gloves_black", "name": "Kaalay Gloves", "category": "gloves", "rarity": "aam", "price": 0, "style": "paint", "color": Color(0.09, 0.09, 0.10), "display": Color(0.18, 0.19, 0.22), "icon": "✋", "desc": "Kaalay gloves"},
+	{"id": "gloves_red", "name": "Laal Gloves", "category": "gloves", "rarity": "khas", "price": 1000, "style": "paint", "color": Color(0.74, 0.10, 0.14), "display": Color(0.90, 0.16, 0.20), "icon": "✋", "desc": "Laal gloves"},
+	{"id": "gloves_teal", "name": "Neelay Gloves", "category": "gloves", "rarity": "khas", "price": 1000, "style": "paint", "color": Color(0.05, 0.48, 0.52), "display": Color(0.08, 0.62, 0.66), "icon": "✋", "desc": "Neelay gloves"},
+	{"id": "gloves_gold", "name": "Sunehray Gloves", "category": "gloves", "rarity": "legend", "price": 5000, "style": "paint", "color": Color(0.85, 0.62, 0.16), "display": Color(1.00, 0.78, 0.22), "icon": "♛", "desc": "Sunehray gloves"},
+	{"id": "mask_none", "name": "No Mask", "category": "mask", "rarity": "aam", "price": 0, "style": "none", "color": Color(0.80, 0.62, 0.48), "display": Color(0.85, 0.68, 0.52), "icon": "◐", "desc": "No mask"},
+	{"id": "mask_black", "name": "Kaala Mask", "category": "mask", "rarity": "aam", "price": 0, "style": "paint", "color": Color(0.08, 0.08, 0.10), "display": Color(0.16, 0.17, 0.20), "icon": "◐", "desc": "Kaala mask"},
+	{"id": "mask_crimson", "name": "Laal Mask", "category": "mask", "rarity": "khas", "price": 1100, "style": "paint", "color": Color(0.70, 0.10, 0.14), "display": Color(0.86, 0.14, 0.18), "icon": "◐", "desc": "Laal mask"},
+	{"id": "mask_teal", "name": "Neela Mask", "category": "mask", "rarity": "khas", "price": 1100, "style": "paint", "color": Color(0.05, 0.46, 0.50), "display": Color(0.08, 0.62, 0.66), "icon": "◐", "desc": "Neela mask"},
+	{"id": "mask_skull", "name": "Safed Mask", "category": "mask", "rarity": "legend", "price": 5500, "style": "paint", "color": Color(0.90, 0.88, 0.82), "display": Color(0.94, 0.92, 0.86), "icon": "♛", "desc": "Safed mask"},
+	{"id": "cap_none", "name": "No Cap", "category": "cap", "rarity": "aam", "price": 0, "style": "none", "color": Color(0.30, 0.24, 0.18), "display": Color(0.55, 0.40, 0.28), "icon": "▲", "desc": "No cap"},
+	{"id": "cap_orange", "name": "Narangi Cap", "category": "cap", "rarity": "aam", "price": 0, "style": "paint", "color": Color(0.92, 0.42, 0.06), "display": Color(0.98, 0.50, 0.10), "icon": "▲", "desc": "Narangi cap"},
+	{"id": "cap_teal", "name": "Neeli Cap", "category": "cap", "rarity": "khas", "price": 1000, "style": "paint", "color": Color(0.05, 0.48, 0.52), "display": Color(0.08, 0.62, 0.66), "icon": "▲", "desc": "Neeli cap"},
+	{"id": "cap_crimson", "name": "Laal Cap", "category": "cap", "rarity": "khas", "price": 1000, "style": "paint", "color": Color(0.72, 0.10, 0.14), "display": Color(0.86, 0.14, 0.18), "icon": "▲", "desc": "Laal cap"},
+	{"id": "cap_black", "name": "Kaali Cap", "category": "cap", "rarity": "shahi", "price": 2600, "style": "paint", "color": Color(0.08, 0.08, 0.10), "display": Color(0.16, 0.17, 0.20), "icon": "▲", "desc": "Kaali cap"},
+	{"id": "cap_gold", "name": "Sunehri Cap", "category": "cap", "rarity": "legend", "price": 5000, "style": "paint", "color": Color(0.85, 0.62, 0.16), "display": Color(1.00, 0.78, 0.22), "icon": "♛", "desc": "Sunehri cap"},
 	# --- helmets ---
+	{"id": "helm_none", "name": "No Helmet", "category": "helmet", "rarity": "aam", "price": 0, "style": "none", "color": Color(0.30, 0.24, 0.18), "display": Color(0.55, 0.40, 0.28), "icon": "▲", "desc": "No helmet"},
 	{"id": "helm_steel", "name": "Loha Helmet", "category": "helmet", "rarity": "aam", "price": 0, "style": "dome", "color": Color(0.42, 0.46, 0.40), "display": Color(0.55, 0.60, 0.62), "icon": "▲", "desc": "Loha helmet, mazboot hifazat"},
 	{"id": "helm_cap", "name": "Topi Cap", "category": "helmet", "rarity": "aam", "price": 0, "style": "cap", "color": Color(0.34, 0.38, 0.34), "display": Color(0.35, 0.55, 0.30), "icon": "▲", "desc": "Halki topi, tez raftaar"},
 	{"id": "helm_visor", "name": "Sheesha Visor", "category": "helmet", "rarity": "khas", "price": 2000, "style": "visor", "color": Color(0.22, 0.28, 0.30), "display": Color(0.15, 0.75, 0.85), "icon": "▲", "desc": "Sheesha visor, saaf nazar"},
@@ -44,6 +89,7 @@ const ITEMS := [
 	{"id": "helm_boonie", "name": "Jungle Boonie", "category": "helmet", "rarity": "khas", "price": 1600, "style": "boonie", "color": Color(0.40, 0.44, 0.30), "display": Color(0.45, 0.65, 0.30), "icon": "▲", "desc": "Chaudhi topi, dhoop se bachao"},
 	{"id": "helm_bare", "name": "Baal Style", "category": "helmet", "rarity": "aam", "price": 0, "style": "bare", "color": Color(0.30, 0.24, 0.18), "display": Color(0.55, 0.40, 0.28), "icon": "▲", "desc": "Bina helmet, sirf baal style"},
 	# --- backpacks ---
+	{"id": "bag_none", "name": "No Backpack", "category": "backpack", "rarity": "aam", "price": 0, "style": "none", "color": Color(0.45, 0.50, 0.32), "display": Color(0.55, 0.62, 0.35), "icon": "▣", "desc": "No backpack"},
 	{"id": "bag_canvas", "name": "Canvas Thaila", "category": "backpack", "rarity": "aam", "price": 0, "style": "box", "color": Color(0.45, 0.50, 0.32), "display": Color(0.55, 0.62, 0.35), "icon": "▣", "desc": "Canvas thaila, roz ka saathi"},
 	{"id": "bag_trek", "name": "Pahari Bag", "category": "backpack", "rarity": "aam", "price": 0, "style": "trek", "color": Color(0.36, 0.40, 0.34), "display": Color(0.30, 0.48, 0.42), "icon": "▣", "desc": "Pahari bag, lamba safar"},
 	{"id": "bag_carbon", "name": "Carbon Pack", "category": "backpack", "rarity": "shahi", "price": 5000, "style": "carbon", "color": Color(0.16, 0.17, 0.20), "display": Color(0.20, 0.22, 0.28), "icon": "▣", "desc": "Carbon pack, halka aur sakht"},
@@ -62,6 +108,7 @@ const ITEMS := [
 	{"id": "skin_gold", "name": "Sunehri Banduq", "category": "gun_skin", "rarity": "legend", "price": 15000, "style": "tint", "color": Color(0.66, 0.56, 0.34), "display": Color(1.00, 0.80, 0.22), "icon": "✦", "desc": "Sunehri banduq — legend shaan"},
 	# --- emotes (preview animation) ---
 	{"id": "emote_wave", "name": "Salaam Wave", "category": "emote", "rarity": "aam", "price": 0, "style": "wave", "color": Color(0.9, 0.9, 0.9), "display": Color(0.95, 0.95, 0.95), "icon": "✋", "desc": "Salaam wave doston ke liye"},
+	{"id": "emote_dance", "name": "Bhangra Dance", "category": "emote", "rarity": "aam", "price": 0, "style": "dance", "color": Color(0.98, 0.50, 0.10), "display": Color(0.98, 0.50, 0.10), "icon": "♪", "desc": "Bhangra dance"},
 	{"id": "emote_spin", "name": "Ghoom Chakkar", "category": "emote", "rarity": "khas", "price": 1800, "style": "spin", "color": Color(0.2, 0.8, 0.85), "display": Color(0.20, 0.80, 0.85), "icon": "↻", "desc": "Ghoom chakkar jeet par"},
 	{"id": "emote_jump", "name": "Jeet Jump", "category": "emote", "rarity": "shahi", "price": 4000, "style": "jump", "color": Color(0.72, 0.45, 1.0), "display": Color(0.72, 0.45, 1.00), "icon": "⬆", "desc": "Jeet jump — hawa mein khushi"},
 	{"id": "emote_bow", "name": "Shahi Jhukao", "category": "emote", "rarity": "legend", "price": 8000, "style": "bow", "color": Color(1.0, 0.68, 0.15), "display": Color(1.00, 0.68, 0.15), "icon": "♛", "desc": "Shahi jhukao, izzat ke saath"},

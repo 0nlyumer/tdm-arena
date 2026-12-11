@@ -255,6 +255,9 @@ var _prev_vy := 0.0
 var _was_on_floor := true
 var _look_vel := Vector2.ZERO
 var _prev_yaw := 0.0
+var _cam_lag := Vector2.ZERO  # v2.5 flick-weight lens lag (rad)
+var _prev_yaw_lag := 0.0
+var _prev_pitch_lag := 0.0
 var _prev_pitch := 0.0
 var _label_t := 0.0
 var _remote_prev_pos := Vector3.ZERO
@@ -501,17 +504,17 @@ func _ready() -> void:
 
     if mode == "human":
         _cam_rig = Node3D.new()
-        _cam_rig.position.y = 1.62
+        _cam_rig.position.y = 1.58  # v2.5 PUBG TPP: lens at head height
         add_child(_cam_rig)
         _spring = SpringArm3D.new()
-        _spring.spring_length = 3.6
+        _spring.spring_length = 2.85  # v2.5 was 3.6 (character too small)
         _spring.margin = 0.38  # v1.1: was 0.25, camera grazed walls/body
         _spring.collision_mask = 1
         _cam_rig.add_child(_spring)
         _camera = Camera3D.new()
         _camera.near = 0.10  # v1.1: default 0.05 sliced into the backpack
         _camera.fov = 72.0
-        _camera.position.x = 0.55
+        _camera.position.x = 0.62  # v2.5 right-shoulder offset
         _spring.add_child(_camera)
         _camera.current = true
 
@@ -652,6 +655,31 @@ func set_match_attachments(wid: String, sel: Dictionary) -> void:
     if wid == weapon_id:
         refresh_attachments()
 
+## Scope lagana/hatana (v2.5.0): equip an optic option on the CURRENT
+## gun from the in-match bag. Persists to the armory profile (GS) so
+## lobby and match agree; a match-local override (centre LMG) is
+## updated in place instead. Zoom/sens/mesh all follow via
+## Weapons.attachment_effects + refresh_attachments.
+func set_scope_option(option: String) -> void:
+    if option not in Weapons.scope_options(weapon_id):
+        return
+    if _match_attach.has(weapon_id):
+        var sel: Dictionary = (_match_attach[weapon_id] as Dictionary).duplicate()
+        sel["scope"] = option
+        _match_attach[weapon_id] = sel
+    elif mode == "human":
+        GS.set_attachment(weapon_id, "scope", option)
+    else:
+        var sel2 := attach_selection(weapon_id)
+        sel2["scope"] = option
+        _match_attach[weapon_id] = sel2
+    refresh_attachments()
+    if mode == "human" and match_ref and match_ref.has_method("on_hud_weapon"):
+        match_ref.on_hud_weapon()
+
+func current_scope_option() -> String:
+    return String(attach_selection(weapon_id).get("scope", "none"))
+
 ## Re-read the profile selection and rebuild the gun (meshes + fx).
 func refresh_attachments() -> void:
     _attach_fx = Weapons.attachment_effects(weapon_id,
@@ -696,7 +724,7 @@ static func _apply_attachment_meshes(inst: Node3D, data: Dictionary,
             "laser":
                 show = bool(fx.get("laser", false))
         node.visible = show
-    if desired_optic != "" and desired_optic != fitted_optic:
+    if desired_optic != "" and desired_optic != "none" and desired_optic != fitted_optic:
         var packed = load("res://assets/models_v07/attach_"
             + desired_optic + ".glb")
         if packed:
@@ -1420,7 +1448,10 @@ func _physics_process(delta: float) -> void:
     if mode == "human":
         _poll_buffered_presses(now)
     _update_cooking(now)
-    # health regen (authority-side; offline/host)
+    # health regen (authority-side; offline/host): PUBG TDM rule --
+    # HP refills out of combat. 5 s delay after last damage, then
+    # 22 HP/s to full (rate is our TDM-pace value; no official rate
+    # is published, see DAMAGE-MATH.md).
     if match_ref and match_ref.is_authority() and health < 100.0 and now - last_damage_time > 5.0:
         health = minf(100.0, health + 22.0 * delta)
         if mode == "human":
@@ -1983,7 +2014,7 @@ func _update_camera(delta: float) -> void:
             (pitch - _prev_pitch) / delta), delta * 10.0)
     _prev_yaw = yaw
     _prev_pitch = pitch
-    var target_h := 1.62
+    var target_h := 1.58
     if stance == "crouch": target_h = 1.12
     elif stance == "prone": target_h = 0.55
     # Camera height setting (v0.8.0 proper hook; was a hud.gd offset):
@@ -2043,8 +2074,10 @@ func _update_camera(delta: float) -> void:
     var data := Weapons.get_data(weapon_id)
     var fpp := bool(GS.settings.get("fpp", false))
     _model.visible = not fpp
-    var hip_len := 0.05 if fpp else 3.6
-    var ads_len := 0.05 if fpp else 1.45  # v1.1: 1.15 put lens in the pack
+    # v2.5 PUBG TPP framing: 2.85 m hip / 1.35 m ADS, character sits
+    # left-of-centre and fills ~40% of frame height (was 3.6/1.45).
+    var hip_len := 0.05 if fpp else 2.85
+    var ads_len := 0.05 if fpp else 1.35
     _spring.spring_length = lerpf(hip_len, ads_len, _ads_blend)
     # v1.1 TPP clip fix: the shoulder x-offset is NOT spring-tested, so
     # backed against a wall the lens slid sideways into the body. Pull
@@ -2072,9 +2105,22 @@ func _update_camera(delta: float) -> void:
         Weapons.zoom_fov(weapon_id, attach_selection(weapon_id)),
         _ads_blend), delta * 22.0)
     _camera.position.x = lerpf(_camera.position.x,
-        ((0.0 if fpp else 0.55) + _peek_smooth * 0.55) * (0.25 + 0.75 * room),
+        ((0.0 if fpp else 0.62) + _peek_smooth * 0.55) * (0.25 + 0.75 * room),
         delta * 14.0)
-    _camera.position.y = -_land_dip + bob_y + randf_range(-1.0, 1.0) * _shake * 0.05
+    # v2.5 aim-feel curve: fast flicks get a small weighted lag on the
+    # lens only (body yaw/pitch stay 1:1 with input, fine aim exact);
+    # the residual decays exponentially, capped so shots stay honest.
+    var flick := clampf(_look_vel.length() / 6.0, 0.0, 1.0)
+    _cam_lag = _cam_lag.lerp(Vector2.ZERO, delta * (16.0 - flick * 7.0))
+    _cam_lag.x = clampf(_cam_lag.x - wrapf(yaw - _prev_yaw_lag, -PI, PI)
+        * 0.16 * flick, -0.055, 0.055)
+    _cam_lag.y = clampf(_cam_lag.y - (pitch - _prev_pitch_lag)
+        * 0.16 * flick, -0.04, 0.04)
+    _prev_yaw_lag = yaw
+    _prev_pitch_lag = pitch
+    _cam_rig.rotation.y = _cam_lag.x
+    _camera.position.y = (0.10 if not fpp else 0.0) - _land_dip + bob_y \
+        + _cam_lag.y + randf_range(-1.0, 1.0) * _shake * 0.05
     _camera.rotation.z = -_peek_smooth * 0.045 + randf_range(-1.0, 1.0) * _shake * 0.02
 
 func _human_move(delta: float) -> void:
@@ -2143,9 +2189,17 @@ func _human_move(delta: float) -> void:
         if stance == "crouch": speed *= 0.72
         elif stance == "prone": speed = 0.0
     elif stance == "crouch": speed = 2.6
-    elif stance == "prone": speed = 1.1
+    elif stance == "prone": speed = 1.2  # PUBG crawl ~1.2 m/s
     if peek != 0.0:
-        speed *= 0.72
+        # PUBG peek: lean out + strafe. Strafing TOWARD the peek side
+        # (jiggle out) stays quick; strafing away (tucking back) or
+        # pushing forward while leaned is slower.
+        if absf(input_vec.x) > 0.3 and signf(input_vec.x) == peek:
+            speed *= 0.90
+        elif absf(input_vec.x) > 0.3:
+            speed *= 0.62
+        else:
+            speed *= 0.72
     if Time.get_ticks_msec() / 1000.0 < _land_recover_until:
         speed *= 0.55  # landing recovery cap
     # directional factors (PUBG: backpedal ~70% run / strafe slower)

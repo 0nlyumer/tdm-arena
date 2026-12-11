@@ -19,6 +19,13 @@ var _bone_lh := -1
 var _anim: AnimationPlayer
 var _idle_timer := 7.0
 var _idle_alt := false
+# v2.5 procedural emotes (bone offsets over the idle clip; gun hidden
+# while emoting, PUBG lobby style)
+var _emote_style := ""
+var _emote_t := 0.0
+var _emote_dur := 0.0
+var _emote_applied := {}  # bone -> [base_quat, applied_quat]
+var _bones := {}
 
 func _ready() -> void:
 	process_priority = 110  # gun plants after LifeRig idle-life (100)
@@ -60,6 +67,10 @@ func _ready() -> void:
 	if _skel:
 		_bone_rh = _skel.find_bone("mixamorig_RightHand")
 		_bone_lh = _skel.find_bone("mixamorig_LeftHand")
+		for bn in ["mixamorig_RightArm", "mixamorig_LeftArm",
+				"mixamorig_RightForeArm", "mixamorig_LeftForeArm",
+				"mixamorig_Head", "mixamorig_Spine2", "mixamorig_Hips"]:
+			_bones[bn] = _skel.find_bone(bn)
 	_build_stage()
 	_helmet = Node3D.new()
 	add_child(_helmet)
@@ -73,8 +84,8 @@ const OUTFIT_CAMO := {"teal": "woodland", "sand": "desert", "charcoal": "dark",
 func _process(delta: float) -> void:
 	# lobby idle variants: alternate ready-idle with the longer relaxed
 	# idle clip; LifeRig layers breathing/head-look/blink/inspect on top
-	if _anim and (_emote_tween == null or not _emote_tween.is_valid()
-			or not _emote_tween.is_running()):
+	if _anim and _emote_style == "" and (_emote_tween == null
+			or not _emote_tween.is_valid() or not _emote_tween.is_running()):
 		_idle_timer -= delta
 		if _idle_timer <= 0.0:
 			_idle_timer = randf_range(6.0, 10.0)
@@ -82,6 +93,8 @@ func _process(delta: float) -> void:
 			var clip := "idle" if _idle_alt else "ready_idle"
 			if _anim.has_animation(clip) and _anim.current_animation != clip:
 				_anim.play(clip, 0.45)
+	if _emote_style != "":
+		_process_emote(delta)
 	# both hands on the gun: grip in right hand, barrel along hand line
 	if _skel == null or _bone_rh < 0 or _gun == null:
 		return
@@ -118,32 +131,14 @@ func _model_aabb(root: Node3D) -> AABB:
 
 func apply_equipment() -> void:
 	var variant: String = OUTFIT_CAMO.get(String(GS.profile.get("outfit", "teal")), "woodland")
-	var pack_item := InventoryData.get_item(GS.inventory_equipped("backpack"))
-	var pack_color := Color(0, 0, 0, 0)
-	if not pack_item.is_empty():
-		pack_color = pack_item.get("color", Color.GRAY).darkened(0.25)
-	# v0.8: full equipped look (helmet/backpack/beard/outfit variant
-	# geometry) — same resolution character_look uses for the human in
-	# match, so lobby preview == in-match appearance
-	var helm_item := InventoryData.get_item(GS.inventory_equipped("helmet"))
-	var beard_item := InventoryData.get_item(GS.inventory_equipped("beard"))
-	var outfit_item := InventoryData.get_item(GS.inventory_equipped("outfit"))
-	var character := clampi(int(GS.profile.get("character", 1)), 1, 4)
-	var look := {
-		"character": character,
-		"helmet_style": String(helm_item.get("style", "dome")),
-		"helmet_color": helm_item.get("color", Color(0, 0, 0, 0)),
-		"backpack_style": String(pack_item.get("style", "box")),
-		"beard_style": String(beard_item.get("style", "full")),
-	}
-	for key in ["jacket", "sleeves", "pads", "gloves", "boots"]:
-		if outfit_item.has(key):
-			look[key] = outfit_item[key]
+	# v2.5: same equipped-items resolution as the match human, so lobby
+	# preview == in-match look (shirt/pants/boots colours, gloves/mask/
+	# cap/helmet/backpack geometry).
+	var look := CharacterLook.look_from_items(CharacterLook.equipped_items())
+	var pack_color: Color = look.get("backpack_color", Color(0, 0, 0, 0))
 	CharacterLook.apply(_soldier, variant, GS.outfit_color(), pack_color, true, look)
 	var skin := InventoryData.get_item(GS.inventory_equipped("gun_skin"))
 	_tint(_gun, skin.get("color", Color.WHITE))
-	_build_helmet(InventoryData.get_item(GS.inventory_equipped("helmet")))
-	_build_backpack(InventoryData.get_item(GS.inventory_equipped("backpack")))
 
 func _tint(root: Node, tint: Color) -> void:
 	if root == null:
@@ -197,29 +192,103 @@ func _build_backpack(_item: Dictionary) -> void:
 	# back, follows animation); equipped colour passed in apply_equipment.
 	_clear(_backpack)
 
+const EMOTE_DUR := {"wave": 2.2, "dance": 2.8, "spin": 1.3,
+	"jump": 1.5, "bow": 1.7}
+
 func play_emote(style: String) -> void:
 	if _emote_tween and _emote_tween.is_valid():
 		_emote_tween.kill()
 	position.y = 0.0
 	rotation.x = 0.0
 	rotation.z = 0.0
-	_emote_tween = create_tween()
-	match style:
+	_emote_style = style if EMOTE_DUR.has(style) else "wave"
+	_emote_t = 0.0
+	_emote_dur = float(EMOTE_DUR[_emote_style])
+	_emote_applied.clear()
+	if _gun:
+		_gun.visible = false  # hands free for the gesture
+	if _emote_style != "wave":
+		_emote_tween = create_tween()
+	match _emote_style:
 		"spin":
-			_emote_tween.tween_property(self, "rotation:y", rotation.y + TAU, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			_emote_tween.tween_property(self, "rotation:y", rotation.y + TAU, 1.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		"jump":
 			for i in range(2):
-				_emote_tween.tween_property(self, "position:y", 0.38, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-				_emote_tween.tween_property(self, "position:y", 0.0, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				_emote_tween.tween_property(self, "position:y", 0.34, 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+				_emote_tween.tween_property(self, "position:y", 0.0, 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		"bow":
-			_emote_tween.tween_property(self, "rotation:x", 0.55, 0.45)
-			_emote_tween.tween_interval(0.25)
-			_emote_tween.tween_property(self, "rotation:x", 0.0, 0.45)
-		_:  # wave
-			for i in range(3):
-				_emote_tween.tween_property(self, "rotation:z", 0.16, 0.16)
-				_emote_tween.tween_property(self, "rotation:z", -0.16, 0.16)
-			_emote_tween.tween_property(self, "rotation:z", 0.0, 0.16)
+			_emote_tween.tween_property(self, "rotation:x", 0.42, 0.5)
+			_emote_tween.tween_interval(0.3)
+			_emote_tween.tween_property(self, "rotation:x", 0.0, 0.5)
+		"dance":
+			_emote_tween.tween_property(self, "rotation:y", rotation.y + TAU, 2.6).set_trans(Tween.TRANS_SINE)
+
+func _emote_bone(bone_name: String, offset: Quaternion) -> void:
+	if _skel == null:
+		return
+	var bone: int = int(_bones.get(bone_name, -1))
+	if bone < 0:
+		return
+	var cur := _skel.get_bone_pose_rotation(bone)
+	var base := cur
+	if _emote_applied.has(bone):
+		var rec: Array = _emote_applied[bone]
+		if absf(cur.dot(rec[1])) > 0.99999:
+			base = rec[0]
+	var applied := base * offset
+	_skel.set_bone_pose_rotation(bone, applied)
+	_emote_applied[bone] = [base, applied]
+
+func _process_emote(delta: float) -> void:
+	_emote_t += delta
+	var t := _emote_t
+	if t >= _emote_dur:
+		_emote_style = ""
+		_emote_applied.clear()
+		position.y = 0.0
+		if _gun:
+			_gun.visible = true
+		return
+	# smooth in/out envelope so gestures blend with the idle clip
+	var env := clampf(minf(t / 0.28, (_emote_dur - t) / 0.35), 0.0, 1.0)
+	env = env * env * (3.0 - 2.0 * env)
+	match _emote_style:
+		"wave":
+			# right arm up beside the head, forearm waving side to side
+			_emote_bone("mixamorig_RightArm",
+				Quaternion(Vector3(0, 0, 1), -2.35 * env))
+			_emote_bone("mixamorig_RightForeArm",
+				Quaternion(Vector3(1, 0, 0), (-0.35 + sin(t * 9.0) * 0.55) * env))
+			_emote_bone("mixamorig_LeftArm",
+				Quaternion(Vector3(0, 0, 1), 0.35 * env))
+			_emote_bone("mixamorig_Head",
+				Quaternion(Vector3(0, 0, 1), 0.14 * env))
+		"dance":
+			# bhangra-ish: bounce, hip sway, both arms up alternating
+			position.y = absf(sin(t * 7.0)) * 0.07 * env
+			var sway := sin(t * 7.0)
+			_emote_bone("mixamorig_RightArm",
+				Quaternion(Vector3(0, 0, 1), (-2.5 + sway * 0.45) * env))
+			_emote_bone("mixamorig_LeftArm",
+				Quaternion(Vector3(0, 0, 1), (2.5 + sway * 0.45) * env))
+			_emote_bone("mixamorig_RightForeArm",
+				Quaternion(Vector3(1, 0, 0), (-0.5 - sway * 0.4) * env))
+			_emote_bone("mixamorig_LeftForeArm",
+				Quaternion(Vector3(1, 0, 0), (-0.5 + sway * 0.4) * env))
+			_emote_bone("mixamorig_Spine2",
+				Quaternion(Vector3(0, 0, 1), sway * 0.13 * env))
+			_emote_bone("mixamorig_Head",
+				Quaternion(Vector3(0, 0, 1), -sway * 0.16 * env))
+		"spin", "jump":
+			_emote_bone("mixamorig_RightArm",
+				Quaternion(Vector3(0, 0, 1), -1.45 * env))
+			_emote_bone("mixamorig_LeftArm",
+				Quaternion(Vector3(0, 0, 1), 1.45 * env))
+		"bow":
+			_emote_bone("mixamorig_RightArm",
+				Quaternion(Vector3(1, 0, 0), 0.5 * env))
+			_emote_bone("mixamorig_LeftArm",
+				Quaternion(Vector3(1, 0, 0), 0.5 * env))
 
 func _find_anim(n: Node) -> AnimationPlayer:
 	if n is AnimationPlayer:

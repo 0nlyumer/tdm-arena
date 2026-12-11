@@ -61,6 +61,8 @@ var _shield_pill: PanelContainer  # v1.7 spawn-protection timer
 var _shield_label: Label
 var _shield_bar: ProgressBar
 var _bag_label: Label
+var _bag_scope_row: HBoxContainer
+var _bag_scope_label: Label
 var _fire_held := false  # right fire button
 var _fire_left_held := false
 var _peek_fire_held := false
@@ -413,6 +415,42 @@ class TouchButton:
 				_mouse_down = false
 				_press_up()
 
+# v2.5.0 prone glyph (original drawing): body flat on the ground line,
+# head raised at left, rifle pointing left along the floor, one leg
+# bent. Reads "prone" at a glance like PUBG's, shape is our own.
+class ProneIcon:
+	extends Control
+	var icon_id := "prone"  # _apply_baked hides vector icon under baked art
+	func _draw() -> void:
+		if size.x < 8.0:
+			return
+		var c := size * 0.5
+		var u := minf(size.x, size.y) * 0.335
+		var active := false
+		var parent := get_parent()
+		if parent is Button:
+			var b := parent as Button
+			active = b.is_pressed() or b.button_pressed or bool(b.get_meta("hud_active", false))
+		var col := Color(1.0, 0.82, 0.45, 1.0) if active else Color(1, 1, 1, 0.95)
+		var w := maxf(2.0, u * 0.14)
+		var P := func(x: float, y: float) -> Vector2: return c + Vector2(x, y) * u
+		draw_circle(P.call(-0.62, -0.30), 0.21 * u, col)              # head
+		draw_line(P.call(-0.44, -0.16), P.call(0.30, 0.28), col, w, true)   # torso
+		draw_line(P.call(0.30, 0.28), P.call(0.95, 0.34), col, w, true)     # straight leg
+		draw_line(P.call(0.30, 0.28), P.call(0.62, 0.62), col, w, true)     # bent leg
+		draw_line(P.call(0.62, 0.62), P.call(0.98, 0.60), col, w, true)
+		draw_line(P.call(-0.30, -0.04), P.call(-0.52, 0.42), col, w, true)  # support arm
+		draw_line(P.call(-1.02, 0.30), P.call(-0.10, 0.16), col, w * 1.15, true)  # rifle
+		draw_line(P.call(-0.46, 0.24), P.call(-0.40, 0.50), col, w, true)   # magazine
+		draw_line(P.call(-0.95, 0.88), P.call(0.98, 0.88), col, w * 0.8, true)  # ground
+
+func _make_btn_icon(id: String) -> Control:
+	if id == "prone":
+		var ic := ProneIcon.new()
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return ic
+	return UiKit.make_icon(String(UiKit.ICON_FOR_ELEMENT.get(id, "fire")))
+
 func _btn(id: String, _text: String, _font := 20) -> Button:
 	# PUBG-style: circular, semi-transparent dark fill, thin light rim,
 	# white code-drawn icon (ui_kit HudIcon). No text glyphs.
@@ -422,7 +460,7 @@ func _btn(id: String, _text: String, _font := 20) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.clip_contents = false
 	UiKit.style_hud_button(b, 80.0)
-	var ic := UiKit.make_icon(String(UiKit.ICON_FOR_ELEMENT.get(id, "fire")))
+	var ic := _make_btn_icon(id)
 	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
 	b.add_child(ic)
 	b.button_down.connect(func(): ic.queue_redraw())
@@ -601,7 +639,7 @@ func _rasterize_icons() -> void:
 			round_btns[id] = _elements[id]
 			var d: float = maxf(40.0, (_elements[id] as Control).size.x)
 			var tile := int(clampf(d * 2.0, 96.0, 320.0))
-			var icon_id := String(UiKit.ICON_FOR_ELEMENT.get(id, "fire"))
+			var eid: String = id  # captured by the bake lambda below
 			tiles.append({"key": "btn:" + id + ":" + str(tile),
 				"w": tile, "h": tile,
 				"make": func() -> Control:
@@ -615,7 +653,7 @@ func _rasterize_icons() -> void:
 					sb.set_corner_radius_all(tile / 2)
 					panel.add_theme_stylebox_override("panel", sb)
 					root.add_child(panel)
-					var ic := UiKit.make_icon(icon_id)
+					var ic := _make_btn_icon(eid)
 					ic.size = Vector2(tile, tile)
 					root.add_child(ic)
 					return root})
@@ -1344,7 +1382,10 @@ func _build_bag() -> void:
 	vb.add_child(row)
 	UiKit.button(row, "USE BANDAGE (+25)", 19, Color(0.12, 0.40, 0.22, 0.95)).pressed.connect(func(): _use_med(false))
 	UiKit.button(row, "USE MEDKIT (FULL)", 19, Color(0.45, 0.16, 0.14, 0.95)).pressed.connect(func(): _use_med(true))
-	UiKit.label(vb, "Attachments armory se set karo — match mein lagte hain.", 15, Color(1, 1, 1, 0.55))
+	_bag_scope_label = UiKit.label(vb, "SCOPE", 17, UiKit.TEAL)
+	_bag_scope_row = HBoxContainer.new()
+	_bag_scope_row.add_theme_constant_override("separation", 8)
+	vb.add_child(_bag_scope_row)
 	UiKit.button(vb, "CLOSE", 20, UiKit.ACCENT).pressed.connect(func(): _toggle_bag(false))
 
 func _toggle_bag(on: bool) -> void:
@@ -1358,6 +1399,22 @@ func _toggle_bag(on: bool) -> void:
 
 func _refresh_bag() -> void:
 	var p: Player = match_ref.local_player
+	# scope equip buttons for the current gun (PUBG attachment rules
+	# via Weapons.scope_options); current choice highlighted.
+	if _bag_scope_row:
+		for c in _bag_scope_row.get_children():
+			c.queue_free()
+		var cur := p.current_scope_option()
+		_bag_scope_label.text = "SCOPE — " + String(Weapons.get_data(p.weapon_id)["name"]) \
+			+ ": " + String(Weapons.SCOPE_OPTION_LABEL.get(cur, cur))
+		for opt in Weapons.scope_options(p.weapon_id):
+			var o := String(opt)
+			var bg := UiKit.ACCENT if o == cur else Color(0.10, 0.14, 0.18, 0.95)
+			var btn := UiKit.button(_bag_scope_row,
+				String(Weapons.SCOPE_OPTION_LABEL.get(o, o)), 16, bg)
+			btn.pressed.connect(func():
+				p.set_scope_option(o)
+				_refresh_bag())
 	var lines: Array[String] = []
 	lines.append("Health: %d / 100" % int(ceil(p.health)))
 	lines.append("Current gun: %s — %d in mag (reserve ∞)" % [

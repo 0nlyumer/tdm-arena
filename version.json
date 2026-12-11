@@ -1,6 +1,6 @@
 {
-  "versionCode": 24,
-  "versionName": "2.4.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v2.4.0/TDM-Arena.apk",
-  "notes": "v2.4.0: map exact rebuild from reference measurements (hexagon boundary, container spawn walls, rotational layout), 4 approved characters (Classic/Hoodie/Jacket/Check) with lobby select, soldier characters removed, lobby gun in hand only."
+  "versionCode": 25,
+  "versionName": "2.5.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v2.5.0/TDM-Arena.apk",
+  "notes": "v2.5.0: PUBG lobby layout, inventory categories (shirts/pants/boots/gloves/mask/caps/helmets/backpacks/firearms/emotes), lobby emotes wave/dance/spin/bow, TPP camera PUBG angle, researched per-gun damage/body-part/mag/reload numbers, scope equip in match, peek strafe feel, prone icon redrawn."
 }

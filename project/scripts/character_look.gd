@@ -130,6 +130,12 @@ static func bot_look(pname: String) -> Dictionary:
         "clean"][int(h / 6) % 4]
     lk["backpack_style"] = ["box", "trek", "assault",
         "carbon"][int(h / 24) % 4]
+    # v2.5: bots wear helmet + backpack in match (PUBG kit read);
+    # colours vary per bot. Human lobby default stays sheet look.
+    lk["helmet_color"] = [Color(0.42, 0.46, 0.40), Color(0.22, 0.28, 0.30),
+        Color(0.62, 0.52, 0.30), Color(0.34, 0.38, 0.34)][h % 4]
+    lk["backpack_color"] = [Color(0.45, 0.50, 0.32), Color(0.36, 0.40, 0.34),
+        Color(0.16, 0.17, 0.20), Color(0.32, 0.36, 0.28)][int(h / 24) % 4]
     lk["jacket"] = "open" if int(h / 96) % 3 == 0 else "closed"
     lk["sleeves"] = "rolled" if int(h / 288) % 3 == 0 else "long"
     lk["pads"] = int(h / 864) % 2 == 0
@@ -143,7 +149,18 @@ static func look_signature(variant: String, accent: Color,
         lk: Dictionary, backpack_color: Color) -> String:
     var character := int(lk.get("character", 1))
     if character >= 1 and character <= 4:
-        return "char%d" % character  # v2.4: soldier equip keys don't apply
+        # v2.5: clothing/gear slots DO apply to characters now, so the
+        # merged-mesh cache keys on every slot style+colour.
+        var parts := ["char%d" % character]
+        for k in ["shirt_color", "pants_color", "boots_color",
+                "gloves_color", "mask_color", "cap_color",
+                "helmet_color"]:
+            parts.append((lk.get(k, Color(0, 0, 0, 0)) as Color).to_html())
+        for k in ["gloves_style", "mask_style", "cap_style",
+                "helmet_style", "backpack_style"]:
+            parts.append(String(lk.get(k, "")))
+        parts.append(backpack_color.to_html())
+        return "|".join(parts)
     return "c%d|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [
         character, variant,
         accent.to_html(), String(lk.get("helmet_style", "")),
@@ -333,17 +350,26 @@ static func _mat(albedo: Color, rough: float, tex: Texture2D = null,
     return m
 
 static func _default_look() -> Dictionary:
+    # v2.5: clothing slots default to the approved sheet look
+    # (transparent colour = keep painted material; "none" = no gear).
     return {"character": 1,
-        "helmet_style": "dome", "helmet_color": Color(0, 0, 0, 0),
-        "backpack_style": "box", "beard_style": "full",
+        "helmet_style": "none", "helmet_color": Color(0, 0, 0, 0),
+        "backpack_style": "none", "beard_style": "full",
         "jacket": "closed", "sleeves": "long",
-        "pads": false, "gloves": false, "boots": false}
+        "pads": false, "gloves": false, "boots": false,
+        "shirt_color": Color(0, 0, 0, 0),
+        "pants_color": Color(0, 0, 0, 0),
+        "boots_color": Color(0, 0, 0, 0),
+        "gloves_style": "none", "gloves_color": Color(0, 0, 0, 0),
+        "mask_style": "none", "mask_color": Color(0, 0, 0, 0),
+        "cap_style": "none", "cap_color": Color(0, 0, 0, 0)}
 
 ## LAN look sync (v0.9.0): the wire format is equipped item IDs per
 ## category ({helmet, backpack, beard, outfit}); every client resolves
 ## them against the same InventoryData catalog, so style + colour match
 ## exactly. Unknown / wrong-category IDs are dropped (host-validated).
-const LOOK_CATEGORIES := ["helmet", "backpack", "beard", "outfit"]
+const LOOK_CATEGORIES := ["helmet", "backpack", "beard", "outfit",
+    "shirt", "pants", "boots", "gloves", "mask", "cap"]  # v2.5 slots
 
 static func sanitize_look_items(items: Dictionary) -> Dictionary:
     var out := {}
@@ -390,6 +416,18 @@ static func look_from_items(items: Dictionary) -> Dictionary:
     for key in ["jacket", "sleeves", "pads", "gloves", "boots"]:
         if outfit.has(key):
             lk[key] = outfit[key]
+    # v2.5 clothing slots: painted colour replaces the sheet material
+    # colour (texture dropped, cloth normal kept) in apply(); gear
+    # slots (gloves/mask/cap) attach geometry in _attach_gear().
+    for slot in ["shirt", "pants", "boots"]:
+        var it: Dictionary = InventoryData.get_item(String(clean.get(slot, "")))
+        if not it.is_empty() and String(it.get("style", "orig")) != "orig":
+            lk[slot + "_color"] = it.get("color", Color(0, 0, 0, 0))
+    for slot in ["gloves", "mask", "cap"]:
+        var it2: Dictionary = InventoryData.get_item(String(clean.get(slot, "")))
+        if not it2.is_empty() and String(it2.get("style", "none")) != "none":
+            lk[slot + "_style"] = String(it2.get("style", "paint"))
+            lk[slot + "_color"] = it2.get("color", Color.GRAY)
     return lk
 
 ## Equipped-inventory look from the GS autoload (local player / lobby).
@@ -550,6 +588,25 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char_HairBrown": _mat(Color(0.52, 0.40, 0.30), 0.90, _tex("res://assets/textures/hair_strands.jpg"), 5.5),
         "Char_Beard": _mat(Color(0.32, 0.26, 0.20), 0.94, _tex("res://assets/textures/hair_strands.jpg"), 5.0),
     }
+    # v2.5 clothing slots: equipped shirt/pants/boots colour replaces
+    # the painted sheet material (albedo texture dropped so the colour
+    # reads clean on every character; cloth normal keeps fabric feel).
+    # Limit: slot recolours the whole garment piece — no new garment
+    # geometry (hoodie stays hoodie-shaped, shorts stay shorts).
+    var shirt_col: Color = lk.get("shirt_color", Color(0, 0, 0, 0))
+    if shirt_col.a > 0.0:
+        for mn in ["Char_TeeWhite", "Char_TeeBlack", "Char_Hoodie",
+                "Char_Quilt", "Char_Check"]:
+            mats[mn] = _mat(shirt_col, 0.94, null, 2.6, 0.0, cloth_n, 0.7)
+    var pants_col: Color = lk.get("pants_color", Color(0, 0, 0, 0))
+    if pants_col.a > 0.0:
+        for mn in ["Char_Denim", "Char_DenimDark", "Char_CargoOlive",
+                "Char_Navy", "Char_Khaki"]:
+            mats[mn] = _mat(pants_col, 0.94, null, 2.4, 0.0, cloth_n, 0.8)
+    var boots_col: Color = lk.get("boots_color", Color(0, 0, 0, 0))
+    if boots_col.a > 0.0:
+        for mn in ["Char_Leather", "Char_SneakerDark", "Char_SneakerWhite"]:
+            mats[mn] = _mat(boots_col, 0.78, null, 2.2, 0.0, cloth_n, 0.35)
     # equipped helmet tint on the dome (gold/steel read; default olive)
     var helm_col: Color = lk.get("helmet_color", Color(0, 0, 0, 0))
     if helm_col.a > 0.0 and String(lk.get("helmet_style", "dome")) in ["dome", "visor"]:
@@ -709,12 +766,107 @@ static func _helmet_dressing(head: Node3D, camo: Texture2D,
         _part(head, _box(Vector3(0.014, 0.022, 0.060)),
             Vector3(side * 0.118, 0.190, -0.045), rail_mat)
 
+## v2.5 equipped cosmetics on the 4 characters: cap / helmet / mask on
+## the head holder, backpack on Spine2, gloves on the hand bones.
+## Helmet wins over cap (never both). Colours come from the look dict.
+static func _attach_cosmetics(skel: Skeleton3D, head: Node3D,
+        lk: Dictionary, cloth_n: Texture2D, backpack_color: Color,
+        holders: Dictionary) -> void:
+    var helm_style := String(lk.get("helmet_style", "none"))
+    if helm_style in ["dome", "visor", "cap", "boonie"]:
+        var hc: Color = lk.get("helmet_color", Color(0, 0, 0, 0))
+        if hc.a <= 0.0:
+            hc = Color(0.42, 0.46, 0.40)
+        var hm := _mat(hc, 0.55, null, 2.0, 0.25, cloth_n, 0.3)
+        if helm_style in ["dome", "visor"]:
+            _part(head, _sphere(20, 14), Vector3(0, 0.185, 0.005), hm,
+                Vector3(0.262, 0.205, 0.272))
+            var brim := CylinderMesh.new()
+            brim.top_radius = 0.148
+            brim.bottom_radius = 0.152
+            brim.height = 0.022
+            brim.radial_segments = 24
+            _part(head, brim, Vector3(0, 0.138, 0.008), hm,
+                Vector3(1.0, 1.0, 1.06))
+            _part(head, _box(Vector3(0.050, 0.040, 0.030)),
+                Vector3(0, 0.205, 0.128), _mat(Color(0.16, 0.17, 0.15), 0.7),
+                Vector3.ONE, Vector3(0.3, 0, 0))
+        else:  # cap / boonie helmet items read as a soft cap
+            _part(head, _sphere(20, 14), Vector3(0, 0.195, 0.0), hm,
+                Vector3(0.238, 0.140, 0.248))
+            var bw := 0.20 if helm_style == "boonie" else 0.155
+            _part(head, _box(Vector3(bw, 0.014, 0.115)),
+                Vector3(0, 0.162, 0.155), hm, Vector3.ONE, Vector3(0.16, 0, 0))
+    elif String(lk.get("cap_style", "none")) != "none":
+        var cc: Color = lk.get("cap_color", Color.GRAY)
+        var cm := _mat(cc, 0.94, null, 2.4, 0.0, cloth_n, 0.6)
+        _part(head, _sphere(20, 14), Vector3(0, 0.198, 0.0), cm,
+            Vector3(0.240, 0.142, 0.250))
+        _part(head, _box(Vector3(0.155, 0.014, 0.120)),
+            Vector3(0, 0.164, 0.158), cm, Vector3.ONE, Vector3(0.16, 0, 0))
+        _part(head, _box(Vector3(0.155, 0.030, 0.012)),
+            Vector3(0, 0.175, -0.118), cm)
+    if String(lk.get("mask_style", "none")) != "none":
+        var mc: Color = lk.get("mask_color", Color.GRAY)
+        var mm := _mat(mc, 0.92, null, 2.4, 0.0, cloth_n, 0.6)
+        for i in range(-1, 2):
+            var ang := float(i) * 0.55
+            _part(head, _box(Vector3(0.075, 0.095, 0.014)),
+                Vector3(sin(ang) * 0.105, 0.028, 0.030 + cos(ang) * 0.095),
+                mm, Vector3.ONE, Vector3(0.10, -ang, 0))
+        _part(head, _box(Vector3(0.012, 0.030, 0.150)),
+            Vector3(0.108, 0.055, 0.010), mm)
+        _part(head, _box(Vector3(0.012, 0.030, 0.150)),
+            Vector3(-0.108, 0.055, 0.010), mm)
+    var pack_style := String(lk.get("backpack_style", "none"))
+    if pack_style != "none":
+        var pc := backpack_color
+        if pc.a <= 0.0:
+            pc = lk.get("backpack_color", Color(0.45, 0.50, 0.32))
+        var pm := _mat(pc, 0.92, null, 2.6, 0.0, cloth_n, 0.7)
+        var pd := _mat(pc.darkened(0.28), 0.92, null, 2.6, 0.0, cloth_n, 0.7)
+        var pack := _attach(skel, "mixamorig_Spine2", "GearBackpack")
+        pack.position = Vector3(0, -16.0, -15.0)  # cm in attachment space
+        holders["pack"] = pack
+        var tall := 0.50 if pack_style == "trek" else 0.44
+        _part(pack, _box(Vector3(0.34, tall, 0.19)), Vector3(0, 0, -0.03), pm)
+        _part(pack, _box(Vector3(0.36, 0.13, 0.21)),
+            Vector3(0, tall * 0.5 - 0.03, -0.03), pd)
+        _part(pack, _box(Vector3(0.24, 0.26, 0.05)),
+            Vector3(0, -0.05, -0.145), pd)
+        _part(pack, _cyl(0.055, 0.30, 12), Vector3(0, tall * 0.5 + 0.05, -0.03),
+            pd, Vector3.ONE, Vector3(0, 0, PI / 2.0))
+        for side in [-1.0, 1.0]:
+            _part(pack, _box(Vector3(0.07, 0.20, 0.14)),
+                Vector3(side * 0.20, -0.08, -0.03), pd)
+            _part(pack, _box(Vector3(0.055, 0.34, 0.02)),
+                Vector3(side * 0.10, 0.02, 0.085), pd)  # shoulder strap front
+        if pack_style == "neon":
+            var glow := _mat(Color(0.25, 0.95, 0.55), 0.4)
+            glow.emission_enabled = true
+            glow.emission = Color(0.25, 0.95, 0.55)
+            glow.emission_energy_multiplier = 0.8
+            _part(pack, _box(Vector3(0.26, 0.025, 0.012)),
+                Vector3(0, 0.10, -0.175), glow)
+            _part(pack, _box(Vector3(0.26, 0.025, 0.012)),
+                Vector3(0, -0.16, -0.175), glow)
+    if String(lk.get("gloves_style", "none")) != "none":
+        var gc: Color = lk.get("gloves_color", Color.GRAY)
+        var gm := _mat(gc, 0.85, null, 2.0, 0.0, cloth_n, 0.4)
+        for bone_name in ["mixamorig_RightHand", "mixamorig_LeftHand"]:
+            if skel.find_bone(bone_name) < 0:
+                continue
+            var holder := _attach(skel, bone_name,
+                "GearGlove" + bone_name.right(4))
+            _part(holder, _sphere(14, 10), Vector3.ZERO, gm,
+                Vector3(0.105, 0.065, 0.125))
+
 static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
         backpack_color: Color, lk := {}) -> Dictionary:
     var character := int(lk.get("character", 1))
-    var helm_style := String(lk.get("helmet_style", "dome"))
-    if character >= 1 and character <= 4:
-        helm_style = "cap" if character == 3 else "bare"  # no soldier helmet
+    var helm_style := String(lk.get("helmet_style", "none"))
+    if character >= 1 and character <= 4 and helm_style == "none":
+        helm_style = "cap" if character == 3 else "bare"  # sheet look
     var skel: Skeleton3D = null
     var stack: Array = [inst]
     while not stack.is_empty():
@@ -825,9 +977,11 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
         _part(head, _box(Vector3(0.024, 0.016, 0.016)),
             Vector3(0, 0.158, 0.154), frame_mat, Vector3.ONE, Vector3(0.12, 0, 0))
     if character >= 1 and character <= 4:
-        # v2.4 normal characters: eyes/blink only — no vest, belt pouches
-        # or backpack (sheet looks carry none of the soldier kit)
-        gear["holders"] = {"head": head}
+        # v2.5: equipped cap/helmet/mask/backpack/gloves attach as real
+        # geometry (defaults are "none" = sheet look). No vest/belt kit.
+        var holders := {"head": head}
+        _attach_cosmetics(skel, head, lk, cloth_n, backpack_color, holders)
+        gear["holders"] = holders
         return gear
     # --- vest front: mag pouches, admin pouch, radio + antenna (Spine2)
     var pack_base := backpack_color if backpack_color.a > 0.0 else accent
@@ -1374,7 +1528,7 @@ static func _add_body_lods(inst: Node, lk: Dictionary, mats: Dictionary,
     var lod0 := skel.get_node_or_null("PerfMergedBody") as MeshInstance3D
     if lod0 == null:
         return
-    var sig := "char%d" % int(lk.get("character", 1)) \
+    var sig := look_signature(variant, accent, lk, Color(0, 0, 0, 0)) \
         if int(lk.get("character", 1)) in [1, 2, 3, 4] else \
         "c%d|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [
         int(lk.get("character", 1)), variant,
@@ -1512,7 +1666,7 @@ static func _merge_gear(gear: Dictionary, cache_key := "") -> void:
             merged.visibility_range_end = LOD2_BEGIN
         if hname == "head":
             merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-            merged.visibility_range_end = 14.0
+            merged.visibility_range_end = 30.0  # v2.5 helmet/cap silhouette
         if hname == "vestpack":
             merged.visibility_range_end = 25.0
         anchor.add_child(merged)

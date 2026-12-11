@@ -104,16 +104,18 @@ var indoor_zone := ""                # current zone name (debug/QA)
 # v1.3.0 indoor zones: [name, centre, half-extents, roof_y, strength].
 # Warehouse is the full bloom; wooden spawn huts are smaller/drier;
 # flank sheds are open-fronted so only a partial wash. Footprints
-# match map_builder.gd (warehouse 16x14, huts x=+-31 9x13, sheds
-# z=+-17 9x4.5). Mix falls off over ZONE_FALLOFF_M outside the walls
-# so doorways crossfade instead of switching.
+# match map_builder.gd (warehouse 16x14, huts x=+-31 9x13; v2.5 sheds
+# moved to the hexagon widest points (+-6.5, +-19.5), 7x5 rotated
+# -28 deg, optional 6th element = footprint rotation in radians).
+# Mix falls off over ZONE_FALLOFF_M outside the walls so doorways
+# crossfade instead of switching.
 const ZONE_FALLOFF_M := 1.4
 const INDOOR_ZONES := [
     ["warehouse", Vector3(0, 0, 0), Vector2(8.0, 7.0), 4.6, 1.0],
     ["hut_alpha", Vector3(-31, 0, 0), Vector2(4.5, 6.5), 3.2, 0.78],
     ["hut_bravo", Vector3(31, 0, 0), Vector2(4.5, 6.5), 3.2, 0.78],
-    ["shed_north", Vector3(0, 0, -17), Vector2(4.5, 2.25), 2.8, 0.58],
-    ["shed_south", Vector3(0, 0, 17), Vector2(4.5, 2.25), 2.8, 0.58],
+    ["shed_south", Vector3(6.5, 0, 19.5), Vector2(3.5, 2.5), 3.4, 0.58, -0.49],
+    ["shed_north", Vector3(-6.5, 0, -19.5), Vector2(3.5, 2.5), 3.4, 0.58, -0.49],
 ]
 var amb_battle_db := -60.0           # current battle-layer level (debug/QA)
 var _indoor_target := 0.0
@@ -466,8 +468,11 @@ static func zone_at(pos: Vector3) -> Array:
             continue
         var c: Vector3 = z[1]
         var half: Vector2 = z[2]
-        var dx := maxf(absf(pos.x - c.x) - half.x, 0.0)
-        var dz := maxf(absf(pos.z - c.z) - half.y, 0.0)
+        var rel := Vector2(pos.x - c.x, pos.z - c.z)
+        if z.size() > 5:  # rotated footprint (lumber sheds)
+            rel = rel.rotated(-float(z[5]))
+        var dx := maxf(absf(rel.x) - half.x, 0.0)
+        var dz := maxf(absf(rel.y) - half.y, 0.0)
         var outside := sqrt(dx * dx + dz * dz)
         var f := clampf(1.0 - outside / ZONE_FALLOFF_M, 0.0, 1.0)
         f = f * f * (3.0 - 2.0 * f)  # smoothstep

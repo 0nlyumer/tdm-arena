@@ -55,12 +55,13 @@ var _armory_selected := "viper"
 
 # inventory
 var _inv_preview: Node3D
-var _inv_category := "outfit"
+var _inv_category := "shirt"
 var _inv_selected := ""
 var _inv_grid: GridContainer
 var _inv_detail: VBoxContainer
 var _inv_coins: Label
 var _inv_tabs := {}
+var _emote_row: HBoxContainer
 
 # overlays
 var _loading: Control
@@ -296,10 +297,10 @@ func _build_lobby() -> void:
 	s.add_child(settings_b)
 	settings_b.pressed.connect(func(): show_screen("settings"))
 	var account_b := _mk_button(s, "ACCOUNT", 15, Color(0.05, 0.07, 0.10, 0.72))
-	_place(account_b, 0.905, 0.145, 150, 42)
+	_place(account_b, 0.620, 0.062, 140, 42)
 	account_b.pressed.connect(func(): show_screen("login"))
 	_daily_btn = _mk_button(s, "", 15, Color(0.35, 0.24, 0.08, 0.92))
-	_place(_daily_btn, 0.888, 0.685, 170, 44)
+	_place(_daily_btn, 0.135, 0.450, 300, 46)
 	_daily_btn.set_meta("no_click", true)
 	_daily_btn.pressed.connect(func():
 		var today := Time.get_date_string_from_system()
@@ -314,9 +315,10 @@ func _build_lobby() -> void:
 			UiKit.toast(self, "DAILY ✓  +500 ⬢")
 			_refresh_lobby_header())
 
-	# ---- left column: big START, mode/map selector, camera, rooms
-	var start := _mk_button(s, "▶  START", 44, ACCENT)
-	_place(start, 0.145, 0.335, 336, 96)
+	# ---- v2.5 PUBG layout: character centre, START big bottom-right,
+	# mode selector above START, friends strip upper-right, rooms left.
+	var start := _mk_button(s, "▶  START", 46, ACCENT)
+	_place(start, 0.852, 0.805, 344, 94)
 	for state in ["normal", "hover", "pressed"]:
 		var sb := start.get_theme_stylebox(state) as StyleBoxFlat
 		if sb:
@@ -324,13 +326,13 @@ func _build_lobby() -> void:
 			sb.border_color = Color(1, 1, 1, 0.55)
 			sb.set_border_width_all(2)
 	start.add_theme_color_override("font_color", Color.WHITE)
-	start.pivot_offset = Vector2(168, 48)
+	start.pivot_offset = Vector2(172, 47)
 	var pulse := create_tween().set_loops()
 	pulse.tween_property(start, "scale", Vector2(1.035, 1.035), 0.85).set_trans(Tween.TRANS_SINE)
 	pulse.tween_property(start, "scale", Vector2.ONE, 0.85).set_trans(Tween.TRANS_SINE)
 	start.pressed.connect(func(): _on_start())
 	var mode_card := _mk_button(s, "", 20, Color(0.05, 0.07, 0.10, 0.78))
-	_place(mode_card, 0.145, 0.485, 336, 104)
+	_place(mode_card, 0.852, 0.678, 344, 96)
 	mode_card.set_meta("no_click", true)
 	mode_card.pressed.connect(func():
 		Sfx.play_ui("ui_tab", -11.0)
@@ -365,7 +367,7 @@ func _build_lobby() -> void:
 	swap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	swap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fpp_chip = _mk_button(s, "", 18, Color(0.05, 0.07, 0.10, 0.72))
-	_place(_fpp_chip, 0.145, 0.588, 336, 50)
+	_place(_fpp_chip, 0.852, 0.592, 344, 44)
 	_fpp_chip.set_meta("no_click", true)
 	_fpp_chip.pressed.connect(func():
 		Sfx.play_ui("ui_tab", -11.0)
@@ -374,23 +376,23 @@ func _build_lobby() -> void:
 		_sync_check("fpp")
 		_refresh_mode_card())
 	var offline_b := _mk_button(s, "OFFLINE ROOM (LAN)", 20, Color(0.10, 0.35, 0.38, 0.92))
-	_place(offline_b, 0.145, 0.665, 336, 54)
+	_place(offline_b, 0.135, 0.300, 300, 54)
 	offline_b.pressed.connect(func(): show_screen("offline"))
 	var online_b := _mk_button(s, "ONLINE ROOM (CODE)", 18, Color(0.10, 0.28, 0.42, 0.92))
-	_place(online_b, 0.145, 0.732, 336, 44)
+	_place(online_b, 0.135, 0.375, 300, 48)
 	online_b.pressed.connect(func(): show_screen("offline"))
 	var howto_b := _mk_button(s, "HOW TO PLAY", 17, Color(0.05, 0.07, 0.10, 0.72))
-	_place(howto_b, 0.145, 0.812, 336, 42)
+	_place(howto_b, 0.135, 0.525, 300, 42)
 	howto_b.pressed.connect(func(): _tutorial.visible = true)
 	var credits_b := _mk_button(s, "CREDITS", 16, Color(0.05, 0.07, 0.10, 0.72))
-	_place(credits_b, 0.888, 0.762, 170, 42)
+	_place(credits_b, 0.135, 0.595, 300, 42)
 	credits_b.pressed.connect(func(): show_screen("credits"))
 
 	# ---- right column: friends panel + emote
 	var friends_panel := PanelContainer.new()
 	friends_panel.add_theme_stylebox_override("panel",
 		UiKit.style(Color(0.05, 0.07, 0.10, 0.72), 10, Color(1, 1, 1, 0.20), 1))
-	_place(friends_panel, 0.888, 0.385, 258, 248)
+	_place(friends_panel, 0.882, 0.285, 262, 216)
 	s.add_child(friends_panel)
 	var fv := VBoxContainer.new()
 	fv.add_theme_constant_override("separation", 7)
@@ -402,30 +404,45 @@ func _build_lobby() -> void:
 	_friends_strip.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	fv.add_child(_friends_strip)
 	_mk_button(fv, "+  INVITE / ADD", 17, ACCENT).pressed.connect(func(): show_screen("friends"))
-	var emote_b := _mk_button(s, "▶ EMOTE", 17, Color(0.05, 0.07, 0.10, 0.72))
-	_place(emote_b, 0.888, 0.60, 170, 50)
+	var emote_b := _mk_button(s, "☺ EMOTE", 17, Color(0.05, 0.07, 0.10, 0.72))
+	_place(emote_b, 0.882, 0.478, 262, 48)
 	emote_b.set_meta("no_click", true)
 	emote_b.pressed.connect(func():
-		Sfx.play_ui("ui_equip", -11.0)
-		var item := InventoryData.get_item(GS.inventory_equipped("emote"))
-		_preview.play_emote(String(item.get("style", "wave"))))
+		Sfx.play_ui("ui_tab", -11.0)
+		_emote_row.visible = not _emote_row.visible)
+	# emote picker: 4 gestures, tap plays on the lobby character
+	_emote_row = HBoxContainer.new()
+	_emote_row.add_theme_constant_override("separation", 6)
+	_place(_emote_row, 0.852, 0.540, 344, 44)
+	_emote_row.visible = false
+	s.add_child(_emote_row)
+	for spec in [["WAVE", "wave"], ["DANCE", "dance"],
+			["SPIN", "spin"], ["BOW", "bow"]]:
+		var eb := _mk_button(_emote_row, spec[0], 15,
+			Color(0.05, 0.07, 0.10, 0.80))
+		eb.custom_minimum_size = Vector2(81, 44)
+		eb.set_meta("no_click", true)
+		var style: String = spec[1]
+		eb.pressed.connect(func():
+			Sfx.play_ui("ui_equip", -11.0)
+			_preview.play_emote(style))
 
 	# ---- character nameplate + outfit swatches (centre, above bottom nav)
 	_name_plate = _mk_label(s, "", 25, Color.WHITE)
-	_place(_name_plate, 0.545, 0.795, 420, 38)
+	_place(_name_plate, 0.5, 0.748, 420, 38)
 	_name_plate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_name_plate.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
 	_name_plate.add_theme_constant_override("shadow_offset_x", 1)
 	_name_plate.add_theme_constant_override("shadow_offset_y", 2)
 	_rank_label = _mk_label(s, "", 15, Color(1, 1, 1, 0.75))
-	_place(_rank_label, 0.545, 0.830, 460, 24)
+	_place(_rank_label, 0.5, 0.782, 460, 24)
 	_rank_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_rank_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
 	_rank_label.add_theme_constant_override("shadow_offset_y", 1)
 	_swatch_row = HBoxContainer.new()
 	_swatch_row.add_theme_constant_override("separation", 8)
 	_swatch_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_place(_swatch_row, 0.545, 0.885, 460, 44)
+	_place(_swatch_row, 0.5, 0.838, 460, 44)
 	s.add_child(_swatch_row)
 
 	# ---- bottom navigation bar (icon + label, HOME active)
@@ -505,12 +522,12 @@ func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float, ba
 	container.add_child(vp)
 	var cam := Camera3D.new()
 	if backdrop:
-		cam.position = Vector3(-0.38, 1.40, 3.95)
+		cam.position = Vector3(0.0, 1.38, 3.55)  # v2.5 character centre
 		cam.fov = 42.0
 	else:
-		cam.position = Vector3(0.15, 1.35, 2.45)
+		cam.position = Vector3(0.10, 1.30, 2.05)
 	vp.add_child(cam)
-	cam.look_at(Vector3(0.05, 0.92, 0))
+	cam.look_at(Vector3(0.0, 0.94, 0))
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-40, -30, 0)
 	light.light_energy = 1.55
@@ -2057,19 +2074,14 @@ func _build_inventory() -> void:
 	_inv_loadout = _mk_label(left, "", 15, Color(1, 1, 1, 0.8))
 	_inv_loadout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_inv_loadout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	# right: category tabs + grid + detail
-	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation", 10)
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cols.add_child(right)
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 8)
-	right.add_child(tabs)
+	# v2.5: vertical category tabs (10 PUBG wardrobe slots)
+	var tabs := VBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 6)
+	tabs.custom_minimum_size.x = 168
+	cols.add_child(tabs)
 	for cat in InventoryData.CATEGORIES:
-		# QA v0.8: 6th category (BEARD) pushed tabs + equip row off the
-		# 1280px screen at 148px/tab; 124px fits the right column
-		var b := _mk_button(tabs, String(cat["label"]), 15)
-		b.custom_minimum_size = Vector2(124, 46)
+		var b := _mk_button(tabs, String(cat["label"]), 16)
+		b.custom_minimum_size = Vector2(168, 44)
 		_inv_tabs[String(cat["id"])] = b
 		var cid: String = cat["id"]
 		b.set_meta("no_click", true)
@@ -2078,6 +2090,10 @@ func _build_inventory() -> void:
 			_inv_category = cid
 			_inv_selected = GS.inventory_equipped(cid)
 			_refresh_inventory())
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 10)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(right)
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -2096,6 +2112,14 @@ func _build_inventory() -> void:
 func _refresh_inventory() -> void:
 	if _inv_grid == null:
 		return
+	# v2.5: grant free catalog items missing from older saves
+	var granted := false
+	for it in InventoryData.ITEMS:
+		if int(it.get("price", 0)) == 0 and not GS.inventory_owned().has(String(it["id"])):
+			GS.inventory_owned().append(String(it["id"]))
+			granted = true
+	if granted:
+		GS.save()
 	_inv_coins.text = "⬢ " + _fmt_num(int(GS.profile["coins"]))
 	for cid in _inv_tabs:
 		(_inv_tabs[cid] as Button).modulate = Color(1.3, 1.15, 0.8) if cid == _inv_category else Color.WHITE
@@ -2110,7 +2134,7 @@ func _refresh_inventory() -> void:
 		var rarity_col := InventoryData.rarity_color(String(item["rarity"]))
 		var status := "EQUIPPED ✓" if is_equipped else ("OWNED" if is_owned else "LOCKED  ⬢ " + str(item["price"]))
 		var card := Button.new()
-		card.custom_minimum_size = Vector2(248, 122)
+		card.custom_minimum_size = Vector2(196, 116)
 		card.text = "\n\n%s\n%s %s\n%s" % [String(item["name"]),
 			InventoryData.rarity_label(String(item["rarity"])),
 			InventoryData.rarity_stars(String(item["rarity"])), status]
@@ -2180,7 +2204,7 @@ func _refresh_loadout_label() -> void:
 	if _inv_loadout == null:
 		return
 	var parts: Array = []
-	for cat in ["outfit", "helmet", "backpack", "gun_skin"]:
+	for cat in ["shirt", "pants", "boots", "cap", "helmet", "backpack"]:
 		var it := InventoryData.get_item(GS.inventory_equipped(cat))
 		if not it.is_empty():
 			parts.append(String(it["name"]))

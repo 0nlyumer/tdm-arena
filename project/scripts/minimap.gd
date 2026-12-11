@@ -1,5 +1,6 @@
 extends Control
-# Minimap: arena outline (warehouse, spawn huts, lanes) + own-team dots,
+# Minimap: v2.4 hexagon arena outline (warehouse, spawn compounds,
+# lumber sheds, diagonal trains) + own-team dots,
 # local player with facing wedge, north up. Size/opacity from HUD layout.
 
 var match_ref: Node = null
@@ -11,6 +12,18 @@ func _ready() -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.06, 0.09, 0.11, 0.78))
+	# v2.5: hexagon boundary polygon (map_builder BOUNDARY, x/z)
+	var boundary := [Vector2(36, -10.5), Vector2(36, 10.5), Vector2(24, 14.5),
+		Vector2(9, 23), Vector2(-4, 21), Vector2(-21, 13), Vector2(-36, 10.5),
+		Vector2(-36, -10.5), Vector2(-24, -14.5), Vector2(-9, -23),
+		Vector2(4, -21), Vector2(21, -13)]
+	var poly := PackedVector2Array()
+	for v in boundary:
+		poly.append(_map(v))
+	draw_colored_polygon(poly, Color(0.16, 0.20, 0.18, 0.55))
+	for i in range(poly.size()):
+		draw_line(poly[i], poly[(i + 1) % poly.size()],
+			Color(1, 1, 1, 0.55), 1.6)
 	# faint grid
 	for i in range(1, 6):
 		draw_line(Vector2(size.x * i / 6.0, 0), Vector2(size.x * i / 6.0, size.y), Color(1, 1, 1, 0.05), 1.0)
@@ -20,10 +33,17 @@ func _draw() -> void:
 		var a := _map(Vector2(-36, z))
 		var b := _map(Vector2(36, z))
 		draw_line(a, b, Color(1, 1, 1, 0.10), 5.0)
-	# warehouse block + spawn huts
+	# warehouse block + spawn compounds
 	draw_rect(Rect2(_map(Vector2(-8, -7)), _map(Vector2(8, 7)) - _map(Vector2(-8, -7))), Color(1, 1, 1, 0.18))
 	draw_rect(Rect2(_map(Vector2(-35.5, -6.5)), _map(Vector2(-26.5, 6.5)) - _map(Vector2(-35.5, -6.5))), Color(0.25, 0.55, 1.0, 0.30))
 	draw_rect(Rect2(_map(Vector2(26.5, -6.5)), _map(Vector2(35.5, 6.5)) - _map(Vector2(26.5, -6.5))), Color(1.0, 0.35, 0.30, 0.30))
+	# v2.5 lumber sheds at the widest points (rotated) + diagonal trains
+	for spec in [[Vector2(6.5, 19.5), -0.49], [Vector2(-6.5, -19.5), PI - 0.49]]:
+		_draw_rot_rect(spec[0], Vector2(7.0, 5.0), spec[1],
+			Color(0.85, 0.68, 0.40, 0.45))
+	for spec in [[Vector2(15.5, -7.0), 0.24], [Vector2(-15.5, 7.0), 0.24]]:
+		_draw_rot_rect(spec[0], Vector2(2.6, 10.8), spec[1],
+			Color(0.75, 0.78, 0.82, 0.40))
 	# enemy gunfire dots (recent shots, fading) — like the compass markers
 	if match_ref != null and match_ref.local_player != null:
 		var now := Time.get_ticks_msec() / 1000.0
@@ -74,3 +94,12 @@ func _draw() -> void:
 
 func _map(world: Vector2) -> Vector2:
 	return Vector2((world.x + 36.0) / 72.0 * size.x, (world.y + 23.0) / 46.0 * size.y)
+
+func _draw_rot_rect(centre: Vector2, dims: Vector2, rot: float,
+		col: Color) -> void:
+	var pts := PackedVector2Array()
+	for c in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5),
+			Vector2(0.5, 0.5), Vector2(-0.5, 0.5)]:
+		var local := Vector2(c.x * dims.x, c.y * dims.y).rotated(rot)
+		pts.append(_map(centre + local))
+	draw_colored_polygon(pts, col)

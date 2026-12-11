@@ -1,82 +1,129 @@
-# TDM Arena — Damage Math (v0.5.0)
+# TDM Arena — Damage Math (v2.5.0 research round, 11 Dec 2026)
 
 PUBG-Mobile-TDM-based calculation, implemented in `project/scripts/weapons.gd`
-(`Weapons.damage_for / shots_to_kill / grenade_damage`) and applied in
-`match.gd:resolve_shot`. Our guns keep their original generic names/models;
-only the numbers follow the researched equivalents.
+(`Weapons.damage_for / shots_to_kill / grenade_damage / scope_options`) and
+applied in `match.gd:resolve_shot`. Our guns keep their original generic
+names/models; only the numbers follow the researched equivalents.
 
 **Honesty note:** Krafton does not publish an official damage table, and
 community sources disagree slightly by patch (e.g. AKM 47/48/49, Kar98
-75/79, AWM 105/120). The set below is the most consistently reported
-PUBG Mobile set; where sources split, the value that reproduces the
-well-known TDM shots-to-kill was chosen. Sources at the bottom.
+75/79, AWM 105/120, M249 44/45/47). The set below is the most consistently
+reported PUBG Mobile set; where sources split, the value that reproduces
+the well-known TDM shots-to-kill was chosen. Sources at the bottom.
 
 ## The formula
 
 ```
 damage = base_damage × zone_mult × falloff(distance) × (1 − armour_reduction_of_zone)
-health = 100 HP, regenerates after 5 s without damage (TDM rule)
+health = 100 HP, regenerates out of combat (TDM rule)
 ```
 
-- **Armour:** everyone spawns with **Lv2 helmet + Lv2 vest** (TDM loadout).
-  Reduction by level (helmet and vest share the table): Lv1 30%, **Lv2 40%**,
-  Lv3 55%. Armour applies **per zone and never stacks**: helmet protects
-  only the head, vest only the torso, **limbs are unarmoured**.
-- **Hit zones** (from hit height vs stance): head / torso / limbs.
-  - Head multiplier is per weapon class (table below): AR ×2.35, LMG ×2.30,
-    SMG ×1.80, bolt sniper ×2.50, shotgun ×1.50.
-  - Torso (chest coefficient) ×1.10.
-  - Limbs ×0.60 (SMG ×0.90 — SMGs keep most of their limb damage).
-  - Consequence worth knowing: an AR limb hit (41 × 0.60 = 24.6) hurts
-    almost as much as an AR chest hit through a Lv2 vest (27.1), because
-    the vest's 40% cut and the limb's 40% cut are the same size.
+- **Armour:** everyone spawns with **Lv2 helmet + Lv2 vest** (TDM loadout,
+  confirmed by multiple TDM guides). Reduction by level (helmet and vest
+  share the table): Lv1 30%, **Lv2 40%**, Lv3 55%. Armour applies **per
+  zone and never stacks**: helmet protects only the head, vest only the
+  torso (upper + lower), **limbs are unarmoured**.
+- **Hit zones** (from hit height vs stance; `Weapons.zone_for_height`):
+  - `head` — class multiplier: AR ×2.35, LMG ×2.30, SMG ×1.80,
+    bolt sniper ×2.50, shotgun ×1.50. (One calculator simplifies AR/SMG
+    to ×2.3; the SMG ×1.8 is what reproduces the UZI's known 4-headshot
+    STK vs Lv2 helmet, so ×1.8 stays.)
+  - `torso` = upper chest ×1.10 (vest).
+  - `lower` = stomach/pelvis ×0.95 (vest) — split out in v2.5.0; before,
+    the whole torso used ×1.10.
+  - `limbs` (arms/legs) ×0.60, SMG ×0.95 (SMGs keep most limb damage).
+  - Standing thresholds: head ≥1.42 m, upper ≥1.15 m, lower ≥0.78 m.
+    Prone is horizontal, so height zones there are necessarily crude.
+- **AW-300 (AWM equivalent) one-shot rule:** in PUBG Mobile TDM the AWM
+  kills in one shot **at any zone**, limbs included (documented TDM
+  behaviour). Implemented as a 100-damage floor (`tdm_oneshot`).
 - **Falloff:** full damage inside the first band, linear down to the floor
   multiplier at the second band, flat after. Bolt snipers: no falloff.
-  On our 72 × 46 m arena falloff only bites on cross-map AR/SMG/shotgun shots.
 - **Bullets:** hitscan, first hit only — **no wall penetration**; walls,
-  containers and teammates block the shot. Tracers leave the muzzle and
-  land on the exact hit point. Spread: hip vs ADS values per gun, widened
-  by movement/airborne/sustained fire, tightened crouch/prone (player.gd).
-- **Ammo:** magazine = TDM loadout size (extended mag fitted, as in PUBG
-  TDM), **reserve unlimited** (HUD shows ∞). Reload refills the mag.
-- **Kill feed** shows attacker [gun ☠HS] victim. Headshot hitmarker +
-  headshot sound on head hits. Optional floating damage numbers:
-  setting key `damage_numbers` (default off, PUBG-style; toggle UI pending
-  in settings screens).
+  containers and teammates block the shot.
 
 ## Gun table (implemented values)
 
-| Our gun | Equivalent | Base dmg | Interval | RPM | Mag (TDM) | Reload | Falloff band → floor |
-|---|---|---|---|---|---|---|---|
-| AR-4 Viper | M416 | 41 | 0.086 s | 698 | 40 | 2.1 s | 50→100 m → ×0.75 |
-| AK-7 Bear | AKM | 48 | 0.100 s | 600 | 40 | 2.3 s | 45→95 m → ×0.72 |
-| SC-16 Falcon | SCAR-L | 41 | 0.096 s | 625 | 40 | 2.2 s | 50→100 m → ×0.75 |
-| UZ-9 Wasp | Micro UZI | 26 | 0.048 s | 1250 | 35 | 2.0 s | 25→50 m → ×0.50 |
-| K-98 Marksman | Kar98K | 79 | 1.90 s | bolt | 5 | 3.6 s | none |
-| AW-300 Longshot | AWM | 105 | 1.85 s | bolt | 5 | 3.8 s | none |
-| DB-12 Twin | S686 | 24 × 9 pellets | 0.28 s | 2-shell | 2 | 2.8 s | 10→25 m → ×0.30 |
-| LMG-249 Buzzsaw | M249 | 45 | 0.075 s | 800 | 100 | 5.0 s | 50→100 m → ×0.75 |
+| Our gun | Equivalent | Base dmg | Interval | RPM | Mag base → TDM | Reload (tactical) | Reserve | Falloff band → floor |
+|---|---|---|---|---|---|---|---|---|
+| AR-4 Viper | M416 | 41 | 0.086 s | 698 | 30 → **40** | 2.1 s | ∞ | 50→100 m → ×0.75 |
+| AK-7 Bear | AKM | 48 | 0.100 s | 600 | 30 → **40** | 2.3 s | ∞ | 45→95 m → ×0.72 |
+| SC-16 Falcon | SCAR-L | 41 | 0.096 s | 625 | 30 → **40** | 2.2 s | ∞ | 50→100 m → ×0.75 |
+| UZ-9 Wasp | Micro UZI | 26 | 0.048 s | 1250 | 25 → **35** | 2.2 s | ∞ | 25→50 m → ×0.50 |
+| K-98 Marksman | Kar98K | 79 | 1.90 s | bolt | 5 → 5 (7 ext) | 4.0 s | ∞ | none |
+| AW-300 Longshot | AWM | 105 | 1.85 s | bolt | 5 → 5 (7 ext) | 4.6 s | ∞ | none |
+| DB-12 Twin | S686 | 24 × 9 pellets | 0.28 s | 2-shell | 2 → 2 | 3.0 s | ∞ | 10→25 m → ×0.30 |
+| LMG-249 Buzzsaw | M249 | 45 | 0.075 s | 800 | 100 → 100 | 7.0 s | ∞ | 50→100 m → ×0.75 |
 
-## Damage per hit & shots-to-kill (100 HP, Lv2 helmet + Lv2 vest, close range)
+Magazine/reload notes (v2.5.0):
+- The TDM spawn mag **already is the extended size** (AR 40, UZI 35), as
+  in PUBG TDM where guns come with attachments fitted. The armory
+  "extended" choice therefore adds **nothing** on AR/SMG/shotgun/LMG —
+  before v2.5.0 it stacked on top (40→50, 35→45, 100→125). Only bolt
+  snipers grow, 5→7, matching the PUBG extended mag.
+- "Quickdraw" = extended-quickdraw: same TDM capacity, reload −0.35 s
+  (researched M416 2.1→1.9 s with QD fitted).
+- Reload values are researched **tactical** reloads (rounds remaining).
+  Full/empty reloads are longer in PUBG (UZI 3.1 s, M249 ~8.2 s); we do
+  not model the empty-mag penalty. v2.5.0 raised sniper/shotgun/LMG
+  reloads from TDM-pace guesses (3.6/3.8/2.8/5.0) to researched values
+  (4.0/4.6/3.0/7.0).
+- **Reserve ammo is unlimited (∞)** in TDM: spawn huts hold the guns and
+  ammunition, respawn refills everything, and no source gives a finite
+  per-player reserve count for TDM. HUD shows `mag / ∞`.
 
-| Gun | Chest dmg | Chest STK (TTK) | Head dmg | Head STK | Limb dmg | Limb STK |
-|---|---|---|---|---|---|---|
-| AR-4 Viper | 27.1 | **4** (0.26 s) | 57.8 | **2** | 24.6 | 5 |
-| AK-7 Bear | 31.7 | **4** (0.30 s) | 67.7 | **2** | 28.8 | 4 |
-| SC-16 Falcon | 27.1 | **4** (0.29 s) | 57.8 | **2** | 24.6 | 5 |
-| UZ-9 Wasp | 17.2 | **6** (0.24 s) | 28.1 | **4** | 23.4 | 5 |
-| K-98 Marksman | 52.1 | **2** (1.90 s) | 118.5 | **1** | 47.4 | 3 |
-| AW-300 Longshot | 69.3 | **2** (1.85 s) | 157.5 | **1** | 63.0 | 2 |
-| DB-12 Twin | 15.8 / pellet | **7 pellets** = 1 shell | 21.6 / pellet | **5 pellets** | 14.4 / pellet | 7 pellets |
-| LMG-249 Buzzsaw | 29.7 | **4** (0.23 s) | 62.1 | **2** | 27.0 | 4 |
+## Damage per hit & bullets-to-kill (100 HP, Lv2 helmet + Lv2 vest, close range)
+
+| Gun | Head dmg / STK | Upper chest dmg / STK (TTK) | Lower dmg / STK | Legs/limbs dmg / STK |
+|---|---|---|---|---|
+| AR-4 Viper | 57.8 / **2** | 27.1 / **4** (0.26 s) | 23.4 / 5 | 24.6 / 5 |
+| AK-7 Bear | 67.7 / **2** | 31.7 / **4** (0.30 s) | 27.4 / 4 | 28.8 / 4 |
+| SC-16 Falcon | 57.8 / **2** | 27.1 / **4** (0.29 s) | 23.4 / 5 | 24.6 / 5 |
+| UZ-9 Wasp | 28.1 / **4** | 17.2 / **6** (0.24 s) | 14.8 / 7 | 24.7 / 5 |
+| K-98 Marksman | 118.5 / **1** | 52.1 / **2** (1.90 s) | 45.0 / 3 | 47.4 / 3 |
+| AW-300 Longshot | 157.5 / **1** | 100 / **1** (TDM rule) | 100 / **1** | 100 / **1** |
+| DB-12 Twin | 21.6/pellet / 5 pellets | 15.8/pellet / **7 pellets** = 1 shell | 13.7/pellet / 8 pellets | 14.4/pellet / 7 pellets |
+| LMG-249 Buzzsaw | 62.1 / **2** | 29.7 / **4** (0.22 s) | 25.6 / 4 | 27.0 / 4 |
 
 Checks against known PUBG behaviour: Kar98 one-taps a Lv2 helmet
-(118.5 ≥ 100) but not Lv3 (79 × 2.5 × 0.45 = 88.9); AWM one-taps any
-helmet; ARs need 4 chest / 2 head vs Lv2; UZI needs 6 chest; S686
-one-shells at close range if ≥7 of 9 pellets land on the chest.
+(118.5 ≥ 100) but not Lv3 (79 × 2.5 × 0.45 = 88.9); AWM one-taps
+anything in TDM; ARs need 4 upper-chest / 2 head vs Lv2; UZI needs
+6 chest / 4 head; S686 one-shells at close range if ≥7 of 9 pellets
+land on the upper chest. Note the UZI limb quirk: legs (24.7, STK 5)
+die faster than chest (17.2, STK 6) because limbs are unarmoured and
+SMGs keep 95% limb damage — that is real PUBG behaviour.
 
-Mixed example (Viper): 1 head (57.8) + 2 chest (54.1) = 111.9 → kill in
-3 bullets. 3 chest alone = 81.2 → target survives on 19 HP.
+## Health / regen (TDM)
+
+100 HP. Out of combat, HP regenerates (core TDM rule, every guide).
+Implemented: **5 s after last damage, then 22 HP/s** to full
+(`player.gd`). No official delay/rate is published; the delay matches
+the commonly reported "hide a few seconds" feel and the rate is our
+TDM-pace value. Meds (bandage +25 / medkit full) exist on top.
+
+## Scope equip rules (v2.5.0)
+
+`Weapons.scope_options(id)` follows PUBG attachment rules: 8x is
+sniper-only, UZI/shotgun take red dot at most, AR/LMG go to 4x.
+Equip/remove flow: armory (lobby) **and** in-match backpack panel
+(scope row for the current gun, incl. "Iron Sights" = optic removed).
+Selection persists to the profile; zoom FOV + sensitivity bucket +
+optic mesh all follow. Known visual gap: the AW-300's 8x is baked into
+the gun model (`fitted_in_body`), so removing it changes zoom/sens but
+the mesh stays.
+
+## Peek & stance movement (vs PUBG)
+
+Researched PUBG speeds: sprint 6.3, run 4.7, crouch-run 3.4,
+crawl 1.2 m/s; backpedal ~70% of run. Ours (`player.gd`, MOVEMENT.md):
+sprint 6.2, run 4.7, crouch 2.6, prone 1.2 (v2.5.0, was 1.1),
+ADS walk 2.35 (1.6 scoped 4x/8x), backpedal ×0.72, strafe ×0.88.
+Crouch is deliberately between PUBG crouch-walk and crouch-run for
+TDM pace. Peek: ~16° lean, camera shifts 0.38 m to the peek side,
+sprint blocked while peeking; v2.5.0 strafe feel — strafing toward
+the peek side ×0.90 speed (jiggle out), away ×0.62 (tuck back),
+forward ×0.72. Stance transitions: eye-height glide crouch ~0.23 s /
+prone ~0.45 s, capsule headroom-checked (no standing up under cover).
 
 ## Frag grenade
 
@@ -93,33 +140,45 @@ blast (line-of-sight check), teammates take no damage, thrower takes half.
 | > 10 m | 0 |
 
 Fuse 2.2 s from throw (TDM pace; classic-mode pin fuse is 5 s — deliberate
-deviation, cooking is not modelled). Grenades bounce off walls, crates,
-containers and players (substepped raycast, restitution ×0.42).
+deviation, cooking is modelled as hold-to-cook).
 
 ## Sources (accessed 11 Dec 2026)
 
-- TDM loadout Lv2 vest + Lv2 helmet, 2 throwables, 40 kills:
-  https://en.namu.wiki/w/%EB%B0%B0%ED%8B%80%EA%B7%B4%EB%9D%BC%EC%9A%B4%EB%93%9C%20%EB%AA%A8%EB%B0%94%EC%9D%BC/%ED%8C%80%20%EB%8D%B0%EC%8A%A4%EB%A7%A4%EC%B9%98
-  and https://pubgmobile.helpshift.com/hc/en/3-pubg-mobile/faq/62-can-i-kill-opponents-with-throwables/?contact=1
+- TDM loadout Lv2 vest + Lv2 helmet, 4v4 first to 40, respawn protection,
+  HP regenerates out of combat, attachments on spawn table, centre M249:
+  http://gurugamer.com/mobile-games/guide-for-pubg-mobiles-team-deathmatch-mode-4843 ,
+  https://GuruGamer.com/mobile-games/pubg-mobile-tdm-tips-and-tricks-a-quick-guide-for-the-warehouse-map-in-pubg-mobile-9279 ,
+  https://www.digit.in/news/gaming/pubg-mobile-quick-look-at-the-upcoming-team-death-match-mode-48402.html
+- AWM one-shot at any zone in PUBG Mobile TDM:
+  https://en.namu.wiki/w/PUBG:%20BATTLEGROUNDS/%EC%95%84%EC%9D%B4%ED%85%9C
 - Armour 30/40/55% by level, helmet=head only, vest=torso only, limbs bare:
   https://www.mas4games.com/en/news/pubg-mobile-weapon-damage-explained ,
   https://217g.com/en/tools/pubg-weapon-damage-ttk-calculator ,
-  https://play.google.com/store/apps/editorial?id=mc_editorialevergreen_post_install_pubg_mobile_equipment_now_fcp&hl=is
-- Headshot multipliers by class (≈2.3 AR/SMG, 2.5 bolt), limb ≈60%
-  (SMG higher), chest coefficient 1.1, formula order:
-  https://217g.com/en/tools/pubg-weapon-damage-ttk-calculator ,
+  https://play.google.com/store/apps/editorial?id=mc_games_editorialevergreen_postinstall_pubg_equipment_pubg_mobile_gamehub_fcp&hl=en_US
+- Body-part coefficients (head/neck/upper chest 1.1/stomach 0.95/upper
+  limb 0.6, class head multipliers, formula order, armour never stacks):
   https://gamemapa.com/en/pubg/tools/damage-calculator/ ,
-  https://mmoauctions.com/news/pubg-weapon-stats-check-out-the-damage-charts
-- Per-gun base damage / interval / mag (M416 41/0.086, AKM 48/0.100,
-  SCAR-L 41/0.096, UZI 26/0.048, Kar98 79/1.9, AWM 105/1.85,
-  S686 24×9/0.28, M249 45/0.075):
-  https://www.how2shout.com/games/best-weapons-pubg-mobile-pc.html ,
-  https://www.bluestacks.com/blog/game-guides/pubg-mobile-international-version/comprehensive-updated-weapons-guide-2019-en.html ,
-  https://bittopup.com/article/PUBG-Mobile-2025-Weapon-Stats-Guide-Damage-Recoil-TTK-Analysis ,
-  https://steamcommunity.com/sharedfiles/filedetails/?l=swedish&id=1599442673%2F1000
-- Reload/mag with extended quickdraw (M416 40 rd, ~1.9–2.1 s; AKM slower):
+  https://igamingxp.com/pubg-weapon-damage-stats-complete-guide/ ,
+  https://mmoauctions.com/news/pubg-weapon-stats-check-out-the-damage-charts ,
+  https://217g.com/en/tools/pubg-weapon-damage-ttk-calculator
+- Per-gun base damage / interval / mag (M416 41/0.086/30→40, AKM
+  48/0.100/30→40, SCAR-L 41/0.096/30→40, UZI 26/0.048/25→35, Kar98
+  79/1.9/5, AWM 105/1.85/5, S686 24×9/2, M249 45/0.075/100):
+  https://www.pocketgamer.com/pubg-mobile/pubg-mobile-cheats-and-tips-full-list-of-every-weapon/ ,
+  https://steamcommunity.com/sharedfiles/filedetails/?l=swedish&id=1599442673%2F1000 ,
+  https://gamingpromax.com/pubg-mobile-micro-uzi/ ,
+  https://kavogaming.com/pubg-weapons-in-depth-guide-the-best-weapons-to-use-in-pubg/
+- Reload times (M416 2.1 s, 1.9 QD; AKM 2.3 s; UZI 2.2 tactical/3.1
+  full; Kar98 4.0; AWM 4.6; S686 3.0; M249 ~7 tactical/8.2 full):
   https://Gurugamer.com/mobile-games/pubg-mobile-m416-vs-qbz-13402 ,
-  https://buffget.com/news/m416-vs-akm-in-pubg-mobile-2025-70-pro-pick-recoil
+  https://steamcommunity.com/sharedfiles/filedetails/?l=swedish&id=1599442673%2F1000 ,
+  https://pubgmobile.fandom.com/wiki/M249 ,
+  https://gamingpromax.com/pubg-mobile-akm/
+- Movement speeds (sprint 6.3, run 4.7, crouch-run 3.4, crawl 1.2,
+  backpedal ratios, jump 1.0 m):
+  https://pubg.fandom.com/wiki/Movement_Speed ,
+  https://pubg.innerpulse.net/mechanics/
+- HUD customization (drag buttons, layouts) as the PUBG pattern:
+  https://play.google.com/store/apps/editorial?id=mc_games_editorialevergreen_postinstall_controls_pubg_mobile_gamehub_fcp&hl=en_US
 - Frag lethal ≤3.5 m, moderate to 8.5 m, light to 10 m:
-  https://www.pcgamesn.com/playerunknowns-battlegrounds/pubg-grenade-overhaul-update-14 ,
-  https://comicbook.com/gaming/news/pubg-update-14-molotov-cocktails-game-changes/
+  https://www.pcgamesn.com/playerunknowns-battlegrounds/pubg-grenade-overhaul-update-14
