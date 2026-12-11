@@ -1,6 +1,6 @@
 {
-  "versionCode": 43,
-  "versionName": "4.3.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v4.3.0/TDM-Arena.apk",
-  "notes": "v4.3.0: Vitruvian sheet4 face/hair beard mouth window honest ~80-85% not 100, QA harness fix full sweep route waypoint fix."
+  "versionCode": 44,
+  "versionName": "4.4.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v4.4.0/TDM-Arena.apk",
+  "notes": "v4.4.0: strand hair/beard cards face texture honest ~81-86% not 100; bot stuck fixed stuck=0, HUD killfeed OOM infinite loop fixed, LAN 10/10+11/11."
 }

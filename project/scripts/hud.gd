@@ -2428,6 +2428,10 @@ func _push_feed(panel: PanelContainer) -> void:
 		var old := _killfeed.get_child(0)
 		if old.has_meta("feed_tween"):
 			(old.get_meta("feed_tween") as Tween).kill()
+		# queue_free alone does not drop the child count until frame
+		# end, so this loop spun forever (allocating until OOM) once
+		# a sixth feed entry landed inside the fade window.
+		_killfeed.remove_child(old)
 		old.queue_free()
 	panel.modulate.a = 0.0
 	var tw := create_tween()

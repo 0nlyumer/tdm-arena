@@ -511,3 +511,8 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - Vitruvian sheet4 beard mouth window, hair fringe/gaps, face morphs, tee taper, shoes. Honest ~80-85% gate NOT met.
 - QA harness stale nameplate fix, route waypoint real fix, sweep QA34 touch64 collision33 route73 guns46+105 long sim FINAL5-3.
 - Verify sim FINAL2-3 APK 83,718,216 code43 sha256 c7504dc5...
+
+## v4.4.0 (12 Dec 2026, ~04:55 PKT)
+- Strand hair/beard cards face texture chars6-9 honest ~81-86% gate NOT met.
+- Bot stuck root fixes lane spawn room detour etc stuck=0 sims, HUD killfeed OOM infinite loop FIXED (hang cause candidate), LAN host10/10 client11/11 route105/105.
+- APK 84,172,872 code44 sha256 36dc7e88...

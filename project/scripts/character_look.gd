@@ -175,6 +175,10 @@ static func prewarm_resources() -> void:
     for t in ["mh_hair1", "mh_hair2", "mh_hair3", "mh_hair4",
             "hair_cards1", "hair_cards2", "hair_cards3", "hair_cards4"]:
         _tex("res://assets/textures/" + t + ".png")  # v2.9 hair + v3.3 cards
+    for t in ["vit_hair_cards6", "vit_hair_cards7", "vit_hair_cards8",
+            "vit_hair_cards9", "vit_beard_cards7", "vit_face6", "vit_face7",
+            "vit_face8", "vit_face9"]:
+        _tex("res://assets/textures/" + t + ".png")  # v4.4 strand/face
     for t in ["char_denim", "char_check", "char_quilt", "char_hoodie",
             "char_cargo_olive", "char_navy", "char_khaki", "char_tee_white",
             "char_tee_black", "char_leather_brown", "char_sneaker_white",
@@ -794,6 +798,17 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char9EyeWhite": _mat(Color(0.92, 0.90, 0.86), 0.12),
         "Char9Iris": _mat(Color(0.40, 0.27, 0.16), 0.10),
         "Char9Cornea": _mat(Color(1.0, 1.0, 1.0, 0.15), 0.05),
+        # v4.4 strand hair cards + beard clumps (alpha clump texture,
+        # scissor below) + cylindrical painted face per sheet4 char
+        "Char6Cards": _mat(Color(0.62, 0.56, 0.50), 0.84, _tex("res://assets/textures/vit_hair_cards6.png"), 1.0),
+        "Char7Cards": _mat(Color(0.60, 0.55, 0.50), 0.88, _tex("res://assets/textures/vit_hair_cards7.png"), 1.0),
+        "Char8Cards": _mat(Color(0.66, 0.60, 0.54), 0.82, _tex("res://assets/textures/vit_hair_cards8.png"), 1.0),
+        "Char9Cards": _mat(Color(0.64, 0.58, 0.52), 0.84, _tex("res://assets/textures/vit_hair_cards9.png"), 1.0),
+        "Char7BeardCards": _mat(Color(0.55, 0.50, 0.46), 0.92, _tex("res://assets/textures/vit_beard_cards7.png"), 1.0),
+        "Char6Face": _mat(Color(0.88, 0.90, 0.93), 0.54, _tex("res://assets/textures/vit_face6.png"), 1.0, 0.0, skin_n, 0.28),
+        "Char7Face": _mat(Color(0.86, 0.88, 0.91), 0.56, _tex("res://assets/textures/vit_face7.png"), 1.0, 0.0, skin_n, 0.28),
+        "Char8Face": _mat(Color(0.90, 0.92, 0.95), 0.52, _tex("res://assets/textures/vit_face8.png"), 1.0, 0.0, skin_n, 0.24),
+        "Char9Face": _mat(Color(0.89, 0.91, 0.94), 0.54, _tex("res://assets/textures/vit_face9.png"), 1.0, 0.0, skin_n, 0.28),
         "Char1Socket": _mat(Color(0.58, 0.43, 0.33), 0.74),
         "Char2Socket": _mat(Color(0.53, 0.39, 0.30), 0.74),
         "Char3Socket": _mat(Color(0.62, 0.47, 0.37), 0.72),
@@ -819,7 +834,9 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         (mats[cn] as StandardMaterial3D).transparency = \
             BaseMaterial3D.TRANSPARENCY_ALPHA
     for hn in ["Char1MhHair", "Char2MhHair", "Char3MhHair", "Char4MhHair",
-            "Char1MhCards", "Char2MhCards", "Char3MhCards", "Char4MhCards"]:
+            "Char1MhCards", "Char2MhCards", "Char3MhCards", "Char4MhCards",
+            "Char6Cards", "Char7Cards", "Char8Cards", "Char9Cards",
+            "Char7BeardCards"]:
         var hm := mats[hn] as StandardMaterial3D
         hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
         hm.alpha_scissor_threshold = 0.42  # v3.3 strand gaps

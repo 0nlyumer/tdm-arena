@@ -527,6 +527,8 @@ var _bot_cover_until := 0.0
 var _bot_grenade_cd := 0.0
 var _bot_heal_cd := 0.0       # v1.9 next med attempt time
 var _bot_retreat_until := 0.0  # v1.9 low-HP fall-back window
+var _bot_retreat_cd_until := 0.0  # v4.4 no re-retreat if heal impossible
+var _bot_stuck_jumped := false  # v4.4 one jump per stuck episode
 var bot_lane := 1  # 0 top / 1 mid / 2 bottom; match balances lanes per team
 var bot_role := "rusher"  # rusher | support | anchor | sniper
 var _bot_cover_pos := Vector3.INF  # chosen cover point (INF = none)
@@ -1732,6 +1734,14 @@ func on_respawn() -> void:
     _bot_cover_pos = Vector3.INF
     _bot_last_known = Vector3.INF
     _bot_shots_at_spot = 0
+    # v4.4: stale hold timers must not leak into the next life
+    _bot_hold_until = 0.0
+    _bot_retreat_until = 0.0
+    _bot_retreat_cd_until = 0.0
+    _bot_peek_until = 0.0
+    _bot_hide_until = 0.0
+    _bot_stuck_t = 0.0
+    _bot_stuck_jumped = false
     _cook_started_at = -1.0
     recent_damagers.clear()
     _equip_total = Weapons.switch_time(weapon_id)
@@ -3852,7 +3862,10 @@ func _bot_move(delta: float) -> void:
         # v1.9: reloading / badly hurt bots seek cover at ANY range (the
         # old dist>6 gate left close-range reloaders strafing in the
         # open); between-burst cover still only beyond 6 m.
-        var want_cover_now := is_reloading() or health < 38.0 \
+        # v4.4: hurt-cover only inside fire range -- beyond 52 m the
+        # bot cannot shoot back from cover and hid there forever
+        var want_cover_now := is_reloading() \
+            or (health < 38.0 and dist < 52.0) \
             or (now < _bot_cover_until and dist > 6.0)
         _bot_want_cover_now = want_cover_now
         _bot_cover_dist = global_position.distance_to(_bot_cover_pos) \
@@ -3907,8 +3920,11 @@ func _bot_move(delta: float) -> void:
             if not _bot_want_cover(now):
                 _bot_cover_pos = Vector3.INF
             peek = 0.0
-            if _bot_is_sniper() and dist > 18.0 and _bot_shots_at_spot < 3:
-                # sniper: prone, scoped, still — relocate after 3 shots
+            if _bot_is_sniper() and dist > 18.0 and dist < 52.0 \
+                    and _bot_shots_at_spot < 3:
+                # sniper: prone, scoped, still — relocate after 3 shots.
+                # v4.4: beyond 52 m fire control never shoots, so the
+                # prone hold was permanent; fall through and advance.
                 stance = "prone"
                 ads = true
                 move_dir = Vector3.ZERO
@@ -3997,8 +4013,18 @@ func _bot_move(delta: float) -> void:
         # back to the nearest hard cover, crouch, med/regen to 60+
         # instead of continuing the route into the enemy hut at 20 HP.
         var retreating := false
+        # v4.4: retreat window expired without reaching 60 HP (empty
+        # boost gauge + no meds = regen impossible): cool down 18 s
+        # and rejoin the fight instead of crouching at cover forever
+        # (observed 31 HP retreat held 34+ s, re-triggering every 6 s).
+        if _bot_retreat_until > 0.0 and now >= _bot_retreat_until \
+                and health < 60.0:
+            _bot_retreat_until = 0.0
+            _bot_retreat_cd_until = now + 18.0
+            _bot_cover_pos = Vector3.INF
         if health < 32.0 and now - last_damage_time > 1.0 \
-                and now >= _bot_retreat_until:
+                and now >= _bot_retreat_until \
+                and now >= _bot_retreat_cd_until:
             _bot_retreat_until = now + 6.0
             _bot_cover_pos = Vector3.INF
         if health < 60.0 and now < _bot_retreat_until:
@@ -4029,6 +4055,26 @@ func _bot_move(delta: float) -> void:
         elif _bot_route.is_empty():
             move_dir = Vector3.ZERO
         else:
+            # v4.4 waypoint pass-by: combat/strafe drift can carry a
+            # bot past a waypoint without entering its 1.6 m accept
+            # radius; the old code then routed it BACK to that missed
+            # point (observed mid-map bots heading to their own spawn
+            # exit, route 0/15). Advance while the next point is
+            # clearly closer -- but never skip into a raised roof
+            # point from the ground (climb sequence must be walked).
+            while _bot_route_idx < _bot_route.size() - 1:
+                var cur_wp: Vector3 = _bot_route[_bot_route_idx]
+                var next_wp: Vector3 = _bot_route[_bot_route_idx + 1]
+                if next_wp.y > 1.5 and global_position.y <= 1.5:
+                    break
+                var d_cur := Vector2(global_position.x - cur_wp.x,
+                    global_position.z - cur_wp.z).length()
+                var d_next := Vector2(global_position.x - next_wp.x,
+                    global_position.z - next_wp.z).length()
+                if d_next < d_cur - 0.5:
+                    _bot_route_idx += 1
+                else:
+                    break
             var wp: Vector3 = _bot_route[_bot_route_idx]
             var to_wp := wp - global_position
             to_wp.y = 0
@@ -4137,21 +4183,38 @@ func _bot_move(delta: float) -> void:
     # stuck? jump; stuck long? sidestep out + fresh route. NEVER teleport:
     # the old random +-1.5 m teleport could land a bot inside a wall/crate
     # or inside another player (visible mixing/clipping glitch).
-    if move_dir.length() > 0.1 and is_on_floor():
+    # v4.4: the timer used to accumulate ONLY on grounded frames while
+    # its own jump kept the bot airborne most of each arc, so the
+    # 1.2 s threshold took ~50 s of wall-pushing (spawn-room wall,
+    # container side, head-on teammate deadlock all held whole
+    # matches). Accumulate real time while intended movement makes
+    # <25% progress, jump once per episode, then sidestep + resume
+    # route (trimmed to here, not back to the spawn exit).
+    if move_dir.length() > 0.1:
         var moved := Vector2(global_position.x - prev_pos.x, global_position.z - prev_pos.z).length()
         if moved < speed * delta * 0.25:
-            if try_vault(move_dir):
-                return
-            velocity.y = 5.0
             _bot_stuck_t += delta
+            if _bot_stuck_t > 0.4 and is_on_floor() \
+                    and not _bot_stuck_jumped:
+                if try_vault(move_dir):
+                    _bot_stuck_t = 0.0
+                    _bot_stuck_jumped = false
+                    return
+                velocity.y = 5.0
+                _bot_stuck_jumped = true
             if _bot_stuck_t > 1.2:
                 _bot_stuck_t = 0.0
+                _bot_stuck_jumped = false
                 var side := Vector3(-move_dir.z, 0, move_dir.x) * _bot_strafe
                 apply_separation(side * 0.55 - move_dir * 0.35)
                 if match_ref:
-                    match_ref.bot_new_route(self)
+                    match_ref.bot_new_route(self, true)
         else:
             _bot_stuck_t = 0.0
+            _bot_stuck_jumped = false
+    else:
+        _bot_stuck_t = 0.0
+        _bot_stuck_jumped = false
 
 func _bot_maybe_grenade(now: float, dist: float, delta: float) -> void:
     if grenades <= 0 or now <= _bot_grenade_cd or bot_difficulty < 0.6:

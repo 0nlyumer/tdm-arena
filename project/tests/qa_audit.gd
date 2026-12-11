@@ -738,6 +738,58 @@ func _run_hudperf() -> void:
 	_finish()
 
 # ------------------------------------------------------------------- sim --
+## v4.4: a bot still >=6 s is not automatically stuck. Roof dwell,
+## sniper prone-hold (target inside fire range, shots left), at-cover
+## hide/peek and low-HP retreat crouch are intentional holds by design
+## (player.gd _bot_move); everything else still is a real stall.
+## Returns [is_hold, reason, detail] so the FINAL line can report
+## stuck_events (real) separately from hold_events (by design).
+func _still_reason(p) -> Array:
+	var now := Time.get_ticks_msec() / 1000.0
+	var route: Array = p._bot_route
+	var wp := Vector3.INF
+	if p._bot_route_idx < route.size():
+		wp = route[p._bot_route_idx]
+	var tgt = p._bot_target
+	var tgt_dist := -1.0
+	if tgt and is_instance_valid(tgt) and tgt.alive:
+		tgt_dist = p.global_position.distance_to(tgt.global_position)
+	else:
+		tgt = null
+	var cover_dist := 999.0
+	if p._bot_cover_pos != Vector3.INF:
+		cover_dist = Vector2(p.global_position.x - p._bot_cover_pos.x,
+			p.global_position.z - p._bot_cover_pos.z).length()
+	var detail := ("role=%s lane=%d stance=%s route=%d/%d wp=%s "
+		+ "tgt=%s tgt_d=%.1f cover_d=%.1f shots_spot=%d frozen=%s "
+		+ "vault=%s reload=%s vel=%.1f") % [
+		p.bot_role, p.bot_lane, p.stance, p._bot_route_idx, route.size(),
+		str(wp.round()) if wp != Vector3.INF else "none",
+		tgt.pname if tgt else "none", tgt_dist, cover_dist,
+		p._bot_shots_at_spot, str(p.frozen), str(p.is_vaulting()),
+		str(p.is_reloading()),
+		Vector2(p.velocity.x, p.velocity.z).length()]
+	if p.frozen:
+		return [false, "frozen_after_go", detail]
+	if now < p._bot_hold_until:
+		return [true, "roof_dwell", detail]
+	if tgt and p.stance == "prone" \
+			and p.weapon_id in ["marksman", "longshot"] \
+			and tgt_dist > 18.0 and tgt_dist < 52.0 \
+			and p._bot_shots_at_spot < 3:
+		return [true, "sniper_prone_hold", detail]
+	if tgt and cover_dist <= 0.95 and (p.is_reloading() \
+			or p.health < 38.0 or now < p._bot_cover_until):
+		return [true, "at_cover_hide_peek", detail]
+	if p.health < 60.0 and now < p._bot_retreat_until \
+			and cover_dist <= 0.95:
+		return [true, "retreat_crouch", detail]
+	if route.is_empty():
+		return [false, "no_route", detail]
+	if tgt:
+		return [false, "combat_still", detail]
+	return [false, "route_still", detail]
+
 func _run_sim() -> void:
 	var seed_val := int(_opts.get("--seed", "1"))
 	seed(seed_val)
@@ -748,12 +800,33 @@ func _run_sim() -> void:
 	var last_pos := {}
 	var still_since := {}
 	var stuck_events := 0
+	var hold_events := 0
+	var freeze_at := float(_opts.get("--freeze-at", "0"))
+	var froze := false
+	var disarm := _opts.has("--disarm")
+	var no_grenades := _opts.has("--no-grenades")
+	var godmode := _opts.has("--godmode")
 	var teleports := 0
 	var prev_pos := {}
 	while t < max_sec:
 		await _wait(1.0)
 		t += 1.0
+		if freeze_at > 0.0 and not froze and t >= freeze_at:
+			froze = true
+			for p in m.players:
+				p.frozen = true
+			info("froze all players at t=%d (leak bisect)" % int(t))
 		for p in m.players:
+			if godmode:
+				p.health = 100.0
+				p.invincible_until = Time.get_ticks_msec() / 1000.0 + 2.0
+			if no_grenades:
+				p.grenades = 0
+			if disarm:
+				p.grenades = 0
+				p._shoot_cooldown = 999.0
+				for wid in p.ammo:
+					p.ammo[wid] = 0
 			var key: String = p.name
 			if prev_pos.has(key) and p.alive:
 				var d: float = (p.global_position - prev_pos[key]).length()
@@ -772,22 +845,46 @@ func _run_sim() -> void:
 					last_pos[key] = p.global_position
 					still_since[key] = t
 				elif t - float(still_since.get(key, t)) >= 6.0:
-					stuck_events += 1
-					info("STUCK %s team=%d pos=%s weapon=%s hp=%d still>=6s t=%d" % [
+					var why: Array = _still_reason(p)
+					if bool(why[0]):
+						hold_events += 1
+					else:
+						stuck_events += 1
+					info("%s %s team=%d pos=%s weapon=%s hp=%d still>=6s t=%d reason=%s %s" % [
+						"HOLD" if bool(why[0]) else "STUCK",
 						p.pname, p.team, str(p.global_position.round()), p.weapon_id,
-						int(p.health), int(t)])
+						int(p.health), int(t), String(why[1]), String(why[2])])
 					still_since[key] = t  # count once per 6s window
 					last_pos[key] = p.global_position
 			else:
 				last_pos[key] = p.global_position
 				still_since[key] = t
-		if int(t) % 15 == 0:
-			info("sim seed=%d t=%d score=%d-%d alive=%d" % [seed_val, int(t),
-				m.score[0], m.score[1], m.players.filter(func(p): return p.alive).size()])
+		if int(t) % 5 == 0:
+			var shots := 0
+			var hits := 0
+			var held: Array = []
+			for p in m.players:
+				shots += p.shots_fired
+				hits += p.shots_hit
+				held.append(p.weapon_id)
+			info("simdiag t=%d display=%s shots=%d hits=%d held=%s fx=%s" % [int(t), DisplayServer.get_name(), shots, hits, str(held), str(FxEffects.pool_stats())])
+			info("sim seed=%d t=%d score=%d-%d alive=%d mem_mb=%d nodes=%d objects=%d orphans=%d resources=%d vmem_mb=%d tex_mb=%d buf_mb=%d draws=%d prims=%d" % [seed_val, int(t),
+				m.score[0], m.score[1], m.players.filter(func(p): return p.alive).size(),
+				int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0),
+				int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+				int(Performance.get_monitor(Performance.OBJECT_COUNT)),
+				int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)),
+				int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)),
+				int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0),
+				int(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0),
+				int(Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0),
+				int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+				int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))])
 		if m.match_over:
 			break
-	info("SIM seed=%d FINAL score=%d-%d t=%ds stuck_events=%d big_jumps=%d over=%s" % [
-		seed_val, m.score[0], m.score[1], int(t), stuck_events, teleports, str(m.match_over)])
+	info("SIM seed=%d FINAL score=%d-%d t=%ds stuck_events=%d hold_events=%d still_events=%d big_jumps=%d over=%s" % [
+		seed_val, m.score[0], m.score[1], int(t), stuck_events, hold_events,
+		stuck_events + hold_events, teleports, str(m.match_over)])
 	check("sim seed " + str(seed_val) + " completed", m.match_over)
 	_finish()
 

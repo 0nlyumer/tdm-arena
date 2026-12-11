@@ -494,7 +494,12 @@ const ROUTE_LANES := [
     # spawn-side block -> z=-14 flank (outer detour around the
     # (-13.9,-12) flank container, inner around the (5.6,-12)
     # diagonal) -> enemy z=-11.8 exit.
-    [[-36.6, -11.8], [-32.0, -11.8], [-28.6, -13.8], [-23.0, -14.5],
+    # v4.4: the v4.1 spawn room (x -37.15..-33.6, z -9.9..-5.3) sits
+    # across the old straight strip run to this exit -- lane-0 bots
+    # pushed its side wall at z=-5.3 for whole matches. Detour
+    # behind the room at x=-38 (back wall -37.15, boundary -39).
+    [[-38.0, -3.0], [-38.0, -11.8], [-32.0, -11.8], [-28.6, -13.8],
+     [-23.0, -14.5],
      [-19.6, -13.8], [-17.5, -16.8], [-11.0, -16.8], [-8.5, -14.0],
      [0.0, -14.0], [1.5, -15.4], [10.0, -15.4], [12.5, -14.0],
      [18.6, -12.6], [24.0, -12.5], [32.0, -11.8]],
@@ -522,19 +527,20 @@ func _route_pts(team: int, xz: Array, jitter := true) -> Array:
         var p := Vector3(float(xz[i][0]), 0.0, float(xz[i][1]))
         if team == 1:
             p = Vector3(-p.x, 0.0, -p.z)  # rotational twin
-        if jitter and i >= 2 and i < xz.size() - 2:
+        if jitter and i >= 3 and i < xz.size() - 2:
             p += Vector3(randf_range(-0.3, 0.3), 0,
                 randf_range(-0.3, 0.3))
         pts.append(p)
     return pts
 
-func _make_route(team: int, lane := -1, role := "") -> Array:
+func _make_route(team: int, lane := -1, role := "",
+        allow_roof := true) -> Array:
     if lane < 0:
         lane = randi() % 3
     # v1.5 vault shortcut: snipers sometimes take the indoor-container
     # roof (step crate 1.3 m -> roof 2.6 m, both climbs via try_vault)
     # and hold the sniper spot there instead of a ground lane
-    if role == "sniper" and randf() < 0.55:
+    if allow_roof and role == "sniper" and randf() < 0.55:
         return _make_roof_route(team, lane)
     return _route_pts(team, ROUTE_LANES[lane])
 
@@ -560,7 +566,13 @@ func _make_roof_route(team: int, lane: int) -> Array:
         pts.append(Vector3(-p.x, p.y, -p.z) if team == 1 else p)
     return pts
 
-func bot_new_route(bot: Player) -> void:
+## resume=true (v4.4 stuck recovery): trim the fresh route to the
+## nearest ground waypoint from where the bot actually is, and keep
+## a ground-level bot off the roof route -- the old full route sent
+## mid-map bots back to their own spawn exit, and a sniper that fell
+## off the indoor container re-took the roof route and pushed the
+## container side under the final raised waypoint forever.
+func bot_new_route(bot: Player, resume := false) -> void:
     # pick the lane fewest teammates are using (no 4-man single-lane rush)
     var counts := [0, 0, 0]
     for p in players:
@@ -574,8 +586,23 @@ func bot_new_route(bot: Player) -> void:
         if counts[i] == min_count:
             options.append(i)
     var lane: int = options[randi() % options.size()]
-    bot.bot_init_route(_make_route(bot.team, lane, bot.bot_role),
-        bot._bot_skill, lane, bot.bot_role)
+    var route := _make_route(bot.team, lane, bot.bot_role,
+        not resume or bot.global_position.y > 1.5)
+    if resume and route.size() > 1:
+        var best_i := 0
+        var best_d := 1e9
+        for i in range(route.size()):
+            var wp: Vector3 = route[i]
+            if wp.y > 1.5:
+                continue  # never resume straight at a raised point
+            var d := Vector2(bot.global_position.x - wp.x,
+                bot.global_position.z - wp.z).length()
+            if d < best_d:
+                best_d = d
+                best_i = i
+        if best_i > 0:
+            route = route.slice(best_i)
+    bot.bot_init_route(route, bot._bot_skill, lane, bot.bot_role)
     bot_stats["lane_picks"][bot.team][lane] += 1
     if bot.team == local_team and bot.alive and not countdown_active:
         _bot_bark(bot, "bark_push", "Pushing " + ["top", "mid", "bottom"][lane] + "!")
@@ -1907,7 +1934,10 @@ func _pickup_useful(p: Player, pk: Dictionary) -> bool:
         "grenade":
             return p.grenades < GRENADE_CAP
         "enemy_weapon":
-            return String(pk.get("weapon", "")) not in p.carried
+            # Carried-but-not-held still counts: walking over that
+            # drop should equip it (the old carried check made a
+            # secondary-slot weapon's drop permanently unusable).
+            return String(pk.get("weapon", "")) != p.weapon_id
         _:  # LMG: re-grabbing at full belt just wastes the respawn
             return p.weapon_id != "buzzsaw" \
                 or int(p.ammo.get("buzzsaw", 0)) < p.mag_size("buzzsaw")

@@ -66,6 +66,19 @@ func _ready() -> void:
 				_sweep(m._make_route(team, lane, "support"),
 					"team%d lane%d jitter%d" % [team, lane, s])
 		_sweep(m._make_roof_route(team, 1), "team%d roof" % team)
+		# v4.4: spawn -> first waypoint leg too. Route segments alone
+		# were clear while the v4.1 spawn room blocked lane 0's run
+		# along the strip, so bots pushed its wall whole matches.
+		for lane in [0, 1, 2]:
+			var first: Vector3 = m._route_pts(team,
+				m.ROUTE_LANES[lane], false)[0]
+			for sp in info["spawns"][team]:
+				_sweep([sp, first], "team%d lane%d spawn%s->first" % [
+					team, lane, str(sp.round())])
+		var roof_first: Vector3 = m._make_roof_route(team, 1)[0]
+		for sp in info["spawns"][team]:
+			_sweep([sp, roof_first], "team%d roof spawn%s->first" % [
+				team, str(sp.round())])
 	# waypoints themselves must not sit inside hard cover
 	var wp_bad := ""
 	for team in [0, 1]:
