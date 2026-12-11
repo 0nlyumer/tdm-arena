@@ -74,6 +74,17 @@ var _baked_tex := {}  # v2.1 Button -> baked-art TextureRect
 var _slot_tex := {}  # v2.1 weapon id -> [normal, selected] textures
 var _fps_t := 0.0
 var _throw_last := ""
+# v2.6.0 in-match emote wheel + procedural emote driver (local + bots).
+# Bone offsets mirror character_preview.gd lobby emotes; applied in
+# frame_pre_draw so they layer over clip + LifeRig + hand IK.
+var _emote_btn: Button
+var _emote_wheel: Control
+var _emotes := {}  # player instance id -> state dict
+var _emote_kill_seen := {}
+var _bot_emote_next_at := 0.0
+const EMOTE_DUR := {"wave": 2.2, "dance": 2.8, "spin": 1.3,
+	"jump": 1.5, "bow": 1.7}
+const InventoryData := preload("res://scripts/inventory_data.gd")
 # HUD-side backpack counts (display only). Healing itself is match.gd
 # request_heal(): host-validated in LAN (v0.9.0), so health is never
 # written here and the host sync cannot overwrite a guest heal.
@@ -443,6 +454,23 @@ class ProneIcon:
 		draw_line(P.call(-1.02, 0.30), P.call(-0.10, 0.16), col, w * 1.15, true)  # rifle
 		draw_line(P.call(-0.46, 0.24), P.call(-0.40, 0.50), col, w, true)   # magazine
 		draw_line(P.call(-0.95, 0.88), P.call(0.98, 0.88), col, w * 0.8, true)  # ground
+
+# Smiley glyph for the emote button (original code drawing).
+class EmoteIcon:
+	extends Control
+	var icon_id := "emote"
+	func _draw() -> void:
+		if size.x < 8.0:
+			return
+		var c := size * 0.5
+		var u := minf(size.x, size.y) * 0.335
+		var col := Color(1, 1, 1, 0.95)
+		var w := maxf(2.0, u * 0.13)
+		draw_arc(c, 0.78 * u, 0, TAU, 48, col, w, true)
+		draw_circle(c + Vector2(-0.30, -0.22) * u, 0.10 * u, col)
+		draw_circle(c + Vector2(0.30, -0.22) * u, 0.10 * u, col)
+		draw_arc(c + Vector2(0, 0.05) * u, 0.42 * u,
+			deg_to_rad(25.0), deg_to_rad(155.0), 32, col, w, true)
 
 func _make_btn_icon(id: String) -> Control:
 	if id == "prone":
@@ -1092,6 +1120,7 @@ func build(p_match: Node) -> void:
 	# gear (pause) + backpack buttons
 	_btn("gear", "⚙", 24).pressed.connect(func(): _toggle_pause(true))
 	_btn("backpack", "BAG", 16).pressed.connect(func(): _toggle_bag(true))
+	_build_emote(p)
 
 	_respawn_label = _label("", 0.5, 0.42, 34, Color(1, 0.45, 0.35))
 	_respawn_label.visible = false
@@ -1280,6 +1309,312 @@ func _refresh_team_list() -> void:
 func _update_fire(p: Player) -> void:
 	p.touch_fire = _fire_held or _fire_left_held or _peek_fire_held
 
+# ------------------------------------------------------------- emotes ----
+# PUBG-style: smiley button (left of gear, under minimap) opens a
+# radial wheel WAVE/DANCE/SPIN/BOW + equipped emote. Tap outside or
+# centre X closes. Fixed placement (not in ui_layout editor yet).
+func _build_emote(p: Player) -> void:
+	# emote bone offsets must land after AnimationPlayer (0),
+	# UpperBodyLayer (95) and LifeRig (100) pose the frame;
+	# frame_pre_draw alone was too late for the drawn skeleton pose
+	process_priority = 120
+	_emote_btn = TouchButton.new()
+	_emote_btn.round_hit = true
+	_emote_btn.hit_pad = Vector2(14, 14)
+	_emote_btn.focus_mode = Control.FOCUS_NONE
+	_emote_btn.clip_contents = false
+	UiKit.style_hud_button(_emote_btn, 56.0)
+	var ic := EmoteIcon.new()
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_emote_btn.add_child(ic)
+	_emote_btn.anchor_left = 0.862
+	_emote_btn.anchor_top = 0.215
+	_emote_btn.anchor_right = 0.862
+	_emote_btn.anchor_bottom = 0.215
+	_emote_btn.offset_left = -28
+	_emote_btn.offset_top = -28
+	_emote_btn.offset_right = 28
+	_emote_btn.offset_bottom = 28
+	_emote_btn.modulate.a = 0.85
+	add_child(_emote_btn)
+	set_meta("emote_btn", _emote_btn)
+	_emote_btn.pressed.connect(func():
+		toggle_emote_wheel(not _emote_wheel.visible))
+	# wheel overlay: dim tap-outside + 5 radial choices + centre close
+	_emote_wheel = Control.new()
+	_emote_wheel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_emote_wheel.z_index = 62
+	_emote_wheel.visible = false
+	add_child(_emote_wheel)
+	set_meta("emote_wheel", _emote_wheel)
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.03, 0.05, 0.38)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_emote_wheel.add_child(dim)
+	dim.gui_input.connect(func(event):
+		if (event is InputEventScreenTouch and event.pressed) \
+				or (event is InputEventMouseButton and event.pressed \
+				and event.device >= 0):
+			toggle_emote_wheel(false)
+			dim.accept_event())
+	var equipped := InventoryData.get_item(GS.inventory_equipped("emote"))
+	var eq_style := String(equipped.get("style", "wave"))
+	var entries := [["wave", "WAVE"], ["dance", "DANCE"],
+		["spin", "SPIN"], ["bow", "BOW"],
+		[eq_style, "★ " + eq_style.to_upper()]]
+	var centre := Vector2(0.70, 0.44)
+	for i in range(entries.size()):
+		var ang := -PI / 2.0 + TAU * float(i) / float(entries.size())
+		var b := TouchButton.new()
+		b.round_hit = true
+		b.hit_pad = Vector2(8, 8)
+		b.focus_mode = Control.FOCUS_NONE
+		b.clip_contents = false
+		UiKit.style_hud_button(b, 96.0, i == entries.size() - 1)
+		b.text = String(entries[i][1])
+		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_color_override("font_color", Color.WHITE)
+		b.anchor_left = centre.x
+		b.anchor_top = centre.y
+		b.anchor_right = centre.x
+		b.anchor_bottom = centre.y
+		var off := Vector2(cos(ang), sin(ang)) * 128.0
+		b.offset_left = off.x - 48
+		b.offset_top = off.y - 48
+		b.offset_right = off.x + 48
+		b.offset_bottom = off.y + 48
+		_emote_wheel.add_child(b)
+		var style: String = entries[i][0]
+		b.pressed.connect(func():
+			toggle_emote_wheel(false)
+			play_local_emote(style))
+	var close_b := TouchButton.new()
+	close_b.round_hit = true
+	close_b.focus_mode = Control.FOCUS_NONE
+	UiKit.style_hud_button(close_b, 60.0)
+	close_b.text = "✕"
+	close_b.add_theme_font_size_override("font_size", 22)
+	close_b.add_theme_color_override("font_color", Color.WHITE)
+	close_b.anchor_left = centre.x
+	close_b.anchor_top = centre.y
+	close_b.anchor_right = centre.x
+	close_b.anchor_bottom = centre.y
+	close_b.offset_left = -30
+	close_b.offset_top = -30
+	close_b.offset_right = 30
+	close_b.offset_bottom = 30
+	_emote_wheel.add_child(close_b)
+	close_b.pressed.connect(func(): toggle_emote_wheel(false))
+	var cap := _label("EMOTE", centre.x, centre.y, 17,
+		Color(1, 1, 1, 0.75))
+	cap.offset_top = 38
+	cap.offset_bottom = 62
+	remove_child(cap)
+	_emote_wheel.add_child(cap)
+	for pl in match_ref.players:
+		_emote_kill_seen[pl.get_instance_id()] = pl.kills
+	if not RenderingServer.frame_pre_draw.is_connected(_apply_emotes):
+		RenderingServer.frame_pre_draw.connect(_apply_emotes)
+
+func toggle_emote_wheel(on: bool) -> void:
+	if _emote_wheel:
+		_emote_wheel.visible = on
+
+func _input(event: InputEvent) -> void:
+	# desktop: T toggles the emote wheel (touch uses the smiley button)
+	if event is InputEventKey and event.pressed and not event.echo \
+			and event.keycode == KEY_T and _built:
+		toggle_emote_wheel(not _emote_wheel.visible)
+
+func play_local_emote(style: String) -> bool:
+	if match_ref == null or match_ref.local_player == null:
+		return false
+	return _start_emote(match_ref.local_player, style, false)
+
+func _start_emote(p: Player, style: String, is_bot: bool) -> bool:
+	if p == null or not p.alive or p.stance != "stand" or p.ads:
+		return false
+	if match_ref and match_ref.countdown_active:
+		return false
+	var now := Time.get_ticks_msec() / 1000.0
+	if float(p.get("_reload_until")) > now or p.is_cooking():
+		return false
+	_stop_emote(p.get_instance_id(), false)
+	var model: Node3D = p.get("_model")
+	_emotes[p.get_instance_id()] = {
+		"player": p, "style": style if EMOTE_DUR.has(style) else "wave",
+		"t": 0.0, "dur": float(EMOTE_DUR.get(style, 2.2)),
+		"applied": {}, "bones": {}, "bot": is_bot,
+		"health0": p.health, "dmg0": p.last_damage_time,
+		"model_rot": model.rotation if model else Vector3.ZERO,
+		"model_pos": model.position if model else Vector3.ZERO,
+	}
+	if is_bot:
+		p.frozen = true  # stand and gesture; damage cancels (below)
+	return true
+
+func _stop_emote(id: int, restore := true) -> void:
+	if not _emotes.has(id):
+		return
+	var st: Dictionary = _emotes[id]
+	_emotes.erase(id)
+	var p: Player = st["player"]
+	if not is_instance_valid(p):
+		return
+	if bool(st["bot"]) and not (match_ref and match_ref.countdown_active):
+		p.frozen = false
+	if restore:
+		var model: Node3D = p.get("_model")
+		if model:
+			model.rotation = st["model_rot"]
+			model.position = st["model_pos"]
+		var gun: Node3D = p.get("_gun_mount")
+		if gun:
+			gun.visible = true
+
+func emote_active(p: Player) -> bool:
+	return p != null and _emotes.has(p.get_instance_id())
+
+func _update_emotes(delta: float, local: Player) -> void:
+	if match_ref == null:
+		return
+	# advance + cancel checks (fire/move/damage/death/ADS/stance/jump)
+	for id in _emotes.keys():
+		var st: Dictionary = _emotes[id]
+		var p: Player = st["player"]
+		if not is_instance_valid(p) or not p.alive:
+			_stop_emote(id)
+			continue
+		st["t"] = float(st["t"]) + delta
+		var gun: Node3D = p.get("_gun_mount")
+		if gun:
+			gun.visible = false  # also pre_draw; physics re-shows it
+		var cancel := float(st["t"]) >= float(st["dur"]) \
+			or p.health < float(st["health0"]) - 0.5 \
+			or p.last_damage_time > float(st["dmg0"]) + 0.01 \
+			or p.stance != "stand" or p.ads
+		if not bool(st["bot"]):
+			cancel = cancel or p.touch_fire or p.mouse_fire_held() \
+				or p.touch_move.length() > 0.30 \
+				or Vector2(p.velocity.x, p.velocity.z).length() > 1.2 \
+				or not p.is_on_floor() or p.is_cooking()
+		if cancel:
+			_stop_emote(id)
+	# bots occasionally emote after a kill: rare, only when safe
+	var now := Time.get_ticks_msec() / 1000.0
+	for pl in match_ref.players:
+		var id: int = pl.get_instance_id()
+		var seen := int(_emote_kill_seen.get(id, pl.kills))
+		if pl.kills > seen and pl.mode == "bot" and pl.alive \
+				and now >= _bot_emote_next_at and randf() < 0.15 \
+				and pl.health > 55.0 and not match_ref.countdown_active:
+			var nearest := 999.0
+			for other in match_ref.players:
+				if other.team != pl.team and other.alive:
+					nearest = minf(nearest,
+						pl.global_position.distance_to(other.global_position))
+			if nearest > 11.0:
+				_bot_emote_next_at = now + 25.0
+				_start_emote(pl,
+					["wave", "dance", "spin", "bow"][randi() % 4], true)
+		_emote_kill_seen[id] = pl.kills
+	_apply_emotes()
+
+func _emote_bone(st: Dictionary, skel: Skeleton3D, bone_name: String,
+		offset: Quaternion) -> void:
+	var bones: Dictionary = st["bones"]
+	if not bones.has(bone_name):
+		bones[bone_name] = skel.find_bone(bone_name)
+	var bone := int(bones[bone_name])
+	if bone < 0:
+		return
+	var applied: Dictionary = st["applied"]
+	var cur := skel.get_bone_pose_rotation(bone)
+	var base := cur
+	if applied.has(bone):
+		var rec: Array = applied[bone]
+		if absf(cur.dot(rec[1])) > 0.99999:
+			base = rec[0]
+	var pose := base * offset
+	skel.set_bone_pose_rotation(bone, pose)
+	applied[bone] = [base, pose]
+
+# Runs after clip + LifeRig + hand IK (connected after players spawn):
+# gun hidden, bone offsets + model turn/bounce/bow over the idle pose.
+func _apply_emotes() -> void:
+	for id in _emotes:
+		var st: Dictionary = _emotes[id]
+		var p: Player = st["player"]
+		if not is_instance_valid(p) or not p.alive:
+			continue
+		var gun: Node3D = p.get("_gun_mount")
+		if gun:
+			gun.visible = false
+		var t := float(st["t"])
+		var dur := float(st["dur"])
+		var env := clampf(minf(t / 0.28, (dur - t) / 0.35), 0.0, 1.0)
+		env = env * env * (3.0 - 2.0 * env)
+		var model: Node3D = p.get("_model")
+		if model:
+			var base_rot: Vector3 = st["model_rot"]
+			var base_pos: Vector3 = st["model_pos"]
+			model.rotation = base_rot
+			model.position = base_pos
+			match String(st["style"]):
+				"spin":
+					var k := clampf(t / 1.1, 0.0, 1.0)
+					model.rotation.y = base_rot.y + TAU * k * k * (3.0 - 2.0 * k)
+				"dance":
+					model.position.y = base_pos.y + absf(sin(t * 7.0)) * 0.07 * env
+					model.rotation.y = base_rot.y + TAU * clampf(t / 2.6, 0.0, 1.0)
+				"jump":
+					model.position.y = base_pos.y \
+						+ absf(sin(clampf(t / 1.2, 0.0, 1.0) * PI * 2.0)) * 0.30
+				"bow":
+					var k := clampf(minf(t / 0.5, (dur - t) / 0.5), 0.0, 1.0)
+					model.rotation.x = base_rot.x + 0.42 * k
+		var skel: Skeleton3D = p.get("_skel")
+		if skel == null:
+			continue
+		match String(st["style"]):
+			"wave":
+				_emote_bone(st, skel, "mixamorig_RightArm",
+					Quaternion(Vector3(0, 0, 1), -2.35 * env))
+				_emote_bone(st, skel, "mixamorig_RightForeArm",
+					Quaternion(Vector3(1, 0, 0),
+						(-0.35 + sin(t * 9.0) * 0.55) * env))
+				_emote_bone(st, skel, "mixamorig_LeftArm",
+					Quaternion(Vector3(0, 0, 1), 0.35 * env))
+				_emote_bone(st, skel, "mixamorig_Head",
+					Quaternion(Vector3(0, 0, 1), 0.14 * env))
+			"dance":
+				var sway := sin(t * 7.0)
+				_emote_bone(st, skel, "mixamorig_RightArm",
+					Quaternion(Vector3(0, 0, 1), (-2.5 + sway * 0.45) * env))
+				_emote_bone(st, skel, "mixamorig_LeftArm",
+					Quaternion(Vector3(0, 0, 1), (2.5 + sway * 0.45) * env))
+				_emote_bone(st, skel, "mixamorig_RightForeArm",
+					Quaternion(Vector3(1, 0, 0), (-0.5 - sway * 0.4) * env))
+				_emote_bone(st, skel, "mixamorig_LeftForeArm",
+					Quaternion(Vector3(1, 0, 0), (-0.5 + sway * 0.4) * env))
+				_emote_bone(st, skel, "mixamorig_Spine2",
+					Quaternion(Vector3(0, 0, 1), sway * 0.13 * env))
+				_emote_bone(st, skel, "mixamorig_Head",
+					Quaternion(Vector3(0, 0, 1), -sway * 0.16 * env))
+			"spin", "jump":
+				_emote_bone(st, skel, "mixamorig_RightArm",
+					Quaternion(Vector3(0, 0, 1), -1.45 * env))
+				_emote_bone(st, skel, "mixamorig_LeftArm",
+					Quaternion(Vector3(0, 0, 1), 1.45 * env))
+			"bow":
+				_emote_bone(st, skel, "mixamorig_RightArm",
+					Quaternion(Vector3(1, 0, 0), 0.5 * env))
+				_emote_bone(st, skel, "mixamorig_LeftArm",
+					Quaternion(Vector3(1, 0, 0), 0.5 * env))
+
+
 # ---------------------------------------------------------------- pause ----
 func _build_pause() -> void:
 	_pause_panel = PanelContainer.new()
@@ -1465,6 +1800,7 @@ func _process(delta: float) -> void:
 		return
 	_heal_cooldown = maxf(0.0, _heal_cooldown - delta)
 	var p: Player = match_ref.local_player
+	_update_emotes(delta, p)
 	# Sprint sensitivity + deadzone (Settings): scale forward joystick so
 	# sprint (player threshold touch_move.y < -0.92) triggers earlier/later.
 	var joy: Vector2 = _joystick.value

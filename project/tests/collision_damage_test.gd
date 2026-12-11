@@ -111,9 +111,10 @@ func _run() -> void:
     _place(_b, Vector3(30, 0.1, 20))
     await _frames(3)
     await _drive(_a, Vector3(6.6, 0, 0), 2.0)
-    # (stops at the sandbag wall in front of the warehouse, x ~ -9.73)
+    # v2.6 measured yard: stops at the sandbag wall west of the
+    # warehouse (-10.5,4.6), x ~ -11.2; never reaches the wall (x=-8)
     check("warehouse wall solid at sprint",
-        _a.global_position.x < -8.4 and _a.global_position.x > -10.5,
+        _a.global_position.x < -10.8 and _a.global_position.x > -11.6,
         "x=%.3f" % _a.global_position.x)
 
     # 4) sprint + jump into indoor container side
@@ -124,19 +125,24 @@ func _run() -> void:
     check("container solid (no enter)", _a.global_position.x < -3.2,
         "pos=%s" % str(_a.global_position.round()))
 
-    # 5) realistic PBR prop (barrel) is solid now
-    _place(_a, Vector3(13.5, 0.1, 3.2))
+    # 5) barrel prop is solid (spawn-exit container barrel, v2.6 spot)
+    _place(_a, Vector3(23.0, 0.1, -6.7))
     await _frames(3)
     await _drive(_a, Vector3(4.3, 0, 0), 1.5)
-    check("PBR barrel prop solid", _a.global_position.x < 15.3,
+    check("PBR barrel prop solid",
+        _a.global_position.x > 24.2 and _a.global_position.x < 25.1,
         "x=%.3f" % _a.global_position.x)
 
-    # 6) boundary: sprint at perimeter on the ground
-    _place(_a, Vector3(30, 0.1, -14))
+    # 6) boundary: sprint at the hexagon perimeter on the ground
+    # (edge (21,-13)-(4,-21) crosses z=-14 at x=18.9; v2.4 hexagon)
+    _place(_a, Vector3(14, 0.1, -14))
     await _frames(3)
-    await _drive(_a, Vector3(6.6, 0, 0), 2.0)
-    check("ground boundary holds", _a.global_position.x < 35.9,
-        "x=%.3f" % _a.global_position.x)
+    # drive perpendicular into that edge (outward normal (8,-17)/18.8)
+    await _drive(_a, Vector3(2.81, 0, -5.97), 2.0)
+    var edge_val := 8.0 * _a.global_position.x - 17.0 * _a.global_position.z
+    check("ground boundary holds",
+        edge_val < 389.0 and edge_val > 370.0,
+        "pos=%s edge=%.1f" % [str(_a.global_position.round()), edge_val])
 
     # 7) boundary from a roof: shed roof sprint-jump toward perimeter
     _place(_a, Vector3(0, 3.2, 17))

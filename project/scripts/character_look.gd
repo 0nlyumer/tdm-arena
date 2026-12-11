@@ -101,6 +101,8 @@ static func prewarm_resources() -> void:
     _tex("res://assets/textures/cloth_folds_normal.png")
     _tex("res://assets/textures/skin_normal.png")
     _tex("res://assets/textures/hair_strands.jpg")
+    for t in ["char_face1", "char_face2", "char_face3", "char_face4"]:
+        _tex("res://assets/textures/" + t + ".png")  # v2.6 painted faces
     for t in ["char_denim", "char_check", "char_quilt", "char_hoodie",
             "char_cargo_olive", "char_navy", "char_khaki", "char_tee_white",
             "char_tee_black", "char_leather_brown", "char_sneaker_white",
@@ -584,10 +586,28 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char_SneakerWhite": _mat(Color(1.0, 1.0, 1.0), 0.82, _tex("res://assets/textures/char_sneaker_white.jpg"), 2.4, 0.0, cloth_n, 0.4),
         "Char_Black": _mat(Color(0.07, 0.07, 0.08), 0.85, null, 2.4, 0.0, cloth_n, 0.5),
         "Char_Skin": _mat(Color(0.94, 0.82, 0.72), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.6),
-        "Char_HairDark": _mat(Color(0.30, 0.24, 0.20), 0.92, _tex("res://assets/textures/hair_strands.jpg"), 5.5),
-        "Char_HairBrown": _mat(Color(0.52, 0.40, 0.30), 0.90, _tex("res://assets/textures/hair_strands.jpg"), 5.5),
-        "Char_Beard": _mat(Color(0.32, 0.26, 0.20), 0.94, _tex("res://assets/textures/hair_strands.jpg"), 5.0),
+        "Char_HairDark": _mat(Color(0.34, 0.27, 0.22), 0.90, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char_HairBlack": _mat(Color(0.20, 0.17, 0.15), 0.92, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char_HairBrown": _mat(Color(0.55, 0.42, 0.32), 0.88, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char_HairBrownLight": _mat(Color(0.72, 0.55, 0.41), 0.88, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char_Beard": _mat(Color(0.26, 0.21, 0.17), 0.94, _tex("res://assets/textures/hair_strands.jpg"), 3.0),
+        # v2.6 painted faces (sheet skin/brows/eyes/nose/lips/stubble/
+        # beard-edge/makeup per character, mapped on the face-panel UV)
+        "Char1Face": _mat(Color(0.94, 0.86, 0.80), 0.52, _tex("res://assets/textures/char_face1.png"), 1.0, 0.0, skin_n, 0.35),
+        "Char2Face": _mat(Color(0.95, 0.87, 0.81), 0.54, _tex("res://assets/textures/char_face2.png"), 1.0, 0.0, skin_n, 0.35),
+        "Char3Face": _mat(Color(0.94, 0.86, 0.80), 0.48, _tex("res://assets/textures/char_face3.png"), 1.0, 0.0, skin_n, 0.3),
+        "Char4Face": _mat(Color(0.94, 0.86, 0.80), 0.52, _tex("res://assets/textures/char_face4.png"), 1.0, 0.0, skin_n, 0.35),
+        # per-character skin tint (head shell/nose/ears/neck/arms/hands);
+        # skin.jpg mean is mid-brown, tints lift it to each sheet tone
+        "Char1Skin": _mat(Color(0.99, 1.13, 1.29), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.5),
+        "Char2Skin": _mat(Color(0.91, 1.03, 1.17), 0.58, skin_tex, 1.6, 0.0, skin_n, 0.5),
+        "Char3Skin": _mat(Color(1.04, 1.18, 1.34), 0.54, skin_tex, 1.6, 0.0, skin_n, 0.45),
+        "Char4Skin": _mat(Color(1.02, 1.16, 1.32), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.5),
     }
+    for hn in ["Char_HairDark", "Char_HairBlack", "Char_HairBrown",
+            "Char_HairBrownLight", "Char_Beard"]:
+        (mats[hn] as StandardMaterial3D).cull_mode = \
+            BaseMaterial3D.CULL_DISABLED
     # v2.5 clothing slots: equipped shirt/pants/boots colour replaces
     # the painted sheet material (albedo texture dropped so the colour
     # reads clean on every character; cloth normal keeps fabric feel).
@@ -884,14 +904,29 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
     var skin_tex := _tex("res://assets/textures/skin.jpg")
     # --- eyes on Head bone (holder +z = forward, +y = up). Beard, hair,
     # moustache, nose, brows and ears are baked Blender geometry (v0.6).
-    var skin_shadow := _mat(Color(0.86, 0.70, 0.57), 0.62, skin_tex, 1.0, 0.0, skin_n, 0.5)
+    # v2.6 per-character eyes/lids from the sheets: iris colour, female
+    # lashes + slightly larger eyes, lid tone matching painted skin
+    var iris_col: Color = {1: Color(0.30, 0.19, 0.11), 2: Color(0.20, 0.13, 0.08),
+        3: Color(0.34, 0.22, 0.14), 4: Color(0.40, 0.27, 0.16)}.get(
+        character, Color(0.38, 0.23, 0.12))
+    var lid_col: Color = {1: Color(0.84, 0.68, 0.56), 2: Color(0.78, 0.60, 0.48),
+        3: Color(0.88, 0.72, 0.62), 4: Color(0.87, 0.70, 0.59)}.get(
+        character, Color(0.86, 0.70, 0.57))
+    var eye_w := 0.034 if character == 3 else 0.032
+    var eye_h := 0.026 if character == 3 else 0.024
+    var skin_shadow := _mat(lid_col, 0.62, skin_tex, 1.0, 0.0, skin_n, 0.5)
     var head := _attach(skel, "mixamorig_Head", "GearBeard")
     for side in [-1.0, 1.0]:
         # eye: smaller + inset into the sculpted socket (was googly in v0.5)
         _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.1215),
-            _mat(Color(0.88, 0.85, 0.80), 0.16), Vector3(0.032, 0.024, 0.018))  # v1.8 eye spec
+            _mat(Color(0.90, 0.87, 0.82), 0.16), Vector3(eye_w, eye_h, 0.018))  # v1.8 eye spec
         _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.1315),
-            _mat(Color(0.38, 0.23, 0.12), 0.12), Vector3(0.0155, 0.0155, 0.009))  # v1.8 iris reads at lobby distance
+            _mat(iris_col, 0.12), Vector3(0.0155, 0.0155, 0.009))  # v1.8 iris reads at lobby distance
+        if character == 3:
+            # lash line: thin dark crescent over the upper eye (sheet makeup)
+            _part(head, _sphere(), Vector3(side * 0.037, 0.1395, 0.1285),
+                _mat(Color(0.10, 0.07, 0.06), 0.7),
+                Vector3(0.036, 0.0075, 0.014), Vector3(0.25, 0, side * -0.10))
         _part(head, _sphere(), Vector3(side * 0.037, 0.128, 0.1365),
             _mat(Color(0.02, 0.015, 0.015), 0.12), Vector3(0.008, 0.008, 0.005))
         var hl := _mat(Color(1, 1, 1), 0.1)
@@ -900,8 +935,8 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
         hl.emission_energy_multiplier = 0.85
         _part(head, _sphere(), Vector3(side * 0.033, 0.133, 0.139), hl,
             Vector3(0.004, 0.004, 0.0025))
-        var lid := _part(head, _sphere(), Vector3(side * 0.037, 0.138, 0.124),
-            skin_shadow, Vector3(0.033, 0.011, 0.018))
+        var lid := _part(head, _sphere(), Vector3(side * 0.037, 0.136, 0.119),
+            skin_shadow, Vector3(0.033, 0.008, 0.015))
         lid.set_meta("perf_keep", true)  # blinking: stays its own mesh
         lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         lid.visibility_range_end = 11.0  # v2.1 blink unreadable past 11 m
@@ -915,8 +950,9 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
     # v1.1 beard shape: darker tapered cheek/jaw wedges over the baked
     # beard so it reads as a shaped beard with a jaw line, not a blob;
     # sideburn strips connect beard to helmet edge.
-    if character == 2 or (character == 0
-            and String(lk.get("beard_style", "full")) != "clean"):
+    if character == 0 and String(lk.get("beard_style", "full")) != "clean":
+        # v2.6: char2 beard shape is Blender clumps; runtime wedges were
+        # boxy cheek slabs, kept only for the legacy soldier look
         var beard_mat := _mat(Color(0.68, 0.55, 0.45), 0.94,  # v1.8 wedges match baked beard, not black boxes
             _tex("res://assets/textures/hair_strands.jpg"), 5.0)
         for side in [-1.0, 1.0]:
@@ -1470,6 +1506,8 @@ static func _strip_part_textures(parts: Array) -> void:
                 var tp := sm.albedo_texture.resource_path
                 if "camo" in tp:
                     avg = Color(0.42, 0.46, 0.36)
+                elif "char_face" in tp:
+                    avg = Color(0.82, 0.66, 0.54)
                 elif "skin_paint" in tp:
                     avg = Color(0.78, 0.62, 0.50)
                 elif "hair" in tp:

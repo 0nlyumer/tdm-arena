@@ -1695,7 +1695,7 @@ static func _stage_detail(parent: Node3D, st: Dictionary) -> void:
         dark, Color(0.96, 0.90, 0.72), 0.28)
     # ---------- yard wear: oil, bay brackets, crossings, corners ----
     for op in [Vector3(10.5, 0.05, -14.8), Vector3(-10.5, 0.05, 14.8),
-            Vector3(15.5, 0.05, -7), Vector3(-15.5, 0.05, 7)]:
+            Vector3(15.7, 0.05, -4.3), Vector3(-15.7, 0.05, 4.3)]:
         _mm_add("splat", op, Vector3(0, op.x * 0.7, 0), Vector3(3.4, 1, 2.4),
             Color(0.07, 0.07, 0.08, 0.52))
     for s in [1, -1]:
@@ -1708,7 +1708,8 @@ static func _stage_detail(parent: Node3D, st: Dictionary) -> void:
             add_box(parent, Vector3(s * 10.9, 0.045, -1.6 + float(i) * 0.8),
                 Vector3(1.7, 0.02, 0.42), Color(0.62, 0.61, 0.57), 0, false)
         for chev in [-1, 1]:  # direction chevrons at the spawn exits
-            var ch := add_box(parent, Vector3(-s * 24.6, 0.045, chev * 0.42),
+            var ch := add_box(parent, Vector3(-s * 24.6, 0.045,
+                    -s * 4.5 + chev * 0.42),
                 Vector3(1.15, 0.02, 0.20), Color(0.70, 0.57, 0.27), 0, false)
             ch.rotation.y = s * chev * 0.62
     _ctx_min_tier = 0
@@ -2267,29 +2268,33 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
 static func _stage_yards(parent: Node3D, st: Dictionary) -> void:
     var concrete_tint: Color = st["concrete_tint"]
     # v2.4.0 measured yard (reference/MEASUREMENTS.md). North half
-    # (+x) listed; twin is the 180-degree rotation. Elements nudged
-    # off bot corridors z=0/+-14 are marked in the measurement doc.
+    # (+x) listed; twin is the 180-degree rotation. v2.6.0: the five
+    # elements v2.4 nudged <=2 m off the measured spot for the old bot
+    # corridors now sit at the EXACT measured centres; match.gd bot
+    # routes weave around them (validated by tests/v26_route_test).
     var cream := Color(0.78, 0.76, 0.70)
     var sage := Color(0.46, 0.56, 0.48)
     var rust := Color(0.62, 0.40, 0.30)
     var slate := Color(0.40, 0.49, 0.58)
     for s in [1, -1]:  # s=1 north half, s=-1 rotational twin
         var r := 0.0 if s > 0 else PI
-        # spawn-exit container across the centre lane, offset
-        _container(parent, Vector3(s * 24.5, 0, -s * 5.8), Vector3(8.0, 2.6, 2.8),
+        # spawn-exit container across the centre lane at the measured
+        # spot (25.3,-1.8): blocks centre + one side exit, bots use the
+        # free side exit and round its end (match.gd routes)
+        _container(parent, Vector3(s * 25.3, 0, -s * 1.8), Vector3(8.1, 2.6, 2.8),
             cream, s, r + PI / 2)
-        _crate(parent, Vector3(s * 22.6, 0, -s * 5.8), 1.3, 0.2)
-        _crate(parent, Vector3(s * 22.6, 1.3, -s * 5.8), 1.3, -0.15,
+        _crate(parent, Vector3(s * 23.2, 0, -s * 1.8), 1.3, 0.2)
+        _crate(parent, Vector3(s * 23.2, 1.3, -s * 1.8), 1.3, -0.15,
             Color(0.72, 0.68, 0.62))
-        _barrel(parent, Vector3(s * 24.5, 0, -s * 1.6), slate)
+        _barrel(parent, Vector3(s * 25.3, 0, -s * 6.7), slate)
         # diagonal train carriage, dark roof, step crates at its side
-        add_tex_box(parent, Vector3(s * 15.5, 0.06, -s * 7.0), Vector3(3.8, 0.12, 12.6),
+        add_tex_box(parent, Vector3(s * 15.7, 0.06, -s * 4.3), Vector3(3.8, 0.12, 12.6),
             "asphalt", Color(0.60, 0.60, 0.58), r + 0.24, false, 0.25, 0.95, 0,
             Vector3(1.2, 4, 1))
-        _carriage(parent, Vector3(s * 15.5, 0.35, -s * 7.0),
+        _carriage(parent, Vector3(s * 15.7, 0.35, -s * 4.3),
             slate if s > 0 else rust, r + PI / 2 + 0.24, 0.9)
-        _crate(parent, Vector3(s * 12.7, 0, -s * 7.0), 1.4, 0.2)
-        _crate(parent, Vector3(s * 12.7, 1.4, -s * 7.0), 1.4, -0.15,
+        _crate(parent, Vector3(s * 12.9, 0, -s * 4.3), 1.4, 0.2)
+        _crate(parent, Vector3(s * 12.9, 1.4, -s * 4.3), 1.4, -0.15,
             Color(0.72, 0.68, 0.62))
         # L-wall: bar across + leg toward centre
         _container(parent, Vector3(s * 19.5, 0, s * 7.5), Vector3(6.4, 2.6, 2.6),
@@ -2297,25 +2302,26 @@ static func _stage_yards(parent: Node3D, st: Dictionary) -> void:
         _container(parent, Vector3(s * 16.5, 0, s * 4.8), Vector3(5.4, 2.6, 2.6),
             rust, -s, r)
         _crate(parent, Vector3(s * 20.8, 0, s * 4.6), 1.2, 0.3)
-        _barrel(parent, Vector3(s * 21.6, 0, s * 6.2), rust)
-        # flank container (inside the flank lane)
-        _container(parent, Vector3(s * 13.5, 0, s * 9.4), Vector3(6.6, 2.6, 2.6),
+        _barrel(parent, Vector3(s * 20.9, 0, s * 6.4), rust)  # clear of bot corridor x=22.2
+        # flank container at the measured spot (13.9,12), across the
+        # flank lane; bot flank route detours around its outer end
+        _container(parent, Vector3(s * 13.9, 0, s * 12.0), Vector3(6.6, 2.6, 2.6),
             cream.darkened(0.06), s, r + PI / 2)
-        _crate(parent, Vector3(s * 11.4, 0, s * 9.4), 1.3, 0.15)
-        _crate(parent, Vector3(s * 11.4, 1.3, s * 9.4), 1.3, -0.2,
+        _crate(parent, Vector3(s * 11.8, 0, s * 12.0), 1.3, 0.15)
+        _crate(parent, Vector3(s * 11.8, 1.3, s * 12.0), 1.3, -0.2,
             Color(0.72, 0.68, 0.62))
         # diagonal container by the warehouse flank
-        _container(parent, Vector3(s * 5.0, 0, -s * 10.4), Vector3(5.4, 2.6, 2.4),
+        _container(parent, Vector3(s * 5.6, 0, -s * 12.0), Vector3(5.4, 2.6, 2.4),
             sage.darkened(0.08), s, r + 0.61)
-        _barrel(parent, Vector3(s * 8.2, 0, -s * 12.2), slate)
-        _barrel(parent, Vector3(s * 9.0, 0, -s * 11.4), rust)
+        _barrel(parent, Vector3(s * 8.8, 0, -s * 13.8), slate)
+        _barrel(parent, Vector3(s * 9.6, 0, -s * 13.0), rust)
         # spawn-side small block + boundary crate stack
         _container(parent, Vector3(s * 26.0, 0, s * 11.0), Vector3(3.2, 2.6, 2.4),
             slate.darkened(0.05), s, r)
-        _crate(parent, Vector3(s * 11.0, 0, -s * 16.5), 1.4, 0.4)
-        _crate(parent, Vector3(s * 11.0, 1.4, -s * 16.5), 1.2, -0.2,
+        _crate(parent, Vector3(s * 14.5, 0, -s * 17.2), 1.4, 0.4)
+        _crate(parent, Vector3(s * 14.5, 1.4, -s * 17.2), 1.2, -0.2,
             Color(0.72, 0.68, 0.62))
-        _barrel(parent, Vector3(s * 9.6, 0, -s * 15.8), sage)
+        _barrel(parent, Vector3(s * 13.1, 0, -s * 16.5), sage)
         # crouch cover on the push lines (clear of lane centres)
         add_tex_box(parent, Vector3(s * 20.0, 0.55, s * 2.5), Vector3(3.4, 1.1, 0.5),
             "concrete", concrete_tint, r + 0.3, true, 0.45)
@@ -2379,8 +2385,8 @@ static func _stage_sheds(parent: Node3D, st: Dictionary) -> void:
         _floodlight_pole(parent, p, true)
     _tire_stack(parent, Vector3(-29, 0, -8.5), 4)
     _tire_stack(parent, Vector3(29, 0, 8.5), 4)
-    _spool(parent, Vector3(-3.5, 0, 16.5))
-    _spool(parent, Vector3(3.5, 0, -16.5))
+    _spool(parent, Vector3(-3.5, 0, 18.3))  # clear of flank detour
+    _spool(parent, Vector3(3.5, 0, -18.3))
     for p in [Vector3(-9.3, 0, -6), Vector3(9.3, 0, 6)]:
         for k in range(3):
             add_cyl(parent, p + Vector3(k * 0.42 - 0.42, 0.55, (k % 2) * 0.3), 0.17, 1.1,
@@ -2883,10 +2889,10 @@ static func _prop_jobs() -> Array:
         jobs.append([M + "prop_tyre.glb", Vector3(s * 27.8, 0.88, s * 5.8)])
         jobs.append([M + "prop_sandbag_wall.glb", Vector3(s * 6.8, 0, s * 13.2), 0.0])
         jobs.append([M + "prop_concrete_barrier.glb", Vector3(s * 22.5, 0, -s * 10.6), PI / 2])
-        jobs.append([M + "prop_forklift.glb", Vector3(s * 10.5, 0, -s * 14.8), s * 0.7])
+        jobs.append([M + "prop_forklift.glb", Vector3(0.0, 0, -s * 19.5), s * 0.7])
         jobs.append([M + "prop_generator.glb", Vector3(s * 9.8, 0, s * 11.8), s * 0.3])
         jobs.append([M + "prop_pallet.glb", Vector3(s * 4.2, 0, s * 15.6), s * 0.2])
-        jobs.append([M + "prop_propane_tank.glb", Vector3(s * 13.5, 0, s * 16.2)])
+        jobs.append([M + "prop_propane_tank.glb", Vector3(s * 13.5, 0, s * 18.6)])
         jobs.append([M + "prop_traffic_cone.glb", Vector3(s * 2.5, 0, -s * 10.5)])
     # grass tufts just inside the boundary segments
     var rng := RandomNumberGenerator.new()

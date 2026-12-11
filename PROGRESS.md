@@ -398,3 +398,9 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - **TPP camera PUBG:** hip 2.85m, ADS 1.35m, shoulder 0.62, height 1.58, flick lens-lag. Minimap hexagon + sfx shed zones updated.
 - **Damage researched** (DAMAGE-MATH.md sources): head AR x2.35/bolt x2.5, upper x1.10, lower x0.95, limbs x0.60, Lv2 40%; BTK table (AR 2 head/4 upper, Kar98 1 head, AWM one-shot any zone TDM). Mag bug fixed (extended double-count), reloads researched (LMG 7.0s etc), reserve infinite TDM. Scope equip/unequip in-match backpack row w/ PUBG rules; peek strafe feel; prone crawl 1.2. Prone icon redrawn original. HUD editor size/opacity/placement verified.
 - Verify: import clean, touch harness 47/47, QA UI 32/32, damage 20/20, sim FINAL 1-3. APK 78,609,320 bytes code 25, sha256 `36a9c124…`.
+
+### v2.6.0 (11 Dec 2026 ~13:50 PKT) — emote wheel + exact map spots + faces/hair
+- **In-match emote wheel:** smiley button, radial WAVE/DANCE/SPIN/BOW + equipped, TouchButtons, cancel on fire/move/damage/death/ADS, bots rare post-kill emote. Checks 9/9, touch 47/47. Gaps: LAN emotes local-only, emote button not in HUD editor yet.
+- **Map exact spots:** 5 nudged elements moved to measured centres, bot routes rewritten rotational (team-0 authored, rotated for team 1), route sweep test 57/57, sims all lanes both teams, side-by-side proof updated `v26-map-sidebyside.png`. Collision QA coords updated 33/33. Editor prone glyph + opacity fixes.
+- **Faces/hair:** painted per-character face textures (skin/brows/eyes/lips/stubble/beard-edge/makeup), styled hair shells (sweep/curls+shaped beard/ponytail+strands/wavy), torso spikes/pouch cleanup, GLBs regenerated clips 50 intact. Proof `v26-charN-composite.png`. Honest: better than v2.4, still stylised — photoreal sheet faces need better base head mesh.
+- Verify: import clean, QA UI 32/32, match 33/33, sim FINAL 3-0. APK 79,728,372 bytes code 26, sha256 `171cdee6…`.

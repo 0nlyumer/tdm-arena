@@ -17,7 +17,13 @@ skinned detail shells (hood, kangaroo/cargo pockets, ponytail, mask, cuffs,
 laces, soles...). character_look.gd toggles CharN* visibility per look.
 
 Mesh local space: centimetres, x right, y up, z front (A-pose).
+v2.6.0 face/hair round: per-character painted face materials (CharNFace,
+gen_face_textures_v26.py) + skin tints, clump-built hair shells replacing
+the cap-blob hair (sweep fringe / curls / ponytail+side strands / wavy),
+shaped beard clumps for char2, torso armor-boundary envelope clamp +
+Laplacian cleanup (spikes/pouch remnants).
 Usage: blender -b --python blender_characters_v24.py -- in.glb out.glb
+  in = tools/character_v24/soldier_pre_v24.glb
 """
 import bpy, sys, math
 from mathutils import Vector, Euler
@@ -46,6 +52,14 @@ MAT_COLORS = {
     "Char_Black": (0.04, 0.04, 0.05), "Char_Skin": (0.80, 0.60, 0.46),
     "Char_HairDark": (0.10, 0.07, 0.05), "Char_HairBrown": (0.22, 0.14, 0.09),
     "Char_Beard": (0.09, 0.06, 0.04),
+    "Char_HairBlack": (0.05, 0.04, 0.035),
+    "Char_HairBrownLight": (0.30, 0.20, 0.13),
+    # v2.6 per-character face (painted texture) + skin tint materials;
+    # colours here are only fallbacks, character_look.gd owns the look
+    "Char1Face": (0.88, 0.71, 0.60), "Char2Face": (0.81, 0.64, 0.51),
+    "Char3Face": (0.91, 0.76, 0.66), "Char4Face": (0.90, 0.74, 0.63),
+    "Char1Skin": (0.88, 0.71, 0.60), "Char2Skin": (0.81, 0.64, 0.51),
+    "Char3Skin": (0.91, 0.76, 0.66), "Char4Skin": (0.90, 0.74, 0.63),
 }
 MATS = {}
 for name, col in MAT_COLORS.items():
@@ -135,27 +149,27 @@ def clothing_material(char, bone, c, orig):
     """c = face centroid (pre-reshape cm). Returns material name."""
     x, y, z = c.x, c.y, c.z
     ax = abs(x)
-    if orig in ("Soldier_Glass", "Soldier_Flesh") and y > 176:
-        return orig  # face
+    if orig == "Soldier_Glass" and y > 176:
+        return "Char%dFace" % char  # v2.6 painted face panel
     if y > 176:
-        return "Char_Skin"  # neck / ears area of main mesh
+        return "Char%dSkin" % char  # neck / ears area of main mesh
     if "Hand" in bone or orig == "Soldier_Skin":
-        return "Char_Black" if char == 4 else "Char_Skin"  # fingerless gloves
+        return "Char_Black" if char == 4 else "Char%dSkin" % char
     if "Arm" in bone or "Shoulder" in bone:
         if char == 1:  # short sleeve tee
-            return "Char_TeeWhite" if ax < 34 else "Char_Skin"
+            return "Char_TeeWhite" if ax < 34 else "Char%dSkin" % char
         if char == 4:  # 3/4 check sleeve
-            return "Char_Check" if ax < 48 else "Char_Skin"
+            return "Char_Check" if ax < 48 else "Char%dSkin" % char
         return TOP[char]
     if "Foot" in bone or "Toe" in bone or orig in ("Soldier_Shoes", "Soldier_Boots"):
         if char in (1, 3):
             return "Char_Leather" if y < 20 else PANTS[char]
         if char == 2:
             return "Char_SneakerDark" if y < 13 else PANTS[char]
-        return "Char_SneakerWhite" if y < 13 else "Char_Skin"
+        return "Char_SneakerWhite" if y < 13 else "Char%dSkin" % char
     if "Leg" in bone or y < 118:
         if char == 4:
-            return "Char_Khaki" if y > 70 else "Char_Skin"  # shorts + bare calves
+            return "Char_Khaki" if y > 70 else "Char%dSkin" % char  # shorts
         return PANTS[char]
     # torso
     if char == 3 and z > 7 and ax < 9.5 and y > 124:
@@ -172,10 +186,15 @@ def make_obj(name, verts, faces, mat_name, weights):
     me.from_pydata([tuple(v) for v in verts], [], faces)
     me.update()
     uv = me.uv_layers.new(name="UVMap")
+    planar = mat_name and ("Hair" in mat_name or "Beard" in mat_name)
     for poly in me.polygons:
         poly.use_smooth = True
         for i, li in enumerate(poly.loop_indices):
-            uv.data[li].uv = ((i % 2) * 1.0, (i // 2) * 1.0)
+            if planar:  # v2.6: strand tex in head space, not per-face tiles
+                co = verts[me.loops[li].vertex_index]
+                uv.data[li].uv = ((co.x + co.z) / 7.0, co.y / 7.0)
+            else:
+                uv.data[li].uv = ((i % 2) * 1.0, (i // 2) * 1.0)
     if mat_name:
         me.materials.append(MATS[mat_name])
     ob = bpy.data.objects.new(name, me)
@@ -272,8 +291,8 @@ class Detail:
     def box(self, mat, bone, center, size, rot=(0, 0, 0)):
         v, f = box_verts(center, size, rot)
         self.add(mat, bone, v, f)
-    def sphere(self, mat, bone, center, radii, rot=(0, 0, 0)):
-        v, f = sphere_verts(center, radii, rot=rot)
+    def sphere(self, mat, bone, center, radii, rot=(0, 0, 0), seg=14, rings=9):
+        v, f = sphere_verts(center, radii, seg=seg, rings=rings, rot=rot)
         self.add(mat, bone, v, f)
     def cyl(self, mat, bone, center, radius, height, rot=(0, 0, 0), rz=None):
         v, f = cyl_verts(center, radius, height, rot=rot, rz=rz)
@@ -281,10 +300,179 @@ class Detail:
     def torus(self, mat, bone, center, R, r, rot=(0, 0, 0), scale=(1, 1, 1)):
         v, f = torus_verts(center, R, r, rot=rot, scale=scale)
         self.add(mat, bone, v, f)
+    def clump(self, mat, bone, center, direction, length, width,
+              taper=0.25):
+        v, f = clump_verts(center, direction, length, width, taper)
+        self.add(mat, bone, v, f)
     def build(self):
         for mat, (v, f, w) in self.parts.items():
             make_obj("Char%dDetail_%s" % (self.char, mat.replace("Char_", "")),
                      v, f, mat, w)
+
+# ------------------------------------------------------------ v2.6 hair
+import random as _random
+
+def clump_verts(center, direction, length, width, taper=0.25, seg=7):
+    """Tapered hair clump: ellipsoid rings along direction, fat at root."""
+    c = Vector(center)
+    u = Vector(direction).normalized()
+    ref = Vector((0, 0, 1)) if abs(u.z) < 0.85 else Vector((1, 0, 0))
+    v = u.cross(ref).normalized()
+    w = u.cross(v).normalized()
+    pts, faces = [], []
+    rings = [(0.0, 0.55), (0.28, 1.0), (0.62, 0.82), (0.88, 0.45), (1.0, taper)]
+    for t, rf in rings:
+        cc = c + u * (length * (t - 0.18))
+        for s in range(seg):
+            th = math.tau * s / seg
+            pts.append(cc + (v * math.cos(th) + w * math.sin(th)) * width * rf)
+    for r in range(len(rings) - 1):
+        for s in range(seg):
+            a = r * seg + s
+            b = r * seg + (s + 1) % seg
+            faces.append((a, b, b + seg, a + seg))
+    return pts, faces
+
+def hair_cap_verts(rx, ry, rz, cy, edge_front, edge_side, edge_back,
+                   sweep=0.0, seg=28, rings=7):
+    """Parametric hair shell over the head ellipsoid; hairline height
+    varies front/side/back, sweep tilts the front hairline sideways."""
+    pts, faces = [], []
+    for r in range(rings + 1):
+        t = r / rings
+        for s in range(seg):
+            a = math.tau * s / seg  # a=0 front (+z), a=pi back
+            ca = math.cos(a)
+            edge = edge_side + (edge_front - edge_side) * max(0.0, ca) \
+                + (edge_back - edge_side) * max(0.0, -ca)
+            edge += sweep * math.sin(a) * max(0.0, ca)
+            p_edge = math.acos(max(-1.0, min(1.0, (edge - cy) / ry)))
+            p = p_edge * (0.06 + 0.94 * t)
+            pts.append(Vector((rx * math.sin(p) * math.sin(a),
+                               cy + ry * math.cos(p),
+                               rz * math.sin(p) * math.cos(a) - 0.4)))
+    for r in range(rings):
+        for s in range(seg):
+            a0 = r * seg + s
+            b0 = r * seg + (s + 1) % seg
+            faces.append((a0, a0 + seg, b0 + seg, b0))
+    return pts, faces
+
+HAIR_MAT = {1: "Char_HairDark", 2: "Char_HairBlack",
+            3: "Char_HairBrown", 4: "Char_HairBrownLight"}
+
+def build_hair(d, char):
+    """Sheet hair per character: 1 short styled sweep fringe, 2 short
+    curls blending into beard, 3 hair under cap + side strands +
+    ponytail volume, 4 wavy voluminous top. Head centre ~(0,194,0)cm."""
+    mat = HAIR_MAT[char]
+    rng = _random.Random(2600 + char)
+    if char == 1:
+        cap = (11.1, 13.0, 11.9, 194.2, 200.4, 193.2, 189.8)
+    elif char == 2:
+        cap = (11.3, 12.8, 12.0, 194.2, 200.7, 192.7, 189.5)
+    elif char == 3:
+        cap = (10.3, 12.2, 11.2, 194.2, 200.2, 190.8, 188.8)
+    else:
+        cap = (11.2, 13.3, 11.9, 194.2, 200.2, 193.0, 190.2)
+    rx, ry, rz, cy = cap[0], cap[1], cap[2], cap[3]
+    sweep = 1.1 if char == 1 else (-0.7 if char == 4 else 0.0)
+    v, f = hair_cap_verts(*cap, sweep=sweep)
+    d.add(mat, HEAD, v, f)
+
+    def surf(a, p, out=0.0):
+        return Vector(((rx + out) * math.sin(p) * math.sin(a),
+                       cy + (ry + out) * math.cos(p),
+                       (rz + out) * math.sin(p) * math.cos(a) - 0.4))
+
+    if char == 2:
+        # curls: small spheres packed over the cap, denser at sides/back
+        for i in range(104):
+            a = rng.uniform(0, math.tau)
+            p = rng.uniform(0.15, 1.72)
+            c = surf(a, p, out=rng.uniform(0.1, 0.9))
+            if c.y < 202.0 and c.z > 4.5:
+                continue  # keep forehead clear
+            r = rng.uniform(1.1, 1.65)
+            d.sphere(mat, HEAD, tuple(c), (r, r * 0.92, r), seg=9, rings=6)
+        for i in range(13):
+            a = -0.85 + i * (1.7 / 12.0)
+            c = surf(a, 1.04, out=0.25)
+            r = rng.uniform(1.05, 1.45)
+            d.sphere(mat, HEAD, tuple(c), (r, r * 0.92, r), seg=9, rings=6)
+        # sideburn-to-beard blend clumps
+        for side in (-1, 1):
+            for i in range(5):
+                d.clump("Char_Beard", HEAD,
+                        (side * (9.9 - i * 0.35), 193.5 - i * 1.5, 3.5 + i * 1.1),
+                        (side * 0.18, -1, 0.30), 4.6, 1.55)
+            # shaped jaw beard: clumps along the jaw arc + chin mass
+            for i in range(6):
+                t = i / 5.0
+                x = side * (9.2 - t * 6.4)
+                y = 188.6 - t * 3.4
+                z = 6.5 + t * 6.2
+                d.clump("Char_Beard", HEAD, (x, y, z),
+                        (side * -0.22, -1, 0.34), 5.2 - t * 0.8, 1.85)
+        for i in range(5):
+            d.clump("Char_Beard", HEAD, ((i - 2) * 1.9, 184.6, 12.2),
+                    ((i - 2) * 0.12, -1, 0.28), 4.4, 1.7)
+        return
+    if char == 3:
+        # side strands in front of the ears, tapered, two layers
+        for side in (-1, 1):
+            for j, (xo, zo, ln) in enumerate([(9.7, 3.8, 11.5),
+                                              (9.2, 5.6, 9.0),
+                                              (10.0, 1.6, 12.5)]):
+                d.clump(mat, HEAD, (side * xo, 196.5 - j * 0.7, zo),
+                        (side * 0.10, -1, 0.16), ln, 1.35 - j * 0.18,
+                        taper=0.12)
+            # wispy strand escaping at the temple under the cap
+            d.clump(mat, HEAD, (side * 8.6, 198.6, 6.8),
+                    (side * 0.35, -1, 0.3), 6.5, 0.85, taper=0.1)
+        # ponytail: thick root under cap, strand clumps, tapered tail
+        for i, (yy, zz, r) in enumerate([(194, -12.2, 4.6), (186, -14.6, 4.9),
+                                         (177, -15.6, 4.4), (168, -15.8, 3.8),
+                                         (160, -15.4, 3.1), (153, -14.8, 2.4)]):
+            bone = HEAD if i < 2 else SP2
+            d.sphere(mat, bone, (0, yy, zz), (r, r * 1.45, r * 0.92), seg=11, rings=7)
+            for xo in (-0.55, 0.0, 0.55):
+                d.clump(mat, bone, (xo * r, yy + 2.5, zz - r * 0.55),
+                        (xo * 0.35, -1, -0.10), 11.5, r * 0.42, taper=0.14)
+        d.torus("Char_Black", HEAD, (0, 195.5, -11.6), 4.4, 1.45, (0.7, 0, 0))
+        return
+    # chars 1 + 4: directional clumps over the cap (sweep / wave)
+    n = 84 if char == 1 else 72
+    for i in range(n):
+        a = rng.uniform(0, math.tau)
+        p = rng.uniform(0.12, 1.55)
+        c = surf(a, p, out=-0.35)
+        if c.z > 6.0 and c.y < 201.5:
+            continue  # front zone belongs to the fringe row only
+        # flow: down the head, forward on top, sideways sweep for char1,
+        # alternating wave for char4
+        down = Vector((math.sin(a), -0.55, math.cos(a)))
+        fwd = Vector((0, 0.10, 1)) if p < 0.85 else Vector((0, -0.3, 0.35))
+        side_flow = Vector((0.85, 0, 0)) if char == 1 else \
+            Vector((math.sin(a * 3.0) * 0.8, 0, 0))
+        direction = down * 0.75 + fwd * 0.55 + side_flow * 0.5
+        ln = rng.uniform(2.9, 4.2) if char == 1 else rng.uniform(3.4, 4.8)
+        wd = rng.uniform(1.25, 1.65) if char == 1 else rng.uniform(1.35, 1.8)
+        d.clump(mat, HEAD, tuple(c), tuple(direction), ln, wd, taper=0.16)
+    # fringe row over the forehead (tips stay above the brows)
+    for i in range(13):
+        t = i / 12.0
+        a = -0.82 + t * 1.64
+        c = surf(a, 0.98, out=-0.1)
+        c.y = max(c.y, 201.8 - abs(t - 0.5) * 1.4)
+        sweep_x = 0.75 if char == 1 else math.sin(t * 9.0) * 0.55
+        d.clump(mat, HEAD, tuple(c),
+                (sweep_x + math.sin(a) * 0.4, -0.95, 0.38),
+                2.7 if char == 1 else 3.1, 1.45, taper=0.35)
+    # sideburns
+    for side in (-1, 1):
+        d.clump(mat, HEAD, (side * 10.85, 194.8, 0.4),
+                (side * 0.08, -1, 0.10), 3.6, 0.9, taper=0.25)
 
 SP = "mixamorig:Spine"; SP1 = "mixamorig:Spine1"; SP2 = "mixamorig:Spine2"
 HIPS = "mixamorig:Hips"; HEAD = "mixamorig:Head"; NECK = "mixamorig:Neck"
@@ -356,7 +544,7 @@ def details(char, b):
             d.torus("Char_Check", fore, (side * 47, 138, -1.5), 7.0, 1.9,
                     (0, 0, side * 0.72))
     if char == 1:
-        d.torus("Char_TeeWhite", NECK, (0, 172.5, 0), 7.2, 1.3, scale=(1, 0.7, 1.05))
+        d.torus("Char_TeeWhite", NECK, (0, 171.8, 0), 8.8, 1.5, scale=(1, 0.7, 1.05))
         d.torus("Char_DenimDark", HIPS, (0, 117, 0), 16.5, 2.6,
                 scale=(1.12 * ww, 0.75, 0.95))
     if char == 2:
@@ -367,17 +555,7 @@ def details(char, b):
         d.box("Char_Hoodie", SP, (0, 128, 19.5), (30 * ww, 17, 6), (0.12, 0, 0))
         d.box("Char_Black", SP, (0, 119.5, 18), (34 * ww, 4.5, 7))
     if char == 3:
-        # ponytail: tapered stack behind head
-        for i, (yy, zz, r) in enumerate([(192, -13, 5.2), (182, -15.5, 5.6),
-                                         (170, -16.5, 5.0), (158, -16, 4.2),
-                                         (148, -15, 3.2)]):
-            d.sphere("Char_HairBrown", HEAD if i < 2 else SP2, (0, yy, zz),
-                     (r, r * 1.5, r))
-        d.torus("Char_Black", HEAD, (0, 194, -11.5), 4.6, 1.5, (0.7, 0, 0))
-        # side hair strands in front of ears
-        for side in (-1, 1):
-            d.box("Char_HairBrown", HEAD, (side * 10.0, 189, 2), (2.4, 12, 3.6),
-                  (0.1, 0, side * 0.08))
+        # ponytail + side strands: build_hair (v2.6)
         # ribbed jacket hem + belt + buckle
         d.torus("Char_Quilt", HIPS, (0, 122, 0), 16.0, 3.0,
                 scale=(1.1 * ww, 0.8, 0.95))
@@ -392,6 +570,7 @@ def details(char, b):
         d.sphere("Char_Black", SP2, (0, 169, -14.5), (11, 8, 6))
         d.torus("Char_Khaki", HIPS, (0, 116, 0), 15.5, 2.8,
                 scale=(1.1 * ww, 0.8, 0.95))
+    build_hair(d, char)  # v2.6 hair shells for every character
     d.build()
 
 # ------------------------------------------------------------ duplicate parts
@@ -453,6 +632,108 @@ for char in (1, 2, 3, 4):
             side = 1.0 if v.co.x >= 0 else -1.0
             v.co.x = side * 13.0 + (v.co.x - side * 13.0) * 0.38
             v.co.z *= 0.55
+    # v2.6 torso armor-boundary cleanup: the proportional flatten above
+    # still left spikes / pouch flaps where vest shells met clothing.
+    # Clamp gear-material verts inside the clothing envelope (per-height
+    # ellipse from Spine/Hips-bone non-gear verts), then Laplacian-smooth
+    # the gear verts so boundary triangles cannot spike.
+    gn0 = {g.index: g.name for g in main.vertex_groups}
+    gear_frac = {}
+    for v in me.vertices:
+        mats_here = vfaces.get(v.index, [])
+        gear_frac[v.index] = (sum(1 for m in mats_here if m in
+                              ("Soldier_Armor", "Soldier_Elements",
+                               "Soldier_Iron", "Soldier_Metal"))
+                              / len(mats_here)) if mats_here else 0.0
+    env = {}
+    dom_bone = {}
+    for v in me.vertices:
+        dom_bone[v.index] = dominant_bone(main, main.data.vertices[v.index])
+        if gear_frac[v.index] > 0.0 or not (88 < v.co.y < 184):
+            continue
+        bone = dom_bone[v.index]
+        if not any(k in bone for k in ("Spine", "Hips", "Neck")):
+            continue
+        bkey = int(v.co.y // 4)
+        e = env.setdefault(bkey, ([], []))
+        e[0].append(abs(v.co.x))
+        e[1].append(v.co.z)
+    def _pct(vals, q):
+        vals = sorted(vals)
+        return vals[min(len(vals) - 1, int(q * len(vals)))] if vals else 0.0
+    env = {k: (_pct(xs, 0.92) + 0.6, _pct(zs, 0.04), _pct(zs, 0.96))
+           for k, (xs, zs) in env.items()}
+    def envelope(y):
+        bkey = int(y // 4)
+        for dk in (0, -1, 1, -2, 2, -3, 3):
+            if bkey + dk in env:
+                rx, zmin, zmax = env[bkey + dk]
+                return rx, (zmin + zmax) / 2.0, (zmax - zmin) / 2.0 + 0.6
+        return 24.0, -2.0, 15.0
+    clamped = 0
+    for v in me.vertices:
+        fr = gear_frac[v.index]
+        x, y, z = v.co.x, v.co.y, v.co.z
+        bone = dom_bone[v.index]
+        if 98 < y < 184 and abs(x) < 42 and any(
+                k in bone for k in ("Spine", "Hips", "Neck", "Shoulder")):
+            # torso/hip/shoulder: gear shell inside clothing (0.90),
+            # clothing-material pouch remnants to the surface (0.97);
+            # percentile envelope so the pouch itself cannot widen it
+            rx, zc, rz = envelope(y)
+            q = (x / rx) ** 2 + ((z - zc) / rz) ** 2
+            target = 0.90 if fr >= 0.5 else 0.97
+            if q > target * target:
+                k = target / math.sqrt(q)
+                if fr < 0.5 and fr > 0.0:
+                    k = 1.0 - (1.0 - k) * min(1.0, fr * 1.6 + 0.35)
+                v.co.x = x * k
+                v.co.z = zc + (z - zc) * k
+                clamped += 1
+        elif fr > 0.0 and 108 < y < 178 and abs(x) > 23 and (
+                "Arm" in bone or "Shoulder" in bone):
+            # elbow/forearm armor remnants: clamp to the arm cylinder
+            side = 1.0 if x >= 0 else -1.0
+            xc = side * (22.5 + max(0.0, 168 - y) * 0.80)
+            dx, dz = x - xc, z + 2.0
+            q = (dx / 9.2) ** 2 + (dz / 9.2) ** 2
+            if q > 0.81:
+                k = 0.90 / math.sqrt(q)
+                v.co.x = xc + dx * k
+                v.co.z = -2.0 + dz * k
+                clamped += 1
+        elif fr > 0.4 and 58 < y <= 98 and abs(x) > 4:
+            # thigh pouch remnants
+            side = 1.0 if x >= 0 else -1.0
+            dx = x - side * 13.2
+            q = (dx / 11.5) ** 2 + (z / 11.5) ** 2
+            if q > 1.0:
+                k = 1.0 / math.sqrt(q)
+                v.co.x = side * 13.2 + dx * k
+                v.co.z = z * k
+                clamped += 1
+    nbrs = {}
+    for e in me.edges:
+        nbrs.setdefault(e.vertices[0], []).append(e.vertices[1])
+        nbrs.setdefault(e.vertices[1], []).append(e.vertices[0])
+    for _ in range(3):
+        moved = {}
+        for v in me.vertices:
+            fr = gear_frac[v.index]
+            if not (58 < v.co.y < 184):
+                continue
+            if fr <= 0.0 and not (98 < v.co.y < 145 and abs(v.co.x) > 16):
+                continue
+            fr = max(fr, 0.45)
+            ns = nbrs.get(v.index, [])
+            if not ns:
+                continue
+            avg = sum((me.vertices[i].co for i in ns),
+                      me.vertices[ns[0]].co * 0) / len(ns)
+            moved[v.index] = v.co + (avg - v.co) * (0.52 * min(1.0, fr * 1.5))
+        for idx, co in moved.items():
+            me.vertices[idx].co = co
+    print("CHAR", char, "torso-clamped verts", clamped)
     # clothing material per face (centroid from ORIGINAL mesh)
     gn = {g.index: g.name for g in main.vertex_groups}
     for p, op in zip(me.polygons, main.data.polygons):
@@ -466,27 +747,43 @@ for char in (1, 2, 3, 4):
     me.update()
 
     # head parts (own copies; originals hide when a character is active)
-    duplicate("SoldierHeadShell", "Char%dHeadShell" % char, char, "Char_Skin")
-    duplicate("SoldierNose", "Char%dNose" % char, char, "Char_Skin")
-    duplicate("SoldierEarL", "Char%dEarL" % char, char, "Char_Skin")
-    duplicate("SoldierEarR", "Char%dEarR" % char, char, "Char_Skin")
-    hair_mat = "Char_HairDark" if char in (1, 2) else "Char_HairBrown"
-    duplicate("SoldierBrowL", "Char%dBrowL" % char, char, hair_mat)
-    duplicate("SoldierBrowR", "Char%dBrowR" % char, char, hair_mat)
-    if char != 3:  # female wears cap + ponytail instead of hair shell
-        duplicate("SoldierHairTop", "Char%dHair" % char, char, hair_mat,
-                  extra_scale=b['hair'])
-        duplicate("SoldierHair", "Char%dHairSide" % char, char, hair_mat,
-                  extra_scale=b['hair'])
+    skin_mat = "Char%dSkin" % char
+    duplicate("SoldierHeadShell", "Char%dHeadShell" % char, char, skin_mat)
+    nose = duplicate("SoldierNose", "Char%dNose" % char, char, skin_mat)
+    if nose:  # female narrower nose, char2 broader (sheet reads)
+        nf = {1: 0.95, 2: 1.12, 3: 0.82, 4: 0.92}[char]
+        for v in nose.data.vertices:
+            v.co.x *= nf
+        nose.data.update()
+    duplicate("SoldierEarL", "Char%dEarL" % char, char, skin_mat)
+    duplicate("SoldierEarR", "Char%dEarR" % char, char, skin_mat)
+    hair_mat = HAIR_MAT[char]
+    # brows shaped per sheet: 1 strong, 2 thick, 3 thin arched, 4 soft
+    brow_scale = {1: (0.98, 0.78), 2: (1.02, 0.98), 3: (0.95, 0.5),
+                  4: (0.98, 0.68)}[char]
+    for src_name, dst_name in [("SoldierBrowL", "Char%dBrowL" % char),
+                               ("SoldierBrowR", "Char%dBrowR" % char)]:
+        brow = duplicate(src_name, dst_name, char, hair_mat)
+        if brow:
+            cx = sum(v.co.x for v in brow.data.vertices) / len(brow.data.vertices)
+            for v in brow.data.vertices:
+                v.co.x = cx + (v.co.x - cx) * brow_scale[0]
+                v.co.y = 197.45 + (v.co.y - 197.45) * brow_scale[1] \
+                    + (0.55 if char == 3 else 0.0) \
+                    + (abs(v.co.x) - 3.6) * (0.10 if char == 3 else 0.02)
+                v.co.z += 0.05
+            brow.data.update()
+    # v2.6: hair is build_hair() clump shells in details(), the old
+    # SoldierHairTop/SoldierHair cap-blob duplicates are gone.
     # char1: light stubble only (sheet) — no beard shell, clean jaw
     if char == 2:
         duplicate("SoldierBeard", "Char2Beard", char, "Char_Beard",
-                  extra_scale=1.07)
+                  extra_scale=1.05)
         duplicate("SoldierMoustacheL", "Char2MoustacheL", char, "Char_Beard")
         duplicate("SoldierMoustacheR", "Char2MoustacheR", char, "Char_Beard")
     if char == 3:
         duplicate("SoldierCap", "Char3Cap", char, "Char_Black",
-                  extra_scale=1.02)
+                  extra_scale=1.03)
     if char in (3, 4):
         jacket_mat = "Char_Quilt" if char == 3 else "Char_Check"
         tee_mat = "Char_TeeWhite" if char == 3 else "Char_TeeBlack"

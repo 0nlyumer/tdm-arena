@@ -7,6 +7,29 @@ extends Control
 
 signal closed
 
+# v2.6.0: same prone glyph as in-match (hud.gd ProneIcon, v2.5.0):
+# body flat on the ground line, head raised, rifle along the floor.
+# Duplicated because hud.gd preloads this editor (circular import).
+class ProneIcon:
+	extends Control
+	func _draw() -> void:
+		if size.x < 8.0:
+			return
+		var c := size * 0.5
+		var u := minf(size.x, size.y) * 0.335
+		var col := Color(1, 1, 1, 0.95)
+		var w := maxf(2.0, u * 0.14)
+		var P := func(x: float, y: float) -> Vector2: return c + Vector2(x, y) * u
+		draw_circle(P.call(-0.62, -0.30), 0.21 * u, col)
+		draw_line(P.call(-0.44, -0.16), P.call(0.30, 0.28), col, w, true)
+		draw_line(P.call(0.30, 0.28), P.call(0.95, 0.34), col, w, true)
+		draw_line(P.call(0.30, 0.28), P.call(0.62, 0.62), col, w, true)
+		draw_line(P.call(0.62, 0.62), P.call(0.98, 0.60), col, w, true)
+		draw_line(P.call(-0.30, -0.04), P.call(-0.52, 0.42), col, w, true)
+		draw_line(P.call(-1.02, 0.30), P.call(-0.10, 0.16), col, w * 1.15, true)
+		draw_line(P.call(-0.46, 0.24), P.call(-0.40, 0.50), col, w, true)
+		draw_line(P.call(-0.95, 0.88), P.call(0.98, 0.88), col, w * 0.8, true)
+
 const UiLayout := preload("res://scripts/ui_layout.gd")
 const UiKit := preload("res://scripts/ui_kit.gd")
 
@@ -88,6 +111,16 @@ func _build_proxy(id: String) -> void:
 	if UiKit.ICON_FOR_ELEMENT.has(id):
 		# same round translucent icon button as in-match, tiny caption under icon
 		b = UiKit.hud_icon_button(String(UiKit.ICON_FOR_ELEMENT[id]))
+		if id == "prone":
+			# swap the old UiKit prone drawing for the v2.5 glyph
+			for child in b.get_children():
+				child.queue_free()
+			var ic := ProneIcon.new()
+			ic.name = "Icon"
+			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+			b.add_child(ic)
+			b.resized.connect(func(): ic.queue_redraw())
 		var cap := Label.new()
 		cap.name = "Caption"
 		cap.text = String(def["label"])
@@ -149,7 +182,15 @@ func _refresh_proxy(id: String) -> void:
 		b.offset_top = -h / 2
 		b.offset_right = w / 2
 		b.offset_bottom = h / 2
-	b.modulate.a = maxf(float(e["o"]), 0.30)
+	var op := clampf(float(e["o"]), 0.10, 1.0)
+	b.modulate.a = 1.0
+	b.self_modulate.a = op
+	var icon := b.get_node_or_null("Icon") as Control
+	if icon == null and b.get_child_count() > 0 \
+			and UiKit.ICON_FOR_ELEMENT.has(id):
+		icon = b.get_child(0) as Control
+	if icon:
+		icon.modulate.a = op
 	b.add_theme_font_size_override("font_size", int(clampf(16.0 * float(e["s"]), 11.0, 30.0)))
 	var sel: bool = id == _selected
 	if UiKit.ICON_FOR_ELEMENT.has(id):

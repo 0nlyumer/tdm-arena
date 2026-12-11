@@ -1,6 +1,6 @@
 {
-  "versionCode": 25,
-  "versionName": "2.5.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v2.5.0/TDM-Arena.apk",
-  "notes": "v2.5.0: PUBG lobby layout, inventory categories (shirts/pants/boots/gloves/mask/caps/helmets/backpacks/firearms/emotes), lobby emotes wave/dance/spin/bow, TPP camera PUBG angle, researched per-gun damage/body-part/mag/reload numbers, scope equip in match, peek strafe feel, prone icon redrawn."
+  "versionCode": 26,
+  "versionName": "2.6.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v2.6.0/TDM-Arena.apk",
+  "notes": "v2.6.0: in-match emote wheel (wave/dance/spin/bow), map elements at exact measured spots with rotational bot routes, character faces/hair improved per sheet (painted faces, styled hair, shaped beard), torso cleanup, editor fixes."
 }
