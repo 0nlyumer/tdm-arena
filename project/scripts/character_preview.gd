@@ -1,6 +1,7 @@
 extends Node3D
-# Lobby/inventory character preview: soldier + gun + equipped helmet/backpack
-# (simple original primitive builds), outfit & gun-skin tints, emote tweens.
+# Lobby/inventory character preview: selected approved character (v2.4,
+# GS.profile["character"] 1-4) + gun in HAND only (no back gun, no soldier
+# helmet/backpack), gun-skin tint, emote tweens.
 # Reads equipment from GS (inventory_data.gd catalog). Rotate via rotation.y
 # from the owning screen (drag / auto-rotate).
 
@@ -127,7 +128,9 @@ func apply_equipment() -> void:
 	var helm_item := InventoryData.get_item(GS.inventory_equipped("helmet"))
 	var beard_item := InventoryData.get_item(GS.inventory_equipped("beard"))
 	var outfit_item := InventoryData.get_item(GS.inventory_equipped("outfit"))
+	var character := clampi(int(GS.profile.get("character", 1)), 1, 4)
 	var look := {
+		"character": character,
 		"helmet_style": String(helm_item.get("style", "dome")),
 		"helmet_color": helm_item.get("color", Color(0, 0, 0, 0)),
 		"backpack_style": String(pack_item.get("style", "box")),

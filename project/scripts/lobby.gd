@@ -786,37 +786,44 @@ func _refresh_mode_card() -> void:
 	_fpp_chip.text = "CAMERA · " + ("FPP" if bool(GS.settings.get("fpp", false)) else "TPP") + "  ⇄"
 
 func _refresh_swatches() -> void:
+	# v2.4: character select — the 4 approved characters (persisted in
+	# profile["character"], preview + match read it via CharacterLook)
 	if _swatch_row == null:
 		return
 	for c in _swatch_row.get_children():
 		c.queue_free()
-	var owned := GS.inventory_owned()
-	for outfit_name in GS.OUTFITS:
-		var item := _outfit_item(outfit_name)
-		var unlocked := item.is_empty() or owned.has(String(item["id"]))
+	var chips := {1: Color(0.92, 0.92, 0.90), 2: Color(0.16, 0.16, 0.18),
+		3: Color(0.36, 0.42, 0.26), 4: Color(0.55, 0.55, 0.55)}
+	var selected := clampi(int(GS.profile.get("character", 1)), 1, 4)
+	for ch in [1, 2, 3, 4]:
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(52, 40)
-		b.text = "" if unlocked else "✕"
-		b.add_theme_font_size_override("font_size", 16)
-		var col: Color = GS.OUTFITS[outfit_name]
-		var sel: bool = String(GS.profile.get("outfit", "teal")) == outfit_name
-		b.add_theme_stylebox_override("normal", UiKit.style(col.darkened(0.25), 10, Color.WHITE if sel else Color(0, 0, 0, 0.4), 3 if sel else 1))
-		b.add_theme_stylebox_override("hover", UiKit.style(col.darkened(0.1), 10, Color.WHITE, 2))
-		b.add_theme_stylebox_override("pressed", UiKit.style(col, 10, Color.WHITE, 3))
+		b.custom_minimum_size = Vector2(104, 44)
+		b.text = "%d · %s" % [ch, CharacterLook.CHARACTERS[ch]]
+		b.add_theme_font_size_override("font_size", 15)
+		var sel: bool = ch == selected
+		var col: Color = chips[ch]
+		b.add_theme_stylebox_override("normal", UiKit.style(
+			col.darkened(0.15), 10, Color.WHITE if sel else Color(0, 0, 0, 0.4),
+			3 if sel else 1))
+		b.add_theme_stylebox_override("hover", UiKit.style(col, 10, Color.WHITE, 2))
+		b.add_theme_stylebox_override("pressed", UiKit.style(col.lightened(0.1), 10, Color.WHITE, 3))
+		b.add_theme_color_override("font_color",
+			Color(0.08, 0.08, 0.08) if ch in [1, 4] else Color.WHITE)
 		b.focus_mode = Control.FOCUS_NONE
+		b.tooltip_text = CharacterLook.CHARACTER_SUB[ch]
 		_swatch_row.add_child(b)
-		var oname: String = outfit_name
+		var pick: int = ch
 		b.set_meta("no_click", true)
 		b.pressed.connect(func():
-			var it := _outfit_item(oname)
-			if not it.is_empty() and GS.inventory_owned().has(String(it["id"])):
-				Sfx.play_ui("ui_equip", -11.0)
-				GS.equip_item(String(it["id"]))
-				_preview.apply_equipment()
-				_refresh_swatches()
-			else:
-				Sfx.play_ui("ui_error", -11.0)
-				UiKit.toast(self, "LOCKED · INVENTORY"))
+			if int(GS.profile.get("character", 1)) == pick:
+				return
+			Sfx.play_ui("ui_equip", -11.0)
+			GS.profile["character"] = pick
+			GS.save()
+			_preview.apply_equipment()
+			if _inv_preview:
+				_inv_preview.apply_equipment()
+			_refresh_swatches())
 
 func _outfit_item(outfit_name: String) -> Dictionary:
 	for it in InventoryData.items_in("outfit"):

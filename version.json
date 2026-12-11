@@ -1,6 +1,6 @@
 {
-  "versionCode": 23,
-  "versionName": "2.3.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v2.3.0/TDM-Arena.apk",
-  "notes": "v2.3.0 PHONE-TEST FIXES: tap-anywhere-fires bug fixed (fire only on fire button), ADS scope toggle reliable, hang fixes (physics cap, FX pooling, light caps, watchdog), map detail layer (HD+), weapon feel partial."
+  "versionCode": 24,
+  "versionName": "2.4.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v2.4.0/TDM-Arena.apk",
+  "notes": "v2.4.0: map exact rebuild from reference measurements (hexagon boundary, container spawn walls, rotational layout), 4 approved characters (Classic/Hoodie/Jacket/Check) with lobby select, soldier characters removed, lobby gun in hand only."
 }

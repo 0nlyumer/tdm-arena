@@ -1,0 +1,68 @@
+# Warehouse TDM — measured layout (v2.4.0 map rebuild, 11 Dec 2026)
+
+Method: positions/sizes measured in pixels off the published top-down
+minimap image (`pubg-warehouse-map-layout.jpg`, 740×804; arena spans
+≈1205×750 px in the 2× crop used for measuring) and converted with the
+arena as the anchor. No ripped model/geometry was used; everything is
+rebuilt from these proportions with our own models. Gameplay frame is
+kept at the existing 72 × 46 m (x = spawn-to-spawn, z = flank-to-flank)
+because bot routes/lanes in `match.gd` are authored in that frame —
+the reference arena ratio (length:width ≈ 1.61) vs ours (1.57) is close,
+so proportional placement transfers with ≤3% stretch. Reference "north"
+spawn = our +x; reference east = our +z. The layout is 180° rotationally
+symmetric (NOT mirror): every north-half element has a twin at (−x,−z).
+
+Scale anchors / sanity: a real 20 ft container is 6.06×2.44×2.60 m and a
+character ≈1.8 m. In the minimap the long white containers measure
+≈8 m at arena scale — the source game stylises object sizes, so yard
+containers are built at the measured 6.6–8.0 m length, 2.6–2.8 m wide,
+2.6 m high; indoor containers stay true 6.06×2.44×2.60 (route step
+crates depend on it). Door width 2.4 m, crouch cover 1.1 m.
+
+Uncertainty: minimap icons are simplified (white blocks may merge
+crates+container), ±0.5–1.5 m per element; heights are NOT in the
+top-down image — heights come from the flyover/gameplay shots and
+standard sizes (±0.4 m). Elements marked † were nudged ≤2 m off the
+measured spot to keep the existing bot route corridors (z=0, z=±14,
+hut exits z=0/±4.5, ±1.2 m jitter) unblocked, since this round edits
+only `map_builder.gd`; a coordinator route update in `match.gd` would
+allow the un-nudged spots.
+
+## Boundary / ground
+| Element | Measured | Built |
+|---|---|---|
+| Arena outline | elongated hexagon, straight spawn ends ≈46% of max width, widest points offset rotationally (E point north of centre, W point south) | polygon (x,z): (36,±10.5) (24,14.5) (9,23) (−4,21) (−21,13) (−36,±10.5) (−24,−14.5) (−9,−23) (4,−21) (21,−13); low wall h2.6 + fence, tall invisible collision on same polygon |
+| Ground | grey concrete centre, green/worn edges outside lanes | concrete polygon slab = boundary shape, grass/dirt apron outside, asphalt centre lane, flank lanes shortened to polygon |
+
+## Centre warehouse
+| Element | Measured | Built |
+|---|---|---|
+| Footprint | near-square ≈24% of arena length (≈17.3 m) | walls 16×14 (route doors at x=±8 kept), roof overhang 17.4×15.6, h4.6 — top-down reads square-ish; honest gap: wall box 1.3 m narrower than measured |
+| Roof | dark, ridge along spawn axis, 2 diamond skylights on the diagonal, white corner blocks NW/SE, door canopies E/W | dark grey-brown roof (minor colour change per Omer), ridge beam, 2 rotated skylights at (2.5,2.5)/(−2.5,−2.5), corner blocks at (9.2,−6.2)/(−9.2,6.2), canopies over z=±7 doors |
+| Entrances | 4 (guides + minimap gaps) | 4 × 2.4 m, x=±8 z=0 and z=±7 x=0 (unchanged) |
+| Indoor containers | 2, flanking centre LMG (guides) | 6.06×2.44×2.60 at (0,±3.2), step crates x=±4 (unchanged, roof route) |
+
+## Per half (north/+x listed; twin at 180°)
+| Element | Measured centre (x,z), size | Built centre, size, height |
+|---|---|---|
+| Spawn compound | x 29–36, width z ±10.5; container-type walls, centre + side openings, corner structures | hut x 26.5–35.5, z ±6.5, corrugated container walls h3.2, exits z=0 (2.2) & ±4.5 (1.8), side doors; container blocks at (33,±8.8) 5×2.4×2.6; spawns x=33.5 z=−4.5..4.5 |
+| Spawn-exit container | (25.3,−1.8), 8.1×2.8, long axis across lane | †(24.5,−5.8), 8.0×2.8×2.6 axis z, pale cream; step crate beside |
+| Train carriage | (15.7,−4.3), ≈10.8×2.8, diagonal ≈14° off flank axis, dark roof/light ends | †(15.5,−7.0), 10.8×2.6, body h2.9 on bed, rot ≈14° from z axis; step crates at side |
+| L-wall (container L) | bar (19,7.5) + leg toward centre at z≈5, overall ≈6×6 | bar (19.5,7.5) 6.4×2.6×2.6 axis z; leg (16.5,4.8) 5.4×2.6×2.6 axis x |
+| Flank container | (13.9,12), 6.6×2.1 axis z | †(13.5,9.4), 6.6×2.6×2.6 axis z |
+| Diagonal container | (5.6,−12), 5.4×2.1, ≈35° | †(5.0,−10.4), 5.4×2.4×2.6, rot 35° |
+| Flank lumber shed | (7.3,19), ≈6.7×5.4, rotated ≈30°, dark tiled roof, open front (gameplay shot: gabled timber shed) | (6.5,19.5), 7×5, h3.4 gable, rot −28°, open front facing centre, crates inside |
+| Spawn-side small block | (26.4,12.6), 3.3×2.4 | (26,11), 3.2×2.4×2.6 container block |
+| Boundary small stack | (14.5,−17.2) small diagonal | †crates+barrels (11,−16.5) |
+| Crouch cover / crates / barrels | scattered white specks along lanes & warehouse corners | concrete barriers h1.1 at (20,2.5),(11,5.5) + twins; crate/barrel clusters at container/train/shed ends, clear of lanes |
+| Lanes | centre + 2 flanks inside the cover line | z=0, z=±14 (existing routes); spawn→warehouse door 18.5 m, spawn→centre 33.5 m |
+
+## Sources
+- `pubg-warehouse-map-layout.jpg` + `pubg-warehouse-flyover.jpg`
+  (already in reference/, GuruGamer guide images).
+- `warehouse-gameplay-*.jpg` (6 shots) downloaded 2026-12-11 from the
+  GuruGamer Warehouse guide
+  https://GuruGamer.com/mobile-games/pubg-mobile-tdm-tips-and-tricks-a-quick-guide-for-the-warehouse-map-in-pubg-mobile-9279
+  — reference only, no assets extracted.
+- Text guides listed in `../MAP-RESEARCH.md` (symmetry, 4 entrances,
+  2 indoor containers, train sniping, lumber houses, centre LMG).

@@ -53,6 +53,18 @@ extends RefCounted
 # elbow pads, glove knuckles, tall boot tops, face refinement (cheek
 # hollow, jaw angle, sockets). Backpack variants trek/carbon/assault are
 # Blender GLBs in assets/models_v08; canvas/neon stay code-built.
+# v2.4.0 FOUR APPROVED CHARACTERS (Omer sheets, normal player characters,
+# no soldier): Char1 white tee+jeans+brown boots, Char2 bearded black
+# hoodie+olive cargo, Char3 female cap+ponytail+olive quilted bomber+navy
+# pants, Char4 check shirt+black tee+khaki shorts+gloves/mask. Bodies are
+# reshaped duplicates of the rigged base in the same GLB (same bones/weights,
+# 50 mocap clips unchanged), clothing materials painted from the sheets,
+# detail shells (hood/pockets/ponytail/mask/cuffs/laces) skinned in Blender
+# (tools/character_v24/). look["character"] 1-4 selects; human reads
+# GS.profile["character"] (lobby select, persisted), bots hash per name,
+# LAN sync carries it in the look items. Soldier gear (helmet/vest/belt/
+# backpack) is NOT attached for characters.
+#
 # Look resolution: explicit `look` (lobby preview) > local human in match
 # (equipped inventory via GS autoload — player.gd needs no change) >
 # bots/remotes get deterministic per-name variety.
@@ -64,6 +76,9 @@ const CAMO := {
     "desert": "res://assets/textures/camo_desert.jpg",
     "dark": "res://assets/textures/camo_dark.jpg",
 }
+const CHARACTERS := {1: "CLASSIC", 2: "HOODIE", 3: "JACKET", 4: "CHECK"}
+const CHARACTER_SUB := {1: "White tee · jeans", 2: "Beard · cargo",
+    3: "Cap · bomber", 4: "Shorts · gloves"}
 static var _tex_cache := {}
 
 static func _tex(path: String) -> Texture2D:
@@ -86,6 +101,11 @@ static func prewarm_resources() -> void:
     _tex("res://assets/textures/cloth_folds_normal.png")
     _tex("res://assets/textures/skin_normal.png")
     _tex("res://assets/textures/hair_strands.jpg")
+    for t in ["char_denim", "char_check", "char_quilt", "char_hoodie",
+            "char_cargo_olive", "char_navy", "char_khaki", "char_tee_white",
+            "char_tee_black", "char_leather_brown", "char_sneaker_white",
+            "char_sneaker_dark"]:
+        _tex("res://assets/textures/" + t + ".jpg")
 
 ## Bot roster lives here because bot looks are deterministic per name
 ## (see bot_look): match.gd aliases BOT_NAMES to this, so the loading
@@ -101,6 +121,9 @@ const TEAM_ACCENT := [Color(0.30, 0.38, 0.45), Color(0.45, 0.32, 0.24)]
 static func bot_look(pname: String) -> Dictionary:
     var h := absi(hash(pname))
     var lk := _default_look()
+    # v2.4: bots are the 4 characters, mixed on both teams
+    lk["character"] = {"Falcon": 1, "Raptor": 2, "Jawan": 4, "Sher": 3,
+        "Viper": 4, "Cobra": 1, "Shaheen": 3, "Baaz": 2}.get(pname, h % 4 + 1)
     lk["helmet_style"] = ["dome", "dome", "cap", "boonie",
         "bare", "visor"][h % 6]
     lk["beard_style"] = ["full", "short", "goatee",
@@ -118,7 +141,11 @@ static func bot_look(pname: String) -> Dictionary:
 ## is the effective colour apply() resolved (param > look > none).
 static func look_signature(variant: String, accent: Color,
         lk: Dictionary, backpack_color: Color) -> String:
-    return "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [variant,
+    var character := int(lk.get("character", 1))
+    if character >= 1 and character <= 4:
+        return "char%d" % character  # v2.4: soldier equip keys don't apply
+    return "c%d|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [
+        character, variant,
         accent.to_html(), String(lk.get("helmet_style", "")),
         (lk.get("helmet_color", Color(0, 0, 0, 0)) as Color).to_html(),
         String(lk.get("beard_style", "")),
@@ -306,7 +333,8 @@ static func _mat(albedo: Color, rough: float, tex: Texture2D = null,
     return m
 
 static func _default_look() -> Dictionary:
-    return {"helmet_style": "dome", "helmet_color": Color(0, 0, 0, 0),
+    return {"character": 1,
+        "helmet_style": "dome", "helmet_color": Color(0, 0, 0, 0),
         "backpack_style": "box", "beard_style": "full",
         "jacket": "closed", "sleeves": "long",
         "pads": false, "gloves": false, "boots": false}
@@ -324,6 +352,9 @@ static func sanitize_look_items(items: Dictionary) -> Dictionary:
         var item: Dictionary = InventoryData.get_item(item_id)
         if not item.is_empty() and String(item.get("category", "")) == cat:
             out[cat] = item_id
+    var ch := int(items.get("character", 0))  # v2.4 character select (1-4)
+    if ch >= 1 and ch <= 4:
+        out["character"] = ch
     return out
 
 ## Local equipped item IDs (what a LAN guest sends the host).
@@ -337,11 +368,13 @@ static func equipped_items() -> Dictionary:
     var out := {}
     for cat in LOOK_CATEGORIES:
         out[cat] = String(gs.inventory_equipped(cat))
+    out["character"] = clampi(int(gs.profile.get("character", 1)), 1, 4)
     return sanitize_look_items(out)
 
 static func look_from_items(items: Dictionary) -> Dictionary:
     var clean := sanitize_look_items(items)
     var lk := _default_look()
+    lk["character"] = int(clean.get("character", 1))
     var helm: Dictionary = InventoryData.get_item(String(clean.get("helmet", "")))
     if not helm.is_empty():
         lk["helmet_style"] = String(helm.get("style", "dome"))
@@ -390,6 +423,13 @@ static func _resolve_look(inst: Node, look: Dictionary) -> Dictionary:
 
 ## v0.8 variant objects in the GLB -> visible for this look?
 static func _variant_visible(node_name: String, lk: Dictionary) -> bool:
+    var character := int(lk.get("character", 1))
+    if character >= 1 and character <= 4:
+        # v2.4: only this character's bodies/details show; every soldier
+        # object (main mesh, helmet, pads, variant gear) stays hidden
+        return node_name.begins_with("Char%d" % character)
+    if node_name.begins_with("Char"):
+        return false
     var helm := String(lk.get("helmet_style", "dome"))
     var beard := String(lk.get("beard_style", "full"))
     match node_name:
@@ -489,6 +529,26 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Soldier_BootTop": _mat(Color(0.06, 0.05, 0.04), 0.82),
         "Soldier_Forearm": _mat(Color(0.80, 0.62, 0.48), 0.58, skin_tex, 1.8, 0.0, skin_n, 0.8),
         "Soldier_Strap": _mat(Color(0.13, 0.14, 0.12), 0.95),
+        # v2.4 approved-character clothing (painted from the sheets)
+        "Char_TeeWhite": _mat(Color(0.94, 0.94, 0.92), 0.92, _tex("res://assets/textures/char_tee_white.jpg"), 2.6, 0.0, cloth_n, 0.7),
+        "Char_TeeBlack": _mat(Color(1.0, 1.0, 1.0), 0.94, _tex("res://assets/textures/char_tee_black.jpg"), 2.6, 0.0, cloth_n, 0.7),
+        "Char_Denim": _mat(Color(0.30, 0.37, 0.60), 0.92, _tex("res://assets/textures/char_denim.jpg"), 2.4, 0.0, cloth_n, 0.8),
+        "Char_DenimDark": _mat(Color(0.24, 0.29, 0.45), 0.92, _tex("res://assets/textures/char_denim.jpg"), 2.4, 0.0, cloth_n, 0.8),
+        "Char_Hoodie": _mat(Color(1.0, 1.0, 1.05), 0.96, _tex("res://assets/textures/char_hoodie.jpg"), 2.6, 0.0, cloth_n, 0.9),
+        "Char_CargoOlive": _mat(Color(0.34, 0.37, 0.29), 0.94, _tex("res://assets/textures/char_cargo_olive.jpg"), 2.4, 0.0, cloth_n, 0.9),
+        "Char_Quilt": _mat(Color(0.36, 0.39, 0.31), 0.88, _tex("res://assets/textures/char_quilt.jpg"), 2.8, 0.0, cloth_n, 0.5),
+        "Char_Navy": _mat(Color(0.34, 0.40, 0.62), 0.94, _tex("res://assets/textures/char_navy.jpg"), 2.4, 0.0, cloth_n, 0.8),
+        "Char_Check": _mat(Color(0.97, 0.97, 0.97), 0.94, _tex("res://assets/textures/char_check.jpg"), 2.6, 0.0, cloth_n, 0.6),
+        "Char_Khaki": _mat(Color(0.55, 0.51, 0.43), 0.94, _tex("res://assets/textures/char_khaki.jpg"), 2.4, 0.0, cloth_n, 0.9),
+        "Char_Leather": _mat(Color(0.52, 0.43, 0.36), 0.72, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
+        "Char_Sole": _mat(Color(0.78, 0.77, 0.74), 0.85),
+        "Char_SneakerDark": _mat(Color(1.1, 1.1, 1.15), 0.82, _tex("res://assets/textures/char_sneaker_dark.jpg"), 2.4, 0.0, cloth_n, 0.4),
+        "Char_SneakerWhite": _mat(Color(1.0, 1.0, 1.0), 0.82, _tex("res://assets/textures/char_sneaker_white.jpg"), 2.4, 0.0, cloth_n, 0.4),
+        "Char_Black": _mat(Color(0.07, 0.07, 0.08), 0.85, null, 2.4, 0.0, cloth_n, 0.5),
+        "Char_Skin": _mat(Color(0.94, 0.82, 0.72), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.6),
+        "Char_HairDark": _mat(Color(0.30, 0.24, 0.20), 0.92, _tex("res://assets/textures/hair_strands.jpg"), 5.5),
+        "Char_HairBrown": _mat(Color(0.52, 0.40, 0.30), 0.90, _tex("res://assets/textures/hair_strands.jpg"), 5.5),
+        "Char_Beard": _mat(Color(0.32, 0.26, 0.20), 0.94, _tex("res://assets/textures/hair_strands.jpg"), 5.0),
     }
     # equipped helmet tint on the dome (gold/steel read; default olive)
     var helm_col: Color = lk.get("helmet_color", Color(0, 0, 0, 0))
@@ -651,7 +711,10 @@ static func _helmet_dressing(head: Node3D, camo: Texture2D,
 
 static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
         backpack_color: Color, lk := {}) -> Dictionary:
+    var character := int(lk.get("character", 1))
     var helm_style := String(lk.get("helmet_style", "dome"))
+    if character >= 1 and character <= 4:
+        helm_style = "cap" if character == 3 else "bare"  # no soldier helmet
     var skel: Skeleton3D = null
     var stack: Array = [inst]
     while not stack.is_empty():
@@ -700,7 +763,8 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
     # v1.1 beard shape: darker tapered cheek/jaw wedges over the baked
     # beard so it reads as a shaped beard with a jaw line, not a blob;
     # sideburn strips connect beard to helmet edge.
-    if String(lk.get("beard_style", "full")) != "clean":
+    if character == 2 or (character == 0
+            and String(lk.get("beard_style", "full")) != "clean"):
         var beard_mat := _mat(Color(0.68, 0.55, 0.45), 0.94,  # v1.8 wedges match baked beard, not black boxes
             _tex("res://assets/textures/hair_strands.jpg"), 5.0)
         for side in [-1.0, 1.0]:
@@ -760,6 +824,11 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
                 Vector3(0, side * 0.06, 0))
         _part(head, _box(Vector3(0.024, 0.016, 0.016)),
             Vector3(0, 0.158, 0.154), frame_mat, Vector3.ONE, Vector3(0.12, 0, 0))
+    if character >= 1 and character <= 4:
+        # v2.4 normal characters: eyes/blink only — no vest, belt pouches
+        # or backpack (sheet looks carry none of the soldier kit)
+        gear["holders"] = {"head": head}
+        return gear
     # --- vest front: mag pouches, admin pouch, radio + antenna (Spine2)
     var pack_base := backpack_color if backpack_color.a > 0.0 else accent
     var pouch_mat := _mat(Color(0.46, 0.54, 0.38).lerp(_muted(pack_base), 0.25), 0.94, camo, 3.2, 0.0, cloth_n, 0.7)
@@ -1253,6 +1322,24 @@ static func _strip_part_textures(parts: Array) -> void:
                     avg = Color(0.30, 0.24, 0.19)
                 elif "skin" in tp:
                     avg = Color(0.80, 0.64, 0.52)
+                elif "char_denim" in tp:
+                    avg = Color(0.22, 0.36, 0.58)
+                elif "char_check" in tp:
+                    avg = Color(0.52, 0.52, 0.52)
+                elif "char_quilt" in tp or "char_cargo" in tp:
+                    avg = Color(0.36, 0.40, 0.25)
+                elif "char_navy" in tp:
+                    avg = Color(0.14, 0.19, 0.33)
+                elif "char_khaki" in tp:
+                    avg = Color(0.64, 0.57, 0.41)
+                elif "char_hoodie" in tp or "char_tee_black" in tp:
+                    avg = Color(0.09, 0.09, 0.10)
+                elif "char_tee_white" in tp or "char_sneaker_white" in tp:
+                    avg = Color(0.93, 0.93, 0.91)
+                elif "char_leather" in tp:
+                    avg = Color(0.40, 0.26, 0.16)
+                elif "char_sneaker_dark" in tp:
+                    avg = Color(0.16, 0.16, 0.18)
             sm.albedo_color = sm.albedo_color * avg
             sm.albedo_texture = null
             sm.normal_enabled = false
@@ -1287,7 +1374,10 @@ static func _add_body_lods(inst: Node, lk: Dictionary, mats: Dictionary,
     var lod0 := skel.get_node_or_null("PerfMergedBody") as MeshInstance3D
     if lod0 == null:
         return
-    var sig := "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [variant,
+    var sig := "char%d" % int(lk.get("character", 1)) \
+        if int(lk.get("character", 1)) in [1, 2, 3, 4] else \
+        "c%d|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [
+        int(lk.get("character", 1)), variant,
         accent.to_html(), String(lk.get("helmet_style", "")),
         (lk.get("helmet_color", Color(0, 0, 0, 0)) as Color).to_html(),
         String(lk.get("beard_style", "")), String(lk.get("jacket", "")),
