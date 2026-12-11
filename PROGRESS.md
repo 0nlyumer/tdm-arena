@@ -310,3 +310,12 @@ names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code
   grenade 20m/s 21.6m range, head bob reduced. Finger grip pose + elbow IK.
 - Verified import clean, sim FINAL 0-5, SFX 80/80. APK 114,567,356 v1.3.0
   code 13 sha256 49f6694a...
+
+## v1.4.0 overnight round (11 Dec 2026)
+- Vault/climb: mantle over <=1.25m cover, climb onto <=1.45m, chain to
+  container roof; bots vault routes. Underhand grenade roll (aim down) +
+  hold strength tap 11 -> full 20 m/s. Bot landing/switch/reload align.
+- MORNING-REPORT.md updated to live version; final QA all PASS (UI 32/32,
+  collision/damage 33/33, account 25/25, sim FINAL).
+- Verified import clean, sim FINAL 5-2, SFX 80/80. APK 114,580,025 v1.4.0
+  code 14 sha256 bb0d177e...

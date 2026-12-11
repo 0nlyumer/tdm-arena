@@ -829,15 +829,29 @@ func _update_grenades(delta: float) -> void:
             var hit := space.intersect_ray(query)
             if not hit.is_empty():
                 to = hit["position"] + hit["normal"] * 0.1
-                vel = vel.bounce(hit["normal"]) * 0.42
+                # v1.4: soft impacts (underhand roll) keep rolling instead
+                # of bouncing dead; hard lobs still bounce at 0.42
+                var rest := 0.42 if vel.length() > 6.0 else 0.22
+                vel = vel.bounce(hit["normal"]) * rest
+                if (hit["normal"] as Vector3).y > 0.7 and absf(vel.y) < 1.6:
+                    vel.y = 0.0  # settled into a roll
                 if vel.length() > 2.5:
                     Sfx.play_at("grenade_bounce", to, -14.0, randf_range(0.8, 0.95))
             node.global_position = to
             if node.global_position.y < 0.1:
                 node.global_position.y = 0.1
-                vel.y = absf(vel.y) * 0.35
-                vel.x *= 0.7
-                vel.z *= 0.7
+                if absf(vel.y) > 2.2:
+                    vel.y = absf(vel.y) * 0.35
+                    vel.x *= 0.7
+                    vel.z *= 0.7
+                else:
+                    # rolling on the ground: gentle friction (~1.8 /s) so
+                    # an underhand throw rolls out metres, not centimetres
+                    vel.y = 0.0
+                    var damp := maxf(0.0, 1.0 - 1.8 * sub)
+                    vel.x *= damp
+                    vel.z *= damp
+                    node.rotate_x(Vector2(vel.x, vel.z).length() * sub * 6.0)
             g["vel"] = vel
             if float(g["fuse"]) <= 0.0:
                 _explode(node.global_position, g["thrower"])
@@ -884,7 +898,10 @@ func net_grenade(origin: Vector3, dir: Vector3, fuse := Weapons.GRENADE_FUSE) ->
 func net_grenade_visual(origin: Vector3, dir: Vector3, fuse := Weapons.GRENADE_FUSE) -> void:
     _visual_grenade(origin, dir, local_player, fuse)
 
-func update_grenade_arc(points: Array) -> void:
+func update_grenade_arc(points: Array, underhand := false) -> void:
+    # hud.gd calls without the flag; derive the mode from the thrower
+    if local_player and local_player.is_cooking():
+        underhand = local_player.throw_underhand()
     while _arc_dots.size() < points.size():
         var dot := MeshInstance3D.new()
         var sphere := SphereMesh.new()
@@ -892,13 +909,19 @@ func update_grenade_arc(points: Array) -> void:
         sphere.height = 0.09
         var m := StandardMaterial3D.new()
         m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-        m.albedo_color = Color(1.0, 0.85, 0.3, 0.85)
+        # amber = overhand lob, cyan = underhand roll (v1.4)
+        m.albedo_color = Color(0.35, 0.9, 1.0, 0.9) if underhand \
+            else Color(1.0, 0.85, 0.3, 0.85)
         m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
         sphere.material = m
         dot.mesh = sphere
         add_child(dot)
         _arc_dots.append(dot)
     for i in range(_arc_dots.size()):
+        var dm := (_arc_dots[i].mesh as SphereMesh).material as StandardMaterial3D
+        if dm:
+            dm.albedo_color = Color(0.35, 0.9, 1.0, 0.9) if underhand \
+                else Color(1.0, 0.85, 0.3, 0.85)
         _arc_dots[i].visible = i < points.size()
         if i < points.size():
             _arc_dots[i].global_position = points[i]

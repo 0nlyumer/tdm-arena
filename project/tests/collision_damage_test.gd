@@ -73,15 +73,10 @@ func _run() -> void:
     # ---------- world ----------
     var world: Node3D = self
     var info := MapBuilder.build(world)
-    var player_script := load("res://scripts/player.gd")
-    var body_a := CharacterBody3D.new()
-    body_a.set_script(player_script)
-    _a = body_a
+    _a = Player.new()
     _a.setup(0, "TestA", "remote", 1, null)
     world.add_child(_a)
-    var body_b := CharacterBody3D.new()
-    body_b.set_script(player_script)
-    _b = body_b
+    _b = Player.new()
     _b.setup(1, "TestB", "remote", 1, null)
     world.add_child(_b)
     await _frames(5)

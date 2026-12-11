@@ -54,3 +54,27 @@ pubg.innerpulse.net/mechanics/
   not implemented.
 - Bots use aligned speeds (run 4.9, sprint 6.2) but ignore landing
   recovery / switch lock / reload-cancel (they don't sprint-reload).
+
+## v1.4.0 update (vault/climb + underhand + bot alignment)
+| Item | Now (v1.4) |
+|---|---|
+| Vault | Jump toward crouch cover (1.1 m walls/sandbags/barrels/crates, top ≤1.25 m) mantles over it (~0.45 s, smoothstep arc, feet clear the top edge); clear landing beyond required, else climb onto |
+| Climb | Top ≤1.45 m climbs onto it (~0.55–0.78 s): 1.3 m step crate → 2.6 m container roof in two mantles; walls/containers (2.6 m+) refuse |
+| Vault rules | Cancels reload (mag kept) + cook, ADS off, no fire/switch/reload mid-vault, spread = airborne, soft landing (no recovery window); Jump→Land clip blend + procedural mantle pitch/tuck + gun lowered (no vault mocap clip exists) |
+| Bots vault | Route/advance/cover-rush probe (0.28 s) + stuck-recovery: bots mantle cover on routes instead of detouring; verified route vault over the 1.1 m warehouse wall |
+| Underhand throw | Aim down past ~17° while holding frag = underhand roll (cyan arc): flat 5.0–9.5 m/s by hold, low release, rolls out ~4–8 m (ground roll friction ~1.8/s, soft-impact restitution 0.22) |
+| Throw strength | By hold: tap = 0.55 (overhand 11 m/s), ~1.1 s hold = 1.0 (20 m/s); fuse still cooks while holding, so full power costs fuse. Bots scale strength to target distance |
+| Bot alignment | Landing recovery (×0.55, 0.20/0.38 s), sprint-cancels-reload, and weapon-switch lock (fire + ADS) now apply to bots exactly as to the player |
+
+## v1.4 honest gaps
+- Crouch-sprint: NOT added (skipped this round per instruction; arena
+  cover is 1.1 m and crouch-sprint would break peek play). Note PUBG PC
+  does have a crouch sprint — this is a design skip, not a parity claim.
+- No vault mocap: Jump/Land blend + procedural pitch reads as a mantle
+  but hands do not plant on the obstacle (no hand IK to the ledge).
+- Vault trigger is jump-into-cover only (no auto-vault while sprinting,
+  no vault from airborne, no sideways/backwards vault).
+- Underhand is pitch-selected (aim down), no dedicated HUD toggle button;
+  HUD files were out of scope this round.
+- Bots vault when their path crosses cover; routes themselves were not
+  re-authored to prefer vault shortcuts.

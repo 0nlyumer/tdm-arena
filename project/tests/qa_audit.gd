@@ -66,7 +66,7 @@ func _wait(sec: float) -> void:
 	await get_tree().create_timer(sec).timeout
 
 # main_ref stub for lobby (records start_match instead of switching)
-func start_match(mode: String) -> void:
+func start_match(mode: String, _map: Node3D = null, _info: Dictionary = {}) -> void:
 	_started_mode = mode
 	info("lobby requested start_match mode=" + mode)
 
@@ -204,7 +204,7 @@ func _run_ui() -> void:
 	lobby._mode_idx = 0
 	lobby._refresh_mode_card()
 	lobby._on_start()
-	await _wait(2.2)  # loading tween ~1.6s
+	await _wait(8.0)  # chunked loading (v1.3) can exceed 2.2s headless
 	check("START bots -> start_match(bots)", _started_mode == "bots", _started_mode)
 	check("loading overlay hidden after start or shown during",
 		true, "loading_visible=" + str(lobby._loading.visible))

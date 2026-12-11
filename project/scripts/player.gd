@@ -116,6 +116,24 @@ var _throw_until := 0.0
 var _hit_until := 0.0
 var _land_until := 0.0
 var _land_recover_until := 0.0  # v1.3 landing recovery: brief speed cap
+# v1.4 vault/climb: scripted arc over <=1.25 m cover (vault) or onto
+# <=1.45 m steps/crates (climb, e.g. 1.3 m crate -> 2.6 m container roof).
+# No vault mocap clip exists: Jump/Land clips blend with a procedural
+# forward pitch + gun-lower (see _animate). Position replicates over LAN
+# like any movement, so remote puppets vault for free.
+var _vault_t := -1.0  # >=0 while vaulting, 0..1 progress
+var _vault_dur := 0.5
+var _vault_from := Vector3.ZERO
+var _vault_to := Vector3.ZERO
+var _vault_top_y := 0.0
+var _vault_kind := ""  # vault | climb
+var vault_count := 0  # QA/debug counters
+var climb_count := 0
+var _bot_vault_probe_t := 0.0
+# v1.4 grenade throw mode captured at release (aim may move in wind-up)
+var _throw_underhand := false
+var _pending_throw_dir := Vector3.ZERO
+var _pending_throw_origin := Vector3.ZERO
 var _sprint_lower := 0.0  # 0..1 sprint gun-lowered blend
 var _equip_total := 0.30  # weapon-switch raise duration (Weapons.switch_time)
 var _switch_until := 0.0  # cannot fire/ADS until the raise mostly finishes
@@ -921,8 +939,8 @@ func _update_lod(delta: float) -> void:
     _lod_update(global_position.distance_to(cam.global_position), delta)
 
 func switch_weapon(id: String) -> void:
-    if id == weapon_id or not Weapons.DATA.has(id):
-        return
+    if id == weapon_id or not Weapons.DATA.has(id) or is_vaulting():
+        return  # hands are on the obstacle mid-vault
     weapon_id = id
     _reload_until = 0.0
     _equip_total = Weapons.switch_time(id)
@@ -1014,6 +1032,7 @@ func on_damaged(attacker: Player, headshot: bool) -> void:
     damaged.emit(attacker, headshot)
 
 func on_death(attacker: Player) -> void:
+    _cancel_vault()
     if _upper:
         _upper.stop()
     _play_clip("Death", 0.08)
@@ -1044,6 +1063,8 @@ func on_respawn() -> void:
     _equip_total = Weapons.switch_time(weapon_id)
     _equip_t = _equip_total
     _throw_until = 0.0
+    _cancel_vault()
+    _land_recover_until = 0.0
     if _upper:
         _upper.stop()
     _hit_until = 0.0
@@ -1109,7 +1130,9 @@ func _physics_process(delta: float) -> void:
         if mode == "human":
             match_ref.on_hud_health()
     var prev_pos := global_position
-    if mode == "human":
+    if is_vaulting():
+        _update_vault(delta)
+    elif mode == "human":
         _human_move(delta)
     elif mode == "bot":
         _bot_move(delta)
@@ -1125,8 +1148,8 @@ func _physics_process(delta: float) -> void:
 func _update_spread(h_speed: float) -> void:
     var m := 1.0 + _bloom
     m += clampf(h_speed / 6.6, 0.0, 1.0) * (0.25 if ads else 0.55)
-    if not is_on_floor():
-        m += 1.1
+    if not is_on_floor() or is_vaulting():
+        m += 1.1  # vaulting = airborne for spread (gun is one-handed)
     if stance == "crouch":
         m *= 0.8
     elif stance == "prone":
@@ -1283,6 +1306,10 @@ func _animate(delta: float, speed: float) -> void:
             upper_active = _upper.is_active()
     if not alive:
         _play_clip("Death", 0.08)
+    elif is_vaulting():
+        # animation blend: rise on Jump, settle into Land for the second
+        # half; procedural pitch/tuck below sells the mantle
+        _play_clip("Jump" if _vault_t < 0.55 else "Land", 0.12)
     elif throwing and not upper_active:
         _play_clip("Throw", 0.06)
     elif reloading and stance == "stand" and not upper_active:
@@ -1342,7 +1369,7 @@ func _animate(delta: float, speed: float) -> void:
         elif clip == "throw":
             want_scale = 1.9  # 1.33s clip inside the 0.55s throw window
         elif clip == "jump_start":
-            want_scale = 1.35
+            want_scale = 0.9 if is_vaulting() else 1.35
         elif clip == "jump_land":
             want_scale = 1.55 if now < _land_until else 0.55
         elif clip == "hit":
@@ -1379,10 +1406,16 @@ func _animate(delta: float, speed: float) -> void:
         var pitch_lean := clampf(-local_vel.z * 0.011, -0.02, 0.075)
         _model.rotation.x = lerpf(_model.rotation.x,
             -_flinch * 0.08 - pitch_lean, delta * 6.0)
+    if is_vaulting():
+        # mantle pitch: lean over the obstacle, deepest mid-vault; climb
+        # leans less (hands plant, body rises more upright)
+        var vb := sin(clampf(_vault_t, 0.0, 1.0) * PI)
+        _model.rotation.x = -(0.20 if _vault_kind == "climb" else 0.36) * vb
+        _model.position.y = -0.10 * vb  # leg tuck over the top edge
     # v1.3 sprint gun-lowered: muzzle drops ~24 deg + gun sinks while
     # sprinting (PUBG carry), blends back up when sprint breaks
-    var lower_want := 1.0 if (sprinting and speed > 5.0 and alive
-        and not reloading and not throwing) else 0.0
+    var lower_want := 1.0 if (alive and not reloading and not throwing
+        and ((sprinting and speed > 5.0) or is_vaulting())) else 0.0
     _sprint_lower = move_toward(_sprint_lower, lower_want, delta * 5.5)
     var data := Weapons.get_data(weapon_id)
     var ads_rate := 1.0 / maxf(0.05, float(data["ads_time"]) * float(attach_fx().get("ads_time_mult", 1.0)))
@@ -1580,7 +1613,8 @@ func _human_move(delta: float) -> void:
     if _grenade_held:
         if Input.is_action_pressed("grenade"):
             if match_ref:
-                match_ref.update_grenade_arc(_grenade_arc_points())
+                match_ref.update_grenade_arc(_grenade_arc_points(),
+                    throw_underhand())
         else:
             release_cook()
     if Input.is_action_just_pressed("reload"):
@@ -1615,8 +1649,17 @@ func _human_move(delta: float) -> void:
         velocity.y -= _gravity * delta
         _was_on_floor = false
     elif Input.is_action_just_pressed("jump") or touch_jump:
-        velocity.y = 5.3  # ~1.0 m jump at g=14 (PUBG-like)
         touch_jump = false
+        # v1.4: jump toward low cover/crate = vault/climb (PUBG rule);
+        # only a clear path (or prone/backpedal) gives a plain jump
+        var vault_dir := dir
+        if vault_dir.length() < 0.2:
+            vault_dir = -global_transform.basis.z
+            vault_dir.y = 0.0
+        if stance != "prone" and input_vec.y <= 0.3 \
+                and try_vault(vault_dir):
+            return
+        velocity.y = 5.3  # ~1.0 m jump at g=14 (PUBG-like)
         Sfx.play("jump", -16.0)
         if stance != "stand":
             stance = "stand"
@@ -1624,17 +1667,7 @@ func _human_move(delta: float) -> void:
     else:
         if not _was_on_floor:
             _was_on_floor = true
-            var fall := -_prev_vy
-            if fall > 3.0:
-                _land_dip = clampf((fall - 3.0) * 0.035, 0.04, 0.22)
-                _land_until = Time.get_ticks_msec() / 1000.0 + 0.34
-                # v1.3 recovery: hard landings briefly cap speed (gun dip
-                # rides _land_dip); a normal jump landing (fall ~5.3)
-                # gets only the short window, drops get the long one
-                _land_recover_until = Time.get_ticks_msec() / 1000.0 \
-                    + (0.38 if fall > 7.5 else 0.20)
-                Sfx.play("land", -10.0)
-                add_shake(clampf(fall / 40.0, 0.0, 0.25))
+            _note_landing(-_prev_vy, true)
         velocity.y = -0.5
     move_and_slide()
     # firing (peek & fire setting: holding peek also fires)
@@ -1729,19 +1762,210 @@ static func separate_pair(a: Player, b: Player) -> void:
         b.apply_separation(dir * overlap * (0.5 if a_movable else 1.0))
         a.collision_layer = 2
 
-func _grenade_dir() -> Vector3:
+# ---------------- vault / climb (v1.4) ----------------
+# PUBG-style: jump into crouch cover (1.1 m walls/sandbags/barrels) or a
+# crate and you mantle over it; taller steps (1.3-1.4 m crates beside
+# containers/carriages) climb ONTO the top, then again onto the 2.6 m
+# roof. Crouch-sprint deliberately NOT added (see MOVEMENT.md v1.4).
+const VAULT_MAX_H := 1.25   # vault OVER: crouch cover is 1.1 m
+const CLIMB_MAX_H := 1.45   # climb ONTO: container step crates 1.3-1.4 m
+const VAULT_MIN_H := 0.42   # lower than this is a step, walk over it
+
+func is_vaulting() -> bool:
+    return _vault_t >= 0.0
+
+func _cancel_vault() -> void:
+    if _vault_t < 0.0:
+        return
+    _vault_t = -1.0
+    if _col_shape:
+        _col_shape.set_deferred("disabled", false)
+
+## Shared landing recovery (v1.3 human rule, v1.4 bots aligned):
+## speed x0.55 for 0.20 s (jump) / 0.38 s (fall > 7.5 m/s) + gun dip.
+func _note_landing(fall: float, audible: bool) -> void:
+    if fall <= 3.0:
+        return
+    var now := Time.get_ticks_msec() / 1000.0
+    _land_dip = clampf((fall - 3.0) * 0.035, 0.04, 0.22)
+    _land_until = now + 0.34
+    _land_recover_until = now + (0.38 if fall > 7.5 else 0.20)
+    if audible:
+        Sfx.play("land", -10.0)
+        add_shake(clampf(fall / 40.0, 0.0, 0.25))
+    elif mode == "bot":
+        Sfx.play_at("land", global_position, -14.0)
+
+func _ray_down(xz: Vector3, from_y: float, to_y: float) -> Dictionary:
+    var query := PhysicsRayQueryParameters3D.create(
+        Vector3(xz.x, from_y, xz.z), Vector3(xz.x, to_y, xz.z), 1)
+    query.exclude = [get_rid()]
+    return get_world_3d().direct_space_state.intersect_ray(query)
+
+func _capsule_clear_at(pos: Vector3, height := 1.8) -> bool:
+    var shape := CapsuleShape3D.new()
+    shape.radius = 0.33
+    shape.height = height
+    var query := PhysicsShapeQueryParameters3D.new()
+    query.shape = shape
+    query.transform = Transform3D(Basis.IDENTITY,
+        pos + Vector3(0, 0.06 + height / 2.0, 0))
+    query.collision_mask = 1
+    query.exclude = [get_rid()]
+    return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+## Probe ahead for a vaultable/climbable obstacle and start the mantle.
+## Returns false (plain jump / keep running) when nothing qualifies:
+## too tall (walls/containers), too low (step), no clear landing, or a
+## ceiling over the landing. Bots call this on routes/advances too.
+func try_vault(dir: Vector3) -> bool:
+    if not alive or frozen or is_vaulting() or not is_inside_tree():
+        return false
+    if mode != "remote" and not is_on_floor():
+        return false
+    var f := Vector3(dir.x, 0, dir.z)
+    if f.length() < 0.2:
+        return false
+    f = f.normalized()
+    var feet := global_position
+    # obstacle face must actually block us at shin/chest height, else we
+    # would vault over empty air beside a crate
+    var space := get_world_3d().direct_space_state
+    var face := PhysicsRayQueryParameters3D.create(
+        feet + Vector3(0, 0.55, 0), feet + Vector3(0, 0.55, 0) + f * 1.15, 1)
+    face.exclude = [get_rid()]
+    if space.intersect_ray(face).is_empty():
+        return false
+    # find the top surface ahead (nearest probe that is a real ledge)
+    var top_y := -1.0
+    var top_at := Vector3.ZERO
+    for d in [0.55, 0.8, 1.05]:
+        var hit := _ray_down(feet + f * d, feet.y + CLIMB_MAX_H + 0.35,
+            feet.y - 0.3)
+        if hit.is_empty() or (hit["normal"] as Vector3).y < 0.6:
+            continue
+        var h: float = (hit["position"] as Vector3).y - feet.y
+        if h >= VAULT_MIN_H and h <= CLIMB_MAX_H:
+            top_y = (hit["position"] as Vector3).y
+            top_at = hit["position"]
+            break
+        if h > CLIMB_MAX_H:
+            return false  # wall/container face: no mantle
+    if top_y < 0.0:
+        return false
+    var hgt := top_y - feet.y
+    # landing beyond the obstacle (vault over) if it drops back down
+    if hgt <= VAULT_MAX_H:
+        for beyond in [0.85, 1.15, 1.45]:
+            var land_xz: Vector3 = top_at + f * float(beyond)
+            var hit := _ray_down(land_xz, top_y + 0.4, feet.y - 1.8)
+            if hit.is_empty() or (hit["normal"] as Vector3).y < 0.55:
+                continue
+            var land: Vector3 = hit["position"]
+            if land.y > top_y - 0.35:
+                continue  # still on top of it: keep looking / climb
+            if _capsule_clear_at(land + Vector3(0, 0.02, 0)):
+                _start_vault(land + Vector3(0, 0.02, 0), top_y, "vault", f)
+                return true
+    # climb onto the top (container steps, deep crates, barrels)
+    var onto: Vector3 = top_at + f * 0.30
+    onto.y = top_y + 0.02
+    if _capsule_clear_at(onto):
+        _start_vault(onto, top_y, "climb", f)
+        return true
+    return false
+
+func _start_vault(to: Vector3, top_y: float, kind: String, f: Vector3) -> void:
+    _vault_from = global_position
+    _vault_to = to
+    _vault_top_y = top_y
+    _vault_kind = kind
+    _vault_t = 0.0
+    var dist := Vector2(to.x - _vault_from.x, to.z - _vault_from.z).length()
+    # PUBG mantle pace: vault ~0.45 s, climb slower (hands plant + rise)
+    _vault_dur = clampf(0.34 + dist * 0.10 + (top_y - _vault_from.y) * 0.08,
+        0.42, 0.72) if kind == "vault" else clampf(
+        0.48 + (top_y - _vault_from.y) * 0.16, 0.55, 0.78)
+    stance = "stand"
+    _apply_stance()
+    ads = false
+    if is_reloading():
+        cancel_reload()  # hands leave the gun: reload aborted, mag kept
+    if is_cooking():
+        cancel_cook()
+    yaw = atan2(-f.x, -f.z)
+    rotation.y = yaw
+    if _col_shape:
+        _col_shape.set_deferred("disabled", true)
+    if mode == "human":
+        Sfx.play("jump", -18.0, 0.85)
+    else:
+        Sfx.play_at("jump", global_position, -16.0, 0.85)
+
+func _update_vault(delta: float) -> void:
+    _vault_t += delta / maxf(0.1, _vault_dur)
+    var t := clampf(_vault_t, 0.0, 1.0)
+    var ease := t * t * (3.0 - 2.0 * t)  # smoothstep: no pop at either end
+    var pos := _vault_from.lerp(_vault_to, ease)
+    # arc: feet clear the top edge mid-vault, settle onto the landing
+    var lift := maxf(0.0, _vault_top_y + 0.10
+        - lerpf(_vault_from.y, _vault_to.y, 0.5))
+    pos.y = lerpf(_vault_from.y, _vault_to.y, ease) + sin(t * PI) * lift
+    velocity = (pos - global_position) / maxf(delta, 0.001)
+    global_position = pos
+    rotation.y = yaw
+    if _vault_t >= 1.0:
+        var kind := _vault_kind
+        _vault_t = -1.0
+        if kind == "vault":
+            vault_count += 1
+        else:
+            climb_count += 1
+        if _col_shape:
+            _col_shape.set_deferred("disabled", false)
+        velocity = Vector3(velocity.x, -0.5, velocity.z) * 0.55
+        _was_on_floor = true  # soft mantle landing: no recovery window
+        _land_dip = maxf(_land_dip, 0.05)
+        _land_until = Time.get_ticks_msec() / 1000.0 + 0.22
+
+
+## v1.4 throw strength by hold: a tap is a soft toss, holding ~1.1 s
+## reaches full power. The fuse still cooks while holding, so full
+## power costs fuse time (PUBG tradeoff). 0..1.
+func throw_strength() -> float:
+    if _cook_started_at < 0.0:
+        return 1.0
+    var hold := Time.get_ticks_msec() / 1000.0 - _cook_started_at
+    return clampf(0.55 + 0.45 * (hold / 1.1), 0.55, 1.0)
+
+## v1.4 underhand (low/roll throw): aim down past ~17 deg while holding
+## the frag and the throw becomes a short underhand roll instead of the
+## overhand lob. Arc preview turns cyan so the mode reads at a glance.
+func throw_underhand() -> bool:
+    return mode == "human" and pitch < -0.30
+
+func _grenade_origin(underhand: bool) -> Vector3:
+    return eye_pos() + Vector3(0, -0.52, 0) if underhand else eye_pos()
+
+func _grenade_dir(underhand := false, strength := 1.0) -> Vector3:
     var dir := -global_transform.basis.z
     if mode == "human" and _camera:
         dir = -_camera.global_transform.basis.z
-    # scaled so match.gd's dir*17.0 == Weapons.GRENADE_THROW_SPEED (20 m/s,
-    # ~22 m flat-aim range; arc preview uses the same scaled dir)
-    return (dir + Vector3.UP * 0.35).normalized() \
-        * (Weapons.GRENADE_THROW_SPEED / 17.0)
+    if underhand:
+        # flat, low release: 5.0..9.5 m/s by hold, rolls out 4-8 m
+        var flat := Vector3(dir.x, 0, dir.z).normalized()
+        var speed := lerpf(5.0, 9.5, clampf((strength - 0.55) / 0.45, 0.0, 1.0))
+        return (flat + Vector3.UP * 0.10).normalized() * (speed / 17.0)
+    # scaled so match.gd's dir*17.0 == throw speed (full hold = 20 m/s,
+    # ~22 m flat-aim range; tap = 11 m/s soft toss; arc uses same dir)
+    var speed := Weapons.GRENADE_THROW_SPEED * strength
+    return (dir + Vector3.UP * 0.35).normalized() * (speed / 17.0)
 
 func _grenade_arc_points() -> Array:
     var pts: Array = []
-    var pos := eye_pos()
-    var vel := _grenade_dir() * 17.0
+    var under := throw_underhand()
+    var pos := _grenade_origin(under)
+    var vel := _grenade_dir(under, throw_strength()) * 17.0
     for i in range(30):
         pts.append(pos)
         vel.y -= 14.0 * 0.09
@@ -1783,11 +2007,13 @@ func release_cook() -> void:
     if _cook_started_at < 0.0:
         return
     var remaining := cook_remaining()
+    var under := throw_underhand()
+    var strength := throw_strength()
     _cook_started_at = -1.0
     _grenade_held = false
     if match_ref:
         match_ref.clear_grenade_arc()
-    throw_grenade(true, maxf(0.12, remaining))
+    throw_grenade(true, maxf(0.12, remaining), under, strength)
 
 func cancel_cook() -> void:
     _cook_started_at = -1.0
@@ -1810,9 +2036,13 @@ func _update_cooking(now: float) -> void:
             if mode == "human":
                 match_ref.on_hud_weapon()
 
-func throw_grenade(pin_pulled := false, fuse_remaining := -1.0) -> void:
-    if not alive or frozen or grenades <= 0:
+func throw_grenade(pin_pulled := false, fuse_remaining := -1.0,
+        underhand := false, strength := 1.0) -> void:
+    if not alive or frozen or grenades <= 0 or is_vaulting():
         return
+    _throw_underhand = underhand
+    _pending_throw_dir = _grenade_dir(underhand, strength)
+    _pending_throw_origin = _grenade_origin(underhand)
     grenades -= 1
     invincible_until = 0.0  # attacking ends spawn protection
     _throw_until = Time.get_ticks_msec() / 1000.0 + 0.55
@@ -1823,7 +2053,7 @@ func throw_grenade(pin_pulled := false, fuse_remaining := -1.0) -> void:
     if mode == "human":
         if not pin_pulled:
             Sfx.play("grenade_pin", -10.0)
-        Sfx.play("grenade_throw", -10.0, 1.0)
+        Sfx.play("grenade_throw", -10.0, 0.8 if underhand else 1.0)
     else:
         Sfx.play_at("grenade_pin", global_position, -8.0)
         Sfx.play_at("grenade_throw", global_position, -6.0)
@@ -1836,8 +2066,8 @@ func throw_grenade(pin_pulled := false, fuse_remaining := -1.0) -> void:
     # QA v0.8: dying mid-wind-up used to eat the frag (consumed, never
     # spawned). The pin is out — it drops/spawns anyway (dead-man's frag).
     if match_ref and is_instance_valid(match_ref):
-        match_ref.spawn_grenade(self, eye_pos(), _grenade_dir(),
-            maxf(0.08, fuse - 0.26))
+        match_ref.spawn_grenade(self, _pending_throw_origin,
+            _pending_throw_dir, maxf(0.08, fuse - 0.26))
 
 func set_stance(s: String) -> void:
     stance = s
@@ -1855,6 +2085,8 @@ func cancel_reload() -> void:
         match_ref.on_hud_weapon()
 
 func start_reload() -> void:
+    if is_vaulting():
+        return
     var data := Weapons.get_data(weapon_id)
     if int(ammo[weapon_id]) >= mag_size(weapon_id):
         return
@@ -1900,7 +2132,8 @@ func is_reloading() -> bool:
 
 func try_shoot() -> void:
     # QA v0.8: frag cooking in hand = gun is down, cannot fire
-    if not alive or frozen or _shoot_cooldown > 0.0 or is_cooking():
+    if not alive or frozen or _shoot_cooldown > 0.0 or is_cooking() \
+            or is_vaulting():
         return
     var now := Time.get_ticks_msec() / 1000.0
     if now < _reload_until or now < _switch_until:
@@ -2110,7 +2343,8 @@ func _bot_move(delta: float) -> void:
                 ads = dist > 12.0
                 if dist > desired + 3.0:
                     move_dir = (fwd + side * 0.4).normalized()
-                    sprinting = dist > desired + 12.0 and bot_role != "anchor"
+                    sprinting = dist > desired + 12.0 and bot_role != "anchor" \
+                        and int(ammo[weapon_id]) > 0
                     speed = 6.2 if sprinting else 4.9
                 elif dist < desired - 4.0:
                     move_dir = (-fwd * 0.7 + side * 0.6).normalized()
@@ -2140,7 +2374,9 @@ func _bot_move(delta: float) -> void:
         _bot_maybe_grenade(now, dist, delta)
         # fire control: reaction delay, bursts; tucked-in bots hold fire,
         # peeking bots fire their burst, everyone else fires in the open
-        var may_fire := (peeking or not at_cover) and not (now < _bot_hide_until and at_cover)
+        var may_fire := (peeking or not at_cover) \
+            and not (now < _bot_hide_until and at_cover) \
+            and now >= _switch_until and not is_vaulting()  # v1.4 switch lock
         if may_fire and not is_reloading() \
                 and now - _bot_seen_at > 0.38 / (_bot_skill * bot_difficulty) and dist < 52.0:
             if _bot_burst_left > 0:
@@ -2181,23 +2417,48 @@ func _bot_move(delta: float) -> void:
                 move_dir = to_wp.normalized()
                 yaw = lerpf(yaw, atan2(-move_dir.x, -move_dir.z), delta * 6.0)
                 # anchors hold their lane instead of rushing the enemy hut
-                sprinting = bot_role != "anchor"
+                sprinting = bot_role != "anchor" and int(ammo[weapon_id]) > 0
                 speed = 5.8 if sprinting else 4.6
+    # v1.4 bot/player rule alignment:
+    # - sprinting cancels reload (mag NOT refilled), same as the player
+    # - landing recovery caps speed x0.55, same windows as the player
+    # - weapon-switch lock blocks ADS until the raise mostly finishes
+    if sprinting and is_reloading():
+        cancel_reload()
+    if now < _land_recover_until:
+        speed *= 0.55
+    if now < _switch_until:
+        ads = false
+    # bots vault/climb on routes and advances: running into crouch cover
+    # or a step crate mantles over/onto it instead of detouring/sticking.
+    # Throttled probe; try_vault itself verifies obstacle + landing.
+    _bot_vault_probe_t -= delta
+    if _bot_vault_probe_t <= 0.0 and is_on_floor() and stance == "stand" \
+            and move_dir.length() > 0.1 and speed >= 4.4 and not ads:
+        _bot_vault_probe_t = 0.28
+        if try_vault(move_dir):
+            return
     rotation.y = yaw
     velocity.x = move_dir.x * speed
     velocity.z = move_dir.z * speed
+    var bot_prev_vy := velocity.y
+    var bot_was_floor := is_on_floor()
     if not is_on_floor():
         velocity.y -= _gravity * delta
     elif velocity.y < 0.0:
         velocity.y = -0.5
     var prev_pos := global_position
     move_and_slide()
+    if is_on_floor() and not bot_was_floor:
+        _note_landing(-bot_prev_vy, false)  # jump-peek/trick landings
     # stuck? jump; stuck long? sidestep out + fresh route. NEVER teleport:
     # the old random +-1.5 m teleport could land a bot inside a wall/crate
     # or inside another player (visible mixing/clipping glitch).
     if move_dir.length() > 0.1 and is_on_floor():
         var moved := Vector2(global_position.x - prev_pos.x, global_position.z - prev_pos.z).length()
         if moved < speed * delta * 0.25:
+            if try_vault(move_dir):
+                return
             velocity.y = 5.0
             _bot_stuck_t += delta
             if _bot_stuck_t > 1.2:
@@ -2236,7 +2497,10 @@ func _bot_throw_at(target_pos: Vector3, cook: float) -> void:
     var to := target_pos - global_position
     yaw = atan2(-to.x, -to.z)
     rotation.y = yaw
-    throw_grenade(false, maxf(0.5, Weapons.GRENADE_FUSE - cook))
+    # v1.4: bots scale throw strength to the target distance too
+    var strength := clampf(0.55 + 0.45 * (to.length() / 22.0), 0.6, 1.0)
+    throw_grenade(false, maxf(0.5, Weapons.GRENADE_FUSE - cook),
+        false, strength)
 
 func _bot_perceive(now: float) -> void:
     var best: Player = null
@@ -2313,7 +2577,7 @@ func _setup_foot_ik() -> void:
 func _foot_ik_wanted(speed: float) -> bool:
     if not foot_ik_enabled or not bool(GS.settings.get("foot_ik", true)):
         return false
-    if not alive or frozen or stance == "prone":
+    if not alive or frozen or stance == "prone" or is_vaulting():
         return false
     if speed > (0.9 if stance == "crouch" else 1.4):
         return false

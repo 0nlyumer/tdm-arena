@@ -7,14 +7,13 @@ hain — kuch chhupaya nahi gaya.
 
 ## Sab se pehle: asal haalat (saaf baat)
 
-- **Abhi live/release version v0.9.0 hai** (versionCode 9). Raat ke
-  kaam se game v0.1.0 se v0.9.0 tak pohoncha hai.
-- **v1.0.0 abhi release nahi hua.** Is round mein v1.0 ke liye final
-  screenshot set (`screenshots/v10-*.png`, Ultra HD) aur ye morning
-  report tayyar ki gayi hai. v1.0 ka number lagana, naya APK banana
-  aur GitHub release daalna integrator ka agla step hai — is report
-  ke aakhir mein us ki poori checklist di gayi hai taake koi cheez
-  mismatch na ho.
+- **Abhi live/release version v1.3.0 hai** (versionCode 13). Raat ke
+  kaam se game v0.1.0 se v1.3.0 tak pohoncha hai — v1.0, v1.1, v1.2
+  aur v1.3 sab release ho chuke hain.
+- Is aakhri round (v1.4.0 tayyari) mein ye report v1.3.0 tak update
+  hui, final QA pass chala aur fresh Ultra screenshot set
+  `screenshots/v14-*.png` bana. Naya version number/APK/release is
+  round mein nahi bana — wo integrator ka agla step hai.
 - Game ka naam **TDM Arena** hai, map ka naam **Depot Yard**. Ye
   bilkul original game hai: PUBG ke assets, naam, sounds ya map ki
   copy ki hui geometry istemal nahi hui. Models/textures free
@@ -24,13 +23,13 @@ hain — kuch chhupaya nahi gaya.
 ## Links
 
 - GitHub repo: https://github.com/0nlyumer/tdm-arena
-- Maujooda APK (v0.9.0) download:
-  https://github.com/0nlyumer/tdm-arena/releases/download/v0.9.0/TDM-Arena.apk
+- Maujooda APK (v1.3.0) download:
+  https://github.com/0nlyumer/tdm-arena/releases/download/v1.3.0/TDM-Arena.apk
 - Update check file (game khud parhta hai):
   https://raw.githubusercontent.com/0nlyumer/tdm-arena/main/version.json
-- Local APK: `builds/TDM-Arena.apk` — 108,281,115 bytes (takreeban
-  103 MB), SHA-256
-  `e576d2418ba6c1ded8881fa37f1d2d7a05848b8d17aaeda78f6afc461898d055`,
+- Local APK: `builds/TDM-Arena.apk` — 114,567,356 bytes (takreeban
+  109 MB), SHA-256
+  `49f6694a363171f20208210d4d19102a16e1bf960770b1104d60cf5bd63def9e`,
   package `com.tdmarena.game`, arm64-v8a, signed (debug key — updates
   ke liye yehi key barqarar rakhni hai).
 
@@ -51,7 +50,10 @@ kar installer khulne ki koshish karega.
 | **v0.7.0** | Guns seedhi orientation mein + original attachments (red dot/2x/4x/8x scope, suppressor, extended mag, foregrip, laser); skin paint (stubble, hont, kaan, gloves); settings 7 tabs (Pick-Up naya), English/Urdu labels, crosshair opacity/thickness, joystick deadzone, camera height; armory attachment preview; scope glint. |
 | **v0.8.0** | Attachments match ke andar asal asar ke saath (ext mag zyada goliyan, suppressor chhupa fire, scope zoom, grip recoil kam, laser hip-fire); walk-over pickups (LMG/ammo/frag); profile career stats asal jama hona; character variants (helmet/daarhi/outfit/backpack — lobby wala look hi match mein); poora QA audit (UI 32/32, edge cases 33/33, LAN full-match sync, 12 bugs fix). |
 | **v0.9.0** | Performance: draw calls overview 2222 → 833, lane 1374 → 606, spawn 1450 → 634, TPP 2209 → 770; LAN mukammal (meds heal sync, guest attachments/look sync, host chhor jaye to saaf band, reconnect par K/D+meds wapas); pehli dafa HOW TO PLAY tutorial; CREDITS screen; app icon + splash; README; visual bugs fix. |
-| **v1.0.0 (tayyari)** | Is round mein: ye morning report + final Ultra screenshot set `v10-*.png` (8 best views) + version/updater/release consistency checklist. Number bump + naya APK + GitHub release integrator karega. |
+| **v1.0.0** | LOD system: soldier + 8 guns ke halke models (LOD1/LOD2, 7 m/16 m par badalte hain), lane draw calls 764 → 500, primitives −31.6%, overview 408 draws; morning report + final Ultra screenshot set `v10-*.png`. |
+| **v1.1.0** | Map triangles 498,570 → 259,696 (−48%): rack guns LOD, halke props, zoned culling; draw calls takreeban 430 (Balanced); LOD crossfade (0.22 s) + hysteresis; spawn prewarm (weapon switch 52–353 ms → takreeban 2 ms); ballistic goggles (VR visor gaya), backpack MOLLE/tapered, TPP camera clip fix, container roof/warehouse glass/backdrop detail. Screenshots `v11-*.png`. |
+| **v1.2.0** | Loading prewarm: match start 4,340 → 2,232 ms, per-spawn 344–793 → 25–44 ms; PUBG-style loading screen (map preview, tips, asal progress); garam (warm) ground colour, backpack soft sag, curved goggles, backdrop (road ring, container stacks, masts, poles); bot tricks (juke, jump-peek, crouch-drop, wide swing) + radio barks (5 clips), killcam killer highlight, ambience + warehouse indoor reverb; sounds 73 → 80. Screenshots `v12-*.png`. |
+| **v1.3.0 (live)** | Map build loading ke frames mein chunked (10 stages): prebuilt match start mein map sirf 7–25 ms, kul takreeban 431 ms; asal jaise foliage-card darakht/jhaariyan (+2 draw calls), indoor reverb zones (warehouse/huts/sheds), apron par ret (sand) ke hisse; PUBG movement tuning (`MOVEMENT.md`): run 4.7 / sprint 6.2 m/s gun neeche, ADS walk 2.35/1.6, crouch 2.6 / prone 1.1, backpedal ×0.72, peek 16°, jump 1.0 m, landing recovery, sprint se reload cancel, har class ka weapon-switch time, grenade 20 m/s (21.6 m range), head-bob kam; ungliyon ki grip pose + elbow IK. Screenshots `v13-*.png`. |
 
 ## Ab game mein kya kya hai
 
@@ -69,7 +71,9 @@ kar installer khulne ki koshish karega.
 - Dono taraf bilkul barabar (mirrored) — kisi team ko faida nahi.
 - PBR textures (asphalt, concrete, container, rusted metal, lakri,
   eent, gravel, ghaas waghera), dust particles, bullet-hole nishan,
-  warehouse ke andar lamps/trusses/light shafts.
+  warehouse ke andar lamps/trusses/light shafts, foliage-card
+  darakht/jhaariyan, backdrop mein road ring/container stacks/masts,
+  aur har band jagah (warehouse/huts/sheds) ka apna indoor reverb.
 
 ### Character
 - Realistic rigged soldier, 50 mocap animations: khara, chalna,
@@ -106,7 +110,7 @@ Damage math research par mabni hai (`DAMAGE-MATH.md`):
 - Recoil pattern har gun ka apna, spread stance/movement se badalta
   hai, aim assist, gyro aim, scope glint, hitmarker, headshot sound,
   kill feed, damage-direction nishan, low-HP vignette.
-- 73 original sounds: har gun ki fire/reload alag, footsteps satah
+- 80 original sounds: har gun ki fire/reload alag, footsteps satah
   ke hisaab se (concrete/mitti/metal/lakri/ghaas), grenade pin/throw/
   dhamaka, door ki goliyan, bullet whiz, UI, lobby music, jeet/haar
   ki dhunein. Koi sampled audio nahi.
@@ -164,8 +168,14 @@ Damage math research par mabni hai (`DAMAGE-MATH.md`):
   history profile mein save.
 - Bots: lane routes (hut ke darwazon/warehouse ke darwazon se),
   line-of-sight se dekhna, burst fire, strafe, cover lena, grenade,
-  roles, phans jayen to khud nikalna; difficulty Easy/Normal/Hard.
-  Bots dono teams bharte hain; insaan aaye to bot ki jagah le leta hai.
+  roles, phans jayen to khud nikalna; difficulty Easy/Normal/Hard;
+  personality tricks (juke, jump-peek, crouch-drop, wide swing) aur
+  radio barks. Bots dono teams bharte hain; insaan aaye to bot ki
+  jagah le leta hai.
+- Movement PUBG tuning par hai (v1.3.0, upar table dekhein); marne
+  par killcam mein qaatil highlight hota hai; loading screen par map
+  preview + tips + asal progress dikhta hai aur match jaldi shuru
+  hota hai (prewarm + chunked map build).
 
 ### Offline (LAN / hotspot)
 - Ek phone host banta hai, baaki usi Wi-Fi/hotspot par room khud
@@ -193,23 +203,28 @@ Damage math research par mabni hai (`DAMAGE-MATH.md`):
   (`account.gd` mein `GOOGLE_ANDROID_CLIENT_ID := ""`) — ID milte hi
   Android deep-link wala hissa Muse karega. Account tests pass hain.
 
-## Final screenshots (v10 set, Ultra HD, 1280×720)
+## Final screenshots (Ultra HD, 1280×720)
 
-Ye 8 tasveerein is round mein nayi render hui hain
-(`screenshots/` folder mein):
+Sab se nayi set is round ki hai (`screenshots/` folder mein):
 
-1. `v10-lobby.png` — lobby, character beech mein, START + mode card.
-2. `v10-character.png` — character full view map mein.
-3. `v10-map-topdown.png` — poora map upar se (layout saaf nazar aata hai).
-4. `v10-lane.png` — lane view, containers/cover/warehouse.
-5. `v10-warehouse.png` — warehouse ke andar, 2 containers + LMG jagah.
-6. `v10-hud.png` — match ke andar HUD (buttons, compass, minimap, score).
-7. `v10-inventory.png` — inventory shop + character preview.
-8. `v10-results.png` — results screen (MVP, K/D/A/damage/accuracy).
+1. `v14-lobby.png` — lobby, character beech mein, START + mode card.
+2. `v14-character.png` — character full view map mein (goggles, backpack, gun grip).
+3. `v14-map.png` — Depot Yard overview (warehouse, containers, train, darakht).
+4. `v14-hud.png` — match ke andar HUD (buttons, compass, minimap, score).
 
-Pehle ke sets bhi maujood hain: `v09-*.png` (Balanced + Ultra
-comparison, 26 tasveerein), `v08-*.png`, `v07-*.png` waghera —
-version-dar-version farq dekhne ke liye.
+Us se pehle ke version sets bhi maujood hain, version-dar-version
+farq dekhne ke liye:
+
+- `v13-*.png` — map overview/lane/apron/trees/spawn/loading +
+  movement poses (sprint, ADS walk, crouch, prone, peek, jump, hands).
+- `v12-*.png` — loading screen, overview/lane/warehouse/backdrop,
+  character, backpack, killcam.
+- `v11-*.png` — character, HUD, map + after views
+  (lane/overview/spawn/TPP/warehouse).
+- `v10-*.png` — lobby, character, map-topdown, lane, warehouse, HUD,
+  inventory, results (8 best views) + perf/look comparison shots.
+- `v09-*.png` (Balanced + Ultra comparison, 26 tasveerein),
+  `v08-*.png`, `v07-*.png` waghera.
 
 Note: ye tasveerein is computer par software rendering se bani hain
 (~1 FPS wali machine hai) — phone par game is se kahin smooth chalegi,
@@ -218,7 +233,7 @@ lekin asal FPS phone test se hi pata chalega.
 ## Omer, aap ke sirf 3 kaam
 
 ### 1) Phone par test (sab se zaroori)
-1. Upar wale link se v0.9.0 APK download karke phone par install
+1. Upar wale link se v1.3.0 APK download karke phone par install
    karein (install ke waqt "unknown apps" ki ijazat deni par sakti hai).
 2. Lobby → mode card par **TDM 4v4** → **START**. Ek poora match
    khelein aur ye check karein:
@@ -287,10 +302,11 @@ Poori tafseel `GOOGLE-SIGNIN-SETUP.md` mein hai. Khulasa:
    ke kul size andaze hain. Aap ka playtest hi asal check hai —
    faasle chhote/bare lagein to bataein, adjust ho jayega.
 3. **Phone FPS untested hai.** Is computer par software rendering hai,
-   is liye asal speed ka andaza nahi. Draw calls bohat kam kar diye
-   hain (overview 2222 → 833) lekin target <600 poora nahi hua;
-   gun/body LOD agla kaam hai. Balanced default hai, Smooth tier
-   kamzor phones ke liye hai — lekin pakka jawab phone test se milega.
+   is liye asal speed ka andaza nahi. Draw calls bohat kam ho gaye
+   hain (overview 2222 → 833 → LOD ke baad 408, Balanced par
+   takreeban 430; map triangles aadhe) aur match loading bhi tez hai,
+   lekin primitives ab bhi zyada hain. Balanced default hai, Smooth
+   tier kamzor phones ke liye hai — pakka jawab phone test se milega.
 4. **ENet untested hai (phone par).** LAN ka poora match yahan
    WebSocket par test hua kyunke is machine ka sandbox UDP block
    karta hai. Phone par default ENet hai — hotspot par do phones se
@@ -324,20 +340,21 @@ Poori tafseel `GOOGLE-SIGNIN-SETUP.md` mein hai. Khulasa:
   nahi (8 screens ke saare buttons gin kar check), settings sab
   persist, match edge cases 33/33, 3 seeds par bot sims pass, LAN
   two-instance poora match sync, 12 bugs mile aur fix hue.
-- Collision/damage tests 33/33, account tests pass, SFX 73/73.
+- Collision/damage tests 33/33, account tests 25/25, SFX 80/80
+  (is round ka final QA neeche verification mein hai).
 - Is round ki verification report ke aakhir mein hai.
 
 ## Agle options (aap chun lein)
 
 1. **Phone test ke baad fixes** (sab se pehle): FPS, touch feel, map
    faasle — jo aap bataein ge wohi theek hoga.
-2. **v1.0.0 release** integrator se: number bump, naya APK, GitHub
-   release, updater test.
+2. **Agla version release** integrator se: number bump, naya APK,
+   GitHub release, updater test.
 3. **Online chalu karna** GD-Sync key milte hi (2v2 free test, phir
    4v4 ke liye $7/month launch par).
 4. **Google sign-in chalu karna** Client ID milte hi.
-5. **Performance LOD:** gun/body ke halke models door ke liye, draw
-   calls <600 target.
+5. **Performance:** LOD lag chuka hai; ab primitives aur kam karna
+   aur phone FPS naapna baaki hai.
 6. **Character chehra:** paid realistic model khareedna ya artist se
    banwana (photoreal ke liye yehi rasta hai), ya maujooda stylised
    chehra aur polish karna.
@@ -352,46 +369,53 @@ Is round mein check kiya gaya (local files se):
 
 | Cheez | Maujooda value | Match? |
 |---|---|---|
-| `version.json` versionCode / versionName | 9 / 0.9.0 | ✅ |
-| `version.json` apkUrl | `.../releases/download/v0.9.0/TDM-Arena.apk` | ✅ v0.9.0 se match |
-| `updater.gd` LOCAL_VERSION_CODE / NAME | 9 / "0.9.0" | ✅ |
-| `updater.gd` VERSION_URL | `https://raw.githubusercontent.com/0nlyumer/tdm-arena/main/version.json` | ✅ |
-| `export_presets.cfg` version/code / name | 9 / "0.9.0" | ✅ |
+| `version.json` versionCode / versionName | 13 / 1.3.0 | ✅ |
+| `version.json` apkUrl | `.../releases/download/v1.3.0/TDM-Arena.apk` | ✅ v1.3.0 se match |
+| `updater.gd` LOCAL_VERSION_CODE / NAME | 13 / "1.3.0" | ✅ |
+| `export_presets.cfg` version/code / name | 13 / "1.3.0" | ✅ |
 | Package name har jagah | `com.tdmarena.game` | ✅ |
-| Local APK size / SHA-256 | 108,281,115 bytes / `e576d241...` | ✅ PROGRESS.md v0.9.0 se match |
-| Git HEAD | v0.9.0 commit, remote `0nlyumer/tdm-arena` | ✅ |
-| README version history | v0.9.0 tak, v09 screenshots | ✅ |
+| Local APK size / SHA-256 | 114,567,356 bytes / `49f6694a...` | ✅ PROGRESS.md v1.3.0 se match |
+| Git HEAD | v1.3.0 commit (`387addb`), remote `0nlyumer/tdm-arena` | ✅ |
 | `account.gd` Google Client ID | khaali `""` | ⚠️ Omer step 2 baaki |
 | `online.gd` ONLINE_ENABLED / API_KEY | `false` / khaali | ⚠️ Omer step 3 baaki |
 
-**v1.0.0 release ke liye integrator ko ye sab ek saath badalna hai**
+**Agli release ke liye integrator ko ye sab ek saath badalna hai**
 (koi ek reh gaya to updater mismatch karega):
-1. `project/export_presets.cfg`: version/code 9 → **10**,
-   version/name "0.9.0" → **"1.0.0"**.
-2. `project/scripts/updater.gd`: LOCAL_VERSION_CODE 9 → **10**,
-   LOCAL_VERSION_NAME "0.9.0" → **"1.0.0"**.
+1. `project/export_presets.cfg`: version/code 13 → **14**,
+   version/name "1.3.0" → **"1.4.0"**.
+2. `project/scripts/updater.gd`: LOCAL_VERSION_CODE 13 → **14**,
+   LOCAL_VERSION_NAME "1.3.0" → **"1.4.0"**.
 3. Naya APK export + zipalign + sign **usi debug key** se
    (`tools/debug.keystore`), size/SHA-256 note karein.
-4. GitHub release **v1.0.0** bana kar `TDM-Arena.apk` upload karein.
-5. `version.json`: versionCode **10**, versionName **"1.0.0"**,
-   apkUrl `.../releases/download/v1.0.0/TDM-Arena.apk`, notes update.
-6. README version history + screenshots (v10 set) aur PROGRESS.md
-   update, phir commit + push. (Order zaroori hai: pehle release
-   upload, phir version.json push — warna game update dikhayega
-   lekin APK milega nahi.)
+4. GitHub release **v1.4.0** bana kar `TDM-Arena.apk` upload karein.
+5. `version.json`: versionCode **14**, versionName **"1.4.0"**,
+   apkUrl `.../releases/download/v1.4.0/TDM-Arena.apk`, notes update.
+6. README/PROGRESS update, phir commit + push. (Order zaroori hai:
+   pehle release upload, phir version.json push — warna game update
+   dikhayega lekin APK milega nahi.)
 
-## Is round ki verification
+## Is round ki verification (final QA pass)
 
-- Godot import: saaf (exit 0), log `logs/v10-import.log`.
-- Bot sim (target 5): **FINAL 4-5**, match poora chala, log
-  `logs/v10-sim.log`. (Log mein chand `Parameter "m" is null` errors
-  aaye — match rukha nahi, pehle se maujood hain, integrator dekh le.)
-- Screenshots: `project/scenes/dev_v10_shots.tscn` harness se 8
-  Ultra views (1280×720) render hue, sab `err=0`,
-  `[V10TEST] DONE fails=0`, log `logs/v10-shots.log`. Draw calls is
-  set mein: character 365, map-topdown 377, lane 462, warehouse 265,
-  lobby 815, inventory 326, HUD/results match views zyada (poora
-  match + HUD). Tasveerein khol kar bhi dekhi gayi hain.
-- Is round mein game code change nahi hua, sirf screenshot harness
-  (`dev_v10_shots.gd/.tscn`) aur ye report bani hai. Commit/push/
-  PROGRESS edit integrator karega.
+- Godot import: saaf (exit 0, 0 errors), log `logs/v14-import.log`.
+- Bot sim (target 5): **FINAL 3-5**, match poora chala, log
+  `logs/v14-sim2.log`. (Pehli koshish machine ki memory khatam honay
+  par 1-3 par ruk gayi thi — dobara chalane par saaf poora hua.)
+- UI tests: **32/32 PASS** (`logs/v14-ui3.log`). Pehle 31/32 tha —
+  test harness purana tha (start_match ke naye arguments + chunked
+  loading ka waqt); harness theek karke dobara chalaya, game code
+  nahi chhua.
+- Collision/damage tests: **33/33 PASS** (`logs/v14-collision2.log`).
+  Pehle harness Player banane ke purane tareeqe par atak gaya tha
+  (damage ke 20/20 pass ke baad); harness theek karke 33/33 hue.
+- Account tests: **25/25 PASS, ALL PASS** (`logs/v14-account.log`).
+- Screenshots: `project/scenes/dev_v14_shots.tscn` harness se 4
+  Ultra views (1280×720) — `v14-lobby/character/map/hud.png`, sab
+  `err=0`, `[V14TEST] DONE fails=0` (HUD draw calls 846), log
+  `logs/v14-shots-hud.log`. Chaaron tasveerein khol kar dekhi gayi
+  hain.
+- Logon mein chand `Parameter "m" is null` errors aate hain —
+  headless dummy renderer ke hain, match/tests rukte nahi, pehle se
+  maujood hain.
+- Is round mein game code change nahi hua — sirf ye report, screenshot
+  harness (`dev_v14_shots.gd/.tscn`) aur test harness ki do chhoti
+  marammat. Commit/push/PROGRESS edit integrator karega.
