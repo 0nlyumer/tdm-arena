@@ -512,6 +512,9 @@ func _run_match() -> void:
 	check("switch cancels reload", not m.local_player.is_reloading())
 	m.local_player.switch_weapon("viper")
 	check("ammo not refilled by interrupted reload", int(m.local_player.ammo["viper"]) == 5)
+	# v1.7: start_reload during the weapon-raise window is dropped by
+	# design (player.gd _switch_until); wait out the raise first.
+	await _wait(0.7)
 	m.local_player.start_reload()
 	await _wait(float(Weapons.get_data("viper")["reload"]) + 0.4)
 	check("reload completes to full mag",

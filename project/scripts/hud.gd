@@ -40,6 +40,13 @@ var _countdown_sub: Label
 var _fuse_arc: Control
 var _results_box: VBoxContainer
 var _bag_panel: PanelContainer
+var _scoreboard: PanelContainer  # v1.7 mid-match scoreboard (TAB hold / tap score)
+var _sb_box: VBoxContainer
+var _sb_touch_open := false
+var _sb_refresh_t := 0.0
+var _shield_pill: PanelContainer  # v1.7 spawn-protection timer
+var _shield_label: Label
+var _shield_bar: ProgressBar
 var _bag_label: Label
 var _fire_held := false
 var _peek_fire_held := false
@@ -703,6 +710,8 @@ func build(p_match: Node) -> void:
 
 	_build_pause()
 	_build_bag()
+	_build_scoreboard()
+	_build_shield_pill()
 
 	# match end panel
 	_end_panel = PanelContainer.new()
@@ -1051,6 +1060,8 @@ func _process(delta: float) -> void:
 	var mm: Control = get_meta("minimap")
 	if mm:
 		mm.queue_redraw()
+	_update_scoreboard(delta)
+	_update_shield_pill(p)
 	if _hitmarker.modulate.a > 0.0:
 		_hitmarker.modulate.a = maxf(0.0, _hitmarker.modulate.a - delta * 3.0)
 
@@ -1255,3 +1266,181 @@ func _results_row(cells: Array, color: Color, bold: bool) -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if i == 0 \
 			else HORIZONTAL_ALIGNMENT_CENTER
 		l.clip_text = true
+
+# ------------------------------------------------- v1.7 scoreboard + shield --
+## Mid-match scoreboard: hold TAB (desktop) or tap the score strip
+## (touch) to toggle. Both teams, K/D/A, sorted by kills, local row
+## highlighted, dead players dimmed. PUBG TDM placement: centre panel.
+func _build_scoreboard() -> void:
+	# transparent tap target over the score strip (touch toggle)
+	var tap := Button.new()
+	tap.anchor_left = 0.5
+	tap.anchor_right = 0.5
+	tap.offset_left = -175
+	tap.offset_right = 175
+	tap.offset_top = 44
+	tap.offset_bottom = 90
+	tap.focus_mode = Control.FOCUS_NONE
+	var empty := StyleBoxEmpty.new()
+	for st in ["normal", "hover", "pressed", "focus"]:
+		tap.add_theme_stylebox_override(st, empty)
+	tap.pressed.connect(func():
+		_sb_touch_open = not _sb_touch_open
+		if _sb_touch_open:
+			_refresh_scoreboard())
+	add_child(tap)
+	_scoreboard = PanelContainer.new()
+	_scoreboard.anchor_left = 0.5
+	_scoreboard.anchor_top = 0.5
+	_scoreboard.anchor_right = 0.5
+	_scoreboard.anchor_bottom = 0.5
+	_scoreboard.offset_left = -380
+	_scoreboard.offset_right = 380
+	_scoreboard.offset_top = -152
+	_scoreboard.offset_bottom = 152
+	_scoreboard.add_theme_stylebox_override("panel",
+		UiKit.style(Color(0.05, 0.07, 0.10, 0.88), 12, Color(1, 1, 1, 0.22), 1))
+	_scoreboard.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scoreboard.z_index = 62
+	_scoreboard.visible = false
+	add_child(_scoreboard)
+	_sb_box = VBoxContainer.new()
+	_sb_box.add_theme_constant_override("separation", 5)
+	_sb_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scoreboard.add_child(_sb_box)
+
+func _update_scoreboard(delta: float) -> void:
+	if _scoreboard == null:
+		return
+	var open := _sb_touch_open or Input.is_key_pressed(KEY_TAB)
+	if open != _scoreboard.visible:
+		_scoreboard.visible = open
+		if open:
+			_refresh_scoreboard()
+	if open:
+		_sb_refresh_t -= delta
+		if _sb_refresh_t <= 0.0:
+			_sb_refresh_t = 0.3
+			_refresh_scoreboard()
+
+func _refresh_scoreboard() -> void:
+	if _sb_box == null or match_ref == null:
+		return
+	for c in _sb_box.get_children():
+		_sb_box.remove_child(c)
+		c.queue_free()
+	var title := UiKit.label(_sb_box, "BLUE  %d  —  %d  RED      FIRST TO %d" % [
+		int(match_ref.score[0]), int(match_ref.score[1]),
+		int(match_ref.target_score)], 26, Color.WHITE)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 18)
+	cols.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sb_box.add_child(cols)
+	for team in [0, 1]:
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 4)
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cols.add_child(col)
+		var head := UiKit.label(col, "BLUE TEAM" if team == 0 else "RED TEAM",
+			19, Player.TEAM_COLORS[team].lightened(0.5))
+		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_sb_row(col, ["Player", "K", "D", "A"], Color(1, 1, 1, 0.55), false)
+		var rows: Array = []
+		for pl in match_ref.players:
+			if pl.team == team:
+				rows.append(pl)
+		rows.sort_custom(func(a, b):
+			if a.kills != b.kills:
+				return a.kills > b.kills
+			return a.deaths < b.deaths)
+		for pl in rows:
+			var col_c := Color.WHITE
+			if pl == match_ref.local_player:
+				col_c = Color(1.0, 0.90, 0.55)
+			elif not pl.alive:
+				col_c = Color(1, 1, 1, 0.40)
+			var pname: String = pl.pname + (" (you)" if pl == match_ref.local_player else "")
+			if not pl.alive:
+				pname = "✕ " + pname
+			_sb_row(col, [pname, str(pl.kills), str(pl.deaths), str(pl.assists)],
+				col_c, pl == match_ref.local_player)
+	var hint := UiKit.label(_sb_box, "TAB / tap score to close", 14,
+		Color(1, 1, 1, 0.45))
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+func _sb_row(parent: VBoxContainer, cells: Array, color: Color, bold: bool) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(row)
+	var widths := [205, 42, 42, 42]
+	for i in range(cells.size()):
+		var l := UiKit.label(row, String(cells[i]), 20 if bold else 19, color)
+		l.custom_minimum_size.x = widths[i]
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if i == 0 \
+			else HORIZONTAL_ALIGNMENT_CENTER
+		l.clip_text = true
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+## Spawn-protection timer pill above the health bar (the 3D shield
+## bubble is player.gd; this is the local player's countdown).
+func _build_shield_pill() -> void:
+	_shield_pill = PanelContainer.new()
+	_shield_pill.anchor_left = 0.5
+	_shield_pill.anchor_right = 0.5
+	_shield_pill.anchor_top = 0.862
+	_shield_pill.anchor_bottom = 0.862
+	_shield_pill.offset_left = -150
+	_shield_pill.offset_right = 150
+	_shield_pill.offset_top = -86
+	_shield_pill.offset_bottom = -44
+	_shield_pill.add_theme_stylebox_override("panel",
+		UiKit.style(Color(0.06, 0.16, 0.22, 0.78), 10,
+		Color(0.40, 0.85, 1.0, 0.9), 2))
+	_shield_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shield_pill.z_index = 58
+	_shield_pill.visible = false
+	add_child(_shield_pill)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 2)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shield_pill.add_child(vb)
+	_shield_label = UiKit.label(vb, "🛡 SPAWN PROTECTION 5.0", 17,
+		Color(0.65, 0.92, 1.0))
+	_shield_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_shield_bar = ProgressBar.new()
+	_shield_bar.min_value = 0.0
+	_shield_bar.max_value = 5.0
+	_shield_bar.value = 5.0
+	_shield_bar.custom_minimum_size = Vector2(260, 7)
+	_shield_bar.show_percentage = false
+	_shield_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0, 0, 0, 0.55)
+	bg.set_corner_radius_all(4)
+	_shield_bar.add_theme_stylebox_override("background", bg)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.40, 0.85, 1.0)
+	fill.set_corner_radius_all(4)
+	_shield_bar.add_theme_stylebox_override("fill", fill)
+	vb.add_child(_shield_bar)
+
+func _update_shield_pill(p: Player) -> void:
+	if _shield_pill == null:
+		return
+	var left := p.invincible_until - Time.get_ticks_msec() / 1000.0
+	var show := p.alive and left > 0.0
+	_shield_pill.visible = show
+	if show:
+		_shield_label.text = "🛡 SPAWN PROTECTION %.1f" % left
+		_shield_bar.value = clampf(left, 0.0, 5.0)
+
+## QA/dev hook: force the scoreboard open/closed.
+func set_scoreboard_open(open: bool) -> void:
+	_sb_touch_open = open
+	if _scoreboard:
+		_scoreboard.visible = open
+		if open:
+			_refresh_scoreboard()

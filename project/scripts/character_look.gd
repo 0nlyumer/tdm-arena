@@ -1441,6 +1441,12 @@ class LifeRig:
     var _bone_spine2 := -1
     var _bone_hips := -1
     var _bone_lfore := -1
+    var _bone_rfore := -1
+    var _bone_rarm := -1
+    var _bone_larm := -1
+    var _shift := 0.0  # v1.7 lobby weight-shift state (-1..1)
+    var _shift_target := 0.0
+    var _shift_timer := 3.0
     var _bone_rhand := -1
     var _bone_lhand := -1
     var _fingers: Array = []  # [bone, grip_curl_rad, axis] v1.3 grip pose
@@ -1486,6 +1492,9 @@ class LifeRig:
         _bone_spine2 = skel.find_bone("mixamorig_Spine2")
         _bone_hips = skel.find_bone("mixamorig_Hips")
         _bone_lfore = skel.find_bone("mixamorig_LeftForeArm")
+        _bone_rfore = skel.find_bone("mixamorig_RightForeArm")
+        _bone_rarm = skel.find_bone("mixamorig_RightArm")
+        _bone_larm = skel.find_bone("mixamorig_LeftArm")
         _bone_rhand = skel.find_bone("mixamorig_RightHand")
         _bone_lhand = skel.find_bone("mixamorig_LeftHand")
         # v1.3 grip pose: every finger joint gets a base curl so the hands
@@ -1629,10 +1638,20 @@ class LifeRig:
         _offset_bone_scale(_bone_spine2,
             Vector3(1.0 + 0.016 * b, 1.0 + 0.005 * b, 1.0 + 0.026 * b))
         # ---- weight shift while standing idle (hips sway, cm units)
+        # v1.7: plus an occasional deliberate shift onto one leg in the
+        # lobby (target flips every few seconds, hips ease across)
+        if lobby and alive:
+            _shift_timer -= delta
+            if _shift_timer <= 0.0:
+                _shift_timer = _rng.randf_range(3.5, 7.0)
+                _shift_target = _rng.randf_range(-1.0, 1.0)
+            _shift = lerpf(_shift, _shift_target, 1.0 - exp(-delta * 1.4))
         if stance == "stand":
-            var shift := sin(_t * 0.42) * 1.35 * idle_f
+            var shift := sin(_t * 0.42) * 1.35 * idle_f \
+                + _shift * 2.1 * idle_f * (1.0 if lobby else 0.0)
             _offset_bone_pos(_bone_hips,
-                Vector3(shift, -absf(cos(_t * 0.42)) * 0.55 * idle_f, 0))
+                Vector3(shift, -absf(cos(_t * 0.42)) * 0.55 * idle_f
+                    - absf(_shift) * 0.7 * idle_f, 0))
         # ---- head look-around: neck + head share yaw/pitch (up & down)
         _look_timer -= delta
         if _look_timer <= 0.0:
@@ -1664,7 +1683,7 @@ class LifeRig:
                     inspect_env = sin(clampf(_inspect_phase, 0.0, 1.0) * PI)
                     if _inspect_phase >= 1.0:
                         _inspect_phase = -1.0
-                        _inspect_timer = _rng.randf_range(5.5, 9.5)
+                        _inspect_timer = _rng.randf_range(12.0, 18.0)
             look_want = look_want.lerp(Vector2(-0.18, 0.40), inspect_env)
         if debug_look.x < 900.0:
             look_want = debug_look
@@ -1687,7 +1706,16 @@ class LifeRig:
         _offset_bone(_bone_lhand, Quaternion(Vector3.RIGHT, cos(_t * 1.3 + 1.0) * 0.026 * fidget)
             * Quaternion(Vector3.UP, inspect_env * 0.22))
         if inspect_env > 0.01:
-            _offset_bone(_bone_lfore, Quaternion(Vector3.RIGHT, inspect_env * 0.16))
+            # v1.7 gun inspection: both forearms lift/roll the weapon
+            # up toward the chest and the spine turns it side-on, so
+            # the gesture reads at lobby distance (was head-glance only)
+            _offset_bone(_bone_lfore, Quaternion(Vector3.RIGHT, inspect_env * 0.42)
+                * Quaternion(Vector3.UP, inspect_env * 0.18))
+            _offset_bone(_bone_rfore, Quaternion(Vector3.RIGHT, inspect_env * 0.30))
+            _offset_bone(_bone_rarm, Quaternion(Vector3.FORWARD, inspect_env * 0.14))
+            _offset_bone(_bone_larm, Quaternion(Vector3.FORWARD, -inspect_env * 0.10))
+            _offset_bone(_bone_spine2, Quaternion(Vector3.UP, -inspect_env * 0.16)
+                * Quaternion(Vector3.RIGHT, inspect_env * 0.10))
         # grip tightens in ADS/fire, relaxes a touch at ready idle, opens
         # on death; micro-fidget rides on top of the base curl
         var grip_want := 0.82

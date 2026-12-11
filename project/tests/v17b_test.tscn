@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://tdmv17btest"]
+
+[ext_resource type="Script" path="res://tests/v17b_test.gd" id="1"]
+
+[node name="V17bTest" type="Node"]
+script = ExtResource("1")

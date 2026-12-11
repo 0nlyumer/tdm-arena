@@ -1,6 +1,6 @@
 {
-  "versionCode": 16,
-  "versionName": "1.6.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v1.6.0/TDM-Arena.apk",
-  "notes": "v1.6.0: bot container-roof sniper routes verified, vault leg tuck, fore-grip IK bug fix all guns, prop colours muted, lobby settings complete, skylight/apron tune."
+  "versionCode": 17,
+  "versionName": "1.7.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v1.7.0/TDM-Arena.apk",
+  "notes": "v1.7.0: death fall direction + gun drop + fade, stance transitions smoothed, sprint sway, landing dip, per-class reload accents, lobby inspect gesture, mid-match scoreboard, damage-direction arc fix, low-HP vignette fix, grenade occlusion sampling."
 }

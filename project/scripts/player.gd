@@ -96,6 +96,18 @@ var _flinch := 0.0
 var _flash_until := 0.0
 var _spotted_until := 0.0
 var _land_dip := 0.0
+var _land_dip_target := 0.0  # v1.7: dip attacks over ~60ms, no onset pop
+# v1.7 death presentation: directional tip-over + gun drop + fade-out
+# (match hides the body at 2.2s, respawn 2.5s, so the fade completes
+# just before the hide instead of a pop)
+var _death_t := -1.0  # >=0: seconds since death
+var _death_tip := Vector3.ZERO  # model rotation target (x pitch, y twist, z roll)
+var _gun_drop_from := Transform3D.IDENTITY
+var _gun_drop_to := Transform3D.IDENTITY
+var _death_fade_nodes: Array = []
+# v1.7 stance transition: smoothed eye height (camera + FPP gun) so
+# crouch/prone height changes glide instead of stepping with the capsule
+var _eye_h_smooth := 1.62
 var _shake := 0.0
 var _prev_vy := 0.0
 var _was_on_floor := true
@@ -1049,8 +1061,76 @@ func on_death(attacker: Player) -> void:
     if _label: _label.visible = false
     if _shield: _shield.visible = false
     if _disc: _disc.visible = false
-    if _gun_mount: _gun_mount.visible = false
+    # v1.7: fall away from the shooter. The mocap clip collapses in a
+    # fixed direction; a procedural tip/twist toward the hit direction
+    # (away from attacker) biases the collapse without double-falling.
+    _death_t = 0.0
+    var fall_dir := -global_transform.basis.z
+    if attacker != null and attacker != self:
+        var away := global_position - attacker.global_position
+        away.y = 0.0
+        if away.length() > 0.05:
+            fall_dir = away.normalized()
+    var local_dir := fall_dir.rotated(Vector3.UP, -yaw)
+    _death_tip = Vector3(local_dir.z * 0.40,
+        clampf(local_dir.x, -1.0, 1.0) * 0.20,
+        -local_dir.x * 0.40)
+    # gun drops beside the body on the fall side, tumbling to lie flat
+    if _gun_mount:
+        _gun_mount.visible = true
+        _gun_drop_from = _gun_mount.transform
+        var side := 1.0 if local_dir.x >= 0.0 else -1.0
+        var drop_basis := Basis(Vector3.UP, side * 0.55) \
+            * Basis(Vector3.BACK, side * 1.38) \
+            * Basis(Vector3.RIGHT, 0.06)
+        _gun_drop_to = Transform3D(drop_basis,
+            Vector3(side * 0.46, 0.07, -0.28 + local_dir.z * 0.22))
+    _death_fade_nodes.clear()
+    for root in [_model, _gun_mount]:
+        if root:
+            for n in root.find_children("*", "GeometryInstance3D", true, false):
+                _death_fade_nodes.append(n)
     died.emit(attacker)
+
+## v1.7 death presentation update (called from _animate while dead):
+## tip-over with a small settle bounce, gun gravity drop + tumble,
+## then a fade that completes before match hides the body at 2.2 s.
+func _update_death(delta: float) -> void:
+    if _death_t < 0.0:
+        _death_t = 0.0  # died via a path that skipped on_death setup
+    _death_t += delta
+    var t := _death_t
+    # tip: ease-out over 0.55 s, overshoot/settle wobble after impact
+    var k := clampf(t / 0.55, 0.0, 1.0)
+    var ease := 1.0 - pow(1.0 - k, 3.0)
+    var settle := 0.0
+    if t > 0.55:
+        settle = sin((t - 0.55) * 11.0) * exp(-(t - 0.55) * 5.5) * 0.045
+    if _model:
+        _model.rotation = _death_tip * (ease + settle)
+        # settle lift: the backward-fall clip + tip put the head bone
+        # ~9 cm under the floor; ride the body up a touch as it settles
+        _model.position.y = lerpf(_model.position.y, 0.07 * ease, delta * 7.0)
+    # gun: held a beat, then falls (gravity ease-in), small bounce, rests
+    if _gun_mount:
+        var g := clampf((t - 0.10) / 0.48, 0.0, 1.0)
+        var pos := _gun_drop_from.origin.lerp(_gun_drop_to.origin,
+            g * g * (3.0 - 2.0 * g))
+        pos.y = lerpf(_gun_drop_from.origin.y, _gun_drop_to.origin.y, g * g)
+        if t > 0.58 and t < 0.95:
+            pos.y += sin((t - 0.58) / 0.37 * PI) * 0.035  # bounce off ground
+        var basis := _gun_drop_from.basis.slerp(_gun_drop_to.basis,
+            clampf(g * 1.15, 0.0, 1.0))
+        _gun_mount.transform = Transform3D(basis, pos)
+    if _gun_kick:
+        _gun_kick.position = Vector3.ZERO
+        _gun_kick.rotation = Vector3.ZERO
+    # fade 1.45 s -> 2.20 s (body hidden by match at 2.2 s: no pop)
+    var fade := clampf((t - 1.45) / 0.75, 0.0, 1.0)
+    if fade > 0.0:
+        for n in _death_fade_nodes:
+            if is_instance_valid(n):
+                (n as GeometryInstance3D).transparency = fade
 
 func on_respawn() -> void:
     stance = "stand"
@@ -1088,7 +1168,21 @@ func on_respawn() -> void:
         _model.position = Vector3.ZERO
         _model.scale = Vector3.ONE
         _model.visible = true
-    if _gun_mount: _gun_mount.visible = true
+    _death_t = -1.0
+    _land_dip = 0.0
+    _land_dip_target = 0.0
+    _eye_h_smooth = 1.62
+    for n in _death_fade_nodes:
+        if is_instance_valid(n):
+            (n as GeometryInstance3D).transparency = 0.0
+    _death_fade_nodes.clear()
+    if _gun_mount:
+        _gun_mount.visible = true
+        _gun_mount.transform = Transform3D(Basis.IDENTITY,
+            Vector3(0.28, 1.30, -0.22))
+    if _gun_kick:
+        _gun_kick.position = Vector3.ZERO
+        _gun_kick.rotation = Vector3.ZERO
     if _disc and mode != "human": _disc.visible = true
     _play_clip("Idle", 0.05)
 
@@ -1334,12 +1428,12 @@ func _animate(delta: float, speed: float) -> void:
     elif now < _land_until and stance == "stand" and speed < 3.6:
         _play_clip("Land", 0.07)
     elif stance == "prone":
-        _play_clip("ProneCrawl" if speed > 0.35 else "ProneIdle", 0.20)
+        _play_clip("ProneCrawl" if speed > 0.35 else "ProneIdle", 0.30)
     elif stance == "crouch":
         if speed > 0.6:
             _play_clip("CrouchAimWalk" if (ads or firing) else "CrouchWalk", 0.16)
         else:
-            _play_clip("CrouchAimIdle" if (ads or firing) else "CrouchIdle", 0.20)
+            _play_clip("CrouchAimIdle" if (ads or firing) else "CrouchIdle", 0.24)
     elif now < _hit_until and speed < 3.4:
         _play_clip("HitReact", 0.05)
     elif firing or ads:
@@ -1395,7 +1489,8 @@ func _animate(delta: float, speed: float) -> void:
     # only peek lean + flinch stay procedural
     _peek_smooth = lerpf(_peek_smooth, peek, delta * 10.0)
     _model.scale.y = lerpf(_model.scale.y, 1.0, delta * 10.0)
-    _model.rotation.x = lerpf(_model.rotation.x, -_flinch * 0.08, delta * 8.0)
+    if alive:
+        _model.rotation.x = lerpf(_model.rotation.x, -_flinch * 0.08, delta * 8.0)
     # ground alignment: prone clip root sits ~0.22m high (body floated),
     # crouch clip sinks slightly; ease the model to the floor per stance
     var ground_y := 0.0
@@ -1405,13 +1500,16 @@ func _animate(delta: float, speed: float) -> void:
         ground_y = 0.02
     if not alive:
         ground_y = 0.0
-    _model.position.y = lerpf(_model.position.y, ground_y, delta * 7.0)
+    if alive:
+        _model.position.y = lerpf(_model.position.y, ground_y, delta * 7.0)
     var lean := -_peek_smooth * (0.10 if stance == "prone" else 0.28)  # ~16 deg peek (v1.3)
     # movement lean (PUBG feel): roll into strafes, pitch into sprint
     var local_vel := Vector3(velocity.x, 0, velocity.z).rotated(Vector3.UP, -yaw)
     if alive and stance == "stand":
         lean += clampf(local_vel.x * 0.016, -0.09, 0.09)
-    _model.rotation.z = lerpf(_model.rotation.z, lean, delta * 8.0)
+    if alive:
+        _model.rotation.z = lerpf(_model.rotation.z, lean, delta * 8.0)
+        _model.rotation.y = lerpf(_model.rotation.y, 0.0, delta * 8.0)
     if alive and stance == "stand" and is_on_floor():
         var pitch_lean := clampf(-local_vel.z * 0.011, -0.02, 0.075)
         _model.rotation.x = lerpf(_model.rotation.x,
@@ -1439,6 +1537,9 @@ func _animate(delta: float, speed: float) -> void:
     var lower_want := 1.0 if (alive and not reloading and not throwing
         and ((sprinting and speed > 5.0) or is_vaulting())) else 0.0
     _sprint_lower = move_toward(_sprint_lower, lower_want, delta * 5.5)
+    # v1.7 landing dip envelope (all modes: bots' guns dip too)
+    _land_dip_target = lerpf(_land_dip_target, 0.0, delta * 5.0)
+    _land_dip = move_toward(_land_dip, _land_dip_target, delta * 1.6)
     var data := Weapons.get_data(weapon_id)
     var ads_rate := 1.0 / maxf(0.05, float(data["ads_time"]) * float(attach_fx().get("ads_time_mult", 1.0)))
     _ads_blend = move_toward(_ads_blend,
@@ -1446,6 +1547,10 @@ func _animate(delta: float, speed: float) -> void:
     _equip_t = maxf(0.0, _equip_t - delta)
     var fpp := bool(GS.settings.get("fpp", false)) and mode == "human"
     _bob_phase += delta * speed * 1.9
+    if not alive:
+        _update_death(delta)
+        _update_foot_ik(delta, speed)
+        return
     if fpp or _skel == null or _bone_rh < 0:
         _align_gun_viewmodel(delta, speed)
     else:
@@ -1453,21 +1558,58 @@ func _animate(delta: float, speed: float) -> void:
     # kick / reload dip / equip raise on the inner node
     var dip := 0.0
     var dip_rot := 0.0
+    var dip_roll := 0.0
+    var dip_z := 0.0
     if reloading:
         var total := maxf(0.1, _reload_until - _reload_started)
         var phase := clampf((now - _reload_started) / total, 0.0, 1.0)
         var curve := sin(phase * PI)
         # full/overlay reload clip already moves the gun via the hands;
-        # the procedural dip is only a small accent now (v0.7.0 layering)
-        var amt := 0.35 if (stance == "stand" or (_upper and _upper.is_active())) else 1.0
-        dip = curve * 0.16 * amt
-        dip_rot = curve * 0.85 * amt
+        # the procedural accent is class-shaped (v1.7): mag guns tilt
+        # and dip, the double-barrel dips once per shell, bolt guns
+        # roll + travel back on the bolt stroke and snap home.
+        var amt := 0.6 if (stance == "stand" or (_upper and _upper.is_active())) else 1.0
+        var kind := String(data.get("kind", "AR"))
+        if kind == "Shotgun":
+            # break-open snap, then one loading dip per shell (mag 2)
+            dip_rot = sin(clampf(phase / 0.14, 0.0, 1.0) * PI) * 0.35 * amt
+            var shells := maxi(1, int(data.get("mag", 2)))
+            var sp := clampf((phase - 0.10) / 0.82, 0.0, 0.999)
+            var shell_curve := sin(fmod(sp * float(shells), 1.0) * PI)
+            dip = shell_curve * 0.13 * amt
+            dip_rot += shell_curve * 0.22 * amt
+            dip_roll = -shell_curve * 0.55 * amt  # loading side rolls up
+        elif kind == "Sniper":
+            # bolt stroke: lift+pull (roll, travel toward shooter),
+            # hold, then push home with a snap at the end
+            var stroke := 0.0
+            if phase < 0.42:
+                stroke = sin(clampf((phase - 0.10) / 0.32, 0.0, 1.0) * PI * 0.5)
+            elif phase < 0.62:
+                stroke = 1.0
+            else:
+                stroke = 1.0 - sin(clampf((phase - 0.62) / 0.30, 0.0, 1.0) * PI * 0.5)
+            dip = curve * 0.07 * amt
+            dip_rot = curve * 0.20 * amt
+            dip_roll = stroke * 0.50 * amt
+            dip_z = stroke * 0.10 * amt
+        else:
+            dip = curve * 0.16 * amt
+            dip_rot = curve * 0.40 * amt
+            dip_roll = curve * (0.55 if kind == "LMG" else 0.38) * amt
+            dip_z = curve * 0.035 * amt
     var raise := sin(clampf(_equip_t / maxf(0.05, _equip_total), 0.0, 1.0) * PI * 0.5)
-    _gun_kick.position = Vector3(0.0, -dip - raise * 0.22
-        - _sprint_lower * 0.055 - _land_dip * 0.35, _kick_visual * 0.55)
-    # muzzle-down sprint carry (TPP hands path)
+    # v1.7 sprint sway: the lowered gun swings side to side with the
+    # stride (TPP hands path; FPP gets the same in the view-model)
+    var sway_x := sin(_bob_phase) * 0.030 * _sprint_lower
+    var sway_y := absf(cos(_bob_phase)) * 0.020 * _sprint_lower
+    _gun_kick.position = Vector3(sway_x, -dip - raise * 0.22
+        - _sprint_lower * 0.055 - _land_dip * 0.35 + sway_y,
+        _kick_visual * 0.55 + dip_z)
+    # muzzle-down sprint carry (TPP hands path) + landing muzzle dip
     _gun_kick.rotation.x = (dip_rot + raise * 0.7 + _kick_visual * 1.6
-        + _sprint_lower * 0.42)
+        + _sprint_lower * 0.42 + _land_dip * 1.15)
+    _gun_kick.rotation.z = dip_roll + sin(_bob_phase) * 0.11 * _sprint_lower
     _update_foot_ik(delta, speed)
 
 ## v1.5 hand IK, applied right before draw (after AnimationPlayer):
@@ -1617,21 +1759,21 @@ func _align_gun_viewmodel(delta: float, speed: float) -> void:
     if _ik:
         _ik.interpolation = 0.0
     _ik_amount = 0.0
-    var eye_h := 1.62
-    if stance == "crouch": eye_h = 1.12
-    elif stance == "prone": eye_h = 0.55
+    var eye_h := _eye_h_smooth  # v1.7: glides with stance transitions
     var hip := Vector3(0.34 + _peek_smooth * 0.10,
         minf(1.36, eye_h - 0.24) - _sprint_lower * 0.13, -0.30)
     var aimed := Vector3(0.0, eye_h - 0.05, -0.46)
     var mount_pos := hip.lerp(aimed, _ads_blend)
     var bob_amt := clampf(speed / 5.0, 0.0, 1.0) * (1.0 - _ads_blend * 0.8)
-    mount_pos.x += sin(_bob_phase) * 0.011 * bob_amt
-    mount_pos.y += absf(cos(_bob_phase)) * 0.013 * bob_amt
+    # v1.7: sprint sway is wider + rolls with the stride (figure-8)
+    mount_pos.x += sin(_bob_phase) * 0.011 * bob_amt * (1.0 + _sprint_lower * 1.7)
+    mount_pos.y += absf(cos(_bob_phase)) * 0.013 * bob_amt * (1.0 + _sprint_lower * 0.9)
     mount_pos.x += clampf(_look_vel.x * 0.012, -0.05, 0.05) * (1.0 - _ads_blend * 0.6)
     mount_pos.y += clampf(_look_vel.y * 0.010, -0.04, 0.04) * (1.0 - _ads_blend * 0.6)
     _gun_mount.position = _gun_mount.position.lerp(mount_pos, delta * 14.0)
     _gun_mount.rotation = Vector3(pitch * (0.35 + 0.65 * _ads_blend)
-        + _kick_visual * 0.8 + _sprint_lower * 0.42, 0.0, -_peek_smooth * 0.20)
+        + _kick_visual * 0.8 + _sprint_lower * 0.42 + _land_dip * 1.15, 0.0,
+        -_peek_smooth * 0.20 + sin(_bob_phase) * 0.055 * _sprint_lower)
 
 func _update_camera(delta: float) -> void:
     if mode != "human" or _camera == null:
@@ -1650,11 +1792,15 @@ func _update_camera(delta: float) -> void:
     # raises/lowers the rig itself, stance heights stay relative.
     target_h = maxf(0.35, target_h + clampf(
         float(GS.settings.get("camera_height", 0.0)), -0.3, 0.5))
-    _land_dip = lerpf(_land_dip, 0.0, delta * 7.0)
+    # v1.7 stance glide: constant-rate eye travel (crouch ~0.23 s,
+    # prone ~0.45 s, rising a touch slower) instead of an exp lerp
+    # whose first frame steps hardest right when the clip starts
+    var eye_rate := 2.4 if target_h < _eye_h_smooth else 1.9
+    _eye_h_smooth = move_toward(_eye_h_smooth, target_h, delta * eye_rate)
     _shake = lerpf(_shake, 0.0, delta * 6.0)
     var bob_y := absf(cos(_bob_phase)) * 0.019 * clampf(
         Vector2(velocity.x, velocity.z).length() / 6.0, 0.0, 1.0) * (1.0 - _ads_blend)
-    _cam_rig.position.y = lerpf(_cam_rig.position.y, target_h, delta * 10.0)
+    _cam_rig.position.y = _eye_h_smooth
     _cam_rig.position.x = _peek_smooth * 0.38
     rotation.y = yaw
     _spring.rotation.x = pitch + _kick_visual
@@ -1916,7 +2062,7 @@ func _note_landing(fall: float, audible: bool) -> void:
     if fall <= 3.0:
         return
     var now := Time.get_ticks_msec() / 1000.0
-    _land_dip = clampf((fall - 3.0) * 0.035, 0.04, 0.22)
+    _land_dip_target = clampf((fall - 3.0) * 0.035, 0.04, 0.22)
     _land_until = now + 0.34
     _land_recover_until = now + (0.38 if fall > 7.5 else 0.20)
     if audible:
@@ -2075,7 +2221,7 @@ func _update_vault(delta: float) -> void:
             _col_shape.set_deferred("disabled", false)
         velocity = Vector3(velocity.x, -0.5, velocity.z) * 0.55
         _was_on_floor = true  # soft mantle landing: no recovery window
-        _land_dip = maxf(_land_dip, 0.05)
+        _land_dip_target = maxf(_land_dip_target, 0.05)
         _land_until = Time.get_ticks_msec() / 1000.0 + 0.22
 
 

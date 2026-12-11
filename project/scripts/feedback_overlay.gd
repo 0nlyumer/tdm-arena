@@ -41,7 +41,12 @@ func show_damage(angle: float) -> void:
     _draw.queue_redraw()
 
 func set_health_frac(f: float) -> void:
+    var prev := _health_frac
     _health_frac = clampf(f, 0.0, 1.0)
+    # v1.7: crossing the vignette threshold must redraw, else regen/heal
+    # back above 35 HP left stale red edges until the next hit event
+    if (prev < 0.35) != (_health_frac < 0.35) and _draw:
+        _draw.queue_redraw()
 
 func _process(delta: float) -> void:
     var dirty := false
@@ -61,11 +66,13 @@ func _on_draw() -> void:
     if _health_frac < 0.35:
         var strength := (0.35 - _health_frac) / 0.35
         var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 180.0)
-        for i in range(5):
-            var inset := float(i) * 26.0
-            var a := strength * pulse * 0.16 * (1.0 - float(i) / 5.0)
+        for i in range(9):  # v1.7: 9 thin bands, no visible steps
+            var inset := float(i) * 13.0
+            # v1.7: was 0.16 (near-invisible in shots, outer alpha ~0.05
+            # at 18 HP); PUBG-strength edge, still fades in from 35 HP
+            var a := minf(0.62, strength * pulse * 1.4 * pow(1.0 - float(i) / 9.0, 1.6))
             _draw.draw_rect(Rect2(inset, inset, size.x - inset * 2, size.y - inset * 2),
-                Color(0.85, 0.08, 0.05, a), false, 26.0)
+                Color(0.85, 0.08, 0.05, a), false, 20.0)
     # damage direction arc around the crosshair
     if _dmg_t > 0.0:
         var alpha := clampf(_dmg_t / 0.9, 0.0, 1.0) * 0.9
@@ -78,9 +85,9 @@ func _on_draw() -> void:
     if _hit_t > 0.0:
         var alpha := clampf(_hit_t / 0.28, 0.0, 1.0)
         var col := Color(1, 1, 1, alpha)
-        var gap := 9.0
-        var len := 11.0
-        var width := 2.5
+        var gap := 11.0
+        var len := 14.0
+        var width := 3.0
         if _hit_headshot:
             col = Color(1.0, 0.78, 0.20, alpha)
             gap = 12.0; len = 16.0; width = 3.5

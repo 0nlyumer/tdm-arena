@@ -573,7 +573,7 @@ func _apply_damage(victim: Player, dmg: float, attacker: Player, weapon_id: Stri
         if attacker and attacker != victim:
             var to_atk := attacker.global_position - victim.global_position
             var world_ang := atan2(-to_atk.x, -to_atk.z)
-            feedback.show_damage(wrapf(world_ang - victim.yaw, -PI, PI))
+            feedback.show_damage(wrapf(victim.yaw - world_ang, -PI, PI))  # v1.7: +angle = attacker right (was mirrored)
     if Net.is_online:
         rpc("net_player_state", victim.name, victim.health, victim.alive, victim.global_position)
     if victim.health <= 0.0:
@@ -861,8 +861,10 @@ func _update_grenades(delta: float) -> void:
                 vel = vel.bounce(hit["normal"]) * rest
                 if (hit["normal"] as Vector3).y > 0.7 and absf(vel.y) < 1.6:
                     vel.y = 0.0  # settled into a roll
-                if vel.length() > 2.5:
-                    Sfx.play_at("grenade_bounce", to, -14.0, randf_range(0.8, 0.95))
+                if vel.length() > 1.4:
+                    Sfx.play_at("grenade_bounce", to,
+                        clampf(-20.0 + vel.length() * 0.7, -20.0, -10.0),
+                        randf_range(0.8, 0.95))
             node.global_position = to
             if node.global_position.y < 0.1:
                 node.global_position.y = 0.1
@@ -877,7 +879,14 @@ func _update_grenades(delta: float) -> void:
                     var damp := maxf(0.0, 1.0 - 1.8 * sub)
                     vel.x *= damp
                     vel.z *= damp
-                    node.rotate_x(Vector2(vel.x, vel.z).length() * sub * 6.0)
+                    var roll_speed := Vector2(vel.x, vel.z).length()
+                    node.rotate_x(roll_speed * sub * 6.0)
+                    # v1.7: rolling frag ticks softly (was silent)
+                    g["roll_t"] = float(g.get("roll_t", 0.0)) - sub
+                    if roll_speed > 1.2 and float(g["roll_t"]) <= 0.0:
+                        g["roll_t"] = 0.30
+                        Sfx.play_at("grenade_bounce", node.global_position,
+                            -24.0 + minf(6.0, roll_speed), randf_range(0.62, 0.72))
             g["vel"] = vel
             if float(g["fuse"]) <= 0.0:
                 _explode(node.global_position, g["thrower"])
@@ -899,14 +908,25 @@ func _explode(pos: Vector3, thrower: Player) -> void:
             continue
         var dist := pos.distance_to(p.global_position + Vector3(0, 0.9, 0))
         # researched frag bands (Weapons.grenade_damage): lethal <=3.5 m,
-        # moderate to 8.5 m, light to 10 m; walls/containers block blast (LOS)
-        if dist < Weapons.GRENADE_MAX_R and has_los(pos + Vector3(0, 0.3, 0),
-                p.global_position + Vector3(0, 0.9, 0), p):
-            var dmg := Weapons.grenade_damage(dist)
+        # moderate to 8.5 m, light to 10 m; walls/containers block blast.
+        # v1.7: exposure sampled at 3 heights over the stance capsule
+        # (single chest ray let a prone player behind low cover take full
+        # damage, and a standing player behind a crate take none).
+        if dist < Weapons.GRENADE_MAX_R:
+            if thrower and p != thrower and p.team == thrower.team:
+                continue  # no team damage
+            var top: float = p.stance_top()
+            var exposed := 0
+            for frac in [0.18, 0.55, 0.92]:
+                if has_los(pos + Vector3(0, 0.3, 0),
+                        p.global_position + Vector3(0, top * frac, 0), p):
+                    exposed += 1
+            if exposed == 0:
+                continue  # fully behind cover: blast blocked
+            var dmg := Weapons.grenade_damage(dist) \
+                * (0.35 + 0.65 * float(exposed) / 3.0)
             if p == thrower:
                 dmg *= Weapons.GRENADE_SELF_MULT
-            elif p.team == thrower.team:
-                continue  # no team damage
             _apply_damage(p, dmg, thrower, "grenade", false)
 
 @rpc("any_peer", "call_remote", "reliable")

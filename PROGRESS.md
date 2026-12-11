@@ -336,3 +336,13 @@ names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code
 - **Fore-grip IK bug fixed:** target update was behind a legacy null guard — support hand was being pulled toward the feet. Now left hand on fore-grip all gun classes (0.007–0.070m, long guns arm-reach limited). Shots `v16-grip-*.png`.
 - **Prop cartoon saturation fixed:** saturated accent paint (red/blue) replaced with muted military/industrial tones; lobby settings completed (auto-vault + throw mode live rows), skylight/apron tune. Shots `v16-lobby.png`, `v16-map.png`.
 - Verify: import 0 errors, harness 27 PASS/0 fail, sim FINAL 3-1 (target=3), QA UI 31/32 (1 load-flaky), APK 114,617,651 bytes code 16, sha256 `cc3ece27…`.
+
+### v1.7.0 (11 Dec 2026 ~07:50 PKT) — animation depth + scoreboard + hit-feedback fixes
+- **Death:** fall direction from hit direction (tip/twist layered on mocap collapse), gun drops with gravity/tumble beside body, fade completes before respawn hide (no pop), head floor-clip fixed (+0.07 lift). Shots `v17-death-*.png`.
+- **Stance transitions:** smoothed eye height constant-rate (crouch ~0.23s, prone ~0.45s), longer blends — no pop/slide measured. Gap: settled prone left hand 0.33m from fore-grip (pose limit).
+- **Sprint sway** (stride-synced gun kick/roll TPP+FPP) + **landing dip** envelope with muzzle pitch dip. **Reload per class:** AR/SMG/LMG mag tilt, shotgun break-open + per-shell dips, sniper bolt stroke. **Lobby:** inspect gesture (forearms lift/roll gun, head down) every 12–18s + weight shift.
+- **Scoreboard built** (was missing): TAB hold / score-strip tap, BLUE/RED K/D/A sorted, local row gold, dead dimmed. Shot `v17b-scoreboard.png`.
+- **Hit-feedback bugs fixed:** damage-direction arc was MIRRORED (right attacker showed left); low-HP vignette near-invisible + stale after recovery. Hitmarker/banner/sounds verified.
+- **Grenade occlusion:** 3-height exposure sampling — container behind = 0 damage standing+prone (was full/zero wrongly), partial cover scaled; roll ticks + softer bounce.
+- **Respawn protection:** HUD countdown pill added (bubble already existed).
+- QA: UI 32/32, match 33/33, collision 33/33, account 25/25, v17b harness 20/20. Known UX gap: reload press during weapon-raise has no input buffer. APK 114,647,449 bytes code 17, sha256 `2407923d…`.
