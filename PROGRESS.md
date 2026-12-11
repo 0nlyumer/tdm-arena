@@ -442,3 +442,11 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - **Meds:** research PUBG TDM issues no manual meds; stock 0/0 regen/boost only, dead med UI removed by coordinator, boost shown in bag. Collision test 33/33, lobby look-mode settings row, backdrop neutral textures, ring/title polish. QA sweep green.
 - **Omer checklist:** 1 Characters in progress ~60-68%. 2-8 + lobby done v3.0/v3.1 (phone feel pending).
 - Verify import clean, QA UI 32/32, sim FINAL 3-0. APK 83,470,303 code 32 sha256 `7144bdd9…`.
+
+## v3.3.0 (11 Dec 2026, ~18:10 PKT) — body/face/hair + perf/readiness
+- Omer priority (17:43): clothes deprioritized (changeable later); body language/body/faces focus.
+- Characters: layered strand hair cards ~160/char (own geometry+texture), per-sheet body builds (char1 athletic, char2 heavy, char3 female slim, char4 youthful slim), per-char lobby idle stance/body language, finer face sculpt, skin/eye repaint. **Honest sheet match ~64-71% (v3.2 60-68%) — 100% gate NOT met, farq wazeh.** Hair 58-68, face identity 58-66, skin ~68, body 72-78, stance 65-72. Proof screenshots/v33-char{1..4}-composite.png, v33-all4.png.
+- SAM 3D Body tried (SAM3D-REPORT.md): gated HF checkpoints, untextured mesh, SAM License military/weapons clause ambiguity for shooter, small expected gain on concept art. No account/payment. Recommendation: proportion reference only if Omer approves HF+Colab; shipped geometry stays CC0 hm08.
+- Perf: new valid harness (old views invalid since intro sweep); Balanced lane 275 draws/131k prims. Texture wins -2.83MB APK (M4 2048->1024, neutral albedos ETC2+mips). AA Auto bug fixed (Balanced FXAA was being killed). First-launch defaults explicit, tutorial halves+slide/vault rows. Updater hardened (timeout, own-GitHub URL only, progress %, retryable failure). Watchdog 4/4, null guards.
+- Omer checklist: 1 characters ~64-71% NOT 100 (gate open) · 2 map spawn small+3 exits DONE v3.0 · 3 slide DONE v3.1 · 4 reload anim/timings DONE v3.1 · 5 damage DONE v3.1 · 6 healing DONE v3.1 · 7 movement improved v3.1+stance v3.3 · 8 aim/camera halves DONE v3.1 · lobby researched DONE v3.0.
+- Verify: import clean, sim FINAL 1-3 target=3, QA UI 32/32, touch harness PASS. APK 81,836,876 bytes code 33, sha256 5bf41661...

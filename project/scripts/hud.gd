@@ -1847,6 +1847,8 @@ func _toggle_bag(on: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on or OS.has_feature("mobile") else Input.MOUSE_MODE_CAPTURED
 
 func _refresh_bag() -> void:
+	if match_ref == null or match_ref.local_player == null:
+		return
 	var p: Player = match_ref.local_player
 	# scope equip buttons for the current gun (PUBG attachment rules
 	# via Weapons.scope_options); current choice highlighted.
@@ -1867,15 +1869,17 @@ func _refresh_bag() -> void:
 	var lines: Array[String] = []
 	lines.append("Health: %d / 100" % int(ceil(p.health)))
 	lines.append("Current gun: %s — %d in mag (reserve ∞)" % [
-		String(Weapons.get_data(p.weapon_id)["name"]), int(p.ammo[p.weapon_id])])
+		String(Weapons.get_data(p.weapon_id)["name"]), int(p.ammo.get(p.weapon_id, 0))])
 	for wid in Weapons.LOADOUT:
 		if wid != p.weapon_id:
-			lines.append("  %s — %d" % [String(Weapons.get_data(wid)["name"]), int(p.ammo[wid])])
+			lines.append("  %s — %d" % [String(Weapons.get_data(wid)["name"]), int(p.ammo.get(wid, 0))])
 	lines.append("Frag grenades: x%d" % p.grenades)
 	lines.append("Boost: %d%%" % int(p.boost_gauge))
 	_bag_label.text = "\n".join(lines)
 
 func _use_med(full: bool) -> void:
+	if match_ref == null or match_ref.local_player == null:
+		return
 	var p: Player = match_ref.local_player
 	if not p.alive or _heal_cooldown > 0.0 or p.health >= 100.0:
 		return
@@ -2062,12 +2066,12 @@ func set_health(h: float) -> void:
 		_health_cluster.hp = h
 		_health_cluster.queue_redraw()
 func set_weapon() -> void:
-	if not _built:
+	if not _built or match_ref == null or match_ref.local_player == null:
 		return
 	var p: Player = match_ref.local_player
 	var data := Weapons.get_data(p.weapon_id)
 	_weapon_label.text = String(data["name"]) + ("  (reloading…)" if p.is_reloading() else "")
-	_ammo_label.text = str(int(p.ammo[p.weapon_id])) + " / ∞"
+	_ammo_label.text = str(int(p.ammo.get(p.weapon_id, 0))) + " / ∞"
 	if _grenade_badge:
 		_grenade_badge.text = "x" + str(p.grenades)
 	for wid in _weapon_buttons:

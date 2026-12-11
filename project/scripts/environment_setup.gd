@@ -143,7 +143,7 @@ func _process(delta: float) -> void:
         return
     _poll_t = 0.4
     var s := _settings()
-    var key := "%s|%s|%s|%s|%s" % [s.get("graphics_tier", "HD"), s.get("aa", ""),
+    var key := "%s|%s|%s|%s|%s" % [s.get("graphics_tier", "Balanced"), s.get("aa", ""),
         s.get("shadows", true), s.get("brightness", 1.0), s.get("style", "Colorful")]
     if key != _applied_key:
         apply_settings()
@@ -179,7 +179,7 @@ func _watchdog(delta: float) -> void:
     _watch_age += delta
     _frame_ema_ms = lerpf(_frame_ema_ms, delta * 1000.0, 0.05)
     var s := _settings()
-    var user_tier := String(s.get("graphics_tier", "HD"))
+    var user_tier := String(s.get("graphics_tier", "Balanced"))
     if user_tier != _last_user_tier:
         _last_user_tier = user_tier
         _auto_tier_cap = 99  # manual choice wins over the watchdog
@@ -211,7 +211,7 @@ func apply_settings() -> void:
     if env == null:
         return
     var s := _settings()
-    var tier := String(s.get("graphics_tier", "HD"))
+    var tier := String(s.get("graphics_tier", "Balanced"))
     var ti := mini(maxi(0, TIERS.find(tier)), _auto_tier_cap)
     _applied_ti = ti
     _applied_key = "%s|%s|%s|%s|%s" % [tier, s.get("aa", ""), s.get("shadows", true),

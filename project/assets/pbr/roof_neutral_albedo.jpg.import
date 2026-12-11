@@ -3,25 +3,27 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b3mh4oy635ori"
-path="res://.godot/imported/roof_neutral_albedo.jpg-8c582cab75fa21630892b193897387ec.ctex"
+path.s3tc="res://.godot/imported/roof_neutral_albedo.jpg-8c582cab75fa21630892b193897387ec.s3tc.ctex"
+path.etc2="res://.godot/imported/roof_neutral_albedo.jpg-8c582cab75fa21630892b193897387ec.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/pbr/roof_neutral_albedo.jpg"
-dest_files=["res://.godot/imported/roof_neutral_albedo.jpg-8c582cab75fa21630892b193897387ec.ctex"]
+dest_files=["res://.godot/imported/roof_neutral_albedo.jpg-8c582cab75fa21630892b193897387ec.s3tc.ctex", "res://.godot/imported/roof_neutral_albedo.jpg-8c582cab75fa21630892b193897387ec.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

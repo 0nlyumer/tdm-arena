@@ -2567,11 +2567,12 @@ func _build_credits() -> void:
 
 const TUTORIAL_ROWS := [
 	["MOVE", "Left joystick — push fully forward to sprint"],
-	["LOOK / AIM", "Drag right side of screen (gyro optional in Settings)"],
+	["LOOK / AIM", "Right half drag = aim · left half drag = camera\n(gyro optional in Settings)"],
 	["FIRE", "Big bullet button, right side (left fire optional)"],
 	["ADS / SCOPE", "Scope button — tap or hold (Settings → Basic)"],
 	["PEEK", "Q / E buttons — lean around corners"],
 	["JUMP · CROUCH · PRONE", "Pose stack, right side"],
+	["SLIDE · VAULT", "Sprint + crouch = slide · run at low cover\nto vault / climb it"],
 	["RELOAD · GRENADE", "Buttons near fire — hold grenade to cook / aim arc"],
 	["WEAPONS", "Weapon slots bottom-right — pick your gun at the\nspawn rack; centre of the map holds the LMG-249"],
 	["GOAL", "First team to 40 kills wins. Respawn 2.5 s,\nspawn protection until you leave the hut / fire"],

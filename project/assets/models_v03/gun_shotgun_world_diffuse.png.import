@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://fm3d2u8katyg"
-path="res://.godot/imported/gun_shotgun_world_diffuse.png-ea6e50de998d7dd71fcc975b7ac0afad.ctex"
+path.s3tc="res://.godot/imported/gun_shotgun_world_diffuse.png-ea6e50de998d7dd71fcc975b7ac0afad.s3tc.ctex"
+path.etc2="res://.godot/imported/gun_shotgun_world_diffuse.png-ea6e50de998d7dd71fcc975b7ac0afad.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "821cd2564c8fee9bfbe23abbc8f80d0f"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models_v03/gun_shotgun_world_diffuse.png"
-dest_files=["res://.godot/imported/gun_shotgun_world_diffuse.png-ea6e50de998d7dd71fcc975b7ac0afad.ctex"]
+dest_files=["res://.godot/imported/gun_shotgun_world_diffuse.png-ea6e50de998d7dd71fcc975b7ac0afad.s3tc.ctex", "res://.godot/imported/gun_shotgun_world_diffuse.png-ea6e50de998d7dd71fcc975b7ac0afad.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

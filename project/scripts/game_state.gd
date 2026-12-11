@@ -71,6 +71,11 @@ var settings := {
 	"pickup_style": "auto",    # auto | tap
 	"auto_equip_attachments": true,
 	"pickup_range": 2.0,
+	# v3.3 first-launch defaults made explicit (were .get() fallbacks
+	# scattered across hud/match/lobby): PUBG halves on, tutorial
+	# overlay shows once on a fresh install.
+	"look_mode": "pubg_halves",  # pubg_halves | classic
+	"tutorial_seen": false,
 }
 var profile := {
 	"name": "Omer",
@@ -398,24 +403,34 @@ func set_attachment(weapon_id: String, slot: String, option_id: String) -> void:
 # brightness are polled live by environment_setup.gd during a match
 # (apply_settings on change), so they also apply without a restart.
 func apply_graphics() -> void:
-	var tier := String(settings.get("graphics_tier", "HD"))
+	var tier := String(settings.get("graphics_tier", "Balanced"))
 	Engine.max_fps = int(settings.get("fps_cap", 60))
+	# v3.3: mirror environment_setup tier table exactly (Smooth scale
+	# 0.65 not 0.7; Balanced tier AA is FXAA). Before, the "Auto" AA
+	# branch below forced screen-space AA off, silently killing
+	# Balanced FXAA whenever a setting changed mid-match (env poll
+	# only re-applies on key change, so it never came back).
 	match tier:
 		"Smooth":
-			get_viewport().scaling_3d_scale = 0.7
+			get_viewport().scaling_3d_scale = 0.65
 			get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+			get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 		"Balanced":
 			get_viewport().scaling_3d_scale = 0.85
 			get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+			get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 		"HD":
 			get_viewport().scaling_3d_scale = 1.0
 			get_viewport().msaa_3d = Viewport.MSAA_2X
+			get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 		"HDR":
 			get_viewport().scaling_3d_scale = 1.0
 			get_viewport().msaa_3d = Viewport.MSAA_4X
+			get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 		"Ultra HD":
 			get_viewport().scaling_3d_scale = 1.0
 			get_viewport().msaa_3d = Viewport.MSAA_8X
+			get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	match String(settings.get("render_scale", "Auto")):
 		"70%":
 			get_viewport().scaling_3d_scale = 0.7
@@ -439,5 +454,5 @@ func apply_graphics() -> void:
 		"MSAA8":
 			get_viewport().msaa_3d = Viewport.MSAA_8X
 			get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
-		_:  # "Auto" / "" — tier MSAA above stands
-			get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+		_:  # "Auto" / "" — tier AA above stands (incl. Balanced FXAA)
+			pass

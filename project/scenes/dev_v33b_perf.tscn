@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://devv33bperf01"]
+
+[ext_resource type="Script" path="res://scripts/dev_v33b_perf.gd" id="1"]
+
+[node name="DevV33bPerf" type="Node"]
+script = ExtResource("1")

@@ -977,6 +977,9 @@ func _respawn(p: Player) -> void:
 ## PUBG-style results payload: MVP (kills, then damage), per-team rows
 ## with K/D/A, damage dealt and accuracy. Sent whole to LAN clients.
 func results_data(winning_team: int) -> Dictionary:
+    if players.is_empty():  # host-leave teardown race guard
+        return {"winner": winning_team, "score": [score[0], score[1]],
+            "mvp": "", "rows": []}
     var mvp: Player = players[0]
     for p in players:
         if p.kills > mvp.kills or (p.kills == mvp.kills
@@ -1901,7 +1904,8 @@ func on_hud_health() -> void:
         hud.set_health(maxf(0.0, local_player.health))
 
 func on_hud_weapon() -> void:
-    hud.set_weapon()
+    if hud:
+        hud.set_weapon()
 
 # ---------------- LAN identity / profile / meds (v0.9.0) ----------------
 ## Hashed device+profile token: stable across reconnects on the same

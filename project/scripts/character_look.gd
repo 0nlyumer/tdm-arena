@@ -111,8 +111,9 @@ static func prewarm_resources() -> void:
     _tex("res://assets/textures/hair_strands.jpg")
     for t in ["mh_skin1", "mh_skin2", "mh_skin3", "mh_skin4", "mh_eye"]:
         _tex("res://assets/textures/" + t + ".jpg")  # v3.2 per-char 1024 skin
-    for t in ["mh_hair1", "mh_hair2", "mh_hair3", "mh_hair4"]:
-        _tex("res://assets/textures/" + t + ".png")  # v2.9 CC0 hair
+    for t in ["mh_hair1", "mh_hair2", "mh_hair3", "mh_hair4",
+            "hair_cards1", "hair_cards2", "hair_cards3", "hair_cards4"]:
+        _tex("res://assets/textures/" + t + ".png")  # v2.9 hair + v3.3 cards
     for t in ["char_denim", "char_check", "char_quilt", "char_hoodie",
             "char_cargo_olive", "char_navy", "char_khaki", "char_tee_white",
             "char_tee_black", "char_leather_brown", "char_sneaker_white",
@@ -616,10 +617,10 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         # v3.2 per-char 1024 skin: shared 512 JPEG skin (male 1/2/4, female
         # makeup grade 3), per-character tint = sheet tone; uv scale 1
         # (hm08 atlas UVs are authored, not tiled)
-        "Char1MhSkin": _mat(Color(1.00, 0.96, 0.93), 0.52, _tex("res://assets/textures/mh_skin1.jpg"), 1.0, 0.0, skin_n, 0.30),
-        "Char2MhSkin": _mat(Color(0.98, 0.94, 0.91), 0.54, _tex("res://assets/textures/mh_skin2.jpg"), 1.0, 0.0, skin_n, 0.30),
-        "Char3MhSkin": _mat(Color(1.01, 0.97, 0.95), 0.48, _tex("res://assets/textures/mh_skin3.jpg"), 1.0, 0.0, skin_n, 0.25),
-        "Char4MhSkin": _mat(Color(1.00, 0.96, 0.93), 0.52, _tex("res://assets/textures/mh_skin4.jpg"), 1.0, 0.0, skin_n, 0.30),
+        "Char1MhSkin": _mat(Color(0.97, 0.93, 0.90), 0.58, _tex("res://assets/textures/mh_skin1.jpg"), 1.0, 0.0, skin_n, 0.30),
+        "Char2MhSkin": _mat(Color(0.95, 0.91, 0.88), 0.60, _tex("res://assets/textures/mh_skin2.jpg"), 1.0, 0.0, skin_n, 0.30),
+        "Char3MhSkin": _mat(Color(0.98, 0.94, 0.92), 0.54, _tex("res://assets/textures/mh_skin3.jpg"), 1.0, 0.0, skin_n, 0.25),
+        "Char4MhSkin": _mat(Color(0.97, 0.93, 0.90), 0.58, _tex("res://assets/textures/mh_skin4.jpg"), 1.0, 0.0, skin_n, 0.30),
         "Char1MhEye": _mat(Color(0.84, 0.80, 0.76), 0.18, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
         "Char2MhEye": _mat(Color(0.80, 0.72, 0.65), 0.18, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
         "Char3MhEye": _mat(Color(0.86, 0.82, 0.78), 0.16, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
@@ -632,15 +633,26 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char2MhHair": _mat(Color(1.05, 1.00, 0.95), 0.90, _tex("res://assets/textures/mh_hair2.png"), 1.0),
         "Char3MhHair": _mat(Color(0.88, 0.74, 0.64), 0.86, _tex("res://assets/textures/mh_hair3.png"), 1.0),
         "Char4MhHair": _mat(Color(0.96, 0.86, 0.76), 0.88, _tex("res://assets/textures/mh_hair4.png"), 1.0),
+        # v3.3 layered strand cards (own geometry/texture, alpha tips) +
+        # dark matte scalp underlay so card gaps read as shadow depth
+        "Char1MhCards": _mat(Color(1.02, 0.98, 0.94), 0.82, _tex("res://assets/textures/hair_cards1.png"), 1.0),
+        "Char2MhCards": _mat(Color(1.05, 1.02, 0.98), 0.86, _tex("res://assets/textures/hair_cards2.png"), 1.0),
+        "Char3MhCards": _mat(Color(1.02, 0.98, 0.94), 0.80, _tex("res://assets/textures/hair_cards3.png"), 1.0),
+        "Char4MhCards": _mat(Color(1.02, 0.98, 0.94), 0.82, _tex("res://assets/textures/hair_cards4.png"), 1.0),
+        "Char1MhScalp": _mat(Color(0.30, 0.22, 0.17), 0.96),
+        "Char2MhScalp": _mat(Color(0.13, 0.11, 0.10), 0.96),
+        "Char3MhScalp": _mat(Color(0.30, 0.20, 0.14), 0.96),
+        "Char4MhScalp": _mat(Color(0.44, 0.33, 0.24), 0.96),
     }
     for hn in ["Char_HairDark", "Char_HairBlack", "Char_HairBrown",
             "Char_HairBrownLight", "Char_Beard"]:
         (mats[hn] as StandardMaterial3D).cull_mode = \
             BaseMaterial3D.CULL_DISABLED
-    for hn in ["Char1MhHair", "Char2MhHair", "Char3MhHair", "Char4MhHair"]:
+    for hn in ["Char1MhHair", "Char2MhHair", "Char3MhHair", "Char4MhHair",
+            "Char1MhCards", "Char2MhCards", "Char3MhCards", "Char4MhCards"]:
         var hm := mats[hn] as StandardMaterial3D
         hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-        hm.alpha_scissor_threshold = 0.20
+        hm.alpha_scissor_threshold = 0.32  # v3.3 strand gaps
         hm.cull_mode = BaseMaterial3D.CULL_DISABLED
     # v2.5 clothing slots: equipped shirt/pants/boots colour replaces
     # the painted sheet material (albedo texture dropped so the colour
@@ -717,6 +729,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
     if gear.has("skel"):
         var rig := LifeRig.new()
         rig.name = "LifeRig"
+        rig.character = int(lk.get("character", 1))  # v3.3 sheet stance
         rig.setup(gear["skel"], gear, lobby)
         inst.add_child(rig)
         inst.set_meta("life_rig", rig)
@@ -1792,6 +1805,7 @@ class LifeRig:
     # Fed by player.gd / character_preview.gd; defaults auto-derive from
     # world motion so lobby + bots + remote puppets all feel alive.
     var lobby := false
+    var character := 1  # v3.3 per-sheet idle stance
     var alive := true
     var aiming := false
     var stance := "stand"
@@ -1813,10 +1827,16 @@ class LifeRig:
     var _bone_rarm := -1
     var _bone_larm := -1
     var _shift := 0.0  # v1.7 lobby weight-shift state (-1..1)
+    var _stance_extra := Vector3.ZERO  # v3.3 [hip_shift, head_tilt, head_pitch]
     var _shift_target := 0.0
     var _shift_timer := 3.0
     var _bone_rhand := -1
     var _bone_lhand := -1
+    var _bone_spine := -1
+    var _bone_lupleg := -1
+    var _bone_rupleg := -1
+    var _bone_lshoulder := -1
+    var _bone_rshoulder := -1
     var _fingers: Array = []  # [bone, grip_curl_rad, axis] v1.3 grip pose
     var _grip_f := 0.8  # smoothed grip tightness 0..1
     var _applied := {}  # bone -> [base_quat, applied_quat]
@@ -1865,6 +1885,11 @@ class LifeRig:
         _bone_larm = skel.find_bone("mixamorig_LeftArm")
         _bone_rhand = skel.find_bone("mixamorig_RightHand")
         _bone_lhand = skel.find_bone("mixamorig_LeftHand")
+        _bone_spine = skel.find_bone("mixamorig_Spine")
+        _bone_lupleg = skel.find_bone("mixamorig_LeftUpLeg")
+        _bone_rupleg = skel.find_bone("mixamorig_RightUpLeg")
+        _bone_lshoulder = skel.find_bone("mixamorig_LeftShoulder")
+        _bone_rshoulder = skel.find_bone("mixamorig_RightShoulder")
         # v1.3 grip pose: every finger joint gets a base curl so the hands
         # visibly wrap the pistol grip / fore-grip in close-up (mocap clips
         # leave fingers near-straight). Right index stays loose on the
@@ -2022,8 +2047,35 @@ class LifeRig:
             var shift := sin(_t * 0.42) * 1.35 * idle_f \
                 + _shift * 2.1 * idle_f * (1.0 if lobby else 0.0)
             _offset_bone_pos(_bone_hips,
-                Vector3(shift, -absf(cos(_t * 0.42)) * 0.55 * idle_f
+                Vector3(shift + _stance_extra.x, -absf(cos(_t * 0.42)) * 0.55 * idle_f
+                    - absf(_stance_extra.x) * 0.35 * idle_f
                     - absf(_shift) * 0.7 * idle_f, 0))
+        # ---- v3.3 sheet stance/body language (idle stand only):
+        # 1 squared athletic, 2 heavy relaxed rounded, 3 hip-cocked
+        # weight on one leg chin up, 4 youthful slight slouch + head tilt.
+        # [hip_roll, hip_shift, spine_lean, spine_roll, shoulder_drop,
+        #  shoulder_roll_fwd, leg_spread, head_tilt, head_pitch]
+        if stance == "stand" and alive and idle_f > 0.01:
+            var st: Array = {
+                1: [0.010, 0.4, -0.020, 0.0, 0.010, -0.020, 0.020, 0.0, -0.010],
+                2: [0.020, 0.6, 0.055, 0.010, 0.045, 0.075, 0.045, 0.015, 0.045],
+                3: [0.075, 1.9, -0.030, -0.045, 0.030, -0.010, 0.010, -0.030, -0.045],
+                4: [0.035, 0.9, 0.045, 0.025, 0.055, 0.045, 0.005, 0.055, 0.020],
+            }.get(character, [0, 0, 0, 0, 0, 0, 0, 0, 0])
+            var w := idle_f * (1.0 if lobby else 0.55)
+            _offset_bone(_bone_hips, Quaternion(Vector3.FORWARD, float(st[0]) * w))
+            _stance_extra = Vector3(float(st[1]) * w, float(st[7]) * w,
+                float(st[8]) * w)
+            _offset_bone(_bone_spine, Quaternion(Vector3.RIGHT, float(st[2]) * w)
+                * Quaternion(Vector3.FORWARD, float(st[3]) * w))
+            _offset_bone(_bone_lshoulder, Quaternion(Vector3.FORWARD, float(st[4]) * w)
+                * Quaternion(Vector3.UP, float(st[5]) * w))
+            _offset_bone(_bone_rshoulder, Quaternion(Vector3.FORWARD, -float(st[4]) * w)
+                * Quaternion(Vector3.UP, -float(st[5]) * w))
+            _offset_bone(_bone_lupleg, Quaternion(Vector3.FORWARD, float(st[6]) * w))
+            _offset_bone(_bone_rupleg, Quaternion(Vector3.FORWARD, -float(st[6]) * w))
+        else:
+            _stance_extra = Vector3.ZERO
         # ---- head look-around: neck + head share yaw/pitch (up & down)
         _look_timer -= delta
         if _look_timer <= 0.0:
@@ -2060,8 +2112,8 @@ class LifeRig:
         if debug_look.x < 900.0:
             look_want = debug_look
         _look = _look.lerp(look_want, 1.0 - exp(-delta * 3.2))
-        var head_pitch := _look.y
-        var head_roll := sin(_t * 0.55) * 0.018 * idle_f
+        var head_pitch := _look.y + _stance_extra.z / 0.58
+        var head_roll := sin(_t * 0.55) * 0.018 * idle_f + _stance_extra.y
         if speed > 0.4 and alive:  # head stabilisation bob while moving
             head_pitch += sin(_step * 2.0) * 0.009 * move_f  # v1.3 subtle
         _offset_bone(_bone_neck, Quaternion(Vector3.UP, _look.x * 0.42)

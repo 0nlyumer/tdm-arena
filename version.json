@@ -1,6 +1,6 @@
 {
-  "versionCode": 32,
-  "versionName": "3.2.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v3.2.0/TDM-Arena.apk",
-  "notes": "v3.2.0: character identity push (morphs, 1024 skin, hair/outfit detail) approx 60-68% sheet match honest, TDM meds removed regen only, lobby settings/backdrop polish."
+  "versionCode": 33,
+  "versionName": "3.3.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v3.3.0/TDM-Arena.apk",
+  "notes": "v3.3.0: body/face/hair push (layered strand hair cards, per-character body builds + lobby stance, finer face sculpt) approx 64-71% sheet match honest not 100, perf audit + texture/APK trim, AA bug fix, updater hardened, first-launch tutorial halves/slide."
 }
