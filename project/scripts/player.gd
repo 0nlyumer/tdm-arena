@@ -108,7 +108,7 @@ var _remote_speed := 0.0
 var _skel: Skeleton3D
 var _bone_rh := -1
 var _bone_lh := -1
-var _ik: SkeletonIK3D  # left-arm IK: support hand stays on the fore-grip
+var _ik: SkeletonIK3D  # legacy, always null (v1.5 analytic IK instead)
 var _ik_target: Node3D
 var _ik_amount := 0.0
 var _fore_dist := 0.25
@@ -130,6 +130,20 @@ var _vault_kind := ""  # vault | climb
 var vault_count := 0  # QA/debug counters
 var climb_count := 0
 var _bot_vault_probe_t := 0.0
+# v1.5 hand-plant IK + auto/sideways vault: ledge point + travel dir are
+# captured at vault start so both palms can plant on the top edge while
+# the body passes over it (CharacterLook.vault_plant_points/weight).
+var _vault_ledge := Vector3.ZERO
+var _vault_dir := Vector3(0, 0, -1)
+var _vault_sideways := false  # strafe vault: facing kept, one-hand plant
+var _vault_side_sign := 1.0   # +1 obstacle on the right, -1 on the left
+var _plant_l := Vector3.INF    # world palm targets (INF = no plant)
+var _plant_r := Vector3.INF
+var _plant_weight := 0.0       # envelope, applied in frame_pre_draw
+var auto_vault_count := 0
+var sideways_vault_count := 0
+var _auto_vault_probe_t := 0.0
+var _bot_hold_until := 0.0     # v1.5 roof sniper-spot dwell
 # v1.4 grenade throw mode captured at release (aim may move in wind-up)
 var _throw_underhand := false
 var _pending_throw_dir := Vector3.ZERO
@@ -396,15 +410,11 @@ func _prepare_model(inst: Node3D) -> void:
             _ik_target = Node3D.new()
             _ik_target.name = "ForeGripTarget"
             add_child(_ik_target)
-            _ik = SkeletonIK3D.new()
-            _ik.root_bone = "mixamorig_LeftArm"
-            _ik.tip_bone = "mixamorig_LeftHand"
-            _skel.add_child(_ik)
-            _ik.target_node = _ik.get_path_to(_ik_target)
-            _ik.interpolation = 0.0
-            _ik.use_magnet = true
-            _ik.magnet = Vector3(-60.0, -40.0, 60.0)  # elbow down/back (cm rig)
-            _ik.start()
+            # v1.5: analytic two-bone IK (CharacterLook.solve_arm_ik)
+            # applied in frame_pre_draw, after the clip poses the frame;
+            # SkeletonIK3D never applied on this scaled rig (probe-verified)
+            if not RenderingServer.frame_pre_draw.is_connected(_apply_hand_ik):
+                RenderingServer.frame_pre_draw.connect(_apply_hand_ik)
         _lod_collect_body()
         # v0.7.0 upper-body layer: reload/throw over crouch/prone/move
         if _anim:
@@ -1408,10 +1418,22 @@ func _animate(delta: float, speed: float) -> void:
             -_flinch * 0.08 - pitch_lean, delta * 6.0)
     if is_vaulting():
         # mantle pitch: lean over the obstacle, deepest mid-vault; climb
-        # leans less (hands plant, body rises more upright)
+        # leans less (hands plant, body rises more upright). Sideways
+        # vault rolls toward the obstacle instead (facing is kept).
         var vb := sin(clampf(_vault_t, 0.0, 1.0) * PI)
-        _model.rotation.x = -(0.20 if _vault_kind == "climb" else 0.36) * vb
-        _model.position.y = -0.10 * vb  # leg tuck over the top edge
+        if _vault_sideways:
+            _model.rotation.x = -0.10 * vb
+            _model.rotation.z = _vault_side_sign * 0.34 * vb
+        else:
+            _model.rotation.x = -(0.20 if _vault_kind == "climb" else 0.36) * vb
+        # mantle dip: the arc lifts the capsule over the top, but the
+        # visible body must stay low enough for the planted palms to
+        # reach the ledge (shoulder ~0.5 m above it at mid-vault);
+        # tucked legs + pitch sell the clearance instead of height
+        # 1.40 = shoulder height above origin in the Jump clip frame
+        var dip := clampf(_vault_ledge.y + 0.60
+            - (global_position.y + 1.40), -0.85, -0.05)
+        _model.position.y = dip * vb
     # v1.3 sprint gun-lowered: muzzle drops ~24 deg + gun sinks while
     # sprinting (PUBG carry), blends back up when sprint breaks
     var lower_want := 1.0 if (alive and not reloading and not throwing
@@ -1448,12 +1470,72 @@ func _animate(delta: float, speed: float) -> void:
         + _sprint_lower * 0.42)
     _update_foot_ik(delta, speed)
 
+## v1.5 hand IK, applied right before draw (after AnimationPlayer):
+## vault palms on the ledge, otherwise the left support hand on the
+## fore-grip. Analytic solver in CharacterLook (SkeletonIK3D no-op here).
+func _apply_hand_ik() -> void:
+    if _skel == null or not alive or _model == null or not _model.visible:
+        return
+    if mode == "human" and bool(GS.settings.get("fpp", false)):
+        return
+    var facing := -global_transform.basis.z
+    facing.y = 0.0
+    var right_vec := global_transform.basis.x
+    right_vec.y = 0.0
+    if is_vaulting() and _plant_weight > 0.01:
+        if _plant_l != Vector3.INF:
+            CharacterLook.solve_arm_ik(_skel, "Left", _plant_l,
+                _plant_weight, -right_vec * 0.55 + Vector3.DOWN - facing * 0.55)
+        elif _ik_target:
+            CharacterLook.solve_arm_ik(_skel, "Left",
+                _ik_target.global_position, _ik_amount,
+                -right_vec * 0.55 + Vector3.DOWN - facing * 0.55)
+        if _plant_r != Vector3.INF:
+            CharacterLook.solve_arm_ik(_skel, "Right", _plant_r,
+                _plant_weight, right_vec * 0.55 + Vector3.DOWN - facing * 0.55)
+    elif _ik_target and _ik_amount > 0.03:
+        CharacterLook.solve_arm_ik(_skel, "Left",
+            _ik_target.global_position, _ik_amount,
+            -right_vec * 0.55 + Vector3.DOWN - facing * 0.55)
+
+## v1.5 vault hands: palms plant on the ledge (world-fixed targets, so
+## the hands stay put while the body passes over), gun drops to a hip
+## carry instead of following the right hand onto the obstacle.
+## Sideways vault plants only the obstacle-side hand; the gun hand and
+## fore-grip IK keep working. FPP never reaches here (viewmodel path).
+func _align_vault_hands(delta: float) -> void:
+    var pts := CharacterLook.vault_plant_points(_vault_ledge, _vault_dir,
+        _vault_sideways, _vault_side_sign)
+    var w := CharacterLook.vault_plant_weight(clampf(_vault_t, 0.0, 1.0))
+    var left: Vector3 = pts["left"]
+    var right: Vector3 = pts["right"]
+    # hip carry: muzzle down-forward, clear of the planted hands
+    var carry := Vector3(0.24, 1.02, -0.16)
+    if _vault_sideways and _vault_side_sign > 0.0:
+        carry.x = -0.10  # gun swings to the free (left) side
+    _gun_mount.position = _gun_mount.position.lerp(carry, delta * 12.0)
+    _gun_mount.rotation = Vector3(-0.55, 0.0, 0.0)  # muzzle down
+    _plant_l = left
+    _plant_r = right
+    _plant_weight = w * 0.97
+    _ik_amount = lerpf(_ik_amount, 0.72, delta * 14.0)
+    if _ik_target:
+        # fore-grip target kept fresh for the non-planting hand
+        _ik_target.global_position = _gun_mount.global_transform * \
+            Vector3(0.0, -0.038, -_fore_dist)
+
 ## TPP/bot/remote: gun grip sits in the right hand, barrel along the
 ## right->left hand line (both hands on the gun in ready/carry), blending
 ## toward the aim direction in ADS/fire while left-arm IK keeps the
 ## support hand planted on the fore-grip.
 func _align_gun_hands(delta: float, speed: float, firing: bool,
         reloading: bool, throwing: bool, now: float) -> void:
+    if is_vaulting():
+        _align_vault_hands(delta)
+        return
+    _plant_weight = 0.0
+    _plant_l = Vector3.INF
+    _plant_r = Vector3.INF
     var rh := _hand_local(_bone_rh)
     var lh := _hand_local(_bone_lh)
     var aim_dir := Vector3(0.0, sin(pitch), -cos(pitch))
@@ -1644,6 +1726,18 @@ func _human_move(delta: float) -> void:
     var accel := 14.0 if is_on_floor() else 2.2  # v1.3 weaker air control
     velocity.x = lerpf(velocity.x, dir.x * speed, delta * accel)
     velocity.z = lerpf(velocity.z, dir.z * speed, delta * accel)
+    # v1.5 auto-vault (setting "auto_vault", pause menu): sprinting into
+    # crouch cover mantles over it without the jump press. Vault-over
+    # only -- auto-climbing crates/roofs while sprinting past would
+    # hijack routes, so climbs still need jump. Throttled probe.
+    _auto_vault_probe_t -= delta
+    if sprinting and is_on_floor() and stance == "stand" and not ads \
+            and not _grenade_held and _auto_vault_probe_t <= 0.0 \
+            and bool(GS.settings.get("auto_vault", true)):
+        _auto_vault_probe_t = 0.12
+        if try_vault(dir, true):
+            auto_vault_count += 1
+            return
     _prev_vy = velocity.y
     if not is_on_floor():
         velocity.y -= _gravity * delta
@@ -1818,7 +1912,7 @@ func _capsule_clear_at(pos: Vector3, height := 1.8) -> bool:
 ## Returns false (plain jump / keep running) when nothing qualifies:
 ## too tall (walls/containers), too low (step), no clear landing, or a
 ## ceiling over the landing. Bots call this on routes/advances too.
-func try_vault(dir: Vector3) -> bool:
+func try_vault(dir: Vector3, over_only := false) -> bool:
     if not alive or frozen or is_vaulting() or not is_inside_tree():
         return false
     if mode != "remote" and not is_on_floor():
@@ -1865,22 +1959,42 @@ func try_vault(dir: Vector3) -> bool:
             if land.y > top_y - 0.35:
                 continue  # still on top of it: keep looking / climb
             if _capsule_clear_at(land + Vector3(0, 0.02, 0)):
-                _start_vault(land + Vector3(0, 0.02, 0), top_y, "vault", f)
+                _start_vault(land + Vector3(0, 0.02, 0), top_y, "vault",
+                    f, top_at)
                 return true
+    if over_only:
+        return false  # auto-vault never climbs (see _human_move)
     # climb onto the top (container steps, deep crates, barrels)
     var onto: Vector3 = top_at + f * 0.30
     onto.y = top_y + 0.02
     if _capsule_clear_at(onto):
-        _start_vault(onto, top_y, "climb", f)
+        _start_vault(onto, top_y, "climb", f, top_at)
         return true
     return false
 
-func _start_vault(to: Vector3, top_y: float, kind: String, f: Vector3) -> void:
+func _start_vault(to: Vector3, top_y: float, kind: String, f: Vector3,
+        ledge := Vector3.ZERO) -> void:
     _vault_from = global_position
     _vault_to = to
     _vault_top_y = top_y
     _vault_kind = kind
     _vault_t = 0.0
+    _vault_ledge = ledge if ledge != Vector3.ZERO else \
+        Vector3(lerpf(_vault_from.x, to.x, 0.45), top_y,
+            lerpf(_vault_from.z, to.z, 0.45))
+    _vault_dir = f
+    # v1.5 sideways vault: travel mostly across the facing (strafe jump
+    # into cover) keeps the facing/camera and plants one hand; a
+    # forward vault still turns the body into the obstacle.
+    var facing := -global_transform.basis.z
+    facing.y = 0.0
+    _vault_sideways = kind == "vault" and facing.length() > 0.01 \
+        and absf(f.dot(facing.normalized())) < 0.45
+    var right_vec := global_transform.basis.x
+    right_vec.y = 0.0
+    _vault_side_sign = 1.0 if f.dot(right_vec.normalized()) >= 0.0 else -1.0
+    if _vault_sideways:
+        sideways_vault_count += 1
     var dist := Vector2(to.x - _vault_from.x, to.z - _vault_from.z).length()
     # PUBG mantle pace: vault ~0.45 s, climb slower (hands plant + rise)
     _vault_dur = clampf(0.34 + dist * 0.10 + (top_y - _vault_from.y) * 0.08,
@@ -1893,8 +2007,9 @@ func _start_vault(to: Vector3, top_y: float, kind: String, f: Vector3) -> void:
         cancel_reload()  # hands leave the gun: reload aborted, mag kept
     if is_cooking():
         cancel_cook()
-    yaw = atan2(-f.x, -f.z)
-    rotation.y = yaw
+    if not _vault_sideways:
+        yaw = atan2(-f.x, -f.z)
+        rotation.y = yaw
     if _col_shape:
         _col_shape.set_deferred("disabled", true)
     if mode == "human":
@@ -1908,7 +2023,7 @@ func _update_vault(delta: float) -> void:
     var ease := t * t * (3.0 - 2.0 * t)  # smoothstep: no pop at either end
     var pos := _vault_from.lerp(_vault_to, ease)
     # arc: feet clear the top edge mid-vault, settle onto the landing
-    var lift := maxf(0.0, _vault_top_y + 0.10
+    var lift := maxf(0.0, _vault_top_y - 0.10
         - lerpf(_vault_from.y, _vault_to.y, 0.5))
     pos.y = lerpf(_vault_from.y, _vault_to.y, ease) + sin(t * PI) * lift
     velocity = (pos - global_position) / maxf(delta, 0.001)
@@ -1941,8 +2056,26 @@ func throw_strength() -> float:
 ## v1.4 underhand (low/roll throw): aim down past ~17 deg while holding
 ## the frag and the throw becomes a short underhand roll instead of the
 ## overhand lob. Arc preview turns cyan so the mode reads at a glance.
+## v1.5 HUD toggle cycles the persisted mode AUTO -> UNDER -> OVER:
+## AUTO keeps the aim rule, UNDER/OVER force the throw either way.
+func throw_mode() -> String:
+    var m := String(GS.settings.get("throw_mode", "auto"))
+    return m if m in ["auto", "under", "over"] else "auto"
+
+func toggle_throw_mode() -> String:
+    var nxt: String = {"auto": "under", "under": "over",
+        "over": "auto"}[throw_mode()]
+    GS.settings["throw_mode"] = nxt
+    GS.save()
+    return nxt
+
 func throw_underhand() -> bool:
-    return mode == "human" and pitch < -0.30
+    if mode != "human":
+        return false
+    match throw_mode():
+        "under": return true
+        "over": return false
+        _: return pitch < -0.30
 
 func _grenade_origin(underhand: bool) -> Vector3:
     return eye_pos() + Vector3(0, -0.52, 0) if underhand else eye_pos()
@@ -2215,6 +2348,7 @@ func bot_init_route(route: Array, skill: float, lane := -1, role := "") -> void:
         bot_role = role
     _bot_cover_pos = Vector3.INF
     _bot_shots_at_spot = 0
+    _bot_hold_until = 0.0
     # v1.2 personality: same bot plays the same way all match, bots differ
     var h := absi(hash(pname + "|" + bot_role))
     _bot_tempo = 0.75 + float(h % 70) / 100.0        # 0.75..1.44
@@ -2409,7 +2543,25 @@ func _bot_move(delta: float) -> void:
             var wp: Vector3 = _bot_route[_bot_route_idx]
             var to_wp := wp - global_position
             to_wp.y = 0
-            if to_wp.length() < 1.6:
+            # v1.5 roof sniper spot: final raised waypoint = dwell prone
+            # scanning the lane, then take a fresh route back down
+            if _bot_route_idx >= _bot_route.size() - 1 and wp.y > 1.5 \
+                    and to_wp.length() < 1.6 and global_position.y > 1.5:
+                if _bot_hold_until <= 0.0:
+                    _bot_hold_until = now + randf_range(8.0, 14.0)
+                if now < _bot_hold_until:
+                    move_dir = Vector3.ZERO
+                    stance = "prone" if _bot_is_sniper() else "crouch"
+                    ads = _bot_is_sniper()
+                    var scan := sin(now * 0.35 + float(get_instance_id() % 7))
+                    yaw = lerpf(yaw, (PI / 2.0 if team == 1 else -PI / 2.0)
+                        + scan * 0.45, delta * 2.0)
+                    _apply_stance()
+                else:
+                    _bot_hold_until = 0.0
+                    if match_ref:
+                        match_ref.bot_new_route(self)
+            elif to_wp.length() < 1.6:
                 _bot_route_idx += 1
                 if _bot_route_idx >= _bot_route.size():
                     match_ref.bot_new_route(self)
@@ -2419,6 +2571,8 @@ func _bot_move(delta: float) -> void:
                 # anchors hold their lane instead of rushing the enemy hut
                 sprinting = bot_role != "anchor" and int(ammo[weapon_id]) > 0
                 speed = 5.8 if sprinting else 4.6
+                if wp.y > global_position.y + 0.5:
+                    speed = 5.0  # climb waypoint ahead: controlled approach
     # v1.4 bot/player rule alignment:
     # - sprinting cancels reload (mag NOT refilled), same as the player
     # - landing recovery caps speed x0.55, same windows as the player
@@ -2435,7 +2589,10 @@ func _bot_move(delta: float) -> void:
     _bot_vault_probe_t -= delta
     if _bot_vault_probe_t <= 0.0 and is_on_floor() and stance == "stand" \
             and move_dir.length() > 0.1 and speed >= 4.4 and not ads:
-        _bot_vault_probe_t = 0.28
+        var climb_ahead := _bot_route_idx < _bot_route.size() \
+            and (_bot_route[_bot_route_idx] as Vector3).y \
+                > global_position.y + 0.5
+        _bot_vault_probe_t = 0.10 if climb_ahead else 0.28
         if try_vault(move_dir):
             return
     rotation.y = yaw

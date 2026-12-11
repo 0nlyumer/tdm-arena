@@ -1030,7 +1030,7 @@ static func _hanging_lamp(parent: Node3D, pos: Vector3, with_light: bool, min_ti
 static func _build_begin() -> Dictionary:
     _mm.clear()
     _mat_cache.clear()
-    return {"concrete_tint": Color(0.86, 0.80, 0.69),  # v1.2 warm sun-baked concrete
+    return {"concrete_tint": Color(0.84, 0.80, 0.72),  # v1.5 less yellow, PUBG warm-grey concrete
         "spawns": {0: [], 1: []}, "hut_bounds": {}, "cont_colours": []}
 
 static func _stages() -> Array:
@@ -1114,7 +1114,7 @@ static func _stage_ground(parent: Node3D, st: Dictionary) -> void:
     # ---- ground ----------------------------------------------------------
     # outer dirt apron + distant ground, then the concrete yard slab
     add_tex_box(parent, Vector3(0, -0.55, 0), Vector3(900, 0.5, 900), "dirt",
-        Color(0.71, 0.64, 0.53), 0, false, 0.1, 1.0, 0, Vector3(90, 90, 1))  # v1.2 warm dust apron, v1.3 deepened
+        Color(0.66, 0.62, 0.52), 0, false, 0.1, 1.0, 0, Vector3(90, 90, 1))  # v1.5 apron grey-olive, not desert beige
     # v1.2 gravel shoulder ring just outside the walls: overview no longer
     # jumps from yard slab to blank beige dirt
     for gs in [-1, 1]:
@@ -1429,9 +1429,9 @@ static func _stage_rack_guns(parent: Node3D, st: Dictionary) -> bool:
 static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
     var concrete_tint: Color = st["concrete_tint"]
     # ---- central warehouse 16 x 14, FOUR entrances (researched) ---------------------------------------
-    var cont_colours := [Color(0.62, 0.36, 0.28), Color(0.36, 0.47, 0.60), Color(0.42, 0.53, 0.41), Color(0.68, 0.57, 0.38)]
+    var cont_colours := [Color(0.66, 0.32, 0.22), Color(0.24, 0.42, 0.62), Color(0.30, 0.52, 0.34), Color(0.72, 0.55, 0.30)]  # v1.5 saturated PUBG container palette
     st["cont_colours"] = cont_colours
-    var ware_tint := Color(0.92, 0.89, 0.82)  # v1.2 warm-neutral cladding
+    var ware_tint := Color(0.88, 0.87, 0.80)  # v1.5 neutral cladding so containers carry the colour
     _wall_with_gaps(parent, Vector3(-8, 0, -7), Vector3(-8, 0, 7), 4.6,
         [[7.0, 2.4]], "warehouse_wall", ware_tint, 0.22, 0.6, 0.35)
     _wall_with_gaps(parent, Vector3(8, 0, -7), Vector3(8, 0, 7), 4.6,
@@ -1456,8 +1456,8 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
             Color(0.38, 0.40, 0.43), 0, false)
     for sx in [-6.0, 0.0, 6.0]:  # skylight strips (glow softly at dusk tiers)
         var sky_box := add_box(parent, Vector3(sx, 4.98, 0), Vector3(3.4, 0.16, 10.0),
-            Color(0.55, 0.68, 0.80), 0, false)
-        sky_box.material_override = _emit_mat(Color(0.32, 0.45, 0.60), 0.05)
+            Color(0.30, 0.42, 0.54), 0, false)  # v1.5 dark reflective skylight glass
+        sky_box.material_override = _emit_mat(Color(0.16, 0.26, 0.38), 0.0)  # v1.5b no emission: sun reflection only
     for p in [Vector2(-6.5, -5), Vector2(6.5, 5), Vector2(-6.5, 5), Vector2(6.5, -5)]:
         add_cyl(parent, Vector3(p.x, 5.25, p.y), 0.34, 0.7,
             _mat(Color(0.55, 0.57, 0.59), 0.45), Vector3.ZERO, false, 14)
@@ -1753,8 +1753,8 @@ static func _spool(parent: Node3D, pos: Vector3) -> void:
 # ---------------------------------------------------------------- backdrop
 static func _backdrop(parent: Node3D) -> void:
     # Distant industrial skyline + hills + trees outside the walls (no collision).
-    var muted := [Color(0.52, 0.53, 0.55), Color(0.58, 0.52, 0.45),
-        Color(0.48, 0.52, 0.54), Color(0.56, 0.50, 0.44)]
+    var muted := [Color(0.46, 0.50, 0.55), Color(0.55, 0.48, 0.40),
+        Color(0.42, 0.50, 0.54), Color(0.52, 0.46, 0.39)]  # v1.5 deeper skyline tones
     var rng := RandomNumberGenerator.new()
     rng.seed = 4242
     for i in range(16):
@@ -2004,7 +2004,7 @@ static func _clouds(parent: Node3D) -> void:
     mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
     mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
     mat.albedo_texture = load(TEX + "cloud.png")
-    mat.albedo_color = Color(1, 1, 1, 0.62)
+    mat.albedo_color = Color(1.0, 0.98, 0.94, 0.80)  # v1.5 denser warm-white clouds
     mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
     mat.no_depth_test = false
     mat.disable_fog = true
@@ -2019,12 +2019,12 @@ static func _clouds(parent: Node3D) -> void:
     var mm := MultiMesh.new()
     mm.transform_format = MultiMesh.TRANSFORM_3D
     mm.mesh = quad
-    mm.instance_count = 12
-    for i in range(12):
-        var ang := i / 12.0 * TAU + rng.randf_range(-0.2, 0.2)
-        var dist := rng.randf_range(120, 190)
+    mm.instance_count = 16  # v1.5 fuller sky
+    for i in range(16):
+        var ang := i / 16.0 * TAU + rng.randf_range(-0.2, 0.2)
+        var dist := rng.randf_range(105, 165)
         var w := rng.randf_range(90, 150)
-        var pos := Vector3(cos(ang) * dist, rng.randf_range(64, 98), sin(ang) * dist)
+        var pos := Vector3(cos(ang) * dist, rng.randf_range(46, 74), sin(ang) * dist)  # v1.5 in-frame at lane FOV
         mm.set_instance_transform(i,
             Transform3D(Basis.from_scale(Vector3(w, w * 0.42, 1)), pos))
     var mmi := MultiMeshInstance3D.new()

@@ -113,8 +113,8 @@ func build(p_main: Node) -> void:
 	var bg := TextureRect.new()
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.48, 0.68, 1.0])
-	grad.colors = PackedColorArray([Color(0.16, 0.24, 0.34), Color(0.42, 0.47, 0.50),
-		Color(0.55, 0.47, 0.36), Color(0.13, 0.13, 0.12)])
+	grad.colors = PackedColorArray([Color(0.20, 0.42, 0.72), Color(0.52, 0.68, 0.82),
+		Color(0.82, 0.80, 0.70), Color(0.36, 0.33, 0.28)])  # v1.5 PUBG daylight lobby sky
 	var gtex := GradientTexture2D.new()
 	gtex.gradient = grad
 	gtex.fill_from = Vector2(0.5, 0.0)
@@ -220,7 +220,7 @@ func _build_lobby() -> void:
 	# top/bottom scrims for readability (PUBG-style)
 	for spec in [[0.0, 0.14], [0.86, 1.0]]:
 		var scrim := ColorRect.new()
-		scrim.color = Color(0.02, 0.03, 0.05, 0.42)
+		scrim.color = Color(0.02, 0.03, 0.05, 0.26)  # v1.5 lighter scrim, sky stays daylight
 		scrim.anchor_top = spec[0]
 		scrim.anchor_right = 1.0
 		scrim.anchor_bottom = spec[1]
@@ -497,18 +497,40 @@ func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float, ba
 	light.light_energy = 1.55
 	light.light_color = Color(1.0, 0.95, 0.87)
 	light.shadow_enabled = true
+	light.shadow_opacity = 0.92
 	vp.add_child(light)
+	if backdrop:
+		# v1.5 PUBG lobby three-point: warm rim from rear-left separates
+		# the hero from containers, cool fill lifts the shadow side.
+		var rim := DirectionalLight3D.new()
+		rim.rotation_degrees = Vector3(-28, 138, 0)
+		rim.light_energy = 0.85
+		rim.light_color = Color(1.0, 0.84, 0.62)
+		vp.add_child(rim)
+		var fill := DirectionalLight3D.new()
+		fill.rotation_degrees = Vector3(-18, 42, 0)
+		fill.light_energy = 0.34
+		fill.light_color = Color(0.72, 0.82, 0.98)
+		vp.add_child(fill)
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0, 0, 0, 0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.7, 0.75, 0.85)
-	env.ambient_light_energy = 0.55
+	env.ambient_light_color = Color(0.76, 0.82, 0.90)
+	env.ambient_light_energy = 0.46
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.92
-	env.adjustment_contrast = 1.07
+	env.adjustment_saturation = 1.10  # v1.5 outfit/gun vibrancy in lobby
+	env.adjustment_contrast = 1.05
+	if backdrop:
+		# v1.5 depth: backdrop hazes with distance, hero stays crisp
+		env.fog_enabled = true
+		env.fog_mode = Environment.FOG_MODE_DEPTH
+		env.fog_light_color = Color(0.55, 0.64, 0.74)
+		env.fog_depth_begin = 11.0
+		env.fog_depth_end = 58.0  # v1.5b first pass ghosted the backdrop white
+		env.fog_sky_affect = 0.0
 	we.environment = env
 	vp.add_child(we)
 	if backdrop:
@@ -537,7 +559,7 @@ func _build_lobby_backdrop(vp: SubViewport) -> void:
 	plane.size = Vector2(90, 45)
 	ground.mesh = plane
 	ground.position = Vector3(0, -0.10, -10)
-	ground.material_override = _pbr_mat("asphalt", Color(0.55, 0.55, 0.56), Vector3(16, 8, 1))
+	ground.material_override = _pbr_mat("asphalt", Color(0.68, 0.66, 0.62), Vector3(16, 8, 1))  # v1.5 sunlit yard, not dark brown
 	root.add_child(ground)
 	# warehouse block + roof, left-rear
 	_tex_box(root, Vector3(-13, 2.6, -21), Vector3(22, 5.2, 5), "corrugated", Color(0.38, 0.46, 0.52))
@@ -545,9 +567,9 @@ func _build_lobby_backdrop(vp: SubViewport) -> void:
 	roof.rotation.z = 0.045
 	_tex_box(root, Vector3(14, 2.1, -22), Vector3(17, 4.2, 5), "brick", Color(0.62, 0.55, 0.52))
 	# stacked shipping containers right + left
-	_tex_box(root, Vector3(8.6, 1.30, -13.5), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.52, 0.32, 0.26), 0.10)
-	_tex_box(root, Vector3(8.3, 3.92, -13.8), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.28, 0.42, 0.44), 0.06)
-	_tex_box(root, Vector3(-9.0, 1.30, -12.5), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.36, 0.42, 0.32), -0.14)
+	_tex_box(root, Vector3(9.4, 1.30, -16.5), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.58, 0.34, 0.26), 0.10)  # v1.5 pushed back for depth
+	_tex_box(root, Vector3(9.1, 3.92, -16.8), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.30, 0.46, 0.50), 0.06)
+	_tex_box(root, Vector3(-9.8, 1.30, -15.5), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.40, 0.48, 0.36), -0.14)
 	_tex_box(root, Vector3(-4.2, 1.05, -15.5), Vector3(6.0, 2.1, 2.4), "corrugated", Color(0.32, 0.40, 0.50), 0.35)
 	# props at mid distance
 	for spec in [["prop_military_crate", Vector3(3.1, 0, -3.4), 0.4],
@@ -599,7 +621,7 @@ func _build_lobby_backdrop(vp: SubViewport) -> void:
 	ring_mat.albedo_color = Color(0.98, 0.55, 0.15, 0.85)
 	ring_mat.emission_enabled = true
 	ring_mat.emission = Color(0.98, 0.45, 0.10)
-	ring_mat.emission_energy_multiplier = 0.55
+	ring_mat.emission_energy_multiplier = 0.32  # v1.5 ring was garish yellow
 	ring.material_override = ring_mat
 	root.add_child(ring)
 	var puddle := MeshInstance3D.new()

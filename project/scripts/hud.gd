@@ -19,6 +19,7 @@ var _team_panel_sb: StyleBoxFlat
 var _team_bar_bg_sb: StyleBoxFlat
 var _team_refresh_t := 0.0
 var _grenade_badge: Label
+var _throw_toggle: Button  # v1.5 AUTO/UNDER/OVER pill on the frag button
 var _last_shot_seen := {}
 var _weapon_label: Label
 var _ammo_label: Label
@@ -514,6 +515,42 @@ func build(p_match: Node) -> void:
 	_grenade_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_grenade_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	grenade_b.add_child(_grenade_badge)
+	# v1.5 throw-mode toggle: tap cycles AUTO -> UNDER -> OVER (persisted
+	# in GS "throw_mode"). Pill colour = effective throw: cyan underhand,
+	# amber overhand -- same colours as the trajectory arc dots.
+	_throw_toggle = Button.new()
+	_throw_toggle.text = "AUTO"
+	_throw_toggle.add_theme_font_size_override("font_size", 14)
+	_throw_toggle.focus_mode = Control.FOCUS_NONE
+	_throw_toggle.anchor_left = 0.5
+	_throw_toggle.anchor_top = 0.0
+	_throw_toggle.anchor_right = 0.5
+	_throw_toggle.anchor_bottom = 0.0
+	_throw_toggle.offset_left = -36
+	_throw_toggle.offset_right = 36
+	_throw_toggle.offset_top = -34
+	_throw_toggle.offset_bottom = -6
+	var tsb := StyleBoxFlat.new()
+	tsb.bg_color = Color(0.04, 0.06, 0.08, 0.72)
+	tsb.border_color = Color(1.0, 0.85, 0.3, 0.9)
+	tsb.set_border_width_all(2)
+	tsb.set_corner_radius_all(14)
+	_throw_toggle.add_theme_stylebox_override("normal", tsb)
+	var tsb2 := tsb.duplicate() as StyleBoxFlat
+	tsb2.bg_color = Color(1, 1, 1, 0.28)
+	_throw_toggle.add_theme_stylebox_override("pressed", tsb2)
+	_throw_toggle.add_theme_stylebox_override("hover", tsb)
+	_throw_toggle.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	grenade_b.add_child(_throw_toggle)
+	set_meta("throw_toggle", _throw_toggle)
+	_throw_toggle.pressed.connect(func():
+		p.toggle_throw_mode()
+		_refresh_throw_toggle(p)
+		# flipping mid-cook recolours + reshapes the arc this frame
+		if p.is_cooking() and match_ref:
+			match_ref.update_grenade_arc(p._grenade_arc_points(),
+				p.throw_underhand()))
+	_refresh_throw_toggle(p)
 	var sprint_b := _btn("sprint", "SPRINT", 15)
 	sprint_b.toggle_mode = true
 	sprint_b.toggled.connect(func(on): p.touch_sprint = on)
@@ -820,7 +857,7 @@ func _update_fire(p: Player) -> void:
 func _build_pause() -> void:
 	_pause_panel = PanelContainer.new()
 	_pause_panel.add_theme_stylebox_override("panel", UiKit.style(UiKit.PANEL, 16, UiKit.TEAL, 2))
-	UiKit.place(_pause_panel, 0.5, 0.5, 440, 470)
+	UiKit.place(_pause_panel, 0.5, 0.5, 440, 545)
 	_pause_panel.visible = false
 	_pause_panel.z_index = 60
 	add_child(_pause_panel)
@@ -840,6 +877,16 @@ func _build_pause() -> void:
 		GS.settings["damage_numbers"] = on
 		GS.save())
 	vb.add_child(dmg_check)
+	# v1.5 auto-vault option (sprint into cover = mantle over it)
+	var av_check := CheckBox.new()
+	av_check.text = "Auto-vault (sprint into cover)"
+	av_check.add_theme_font_size_override("font_size", 19)
+	av_check.button_pressed = bool(GS.settings.get("auto_vault", true))
+	av_check.toggled.connect(func(on):
+		GS.settings["auto_vault"] = on
+		GS.save())
+	vb.add_child(av_check)
+	set_meta("auto_vault_check", av_check)
 	var diff_row := HBoxContainer.new()
 	diff_row.add_theme_constant_override("separation", 10)
 	vb.add_child(diff_row)
@@ -984,6 +1031,7 @@ func _process(delta: float) -> void:
 	if _team_refresh_t <= 0.0:
 		_team_refresh_t = 0.25
 		_refresh_team_list()
+	_refresh_throw_toggle(p)
 	_set_active("ads", p.ads)
 	_set_active("crouch", p.stance == "crouch")
 	_set_active("prone", p.stance == "prone")
@@ -998,12 +1046,27 @@ func _process(delta: float) -> void:
 			_fuse_arc.frac = p.cook_frac()
 			_fuse_arc.queue_redraw()
 			if match_ref:
-				match_ref.update_grenade_arc(p._grenade_arc_points())
+				match_ref.update_grenade_arc(p._grenade_arc_points(),
+				p.throw_underhand())
 	var mm: Control = get_meta("minimap")
 	if mm:
 		mm.queue_redraw()
 	if _hitmarker.modulate.a > 0.0:
 		_hitmarker.modulate.a = maxf(0.0, _hitmarker.modulate.a - delta * 3.0)
+
+# Pill label = selected mode; colour = effective throw right now
+# (AUTO follows aim), matching the arc dots in match.gd.
+func _refresh_throw_toggle(p: Player) -> void:
+	if _throw_toggle == null or p == null:
+		return
+	var mode := p.throw_mode()
+	var under := p.throw_underhand()
+	var col := Color(0.35, 0.9, 1.0) if under else Color(1.0, 0.85, 0.3)
+	_throw_toggle.text = mode.to_upper()
+	_throw_toggle.add_theme_color_override("font_color", col)
+	var sb := _throw_toggle.get_theme_stylebox("normal") as StyleBoxFlat
+	if sb:
+		sb.border_color = Color(col, 0.9)
 
 func _set_active(id: String, on: bool) -> void:
 	if not _elements.has(id):

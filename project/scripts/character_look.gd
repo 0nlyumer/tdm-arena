@@ -182,6 +182,95 @@ static func prewarm_cache_stats() -> Dictionary:
     return {"body": _body_mesh_cache.size(),
         "gear": _gear_mesh_cache.size(), "lod": _lod_mesh_cache.size()}
 
+## v1.5 hand-plant IK: analytic two-bone solver (Arm -> ForeArm ->
+## Hand). SkeletonIK3D never applied on this rig (verified by probe:
+## running=true, hands stayed in clip pose -- scaled cm skeleton), so
+## the rotations are computed directly. Call AFTER the AnimationPlayer
+## has posed the frame (player.gd uses RenderingServer.frame_pre_draw);
+## the solve is absolute/idempotent, so re-applying never accumulates.
+## weight blends the target toward the clip hand position (envelope).
+static func solve_arm_ik(skel: Skeleton3D, side: String,
+        target_world: Vector3, weight: float, pole_world: Vector3) -> void:
+    if skel == null or weight <= 0.01:
+        return
+    var arm := skel.find_bone("mixamorig_" + side + "Arm")
+    var fore := skel.find_bone("mixamorig_" + side + "ForeArm")
+    var hand := skel.find_bone("mixamorig_" + side + "Hand")
+    if arm < 0 or fore < 0 or hand < 0:
+        return
+    var inv := skel.global_transform.affine_inverse()
+    var s_pos: Vector3 = skel.get_bone_global_pose(arm).origin
+    var e_pos: Vector3 = skel.get_bone_global_pose(fore).origin
+    var h_pos: Vector3 = skel.get_bone_global_pose(hand).origin
+    var l1 := s_pos.distance_to(e_pos)
+    var l2 := e_pos.distance_to(h_pos)
+    if l1 < 0.01 or l2 < 0.01:
+        return
+    var t_pos: Vector3 = h_pos.lerp(inv * target_world, clampf(weight, 0.0, 1.0))
+    var to_t := t_pos - s_pos
+    var dist := clampf(to_t.length(), absf(l1 - l2) + 0.01, l1 + l2 - 0.01)
+    if to_t.length() < 0.01:
+        return
+    var u := to_t.normalized()
+    t_pos = s_pos + u * dist
+    # elbow target: law of cosines + pole plane (elbow down/back/out)
+    var a := (l1 * l1 - l2 * l2 + dist * dist) / (2.0 * dist)
+    var h := sqrt(maxf(l1 * l1 - a * a, 0.0))
+    var pole: Vector3 = (inv.basis * pole_world).normalized()
+    var perp := pole - u * pole.dot(u)
+    if perp.length() < 0.05:
+        perp = Vector3.UP - u * u.y
+    perp = perp.normalized()
+    var e_des := s_pos + u * a + perp * h
+    _rotate_bone_toward(skel, arm, e_pos - s_pos, e_des - s_pos)
+    # re-read after the upper-arm rotation, then aim the forearm
+    e_pos = skel.get_bone_global_pose(fore).origin
+    h_pos = skel.get_bone_global_pose(hand).origin
+    _rotate_bone_toward(skel, fore, h_pos - e_pos, t_pos - e_pos)
+
+## Rotate a bone in skeleton space so its child direction swings from
+## `from_dir` to `to_dir`, preserving its pose position/scale.
+static func _rotate_bone_toward(skel: Skeleton3D, bone: int,
+        from_dir: Vector3, to_dir: Vector3) -> void:
+    if from_dir.length() < 0.01 or to_dir.length() < 0.01:
+        return
+    var q := Quaternion(from_dir.normalized(), to_dir.normalized())
+    var global_pose := skel.get_bone_global_pose(bone)
+    var new_global := Transform3D(Basis(q) * global_pose.basis,
+        global_pose.origin)
+    var parent := skel.get_bone_parent(bone)
+    var parent_global := skel.get_bone_global_pose(parent) if parent >= 0 \
+        else Transform3D.IDENTITY
+    var local := parent_global.affine_inverse() * new_global
+    skel.set_bone_pose_rotation(bone,
+        local.basis.orthonormalized().get_rotation_quaternion())
+
+## World-space palm plants on a vault ledge. Forward vault/climb: both
+## palms flat on the top edge, shoulder-width apart along the ledge.
+## Sideways vault: only the obstacle-side palm plants (centre of the
+## ledge), the other hand keeps the gun. Returns {left, right} with
+## Vector3.INF for a hand that does not plant.
+static func vault_plant_points(ledge: Vector3, dir: Vector3,
+        sideways: bool, side_sign: float) -> Dictionary:
+    var f := Vector3(dir.x, 0, dir.z)
+    f = f.normalized() if f.length() > 0.01 else Vector3(0, 0, -1)
+    var lateral := Vector3(-f.z, 0, f.x)
+    # palm on the surface, shifted toward the far edge: by mid-vault
+    # the pitched shoulders are already past the near edge, and a
+    # near-edge plant would be behind them and out of arm reach
+    var top := ledge + f * 0.28 + Vector3(0, 0.03, 0)
+    if sideways:
+        return {"left": top if side_sign < 0.0 else Vector3.INF,
+            "right": top if side_sign >= 0.0 else Vector3.INF}
+    # lateral is the player's right when facing along f
+    return {"left": top - lateral * 0.23, "right": top + lateral * 0.23}
+
+## Plant envelope over vault progress t: reach in, hold while the body
+## passes over the ledge, release before the landing. 0..1.
+static func vault_plant_weight(t: float) -> float:
+    var w := clampf(minf(t / 0.22, (1.0 - t) / 0.26), 0.0, 1.0)
+    return w * w * (3.0 - 2.0 * w)
+
 static func _mat(albedo: Color, rough: float, tex: Texture2D = null,
         uv_scale := 2.2, metallic := 0.0, normal_tex: Texture2D = null,
         normal_scale := 0.7) -> StandardMaterial3D:
@@ -341,8 +430,8 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
     var mats := {
         # uniform jacket + trousers: camo fabric, desaturated toward the
         # muted PUBG palette, folds/seams/weave normal detail
-        "Character_Main": _mat(Color(0.72, 0.74, 0.68), 0.96, camo, 3.1, 0.0, cloth_n, 1.25),
-        "Pants": _mat(Color(0.60, 0.62, 0.57), 0.96, camo, 3.1, 0.0, cloth_n, 1.25),
+        "Character_Main": _mat(Color(0.94, 1.00, 0.88), 0.94, camo, 3.1, 0.0, cloth_n, 1.25),
+        "Pants": _mat(Color(0.82, 0.88, 0.76), 0.94, camo, 3.1, 0.0, cloth_n, 1.25),
         # skin: warm realistic tone, slight sheen, pore detail
         "Skin": _mat(Color(0.84, 0.66, 0.52), 0.58, skin_tex, 1.6, 0.0, skin_n, 0.8),
         # helmet / vest / gear: matte olive-grey polymer & webbing
@@ -356,14 +445,15 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "DarkWood": _mat(Color(0.20, 0.15, 0.10), 0.82),
         "Red": _mat(accent.darkened(0.35), 0.8),
         # realistic soldier (CC-BY BAMEN) material names
-        "Soldier_Clothes": _mat(Color(0.73, 0.75, 0.69), 0.96, camo, 3.1, 0.0, cloth_n, 1.25),
-        "Soldier_Fabric": _mat(Color(0.61, 0.63, 0.58), 0.96, camo, 3.1, 0.0, cloth_n, 1.25),
-        "Soldier_Armor": _mat(Color(0.34, 0.37, 0.30), 0.88, camo, 3.0, 0.0, cloth_n, 0.6),
+        # v1.5 camo vibrancy (was grey-muted)
+        "Soldier_Clothes": _mat(Color(0.95, 1.00, 0.88), 0.94, camo, 3.1, 0.0, cloth_n, 1.25),
+        "Soldier_Fabric": _mat(Color(0.84, 0.89, 0.78), 0.94, camo, 3.1, 0.0, cloth_n, 1.25),
+        "Soldier_Armor": _mat(Color(0.42, 0.50, 0.36), 0.86, camo, 3.0, 0.0, cloth_n, 0.6),
         "Soldier_Flesh": _mat(Color(0.93, 0.86, 0.80), 0.56, skin_paint, 1.0, 0.0, skin_n, 0.65),
         # hands/forearms: painted tactical-glove panel of the atlas
         "Soldier_Skin": _mat(Color(0.93, 0.88, 0.83), 0.58, skin_paint, 1.0, 0.0, skin_n, 0.65),
-        "Soldier_Iron": _mat(Color(0.29, 0.31, 0.26), 0.80, null, 2.0, 0.12),
-        "Soldier_Metal": _mat(Color(0.34, 0.35, 0.33), 0.72, null, 1.0, 0.18),
+        "Soldier_Iron": _mat(Color(0.34, 0.37, 0.31), 0.44, null, 2.0, 0.62),  # v1.5 metal sheen
+        "Soldier_Metal": _mat(Color(0.42, 0.44, 0.42), 0.36, null, 1.0, 0.78),  # v1.5 gun-metal
         "Soldier_Elements": _mat(accent.darkened(0.2), 0.8),
         "Soldier_Shoes": _mat(Color(0.16, 0.13, 0.10), 0.85),
         "Soldier_Boots": _mat(Color(0.13, 0.11, 0.09), 0.85),
@@ -376,7 +466,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         # v0.8 equip-variant geometry (cap/boonie take the equipped tint)
         "Soldier_Cap": _mat(_helm_tint(lk, Color(0.34, 0.38, 0.30)), 0.94, camo, 2.6, 0.0, cloth_n, 0.6),
         "Soldier_Boonie": _mat(_helm_tint(lk, Color(0.40, 0.42, 0.32)), 0.95, camo, 2.6, 0.0, cloth_n, 0.65),
-        "Soldier_Jacket": _mat(Color(0.56, 0.58, 0.52), 0.96, camo, 3.1, 0.0, cloth_n, 1.25),
+        "Soldier_Jacket": _mat(Color(0.78, 0.84, 0.70), 0.94, camo, 3.1, 0.0, cloth_n, 1.25),
         "Soldier_Tee": _mat(Color(0.23, 0.25, 0.21), 0.96),
         "Soldier_Pad": _mat(Color(0.13, 0.14, 0.12), 0.72),
         "Soldier_Glove": _mat(Color(0.16, 0.16, 0.15), 0.85),
@@ -387,7 +477,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
     # equipped helmet tint on the dome (gold/steel read; default olive)
     var helm_col: Color = lk.get("helmet_color", Color(0, 0, 0, 0))
     if helm_col.a > 0.0 and String(lk.get("helmet_style", "dome")) in ["dome", "visor"]:
-        mats["Soldier_Iron"] = _mat(helm_col.darkened(0.18), 0.72, null, 2.0, 0.18)
+        mats["Soldier_Iron"] = _mat(helm_col.darkened(0.10), 0.42, null, 2.0, 0.60)  # v1.5 tinted helmet keeps sheen
     var applied: Array = []
     var baked := ["AK", "GrenadeLauncher", "Knife_1", "Knife_2", "Pistol",
         "Revolver", "Revolver_Small", "RocketLauncher", "ShortCannon",
@@ -656,8 +746,8 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
             Vector3(0, 0.158, 0.154), frame_mat, Vector3.ONE, Vector3(0.12, 0, 0))
     # --- vest front: mag pouches, admin pouch, radio + antenna (Spine2)
     var pack_base := backpack_color if backpack_color.a > 0.0 else accent
-    var pouch_mat := _mat(Color(0.37, 0.41, 0.33).lerp(_muted(pack_base), 0.25), 0.94, camo, 3.2, 0.0, cloth_n, 0.7)
-    var vest_mat := _mat(Color(0.30, 0.33, 0.27), 0.92, camo, 2.8, 0.0, cloth_n, 0.65)
+    var pouch_mat := _mat(Color(0.46, 0.54, 0.38).lerp(_muted(pack_base), 0.25), 0.94, camo, 3.2, 0.0, cloth_n, 0.7)
+    var vest_mat := _mat(Color(0.38, 0.45, 0.32), 0.92, camo, 2.8, 0.0, cloth_n, 0.65)
     var webbing := _mat(Color(0.17, 0.18, 0.15), 0.92, null, 3.0, 0.0, cloth_n, 0.5)
     var vest := _attach(skel, "mixamorig_Spine2", "GearVest")
     for i in range(3):
@@ -713,7 +803,7 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
             Vector3(cos(ang) * 0.14, ang, -sin(ang) * 0.14))
         gear["sway"].append([panel, 1.25, 62.0, ang * 1.6])
     # --- backpack on Spine2 (holder +z = forward, so rear parts sit at -z)
-    var pack_mat := _mat(Color(0.34, 0.38, 0.30).lerp(_muted(pack_base), 0.30), 0.94, camo, 2.6, 0.0, cloth_n, 0.7)
+    var pack_mat := _mat(Color(0.43, 0.51, 0.37).lerp(_muted(pack_base), 0.30), 0.94, camo, 2.6, 0.0, cloth_n, 0.7)
     var flap_mat := _mat(Color(0.28, 0.32, 0.25).lerp(_muted(pack_base), 0.30), 0.92, camo, 2.6, 0.0, cloth_n, 0.7)
     var strap_mat := _mat(Color(0.16, 0.17, 0.15), 0.92, null, 3.0, 0.0, cloth_n, 0.5)
     var roll_mat := _mat(Color(0.36, 0.40, 0.30), 0.95, camo, 2.0, 0.0, cloth_n, 0.8)
@@ -997,7 +1087,20 @@ static func _merge_parts(parts: Array, applied: Array = [], snap := 0.15) -> Mes
 ## Public seam for player.gd: merge held-gun parts into material
 ## buckets (same machinery as body/gear). parts = [[mi, xf], ...].
 static func merge_parts(parts: Array, snap := 0.35) -> MeshInstance3D:
-    return _merge_parts(parts, [], snap)
+    var out := _merge_parts(parts, [], snap)
+    # v1.5 gun-metal sheen: GLB gun mats arrive near-matte black and read
+    # as silhouette vs PUBG's oiled-metal highlight. Lift metallic and
+    # cap roughness on the merged gun only (body merge untouched);
+    # polymer/wood buckets (already rough, non-metal) keep their read
+    # via the metallic floor staying below full metal.
+    if out and out.mesh:
+        for s in range(out.mesh.get_surface_count()):
+            var m := out.mesh.surface_get_material(s) as StandardMaterial3D
+            if m:
+                m.metallic = clampf(m.metallic + 0.45, 0.35, 0.85)
+                m.roughness = clampf(m.roughness * 0.62, 0.28, 0.58)
+                m.metallic_specular = 0.65
+    return out
 
 ## LOD switch distances (m, camera to player origin). LOD0 < 7,
 ## LOD1 7-16, LOD2 > 16: at 16 m a soldier is ~70 px tall at 720p,

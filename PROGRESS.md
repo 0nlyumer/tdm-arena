@@ -319,3 +319,13 @@ names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code
   collision/damage 33/33, account 25/25, sim FINAL).
 - Verified import clean, sim FINAL 5-2, SFX 80/80. APK 114,580,025 v1.4.0
   code 14 sha256 bb0d177e...
+
+## v1.5.0 overnight round (11 Dec 2026)
+- Vault hand-plant analytic two-bone IK (SkeletonIK3D was no-op on cm rig;
+  fore-grip IK now real), auto-vault + sideways vault, HUD throw toggle
+  AUTO/UNDER/OVER, sniper bot container-roof routes.
+- Comparison round 5 visual: daylight lobby + rim light + depth fog, vibrant
+  camo, gun/helmet sheen, container palette saturated, contact shadows,
+  blue horizon/fog, clouds lower.
+- Verified import clean, sim FINAL 3-0 (target3; target5 OOM shared VM),
+  SFX 80/80. APK 114,596,790 v1.5.0 code 15 sha256 cd2fd976...

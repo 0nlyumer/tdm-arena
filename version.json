@@ -1,6 +1,6 @@
 {
-  "versionCode": 14,
-  "versionName": "1.4.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v1.4.0/TDM-Arena.apk",
-  "notes": "v1.4.0: vault/climb over cover + container roof chain, underhand grenade roll + hold strength, bot movement align, morning report updated, final QA all pass."
+  "versionCode": 15,
+  "versionName": "1.5.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v1.5.0/TDM-Arena.apk",
+  "notes": "v1.5.0: vault hand-plant IK (analytic solver, fore-grip IK now real), auto/sideways vault, throw toggle, sniper roof routes, daylight lobby, vibrant camo, container palette, contact shadows."
 }

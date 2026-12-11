@@ -220,8 +220,8 @@ func _fill_bots(all_bots := false) -> void:
             bot.bot_difficulty = bot_difficulty
             var role: String = "sniper" if bot.weapon_id in ["marksman", "longshot"] \
                 else roles[idx % roles.size()]
-            bot.bot_init_route(_make_route(team, lanes[i]), randf_range(0.85, 1.15),
-                lanes[i], role)
+            bot.bot_init_route(_make_route(team, lanes[i], role),
+                randf_range(0.85, 1.15), lanes[i], role)
 
 func _spawn_player(team: int, pname: String, pmode: String, peer: int,
         node_name: String, look_items := {}, attach := {},
@@ -321,9 +321,14 @@ func _physics_process(_delta: float) -> void:
                 p.global_position = _pick_spawn(p.team)
                 p.velocity = Vector3.ZERO
 
-func _make_route(team: int, lane := -1) -> Array:
+func _make_route(team: int, lane := -1, role := "") -> Array:
     if lane < 0:
         lane = randi() % 3
+    # v1.5 vault shortcut: snipers sometimes take the indoor-container
+    # roof (step crate 1.3 m -> roof 2.6 m, both climbs via try_vault)
+    # and hold the sniper spot there instead of a ground lane
+    if role == "sniper" and randf() < 0.55:
+        return _make_roof_route(team, lane)
     var lane_z: float = [-14.0, 0.0, 14.0][lane]
     var dir := 1.0 if team == 0 else -1.0
     var gap_z := 0.0
@@ -347,6 +352,21 @@ func _make_route(team: int, lane := -1) -> Array:
         pts[i] += Vector3(randf_range(-1.2, 1.2), 0, randf_range(-1.2, 1.2))
     return pts
 
+## Container-roof sniper route (v1.5): warehouse door -> step crate at
+## (+-4, +-3.2) -> indoor container roof (2.6 m) -> sniper spot facing
+## the enemy side. Raised waypoints carry their height so player.gd
+## probes climbs faster and dwells on the final spot. The bot vault
+## probe does the actual mantles; no teleporting.
+func _make_roof_route(team: int, lane: int) -> Array:
+    var dir := 1.0 if team == 0 else -1.0
+    var sz := -1.0 if lane == 0 else (1.0 if lane == 2
+        else (1.0 if randf() < 0.5 else -1.0))
+    return [Vector3(-24 * dir, 0, 0), Vector3(-18 * dir, 0, 0),
+        Vector3(-11 * dir, 0, 0), Vector3(-6.4 * dir, 0, sz * 3.2),
+        Vector3(-4.0 * dir, 1.3, sz * 3.2),
+        Vector3(-1.8 * dir, 2.6, sz * 3.2),
+        Vector3(0.8 * dir, 2.62, sz * 3.2)]
+
 func bot_new_route(bot: Player) -> void:
     # pick the lane fewest teammates are using (no 4-man single-lane rush)
     var counts := [0, 0, 0]
@@ -357,7 +377,8 @@ func bot_new_route(bot: Player) -> void:
     for i in range(3):
         if counts[i] < counts[lane]:
             lane = i
-    bot.bot_init_route(_make_route(bot.team, lane), bot._bot_skill, lane, bot.bot_role)
+    bot.bot_init_route(_make_route(bot.team, lane, bot.bot_role),
+        bot._bot_skill, lane, bot.bot_role)
     if bot.team == local_team and bot.alive and not countdown_active:
         _bot_bark(bot, "bark_push", "Pushing " + ["top", "mid", "bottom"][lane] + "!")
 
@@ -899,9 +920,9 @@ func net_grenade_visual(origin: Vector3, dir: Vector3, fuse := Weapons.GRENADE_F
     _visual_grenade(origin, dir, local_player, fuse)
 
 func update_grenade_arc(points: Array, underhand := false) -> void:
-    # hud.gd calls without the flag; derive the mode from the thrower
-    if local_player and local_player.is_cooking():
-        underhand = local_player.throw_underhand()
+    # v1.5: the caller's flag is authoritative -- hud.gd/player.gd pass
+    # throw_underhand() every frame, so the HUD throw toggle recolours
+    # the arc (amber overhand / cyan underhand) the same frame it flips
     while _arc_dots.size() < points.size():
         var dot := MeshInstance3D.new()
         var sphere := SphereMesh.new()
