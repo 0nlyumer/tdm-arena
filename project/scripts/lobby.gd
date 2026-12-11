@@ -827,6 +827,7 @@ func _start_with_loading(mode: String, target: int) -> void:
 	if _starting:
 		return
 	_starting = true
+	var load_t0 := Time.get_ticks_usec()
 	Sfx.stop_lobby_music()
 	GS.match_target_score = target
 	_loading.visible = true
@@ -835,35 +836,61 @@ func _start_with_loading(mode: String, target: int) -> void:
 	var tip_idx := randi() % TIPS.size()
 	_loading_tip.text = TIPS[tip_idx]
 	# v1.2.0: every merge that used to land in the match-start frame
-	# runs here, one job per frame so the bar/tips keep moving:
-	# weapon caches (v1.1.0) + per-look body/gear/LOD merges for the
-	# local equipped look and every deterministic bot look.
+	# runs here, one job per frame so the bar/tips keep moving.
+	# v1.3.0: the map itself too - built stage-by-stage across loading
+	# frames into a subtree the match then adopts as-is, so match
+	# start no longer pays the ~1.8 s synchronous map build.
+	# Bar weights track measured cost: materials 4%, map 48%,
+	# weapons 22%, soldiers 22% (final tween to 100%).
 	var host := Node3D.new()
 	add_child(host)
 	var gun_jobs := Player.prewarm_jobs()
 	var body_jobs := CharacterLook.prewarm_look_jobs()
-	var total := maxi(gun_jobs.size() + body_jobs.size() + 1, 1)
-	var done := 0
 	_loading_status.text = "Map load ho raha hai…"
 	MapBuilder.prewarm_materials()
 	CharacterLook.prewarm_resources()
-	done += 1
-	await _loading_step(done, total)
+	await _loading_frac(0.04)
+	var map_root := Node3D.new()
+	map_root.name = "Map"
+	main_ref.add_child(map_root)
+	var map_info: Dictionary = await MapBuilder.build_chunked(map_root,
+		func(frac: float, label: String) -> void:
+			_loading_status.text = label
+			_loading_bar.value = 96.0 * (0.04 + 0.48 * frac))
+	# Warm camera behind the (opaque) loading overlay for a few
+	# frames AFTER the merge: the finished map draws once so
+	# shaders/textures upload during loading instead of hitching
+	# the first match frames. (Not during the build: the unmerged
+	# map is ~1,400 draws and would fight the loading bar.)
+	var warm_cam := Camera3D.new()
+	warm_cam.far = 600.0
+	map_root.add_child(warm_cam)
+	warm_cam.position = Vector3(0, 34, 42)
+	warm_cam.look_at(Vector3.ZERO, Vector3.UP)
+	warm_cam.current = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+	warm_cam.queue_free()
+	tip_idx = (tip_idx + 1) % TIPS.size()
+	_loading_tip.text = TIPS[tip_idx]
 	_loading_status.text = "Weapons taiyaar…"
+	var done := 0
 	for job in gun_jobs:
 		Player.prewarm_one(host, job[0], job[1])
 		done += 1
 		if done % 6 == 0:
 			tip_idx = (tip_idx + 1) % TIPS.size()
 			_loading_tip.text = TIPS[tip_idx]
-		await _loading_step(done, total)
+		await _loading_frac(0.52 + 0.22 * float(done) / maxi(gun_jobs.size(), 1))
 	_loading_status.text = "Soldiers taiyaar…"
+	done = 0
 	for job in body_jobs:
 		CharacterLook.prewarm_look_one(host, job)
 		done += 1
 		tip_idx = (tip_idx + 1) % TIPS.size()
 		_loading_tip.text = TIPS[tip_idx]
-		await _loading_step(done, total)
+		await _loading_frac(0.74 + 0.22 * float(done) / maxi(body_jobs.size(), 1))
 	host.queue_free()
 	_loading_status.text = "Match shuru!"
 	var tw := create_tween()
@@ -871,12 +898,13 @@ func _start_with_loading(mode: String, target: int) -> void:
 	await tw.finished
 	Sfx.play_ui("countdown_go", -8.0)
 	_starting = false
-	main_ref.start_match(mode)
+	print("[LOAD] total_ms=", snappedf((Time.get_ticks_usec() - load_t0) / 1000.0, 0.1))
+	main_ref.start_match(mode, map_root, map_info)
 
-## Bar tracks real work (done/total, capped at 96 until the final
-## tween); one frame per job keeps the loading screen alive.
-func _loading_step(done: int, total: int) -> void:
-	_loading_bar.value = minf(96.0, 96.0 * float(done) / float(total))
+## Bar tracks real work (weighted fraction, capped at 96 until the
+## final tween); one frame per job keeps the loading screen alive.
+func _loading_frac(frac: float) -> void:
+	_loading_bar.value = minf(96.0, 96.0 * frac)
 	await get_tree().process_frame
 
 func _build_searching() -> void:

@@ -135,13 +135,25 @@ func set_bot_difficulty(name: String) -> void:
             p.bot_difficulty = bot_difficulty
     print("[MATCH] bot difficulty ", name, " x", bot_difficulty)
 
-func start(p_mode: String) -> void:
+func start(p_mode: String, prebuilt_map: Node3D = null,
+        prebuilt_info: Dictionary = {}) -> void:
+    var start_t0 := Time.get_ticks_usec()
     mode = p_mode
     target_score = GS.match_target_score
     bot_difficulty = float(DIFFICULTY_SCALE.get(
         String(GS.settings.get("bot_difficulty", "normal")), 1.0))
     _started_at = Time.get_ticks_msec() / 1000.0
-    map_info = MapBuilder.build(self)
+    var map_t0 := Time.get_ticks_usec()
+    if prebuilt_map != null and not prebuilt_info.is_empty():
+        # v1.3.0: adopt the loading-screen map subtree (already built
+        # + shader-warmed); no map build in the match-start frame.
+        if prebuilt_map.get_parent():
+            prebuilt_map.get_parent().remove_child(prebuilt_map)
+        add_child(prebuilt_map)
+        map_info = prebuilt_info
+    else:
+        map_info = MapBuilder.build(self)
+    var map_ms := (Time.get_ticks_usec() - map_t0) / 1000.0
     _players_node = Node3D.new()
     _players_node.name = "Players"
     add_child(_players_node)
@@ -183,6 +195,9 @@ func start(p_mode: String) -> void:
         Net.reconnected.connect(_on_reconnected)
         Net.reconnect_failed.connect(_on_reconnect_failed)
         print("[NETTEST] CLIENT_WAITING_ROSTER")
+    print("[MATCH] start_ms=", snappedf((Time.get_ticks_usec() - start_t0) / 1000.0, 0.1),
+        " map_ms=", snappedf(map_ms, 0.1),
+        " prebuilt=", prebuilt_map != null)
     if mode != "sim":
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 

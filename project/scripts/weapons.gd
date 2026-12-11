@@ -264,6 +264,7 @@ const TDM_VEST_LEVEL := 2
 # Frag grenade (post-armour values: a close frag kills through a Lv2 vest).
 const GRENADE_COUNT := 2
 const GRENADE_FUSE := 2.2        # s from throw (TDM pace; classic pin fuse is 5 s)
+const GRENADE_THROW_SPEED := 20.0  # m/s (v1.3; ~22 m flat-aim, apex ~3.6 m)
 const GRENADE_LETHAL_R := 3.5    # m: >=100 dmg inside this radius
 const GRENADE_MODERATE_R := 8.5  # m: moderate damage out to here
 const GRENADE_MAX_R := 10.0      # m: light damage out to here, none beyond
@@ -329,3 +330,21 @@ static func grenade_damage(dist: float) -> float:
         return lerpf(25.0, 5.0, (dist - GRENADE_MODERATE_R)
             / (GRENADE_MAX_R - GRENADE_MODERATE_R))
     return 0.0
+
+## v1.3 weapon-switch raise time by class (s). Firing/ADS unlock at 80%
+## of the raise (player.gd _switch_until); the visual raise runs full.
+## PUBG-like ordering: SMG fastest, LMG/sniper slowest.
+static func switch_time(id: String) -> float:
+    match String(get_data(id)["kind"]):
+        "SMG":
+            return 0.45
+        "AR":
+            return 0.55
+        "Shotgun":
+            return 0.60
+        "Sniper":
+            return 0.75
+        "LMG":
+            return 0.90
+        _:
+            return 0.55

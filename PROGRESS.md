@@ -298,3 +298,15 @@ names, sounds or traced geometry; CC0 models (Kenney/Quaternius) + original code
   warehouse zone. Sounds 73->80.
 - Verified import clean, sim FINAL 5-1, SFX 80/80. APK 114,463,770 v1.2.0
   code 12 sha256 d562205f...
+
+## v1.3.0 overnight round (11 Dec 2026)
+- Map build chunked across loading frames (10 stages, merge time-sliced);
+  prebuilt match start map_ms 7-25ms, total 431ms. Realistic foliage-card
+  trees/bushes (+2 draw calls), indoor reverb zones (warehouse/huts/sheds),
+  apron sandy tongues.
+- Movement PUBG tuning (MOVEMENT.md): run 4.7/sprint 6.2 gun lowered, ADS
+  walk 2.35/1.6, crouch 2.6/prone 1.1, backpedal x0.72, peek 16deg, jump
+  1.0m, landing recovery, sprint cancels reload, switch times per class,
+  grenade 20m/s 21.6m range, head bob reduced. Finger grip pose + elbow IK.
+- Verified import clean, sim FINAL 0-5, SFX 80/80. APK 114,567,356 v1.3.0
+  code 13 sha256 49f6694a...

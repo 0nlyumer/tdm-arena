@@ -92,7 +92,7 @@ func _restore_and_quit(had_save: bool, original: PackedByteArray, save_path: Str
 	print("[UITEST] DONE fails=", _fails)
 	get_tree().quit(_fails)
 
-func start_match(_mode: String) -> void:
+func start_match(_mode: String, _map: Node3D = null, _info: Dictionary = {}) -> void:
 	print("[UITEST] start_match stub called (loading flow reached match start)")
 
 func _run_persistence_tests() -> void:

@@ -82,6 +82,21 @@ var _music: AudioStreamPlayer
 var _amb_battle: AudioStreamPlayer   # v1.2 distant-battle layer
 var _amb_industrial: AudioStreamPlayer
 var indoor_mix := 0.0                # 0 outdoor .. 1 warehouse (debug/QA)
+var indoor_zone := ""                # current zone name (debug/QA)
+# v1.3.0 indoor zones: [name, centre, half-extents, roof_y, strength].
+# Warehouse is the full bloom; wooden spawn huts are smaller/drier;
+# flank sheds are open-fronted so only a partial wash. Footprints
+# match map_builder.gd (warehouse 16x14, huts x=+-31 9x13, sheds
+# z=+-17 9x4.5). Mix falls off over ZONE_FALLOFF_M outside the walls
+# so doorways crossfade instead of switching.
+const ZONE_FALLOFF_M := 1.4
+const INDOOR_ZONES := [
+    ["warehouse", Vector3(0, 0, 0), Vector2(8.0, 7.0), 4.6, 1.0],
+    ["hut_alpha", Vector3(-31, 0, 0), Vector2(4.5, 6.5), 3.2, 0.78],
+    ["hut_bravo", Vector3(31, 0, 0), Vector2(4.5, 6.5), 3.2, 0.78],
+    ["shed_north", Vector3(0, 0, -17), Vector2(4.5, 2.25), 2.8, 0.58],
+    ["shed_south", Vector3(0, 0, 17), Vector2(4.5, 2.25), 2.8, 0.58],
+]
 var amb_battle_db := -60.0           # current battle-layer level (debug/QA)
 var _indoor_target := 0.0
 var _reverb: AudioEffectReverb
@@ -311,6 +326,7 @@ static func stop_ambient() -> void:
         if _inst._amb_industrial:
             _inst._amb_industrial.stop()
         _inst._indoor_target = 0.0
+        _inst.indoor_zone = ""
 
 static func start_lobby_music() -> void:
     _want_music = true
@@ -380,7 +396,30 @@ func _process(delta: float) -> void:
             return
     _watch(now, delta)
 
-## v1.2 zone audio: warehouse footprint (|x|<8, |z|<7, under the roof)
+## v1.3.0 zone lookup: strongest indoor zone at a position, with a
+## smooth falloff outside the footprint (doorway crossfade) and a
+## hard cut above the roof (standing on a hut roof is outdoors).
+## Returns [mix 0..1, zone_name].
+static func zone_at(pos: Vector3) -> Array:
+    var best := 0.0
+    var best_name := ""
+    for z in INDOOR_ZONES:
+        if pos.y > float(z[3]) + 0.4:
+            continue
+        var c: Vector3 = z[1]
+        var half: Vector2 = z[2]
+        var dx := maxf(absf(pos.x - c.x) - half.x, 0.0)
+        var dz := maxf(absf(pos.z - c.z) - half.y, 0.0)
+        var outside := sqrt(dx * dx + dz * dz)
+        var f := clampf(1.0 - outside / ZONE_FALLOFF_M, 0.0, 1.0)
+        f = f * f * (3.0 - 2.0 * f)  # smoothstep
+        var mix := f * float(z[4])
+        if mix > best:
+            best = mix
+            best_name = String(z[0])
+    return [best, best_name if best > 0.02 else ""]
+
+## v1.2 zone audio (v1.3.0: warehouse + huts + sheds): zone mix
 ## crossfades the Indoor bus; ambience layers ride gunfire heat and
 ## duck indoors. Runs per frame but only lerps numbers.
 func _update_zone_audio(delta: float) -> void:
@@ -422,10 +461,10 @@ func _watch(now: float, _delta: float) -> void:
     var local: Node = _match_ref.get("local_player")
     if local == null or not is_instance_valid(local):
         return
-    # v1.2 indoor zone: warehouse footprint, alive or killcam-watching
-    var lp: Vector3 = local.global_position
-    _indoor_target = 1.0 if (absf(lp.x) < 8.0 and absf(lp.z) < 7.0
-        and lp.y < 5.0) else 0.0
+    # v1.3.0 indoor zones: warehouse/huts/sheds, alive or killcam
+    var zone := zone_at(local.global_position)
+    _indoor_target = float(zone[0])
+    indoor_zone = String(zone[1])
     # ---- score milestones / match point ----
     var score: Array = _match_ref.get("score")
     var target := int(_match_ref.get("target_score"))

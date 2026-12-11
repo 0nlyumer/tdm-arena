@@ -201,10 +201,20 @@ static func _mm_flush(parent: Node3D) -> void:
     trunk.height = 1.6; trunk.radial_segments = 8
     trunk.material = _mm_mat(_mat(Color(0.36, 0.27, 0.19)))
     defs["tree_trunk"] = trunk
+    # v1.3.0: cone is now only the dark inner core; the silhouette is
+    # layered alpha-scissor foliage cards (crossed quads, see _backdrop)
     var crown := CylinderMesh.new(); crown.top_radius = 0.05; crown.bottom_radius = 1.7
     crown.height = 4.6; crown.radial_segments = 7
-    crown.material = _mm_mat(_mat(Color(0.24, 0.38, 0.22)))
+    crown.material = _mm_mat(_mat(Color(0.08, 0.14, 0.08)))
     defs["tree_crown"] = crown
+    var branch := CylinderMesh.new(); branch.top_radius = 0.03
+    branch.bottom_radius = 0.07; branch.height = 1.6; branch.radial_segments = 6
+    branch.material = _mm_mat(_mat(Color(0.32, 0.24, 0.17)))
+    defs["tree_branch"] = branch
+    for kind in ["tree_card_pine", "tree_card_round"]:
+        var card := QuadMesh.new(); card.size = Vector2.ONE
+        card.material = _mm_foliage_mat(kind.trim_prefix("tree_card_"))
+        defs[kind] = card
     var bag := SphereMesh.new(); bag.radius = 0.5; bag.height = 1.0
     bag.radial_segments = 10; bag.rings = 6
     bag.material = _mm_mat(_tex_mat("sandbag", Color(0.62, 0.64, 0.48), 0.95))
@@ -251,12 +261,12 @@ static func _mm_flush(parent: Node3D) -> void:
     defs["streak"] = streak
     var crown2 := CylinderMesh.new(); crown2.top_radius = 0.04; crown2.bottom_radius = 1.15
     crown2.height = 3.0; crown2.radial_segments = 7
-    crown2.material = _mm_mat(_mat(Color(0.27, 0.42, 0.24)))
+    crown2.material = _mm_mat(_mat(Color(0.09, 0.16, 0.09)))
     defs["tree_crown2"] = crown2
-    # v1.2 scrub bush: flattened lumpy sphere, instanced outside the walls
+    # v1.2 scrub bush core (v1.3.0: foliage cards over it, darker core)
     var bush := SphereMesh.new(); bush.radius = 0.5; bush.height = 1.0
     bush.radial_segments = 9; bush.rings = 6
-    bush.material = _mm_mat(_mat(Color(0.30, 0.38, 0.22), 1.0))
+    bush.material = _mm_mat(_mat(Color(0.11, 0.18, 0.10), 1.0))
     defs["bush"] = bush
 
     for kind in _mm:
@@ -276,7 +286,8 @@ static func _mm_flush(parent: Node3D) -> void:
         mmi.multimesh = mm
         # v0.9.0 shadow audit: flat/small dressing out of the shadow pass
         if kind in ["crack", "splat", "joint", "ao_strip", "streak", "dash",
-                "sleeper", "fence_post", "cone", "cone_base", "tree_trunk", "bush"]:
+                "sleeper", "fence_post", "cone", "cone_base", "tree_trunk", "bush",
+                "tree_branch", "tree_card_pine", "tree_card_round"]:
             mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         parent.add_child(mmi)
     _mm.clear()
@@ -288,6 +299,19 @@ static func _mm_alpha_mat(tex_name: String) -> Material:
     m.vertex_color_use_as_albedo = true
     m.roughness = 0.95
     m.cull_mode = BaseMaterial3D.CULL_DISABLED
+    m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+    return m
+
+## v1.3.0 foliage card material: alpha-scissor (no sort artefacts on
+## crossed quads), double-sided, instance colour tints per tree.
+static func _mm_foliage_mat(species: String) -> Material:
+    var m := StandardMaterial3D.new()
+    m.albedo_texture = load(TEX + "foliage_" + species + ".png")
+    m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+    m.alpha_scissor_threshold = 0.42
+    m.vertex_color_use_as_albedo = true
+    m.cull_mode = BaseMaterial3D.CULL_DISABLED
+    m.roughness = 1.0
     m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
     return m
 
@@ -419,6 +443,10 @@ static func _add_rack_gun(parent: Node3D, lod0_path: String,
 ## guns + decimated props (first map build otherwise pays the
 ## LOD0/prop resource loads inside the match-start frame).
 static func prewarm_materials() -> void:
+    for tex in ["dirt", "gravel", "concrete", "asphalt", "block_wall",
+            "wood_plank", "roof_metal", "warehouse_wall", "corrugated",
+            "container_side", "sandbag", "barrel", "window", "hazard"]:
+        _tex_mat(tex)
     var dummy := Node3D.new()
     for path in ["gun_m4a1_world", "gun_ak47_world", "gun_mp5_world",
             "gun_bolt_rifle_ph", "gun_shotgun_world", "gun_scarl_world",
@@ -446,79 +474,129 @@ static func _apply_tint(node: Node, tint: Color) -> void:
 ## MultiMesh batches are left as they are. v0.9.0 also merges GLB props/
 ## rack guns/grass (zoned by map half). Visuals unchanged:
 ## same triangles, same materials, same transforms.
+## v1.3.0: the merge is the single heaviest build step (~1 s), so it
+## runs as a time-sliced state machine: collect -> add -> free ->
+## emit, each slice capped at st["merge_budget_ms"] (default 20 ms).
+## Returns true when finished. _merge_static is the synchronous
+## wrapper (unlimited budget) for non-loading paths.
 static func _merge_static(parent: Node3D) -> void:
-    var buckets := {}
-    var originals: Array = []
-    var stack: Array = []
-    for c in parent.get_children():
-        stack.append([c, Transform3D.IDENTITY])
-    while not stack.is_empty():
-        var item = stack.pop_back()
-        var n: Node = item[0]
-        var xf: Transform3D = item[1]
-        if n is Node3D:
-            xf = xf * (n as Node3D).transform
-        if n.name in ["Clouds", "AmbientDust"] or n.is_in_group("gfx_cloud") \
-                or n.is_in_group("gfx_decor"):
-            continue
-        if n is MeshInstance3D:
-            var mi := n as MeshInstance3D
-            if mi.mesh != null and mi.skin == null and (mi.mesh is PrimitiveMesh
-                    or (mi.mesh is ArrayMesh
-                        and (mi.mesh as ArrayMesh).get_blend_shape_count() == 0)):
-                # every surface must be mergeable, else keep the node
-                var ok := true
-                var mats: Array = []
-                for surf in range(mi.mesh.get_surface_count()):
-                    var mat: Material = mi.material_override
-                    if mat == null:
-                        mat = mi.get_surface_override_material(surf)
-                    if mat == null:
-                        mat = mi.mesh.surface_get_material(surf)
-                    if mat is StandardMaterial3D:
-                        var sm := mat as StandardMaterial3D
-                        if sm.transparency in [BaseMaterial3D.TRANSPARENCY_DISABLED,
-                                BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR] \
-                                and sm.billboard_mode == BaseMaterial3D.BILLBOARD_DISABLED:
-                            mats.append(sm)
-                            continue
-                    ok = false
-                    break
-                if ok and not mats.is_empty():
-                    # v0.9.0: GLB props/rack guns/grass merge too, zoned by
-                    # map half + visibility range so frustum/range culling
-                    # still applies per half (primitives stay global).
-                    var group := "prim"
-                    if mi.mesh is ArrayMesh:
-                        # GLB props/rack guns zoned by map half +
-                        # visibility range (global merge measured +145k
-                        # prims for -14 draws - not worth it); tiny
-                        # grass/small dressing merges globally instead
-                        if mi.visibility_range_end >= 55.0:
-                            group = "glb|%.0f-%.0f" % [
-                                mi.visibility_range_begin,
-                                mi.visibility_range_end]
-                        else:
-                            group = "glb%d|%.0f-%.0f" % [
-                                0 if xf.origin.x < 0.0 else 1,
-                                mi.visibility_range_begin,
-                                mi.visibility_range_end]
-                    for surf in range(mats.size()):
-                        _merge_add(buckets, mi, xf, mats[surf], surf, group)
-                    originals.append(mi)
-                    continue
-        for c in n.get_children():
-            stack.append([c, xf])
-    for mi in originals:
-        mi.get_parent().remove_child(mi)
-        mi.free()
-    var idx := 0
-    for key in buckets:
-        var b: Dictionary = buckets[key]
-        # v1.1.0: GLB buckets sit at their AABB centre (verts shifted)
-        # so visibility-range culling measures from the geometry, not
-        # the map origin - rack LOD / grass / small-prop ranges were
-        # effectively dead before (camera is never 48 m from origin).
+    var st := {"merge_budget_ms": 1.0e9}
+    while not _merge_slice(parent, st):
+        pass
+
+static func _merge_slice(parent: Node3D, st: Dictionary) -> bool:
+    var budget := float(st.get("merge_budget_ms", 20.0)) * 1000.0
+    var t0 := Time.get_ticks_usec()
+    if not st.has("merge_phase"):
+        var stack: Array = []
+        for c in parent.get_children():
+            stack.append([c, Transform3D.IDENTITY])
+        st["merge_stack"] = stack
+        st["merge_work"] = []
+        st["merge_buckets"] = {}
+        st["merge_originals"] = []
+        st["merge_idx"] = 0
+        st["merge_phase"] = 0
+    var phase: int = st["merge_phase"]
+    if phase == 0:  # collect mergeable meshes
+        var stack: Array = st["merge_stack"]
+        var work: Array = st["merge_work"]
+        var n_done := 0
+        while not stack.is_empty():
+            var item = stack.pop_back()
+            var n: Node = item[0]
+            var xf: Transform3D = item[1]
+            if n is Node3D:
+                xf = xf * (n as Node3D).transform
+            if n.name in ["Clouds", "AmbientDust"] or n.is_in_group("gfx_cloud") \
+                    or n.is_in_group("gfx_decor"):
+                continue
+            var collected := false
+            if n is MeshInstance3D:
+                var mi := n as MeshInstance3D
+                if mi.mesh != null and mi.skin == null and (mi.mesh is PrimitiveMesh
+                        or (mi.mesh is ArrayMesh
+                            and (mi.mesh as ArrayMesh).get_blend_shape_count() == 0)):
+                    var ok := true
+                    var mats: Array = []
+                    for surf in range(mi.mesh.get_surface_count()):
+                        var mat: Material = mi.material_override
+                        if mat == null:
+                            mat = mi.get_surface_override_material(surf)
+                        if mat == null:
+                            mat = mi.mesh.surface_get_material(surf)
+                        if mat is StandardMaterial3D:
+                            var sm := mat as StandardMaterial3D
+                            if sm.transparency in [BaseMaterial3D.TRANSPARENCY_DISABLED,
+                                    BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR] \
+                                    and sm.billboard_mode == BaseMaterial3D.BILLBOARD_DISABLED:
+                                mats.append(sm)
+                                continue
+                        ok = false
+                        break
+                    if ok and not mats.is_empty():
+                        var group := "prim"
+                        if mi.mesh is ArrayMesh:
+                            if mi.visibility_range_end >= 55.0:
+                                group = "glb|%.0f-%.0f" % [
+                                    mi.visibility_range_begin,
+                                    mi.visibility_range_end]
+                            else:
+                                group = "glb%d|%.0f-%.0f" % [
+                                    0 if xf.origin.x < 0.0 else 1,
+                                    mi.visibility_range_begin,
+                                    mi.visibility_range_end]
+                        work.append([mi, xf, mats, group])
+                        collected = true
+            if not collected:
+                for c in n.get_children():
+                    stack.append([c, xf])
+            n_done += 1
+            if n_done % 32 == 0 and Time.get_ticks_usec() - t0 > budget:
+                return false
+        st["merge_phase"] = 1
+        st["merge_idx"] = 0
+        return false
+    if phase == 1:  # bake verts into buckets
+        var work: Array = st["merge_work"]
+        var buckets: Dictionary = st["merge_buckets"]
+        var originals: Array = st["merge_originals"]
+        var idx: int = st["merge_idx"]
+        while idx < work.size():
+            var item: Array = work[idx]
+            var mats: Array = item[2]
+            for surf in range(mats.size()):
+                _merge_add(buckets, item[0], item[1], mats[surf], surf, item[3])
+            originals.append(item[0])
+            idx += 1
+            if idx % 8 == 0 and Time.get_ticks_usec() - t0 > budget:
+                st["merge_idx"] = idx
+                _merge_progress(st, 0.15 + 0.6 * float(idx) / maxi(work.size(), 1))
+                return false
+        st["merge_idx"] = 0
+        st["merge_phase"] = 2
+        return false
+    if phase == 2:  # free originals
+        var originals: Array = st["merge_originals"]
+        var idx: int = st["merge_idx"]
+        while idx < originals.size():
+            var mi: MeshInstance3D = originals[idx]
+            mi.get_parent().remove_child(mi)
+            mi.free()
+            idx += 1
+            if idx % 64 == 0 and Time.get_ticks_usec() - t0 > budget:
+                st["merge_idx"] = idx
+                return false
+        st["merge_keys"] = (st["merge_buckets"] as Dictionary).keys()
+        st["merge_idx"] = 0
+        st["merge_phase"] = 3
+        return false
+    # phase 3: emit merged surfaces
+    var buckets: Dictionary = st["merge_buckets"]
+    var keys: Array = st["merge_keys"]
+    var idx: int = st["merge_idx"]
+    while idx < keys.size():
+        var b: Dictionary = buckets[keys[idx]]
         var centre := Vector3.ZERO
         if b.has("mn"):
             centre = (b["mn"] + b["mx"]) * 0.5
@@ -538,15 +616,28 @@ static func _merge_static(parent: Node3D) -> void:
         mesh.surface_set_material(0, b["mat"])
         var mi := MeshInstance3D.new()
         mi.name = "Merged_%02d" % idx
-        idx += 1
         mi.mesh = mesh
         mi.cast_shadow = b["shadow"]
         mi.position = centre
         mi.visibility_range_begin = b.get("vis_begin", 0.0)
         mi.visibility_range_end = b["vis_range"]
         parent.add_child(mi)
-    print("[MAP] merged ", originals.size(), " static meshes into ",
-        buckets.size(), " surfaces")
+        idx += 1
+        if idx % 4 == 0 and Time.get_ticks_usec() - t0 > budget:
+            st["merge_idx"] = idx
+            _merge_progress(st, 0.8 + 0.2 * float(idx) / maxi(keys.size(), 1))
+            return false
+    print("[MAP] merged ", (st["merge_originals"] as Array).size(),
+        " static meshes into ", buckets.size(), " surfaces")
+    st["merge_phase"] = 4
+    return true
+
+static func _merge_progress(st: Dictionary, frac: float) -> void:
+    var cb: Callable = st.get("progress_cb", Callable())
+    if cb.is_valid():
+        var lo := float(st.get("progress_lo", 0.0))
+        var hi := float(st.get("progress_hi", 1.0))
+        cb.call(lo + (hi - lo) * frac, "Map finalize…")
 
 static func _merge_add(buckets: Dictionary, mi: MeshInstance3D,
         xf: Transform3D, sm: StandardMaterial3D, surf := 0,
@@ -931,25 +1022,125 @@ static func _hanging_lamp(parent: Node3D, pos: Vector3, with_light: bool, min_ti
         parent.add_child(omni)
 
 # ---------------------------------------------------------------- build
-static func build(parent: Node3D) -> Dictionary:
+## v1.3.0: build is split into stages so the loading screen can run
+## one stage per frame (build_chunked) instead of paying the whole
+## ~1.8 s map build inside the match-start frame. build() keeps the
+## old synchronous behaviour for sim/dev/LAN-direct paths; both run
+## the identical stage list, so geometry is unchanged.
+static func _build_begin() -> Dictionary:
     _mm.clear()
     _mat_cache.clear()
-    var concrete_tint := Color(0.86, 0.80, 0.69)  # v1.2 warm sun-baked concrete (blue-grey cast fix)
+    return {"concrete_tint": Color(0.86, 0.80, 0.69),  # v1.2 warm sun-baked concrete
+        "spawns": {0: [], 1: []}, "hut_bounds": {}, "cont_colours": []}
 
+static func _stages() -> Array:
+    return [_stage_ground, _stage_perimeter, _stage_backdrop, _stage_props,
+        _stage_huts, _stage_rack_guns, _stage_warehouse, _stage_yards,
+        _stage_sheds, _stage_finish]
+
+static func stage_labels() -> Array:
+    return ["Zameen taiyaar…", "Deewaren khari…", "Background saj raha hai…",
+        "Props lag rahe hain…", "Spawn huts…", "Racks saj rahe hain…",
+        "Warehouse…",
+        "Container yard…", "Sheds aur props…", "Map finalize…"]
+
+## Stages may return false to be re-run next frame (time-sliced
+## merge, one hut per call); void/true means the stage is done.
+static func build(parent: Node3D) -> Dictionary:
+    var st := _build_begin()
+    st["merge_budget_ms"] = 1.0e9
+    for stage in _stages():
+        while stage.call(parent, st) == false:
+            pass
+    return _build_result(st)
+
+## Chunked build for the loading screen: one stage slice per frame,
+## with progress(fraction, label) after each slice so the bar/tips
+## keep moving. Caller awaits this; the built subtree can then be
+## handed to the match as-is (no rebuild at match start).
+static func build_chunked(parent: Node3D, progress := Callable()) -> Dictionary:
+    var st := _build_begin()
+    var stages := _stages()
+    var labels := stage_labels()
+    var tree := Engine.get_main_loop() as SceneTree
+    var t0 := Time.get_ticks_usec()
+    var worst := 0.0
+    var slices := 0
+    for i in range(stages.size()):
+        st["progress_cb"] = progress
+        st["progress_lo"] = float(i) / float(stages.size())
+        st["progress_hi"] = float(i + 1) / float(stages.size())
+        var done := false
+        var stage_t0 := Time.get_ticks_usec()
+        var stage_worst := 0.0
+        while not done:
+            var s0 := Time.get_ticks_usec()
+            done = stages[i].call(parent, st) != false
+            var ms := (Time.get_ticks_usec() - s0) / 1000.0
+            worst = maxf(worst, ms)
+            stage_worst = maxf(stage_worst, ms)
+            slices += 1
+            if progress.is_valid() and done:
+                progress.call(float(i + 1) / float(stages.size()), labels[i])
+            if tree:
+                await tree.process_frame
+        print("[MAP] stage ", i, " ", labels[i], " ms=",
+            snappedf((Time.get_ticks_usec() - stage_t0) / 1000.0, 0.1),
+            " worst_slice_ms=", snappedf(stage_worst, 0.1))
+    print("[MAP] chunked build ms=",
+        snappedf((Time.get_ticks_usec() - t0) / 1000.0, 0.1),
+        " slices=", slices, " worst_slice_ms=", snappedf(worst, 0.1))
+    return _build_result(st)
+
+static func _build_result(st: Dictionary) -> Dictionary:
+    return {
+        "spawns": st["spawns"],
+        "hut_bounds": st["hut_bounds"],
+        "lmg_pos": Vector3(0, 0.35, 0),
+        "lanes": [-14.0, 0.0, 14.0],
+    }
+
+static func _stage_finish(parent: Node3D, st: Dictionary) -> bool:
+    if not st.has("merge_phase"):
+        _mm_flush(parent)
+    return _merge_slice(parent, st)
+
+
+static func _stage_ground(parent: Node3D, st: Dictionary) -> void:
+    var concrete_tint: Color = st["concrete_tint"]
     # ---- sky / sun / fog / tiers ----------------------------------------
     EnvironmentSetup.install(parent)
 
     # ---- ground ----------------------------------------------------------
     # outer dirt apron + distant ground, then the concrete yard slab
     add_tex_box(parent, Vector3(0, -0.55, 0), Vector3(900, 0.5, 900), "dirt",
-        Color(0.80, 0.74, 0.64), 0, false, 0.1, 1.0, 0, Vector3(90, 90, 1))  # v1.2 warm dust apron
+        Color(0.71, 0.64, 0.53), 0, false, 0.1, 1.0, 0, Vector3(90, 90, 1))  # v1.2 warm dust apron, v1.3 deepened
     # v1.2 gravel shoulder ring just outside the walls: overview no longer
     # jumps from yard slab to blank beige dirt
     for gs in [-1, 1]:
         add_tex_box(parent, Vector3(0, -0.28, gs * (D / 2 + 5.5)), Vector3(W + 22, 0.5, 11),
-            "gravel", Color(0.84, 0.77, 0.65), 0, false, 0.2, 0.98, 0, Vector3(24, 3, 1))
+            "gravel", Color(0.75, 0.69, 0.59), 0, false, 0.2, 0.98, 0, Vector3(24, 3, 1))
         add_tex_box(parent, Vector3(gs * (W / 2 + 5.5), -0.28, 0), Vector3(11, 0.5, D + 22),
-            "gravel", Color(0.84, 0.77, 0.65), 0, false, 0.2, 0.98, 0, Vector3(3, 18, 1))
+            "gravel", Color(0.75, 0.69, 0.59), 0, false, 0.2, 0.98, 0, Vector3(3, 18, 1))
+    # v1.3.0 sandy notches: wind-blown dirt tongues breaking the gravel
+    # ring's ruler-straight outer edge (overview read as a drawn border)
+    var nrng := RandomNumberGenerator.new()
+    nrng.seed = 1313
+    for i in range(26):
+        var along := nrng.randf_range(-1, 1)
+        var np := Vector3.ZERO
+        var nrot := 0.0
+        match i % 4:
+            0: np = Vector3(along * (W / 2 + 6), 0, -(D / 2 + 10.6)); nrot = nrng.randf_range(-0.5, 0.5)
+            1: np = Vector3(along * (W / 2 + 6), 0, D / 2 + 10.6); nrot = nrng.randf_range(-0.5, 0.5)
+            2: np = Vector3(-(W / 2 + 10.6), 0, along * (D / 2 + 6)); nrot = PI / 2 + nrng.randf_range(-0.5, 0.5)
+            3: np = Vector3(W / 2 + 10.6, 0, along * (D / 2 + 6)); nrot = PI / 2 + nrng.randf_range(-0.5, 0.5)
+        var nw := nrng.randf_range(4.5, 9.0)
+        var notch := add_tex_box(parent, np + Vector3(0, -0.015, 0),
+            Vector3(nw, 0.03, nrng.randf_range(2.2, 4.2)), "dirt",
+            Color(0.76, 0.64, 0.46), nrot, false, 0.22, 1.0, 0,
+            Vector3(nw * 0.22, 0.7, 1))
+        notch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_tex_box(parent, Vector3(0, -0.25, 0), Vector3(W + 8, 0.5, D + 8), "concrete",
         concrete_tint, 0, true, 0.2, 0.92, 0, Vector3(15, 10, 1))
     # asphalt driving lanes
@@ -1032,6 +1223,8 @@ static func build(parent: Node3D) -> Dictionary:
         _label(parent, "BAY %d" % (i + 1), Vector3(bsx * 14.5, 0.06, bsz * 12.6),
             0, 0.9, Color(0.92, 0.90, 0.84, 0.55), true)
 
+static func _stage_perimeter(parent: Node3D, st: Dictionary) -> void:
+    var concrete_tint: Color = st["concrete_tint"]
     # ---- perimeter: block wall + coping + chain-link + posts -------------
     var wall_tint := Color(0.82, 0.78, 0.72)
     add_tex_box(parent, Vector3(0, 1.6, -D / 2), Vector3(W, 3.2, 0.4), "block_wall", wall_tint, 0, true, 0.3, 0.95, 0, Vector3(W * 0.3, 1.6, 1))
@@ -1098,15 +1291,38 @@ static func build(parent: Node3D) -> Dictionary:
     _collide(parent, Vector3(W / 2 + 0.45, 7, 0), Vector3(0.5, 14, D + 2))
     _collide(parent, Vector3(0, -0.52, 0), Vector3(240, 1.0, 240))
 
+static func _stage_backdrop(parent: Node3D, st: Dictionary) -> void:
     _backdrop(parent)
     _clouds(parent)
     _dust(parent)
-    _realistic_props(parent)
 
+static func _stage_props(parent: Node3D, st: Dictionary) -> bool:
+    # GLB instantiate is the cold cost: a few props per frame slice
+    if not st.has("prop_jobs"):
+        st["prop_jobs"] = _prop_jobs()
+        st["prop_idx"] = 0
+    var jobs: Array = st["prop_jobs"]
+    var idx: int = st["prop_idx"]
+    var budget := float(st.get("merge_budget_ms", 20.0)) * 1000.0
+    var t0 := Time.get_ticks_usec()
+    while idx < jobs.size():
+        var job: Array = jobs[idx]
+        _prop(parent, job[0], job[1],
+            job[2] if job.size() > 2 else 0.0,
+            job[3] if job.size() > 3 else 1.0)
+        idx += 1
+        if Time.get_ticks_usec() - t0 > budget:
+            break
+    st["prop_idx"] = idx
+    return idx >= jobs.size()
+
+static func _stage_huts(parent: Node3D, st: Dictionary) -> bool:
+    var spawns: Dictionary = st["spawns"]
+    var hut_bounds: Dictionary = st["hut_bounds"]
+    var hut_idx: int = st.get("hut_idx", 0)
+    st["hut_idx"] = hut_idx + 1
     # ---- spawn huts --------------------------------------------------------
-    var spawns := {0: [], 1: []}
-    var hut_bounds := {}
-    for side in [-1, 1]:
+    for side in [[-1, 1][hut_idx]]:
         var cx: float = side * 31.0
         var team := 0 if side < 0 else 1
         var team_col: Color = TEAM_COLOURS[team]
@@ -1159,9 +1375,11 @@ static func build(parent: Node3D) -> Dictionary:
             add_box(parent, Vector3(outer_x - side * 1.25, 1.86, rz), Vector3(0.5, 0.08, 5.0),
                 team_col, 0, false)
             for k in range(3):
-                _add_rack_gun(parent, gun_paths[gi % gun_paths.size()],
+                if not st.has("rack_jobs"):
+                    st["rack_jobs"] = []
+                st["rack_jobs"].append([gun_paths[gi % gun_paths.size()],
                     Vector3(outer_x - side * 1.28, 0.62 + (k % 2) * 0.72, rz - 1.6 + k * 1.6),
-                    side * PI / 2)
+                    side * PI / 2])
                 gi += 1
         add_tex_box(parent, Vector3(cx, 0.5, 0), Vector3(3.0, 1.0, 1.6), "wood_plank",
             Color(0.85, 0.78, 0.70), 0, true, 0.5)
@@ -1192,8 +1410,27 @@ static func build(parent: Node3D) -> Dictionary:
             spawns[team].append(Vector3(cx + side * 2.5, 0.1, -4.5 + i * 3.0))
         hut_bounds[team] = AABB(Vector3(cx - 4.5, 0, -6.5), Vector3(9, 3.2, 13))
 
+    return hut_idx >= 1
+
+static func _stage_rack_guns(parent: Node3D, st: Dictionary) -> bool:
+    var jobs: Array = st.get("rack_jobs", [])
+    var idx: int = st.get("rack_idx", 0)
+    var budget := float(st.get("merge_budget_ms", 20.0)) * 1000.0
+    var t0 := Time.get_ticks_usec()
+    while idx < jobs.size():
+        var job: Array = jobs[idx]
+        _add_rack_gun(parent, job[0], job[1], job[2])
+        idx += 1
+        if Time.get_ticks_usec() - t0 > budget:
+            break
+    st["rack_idx"] = idx
+    return idx >= jobs.size()
+
+static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
+    var concrete_tint: Color = st["concrete_tint"]
     # ---- central warehouse 16 x 14, FOUR entrances (researched) ---------------------------------------
     var cont_colours := [Color(0.62, 0.36, 0.28), Color(0.36, 0.47, 0.60), Color(0.42, 0.53, 0.41), Color(0.68, 0.57, 0.38)]
+    st["cont_colours"] = cont_colours
     var ware_tint := Color(0.92, 0.89, 0.82)  # v1.2 warm-neutral cladding
     _wall_with_gaps(parent, Vector3(-8, 0, -7), Vector3(-8, 0, 7), 4.6,
         [[7.0, 2.4]], "warehouse_wall", ware_tint, 0.22, 0.6, 0.35)
@@ -1380,6 +1617,9 @@ static func build(parent: Node3D) -> Dictionary:
     _crate(parent, Vector3(-5, 0.5, -8.4), 1.1, 0.2)
     _crate(parent, Vector3(5, 0.34, 8.4), 1.0, -0.15)
 
+static func _stage_yards(parent: Node3D, st: Dictionary) -> void:
+    var concrete_tint: Color = st["concrete_tint"]
+    var cont_colours: Array = st["cont_colours"]
     # ---- container yards + train carriages (researched positions) -------
     # Outdoor stacks x=+-14.5 z=+-10 (2 high); carriages diagonal near spawns.
     var carriage_colours := [Color(0.40, 0.49, 0.58), Color(0.57, 0.39, 0.34)]
@@ -1420,6 +1660,8 @@ static func build(parent: Node3D) -> Dictionary:
             _cone(Vector3(sx * 11.5, 0, sz * 12.8))
             _cone(Vector3(sx * 25.5, 0, sz * 12.5))
 
+static func _stage_sheds(parent: Node3D, st: Dictionary) -> void:
+    var concrete_tint: Color = st["concrete_tint"]
     # ---- flank sheds north/south centre -----------------------------------
     for sz in [-1, 1]:
         var cz: float = sz * 17.0
@@ -1464,15 +1706,6 @@ static func build(parent: Node3D) -> Dictionary:
                     Color(0.50, 0.58, 0.42)][k], 0.45, 0.6), Vector3.ZERO, true, 14)
             add_cyl(parent, p + Vector3(k * 0.42 - 0.42, 1.16, (k % 2) * 0.3), 0.07, 0.14,
                 _mat(Color(0.30, 0.31, 0.33), 0.4), Vector3.ZERO, false, 10)
-    _mm_flush(parent)
-    _merge_static(parent)
-
-    return {
-        "spawns": spawns,
-        "hut_bounds": hut_bounds,
-        "lmg_pos": Vector3(0, 0.35, 0),
-        "lanes": [-14.0, 0.0, 14.0],
-    }
 
 static func _forklift(parent: Node3D, pos: Vector3, rot_y: float) -> void:
     var root := Node3D.new()
@@ -1617,8 +1850,10 @@ static func _backdrop(parent: Node3D) -> void:
             randf_range(20, 34), _mat(Color(0.40, 0.44, 0.34), 1.0),  # v1.2 dusty olive hills
             Vector3.ZERO, false, 12, 4.0)
         hill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    # tree line just outside the walls (v1.1.0: 46 -> 40, cone
-    # crowns 10/9 -> 7 segments in _mm_flush)
+    # Tree line just outside the walls. v1.3.0: smooth cones replaced by
+    # layered alpha-card foliage - 3 crossed quads per tier over a dark
+    # core cone/sphere, pine + broadleaf mix, per-tree hue/lean/scale.
+    # All instanced: 2 extra draw calls for the whole tree line.
     for i in range(40):
         var side := i % 4
         var t := rng.randf_range(-1, 1)
@@ -1628,22 +1863,57 @@ static func _backdrop(parent: Node3D) -> void:
             1: p = Vector3(t * 44, 0, 29 + rng.randf_range(0, 7))
             2: p = Vector3(-46 - rng.randf_range(0, 7), 0, t * 28)
             3: p = Vector3(46 + rng.randf_range(0, 7), 0, t * 28)
-        var s := rng.randf_range(0.8, 1.45)
-        var shade := rng.randf_range(0.8, 1.15)
-        # v1.2 non-uniform scale + offset third crown: no two cones alike
-        var sq := Vector3(s * rng.randf_range(0.85, 1.2), s * rng.randf_range(0.9, 1.15),
-            s * rng.randf_range(0.85, 1.2))
-        _mm_add("tree_trunk", p + Vector3(0, 0.8 * s, 0), Vector3.ZERO,
-            Vector3.ONE * s, Color(0.36 * shade, 0.27 * shade, 0.19 * shade))
-        _mm_add("tree_crown", p + Vector3(0, (1.6 + 2.3) * s, 0),
-            Vector3(rng.randf_range(-0.04, 0.04), rng.randf() * TAU, rng.randf_range(-0.04, 0.04)), sq,
-            Color(0.17 * shade, 0.31 * shade, 0.15 * shade))
-        _mm_add("tree_crown2", p + Vector3(0.35 * s, (1.6 + 3.4) * s, 0.2 * s),
-            Vector3(0, rng.randf() * TAU, 0), sq,
-            Color(0.20 * shade, 0.35 * shade, 0.17 * shade))
-        _mm_add("tree_crown2", p + Vector3(-0.55 * s, (1.6 + 1.7) * s, -0.3 * s),
-            Vector3(0, rng.randf() * TAU, 0), sq * 0.8,
-            Color(0.15 * shade, 0.28 * shade, 0.14 * shade))
+        var s := rng.randf_range(0.85, 1.5)
+        var shade := rng.randf_range(0.72, 1.08)
+        var dry := rng.randf() < 0.22  # a few sun-dried olive trees
+        var tint := Color(shade * (0.82 if dry else 0.66),
+            shade * (0.72 if dry else 0.74), shade * (0.45 if dry else 0.60))
+        var lean := Vector3(rng.randf_range(-0.035, 0.035), 0,
+            rng.randf_range(-0.035, 0.035))
+        var yaw0 := rng.randf() * TAU
+        _mm_add("tree_trunk", p + Vector3(0, 0.95 * s, 0), lean,
+            Vector3(s, s * 1.25, s), Color(0.36 * shade, 0.27 * shade, 0.19 * shade))
+        for b in range(3):  # angled branches into the canopy
+            var ba := yaw0 + b * TAU / 3.0 + rng.randf_range(-0.4, 0.4)
+            _mm_add("tree_branch",
+                p + Vector3(cos(ba) * 0.55 * s, 1.85 * s, sin(ba) * 0.55 * s),
+                Vector3(sin(ba) * 0.85, 0, -cos(ba) * 0.85),
+                Vector3.ONE * s, Color(0.34 * shade, 0.26 * shade, 0.18 * shade))
+        if rng.randf() < 0.58:  # pine: 3 narrowing tiers of crossed cards
+            _mm_add("tree_crown", p + Vector3(0, 3.35 * s, 0), lean,
+                Vector3(s * 0.30, s * 0.68, s * 0.30),
+                Color(0.5 * shade, 0.58 * shade, 0.46 * shade))
+            var tiers := [[2.55, 4.3, 3.2], [3.95, 3.3, 3.0], [5.25, 2.3, 2.7]]
+            for ti in range(tiers.size()):
+                var tier: Array = tiers[ti]
+                for k in range(3):
+                    _mm_add("tree_card_pine",
+                        p + Vector3(rng.randf_range(-0.12, 0.12) * s,
+                            tier[0] * s, rng.randf_range(-0.12, 0.12) * s),
+                        lean + Vector3(0, yaw0 + k * PI / 3.0 + ti * 0.35, 0),
+                        Vector3(tier[1] * s, tier[2] * s, 1),
+                        tint * (0.82 + 0.13 * ti))
+            # horizontal cap so top-down views read as canopy, not cards
+            _mm_add("tree_card_round", p + Vector3(0, 3.1 * s, 0),
+                Vector3(-PI / 2, yaw0, 0), Vector3(3.4 * s, 3.4 * s, 1),
+                tint * 0.8)
+        else:  # broadleaf: offset canopy lobes of round cards
+            _mm_add("tree_crown2", p + Vector3(0, 3.15 * s, 0), lean,
+                Vector3(s * 0.58, s * 0.58, s * 0.58),
+                Color(0.5 * shade, 0.58 * shade, 0.46 * shade))
+            var lobes := [[0.0, 3.55, 0.0, 3.9, 3.3], [0.85, 2.85, 0.4, 2.7, 2.4],
+                [-0.8, 3.0, -0.45, 2.5, 2.3], [0.1, 4.45, -0.2, 2.6, 2.4]]
+            for li in range(lobes.size()):
+                var lobe: Array = lobes[li]
+                for k in range(2):
+                    _mm_add("tree_card_round",
+                        p + Vector3(lobe[0] * s, lobe[1] * s, lobe[2] * s),
+                        lean + Vector3(0, yaw0 + k * PI / 2.0 + li * 0.5, 0),
+                        Vector3(lobe[3] * s, lobe[4] * s, 1),
+                        tint * (0.85 + 0.09 * li))
+            _mm_add("tree_card_round", p + Vector3(0, 4.1 * s, 0),
+                Vector3(-PI / 2, yaw0, 0), Vector3(3.6 * s, 3.6 * s, 1),
+                tint * 0.88)
     # v1.2 scrub bushes scattered on the apron + outer service road ring,
     # floodlight masts, power poles and outside container stacks: the
     # overview / high views get a lived-in depot surround.
@@ -1654,11 +1924,16 @@ static func _backdrop(parent: Node3D) -> void:
         if absf(bp.x) < W / 2 + 3 and absf(bp.z) < D / 2 + 3:
             continue  # never inside the arena
         var bs := rng.randf_range(0.7, 2.0)
+        var btint := Color(rng.randf_range(0.62, 0.95), rng.randf_range(0.72, 0.98),
+            rng.randf_range(0.5, 0.78))
         _mm_add("bush", bp + Vector3(0, bs * 0.26, 0),
             Vector3(0, rng.randf() * TAU, 0),
-            Vector3(bs * rng.randf_range(1.1, 1.7), bs * 0.55, bs),
-            Color(rng.randf_range(0.75, 1.1), rng.randf_range(0.85, 1.1),
-                rng.randf_range(0.6, 0.9)))
+            Vector3(bs * rng.randf_range(0.8, 1.2), bs * 0.42, bs * 0.8), btint)
+        # v1.3.0 crossed foliage cards over the scrub core
+        for k in range(2):
+            _mm_add("tree_card_round", bp + Vector3(0, bs * 0.42, 0),
+                Vector3(0, rng.randf() * TAU + k * PI / 2.0, 0),
+                Vector3(bs * 1.8, bs * 1.1, 1), btint * 1.08)
     for rs in [-1, 1]:  # service roads N/S + E/W outside the gravel ring
         var road := add_tex_box(parent, Vector3(0, -0.24, rs * (D / 2 + 14.5)),
             Vector3(W + 44, 0.5, 6.5), "asphalt", Color(0.80, 0.73, 0.63),
@@ -1853,36 +2128,38 @@ static func _prop(parent: Node3D, path: String, pos: Vector3, rot_y := 0.0,
     centre.y = pos.y + off.y
     _collide(parent, centre, size, rot_y)
 
-static func _realistic_props(parent: Node3D) -> void:
+static func _prop_jobs() -> Array:
+    var jobs: Array = []
     # CC0 Poly Haven PBR props dressing existing cover (v0.4 positions).
     var M := "res://assets/models_v03/"
     for sx in [-1, 1]:
         for sz in [-1, 1]:
-            _prop(parent, M + "prop_military_crate.glb", Vector3(sx * 11, 0, sz * 8.5), sx * 0.3)
-            _prop(parent, M + "prop_barrel_rusty.glb", Vector3(sx * 15.5, 0, sz * 3.2))
-            _prop(parent, M + "prop_barrel_03.glb", Vector3(sx * 16.3, 0, sz * 4.0))
-            _prop(parent, M + "prop_ammo_box.glb", Vector3(sx * 10.2, 0.72, sz * 8.5), 0.4)
-            _prop(parent, M + "prop_jerrycan_green.glb", Vector3(sx * 18.5, 0, sz * 12.5), sx)
-            _prop(parent, M + "prop_wooden_crate.glb", Vector3(sx * 21, 0, sz * 18.5), sz * 0.2)
-            _prop(parent, M + "prop_tyre.glb", Vector3(sx * 24, 0.30, sz * 5.5))
-            _prop(parent, M + "prop_tyre.glb", Vector3(sx * 24, 0.88, sz * 5.5))
-            _prop(parent, M + "prop_sandbag_wall.glb", Vector3(sx * 6.5, 0, sz * 15.5), 0.0)
-            _prop(parent, M + "prop_concrete_barrier.glb", Vector3(sx * 25.5, 0, sz * 9), PI / 2)
-    _prop(parent, M + "prop_forklift.glb", Vector3(-11, 0, 16.5), 0.7)
-    _prop(parent, M + "prop_forklift.glb", Vector3(11, 0, -16.5), -2.4)
-    _prop(parent, M + "prop_generator.glb", Vector3(-9.5, 0, 13), 0.3)
-    _prop(parent, M + "prop_generator.glb", Vector3(9.5, 0, -13), -2.8)
-    _prop(parent, M + "prop_pallet.glb", Vector3(-5.5, 0, -17.5), 0.2)
-    _prop(parent, M + "prop_pallet.glb", Vector3(5.5, 0, 17.5), -0.3)
-    _prop(parent, M + "prop_propane_tank.glb", Vector3(-17, 0, 19.5))
-    _prop(parent, M + "prop_propane_tank.glb", Vector3(17, 0, -19.5))
-    _prop(parent, M + "prop_traffic_cone.glb", Vector3(-2.5, 0, 10.5))
-    _prop(parent, M + "prop_traffic_cone.glb", Vector3(2.5, 0, -10.5))
+            jobs.append([M + "prop_military_crate.glb", Vector3(sx * 11, 0, sz * 8.5), sx * 0.3])
+            jobs.append([M + "prop_barrel_rusty.glb", Vector3(sx * 15.5, 0, sz * 3.2)])
+            jobs.append([M + "prop_barrel_03.glb", Vector3(sx * 16.3, 0, sz * 4.0)])
+            jobs.append([M + "prop_ammo_box.glb", Vector3(sx * 10.2, 0.72, sz * 8.5), 0.4])
+            jobs.append([M + "prop_jerrycan_green.glb", Vector3(sx * 18.5, 0, sz * 12.5), sx])
+            jobs.append([M + "prop_wooden_crate.glb", Vector3(sx * 21, 0, sz * 18.5), sz * 0.2])
+            jobs.append([M + "prop_tyre.glb", Vector3(sx * 24, 0.30, sz * 5.5)])
+            jobs.append([M + "prop_tyre.glb", Vector3(sx * 24, 0.88, sz * 5.5)])
+            jobs.append([M + "prop_sandbag_wall.glb", Vector3(sx * 6.5, 0, sz * 15.5), 0.0])
+            jobs.append([M + "prop_concrete_barrier.glb", Vector3(sx * 25.5, 0, sz * 9), PI / 2])
+    jobs.append([M + "prop_forklift.glb", Vector3(-11, 0, 16.5), 0.7])
+    jobs.append([M + "prop_forklift.glb", Vector3(11, 0, -16.5), -2.4])
+    jobs.append([M + "prop_generator.glb", Vector3(-9.5, 0, 13), 0.3])
+    jobs.append([M + "prop_generator.glb", Vector3(9.5, 0, -13), -2.8])
+    jobs.append([M + "prop_pallet.glb", Vector3(-5.5, 0, -17.5), 0.2])
+    jobs.append([M + "prop_pallet.glb", Vector3(5.5, 0, 17.5), -0.3])
+    jobs.append([M + "prop_propane_tank.glb", Vector3(-17, 0, 19.5)])
+    jobs.append([M + "prop_propane_tank.glb", Vector3(17, 0, -19.5)])
+    jobs.append([M + "prop_traffic_cone.glb", Vector3(-2.5, 0, 10.5)])
+    jobs.append([M + "prop_traffic_cone.glb", Vector3(2.5, 0, -10.5)])
     # grass tufts along walls
     var rng := RandomNumberGenerator.new()
     rng.seed = 777
     for i in range(24):  # v1.1.0: 36 -> 24 tufts (decimated copies)
         var gx := rng.randf_range(-34, 34)
         var gz := (21.3 if i % 2 == 0 else -21.3) + rng.randf_range(-0.6, 0.6)
-        _prop(parent, M + "prop_grass_tuft.glb", Vector3(gx, 0, gz),
-            rng.randf() * TAU, rng.randf_range(0.22, 0.4))
+        jobs.append([M + "prop_grass_tuft.glb", Vector3(gx, 0, gz),
+            rng.randf() * TAU, rng.randf_range(0.22, 0.4)])
+    return jobs

@@ -59,7 +59,11 @@ func show_lobby() -> void:
     _lobby.build(self)
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
-func start_match(mode: String) -> void:
+## prebuilt_map/map_info: v1.3.0 loading-screen chunked map build,
+## adopted by the match as-is. Null on direct paths (sim/LAN tests),
+## where the match builds synchronously as before.
+func start_match(mode: String, prebuilt_map: Node3D = null,
+        map_info: Dictionary = {}) -> void:
     if _lobby:
         _lobby.queue_free()
         _lobby = null
@@ -69,7 +73,7 @@ func start_match(mode: String) -> void:
     _match.name = "Match"
     _match.set_script(MatchScript)
     add_child(_match)
-    _match.start(mode)
+    _match.start(mode, prebuilt_map, map_info)
 
 func _screenshot(path: String, delay: float, walk_forward := false) -> void:
     await get_tree().create_timer(delay).timeout

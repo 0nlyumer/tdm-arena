@@ -1,6 +1,6 @@
 {
-  "versionCode": 12,
-  "versionName": "1.2.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v1.2.0/TDM-Arena.apk",
-  "notes": "v1.2.0: loading prewarm match-start halved, PUBG-style loading screen, warm ground fix, backpack sag, curved goggles, bot tricks + radio barks, killcam, indoor reverb, ambience layers (80 sounds)."
+  "versionCode": 13,
+  "versionName": "1.3.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v1.3.0/TDM-Arena.apk",
+  "notes": "v1.3.0: chunked map loading (match start map 7-25ms), realistic foliage trees, indoor reverb zones, PUBG movement tuning (sprint gun lowered, ADS speeds, peek 16deg, jump, landing recovery, switch times, grenade range), finger grip pose."
 }

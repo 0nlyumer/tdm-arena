@@ -45,7 +45,7 @@ func _ready() -> void:
 	print("[V10TEST] DONE fails=", _fails)
 	get_tree().quit(_fails)
 
-func start_match(_mode: String) -> void:
+func start_match(_mode: String, _map: Node3D = null, _info: Dictionary = {}) -> void:
 	print("[V10TEST] start_match stub")
 
 func _seed_demo() -> void:

@@ -1324,7 +1324,8 @@ class LifeRig:
     var _bone_lfore := -1
     var _bone_rhand := -1
     var _bone_lhand := -1
-    var _fingers: Array = []
+    var _fingers: Array = []  # [bone, grip_curl_rad, axis] v1.3 grip pose
+    var _grip_f := 0.8  # smoothed grip tightness 0..1
     var _applied := {}  # bone -> [base_quat, applied_quat]
     var _applied_pos := {}
     var _applied_scale := {}
@@ -1368,11 +1369,26 @@ class LifeRig:
         _bone_lfore = skel.find_bone("mixamorig_LeftForeArm")
         _bone_rhand = skel.find_bone("mixamorig_RightHand")
         _bone_lhand = skel.find_bone("mixamorig_LeftHand")
+        # v1.3 grip pose: every finger joint gets a base curl so the hands
+        # visibly wrap the pistol grip / fore-grip in close-up (mocap clips
+        # leave fingers near-straight). Right index stays loose on the
+        # trigger; thumbs wrap the far side on a different axis.
         for side_name in ["Left", "Right"]:
-            for finger in ["Index1", "Middle1", "Ring1", "Pinky1"]:
-                var b := skel.find_bone("mixamorig_" + side_name + "Hand" + finger)
-                if b >= 0:
-                    _fingers.append(b)
+            for finger in ["Index", "Middle", "Ring", "Pinky", "Thumb"]:
+                for joint in range(1, 4):
+                    var b := skel.find_bone("mixamorig_" + side_name
+                        + "Hand" + finger + str(joint))
+                    if b < 0:
+                        continue
+                    var curl: float = [0.52, 0.62, 0.38][joint - 1]
+                    if side_name == "Right" and finger == "Index":
+                        curl = [0.20, 0.30, 0.18][joint - 1]  # trigger finger
+                    elif finger == "Thumb":
+                        curl = [0.34, 0.30, 0.16][joint - 1]
+                    elif side_name == "Left":
+                        curl *= 0.88  # fore-grip is fatter than pistol grip
+                    _fingers.append([b, curl,
+                        Vector3.FORWARD if finger == "Thumb" else Vector3.RIGHT])
 
     func set_state(speed: float, p_stance: String, p_alive: bool, p_aiming: bool) -> void:
         state_speed = speed
@@ -1537,7 +1553,7 @@ class LifeRig:
         var head_pitch := _look.y
         var head_roll := sin(_t * 0.55) * 0.018 * idle_f
         if speed > 0.4 and alive:  # head stabilisation bob while moving
-            head_pitch += sin(_step * 2.0) * 0.016 * move_f
+            head_pitch += sin(_step * 2.0) * 0.009 * move_f  # v1.3 subtle
         _offset_bone(_bone_neck, Quaternion(Vector3.UP, _look.x * 0.42)
             * Quaternion(Vector3.RIGHT, head_pitch * 0.42))
         _offset_bone(_bone_head, Quaternion(Vector3.UP, _look.x * 0.58)
@@ -1553,9 +1569,21 @@ class LifeRig:
             * Quaternion(Vector3.UP, inspect_env * 0.22))
         if inspect_env > 0.01:
             _offset_bone(_bone_lfore, Quaternion(Vector3.RIGHT, inspect_env * 0.16))
+        # grip tightens in ADS/fire, relaxes a touch at ready idle, opens
+        # on death; micro-fidget rides on top of the base curl
+        var grip_want := 0.82
+        if aiming:
+            grip_want = 1.0
+        elif lobby:
+            grip_want = 0.9
+        if not alive:
+            grip_want = 0.25
+        _grip_f = lerpf(_grip_f, grip_want, delta * 6.0)
         for i in range(_fingers.size()):
-            var curl := sin(_t * 1.6 + float(i) * 0.85) * 0.045 * fidget
-            _offset_bone(_fingers[i], Quaternion(Vector3.RIGHT, curl))
+            var spec: Array = _fingers[i]
+            var curl: float = float(spec[1]) * _grip_f \
+                + sin(_t * 1.6 + float(i) * 0.85) * 0.030 * fidget
+            _offset_bone(int(spec[0]), Quaternion(spec[2], curl))
         # ---- blinking (eyelid meshes); eyes close on death
         if alive:
             _blink_timer -= delta
