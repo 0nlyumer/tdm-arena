@@ -130,6 +130,24 @@ var _net_reload_seq := {}    # host: node name -> last accepted seq
 var _net_reload_req_at := {} # host: peer id -> msec last request
 var _net_reload_corr_at := {} # host: peer id -> msec last correction
 const NET_RELOAD_HOST_MS := 25  # host min interval between requests
+# v5.3 LAN ammo validation: the host puppet's ammo dict IS the ledger.
+# It is seeded full at spawn, refilled by host _respawn/rematch, the
+# ammo/LMG/enemy-weapon pickups and reload completion (player physics
+# refill to mag+chamber), preserved per weapon across switches, and
+# now decremented per accepted guest shot in net_shoot. A reload
+# start must claim exactly the counted rounds or it is rejected with
+# an ammo correction (net_ammo_sync) -- claiming extra rounds can no
+# longer shorten an empty/shotgun reload, and shots while reloading
+# or on an empty counted mag are rejected host-side. The grace below
+# covers the guest finishing its reload one network hop before the
+# host puppet timer expires: a completion end / first shot inside it
+# finalizes the refill instead of reading as a cheat.
+const NET_RELOAD_GRACE := 0.35  # s early-completion tolerance
+var _net_ammo_corr_at := {} # host: peer id -> msec last ammo correction
+var _net_shot_reject_at := {} # host: peer id -> msec last reject print
+var net_shots_counted := 0  # QA/debug: accepted guest shots
+var net_shot_rejects := 0   # QA/debug: rejected guest shots
+var _net_buzz_held := {}    # node name -> LMG granted this life (empty belt still switchable to reload)
 var _next_drop_id := 1  # v4.2 enemy-weapon drop stable id (LAN sync)
 # v3.2 med-stock decision (researched, DAMAGE-MATH.md v3.1 note closed):
 # PUBG TDM (Mobile Warehouse 4v4-to-40 and PC Arcade 8v8) issues NO
@@ -1089,6 +1107,7 @@ func _respawn(p: Player) -> void:
         p.ammo[id] = 0 if id == "buzzsaw" else p.mag_size(id)
     if p.weapon_id == "buzzsaw":
         p.switch_weapon("viper")  # LMG is lost on death; contest centre again
+    _net_buzz_held.erase(p.name)
     p.grenades = Weapons.GRENADE_COUNT
     p.on_respawn()
     p.recent_damagers.clear()
@@ -2022,6 +2041,7 @@ func _grant_pickup(p: Player, pk: Dictionary) -> bool:
                     "grip": "vertical", "mag": "extended",
                     "muzzle": "none", "stock": "tactical", "laser": "laser"})
             p.ammo["buzzsaw"] = p.mag_size("buzzsaw")
+            _net_buzz_held[p.name] = true
             if p.mode == "bot" or (is_local_human and bool(
                     GS.settings.get("pickup_auto_equip", true))):
                 p.switch_weapon("buzzsaw")
@@ -2502,6 +2522,9 @@ func _lan_rematch() -> void:
     _net_reload_seq.clear()
     _net_reload_req_at.clear()
     _net_reload_corr_at.clear()
+    _net_ammo_corr_at.clear()
+    _net_shot_reject_at.clear()
+    _net_buzz_held.clear()
     for g in _grenades:
         if is_instance_valid(g["node"]):
             (g["node"] as Node).queue_free()
@@ -3161,7 +3184,10 @@ func _host_can_switch(p: Player, weapon_id: String) -> bool:
     if weapon_id in p.carried or weapon_id == p.melee_id:
         return true
     if weapon_id == "buzzsaw":
-        return int(p.ammo.get("buzzsaw", 0)) > 0
+        # counted belt, or an empty belt granted this life (switch
+        # back to reload it; respawn/rematch revoke the grant)
+        return int(p.ammo.get("buzzsaw", 0)) > 0 \
+            or bool(_net_buzz_held.get(p.name, false))
     if p.is_invincible() and not p.net_loadout.is_empty():
         return weapon_id in p.net_loadout["primaries"] \
             or weapon_id == String(p.net_loadout["pistol"]) \
@@ -3554,13 +3580,23 @@ func _sync_reload() -> void:
         if local_player and is_instance_valid(local_player):
             var sig := _reload_sig(local_player)
             if sig != _local_reload_sent:
+                # v5.3: an end is a completion (not a cancel) when the
+                # gun that was reloading now holds a full mag -- the
+                # physics refill landed. Sprint/slide/switch/death
+                # cancels keep the counted rounds, so they read false.
+                var completed := false
+                if sig == "0" and _local_reload_sent.begins_with("1|"):
+                    var prev_wid := _local_reload_sent.split("|")[1]
+                    completed = Weapons.DATA.has(prev_wid) \
+                        and int(local_player.ammo.get(prev_wid, 0)) \
+                        >= local_player.mag_size(prev_wid)
                 _local_reload_sent = sig
                 _local_reload_seq += 1
                 rpc_id(1, "net_reload_request",
                     local_player.is_reloading(),
                     local_player.reload_weapon_id(),
                     local_player.reload_ammo_left(),
-                    _local_reload_seq)
+                    _local_reload_seq, completed)
         return
     for p in players:
         if not p.alive and p.is_reloading():
@@ -3586,9 +3622,58 @@ func _sync_reload() -> void:
                     String(_net_reload_weapon.get(p.name, "")), 0.0,
                     -1, int(_net_reload_seq.get(p.name, 0)))
 
+## v5.3: counted rounds in a guest puppet's magazine (host ledger).
+func _counted_ammo(p: Player, weapon_id: String) -> int:
+    return int(p.ammo.get(weapon_id, 0))
+
+## v5.3: push the counted rounds back to the guest so a rejected
+## shot/reload claim resyncs its local mag instead of desyncing by
+## the rejected rounds. Throttled per peer (a shot flood while
+## reloading must not become a correction flood); reload-claim
+## mismatches force one through.
+func _send_ammo_correction(p: Player, weapon_id: String,
+        force := false) -> void:
+    if p.peer_id <= 1 or not Weapons.DATA.has(weapon_id):
+        return
+    var now := Time.get_ticks_msec()
+    if not force and now - int(_net_ammo_corr_at.get(p.peer_id,
+            -1000)) < 150:
+        return
+    _net_ammo_corr_at[p.peer_id] = now
+    rpc_id(p.peer_id, "net_ammo_sync", weapon_id,
+        _counted_ammo(p, weapon_id))
+
+## v5.3: finalize a puppet reload that completed owner-side inside
+## the grace window: refill the ledger to mag+chamber (the same
+## capacity player physics would apply at timer expiry), then end
+## the replicated reload. Returns false when not reloading.
+func _finalize_reload(p: Player) -> bool:
+    if not p.is_reloading():
+        return false
+    var wid := p.reload_weapon_id()
+    p.ammo[wid] = Weapons.reload_capacity(wid,
+        p.attach_selection(wid), p.reload_ammo_left())
+    p.apply_remote_reload(false, wid)
+    print("[NETTEST] RELOAD_FINALIZE ", p.pname, " ", wid,
+        " counted=", _counted_ammo(p, wid))
+    return true
+
+@rpc("authority", "call_remote", "reliable")
+func net_ammo_sync(weapon_id: String, rounds: int) -> void:
+    if local_player == null or not Weapons.DATA.has(weapon_id):
+        return
+    if String(Weapons.get_data(weapon_id).get("kind", "")) == "Melee":
+        return  # melee is never counted
+    local_player.ammo[weapon_id] = clampi(rounds, 0,
+        local_player.mag_size(weapon_id) + 1)  # +1 = chamber round
+    if weapon_id == local_player.weapon_id:
+        on_hud_weapon()
+    print("[NETTEST] AMMO_APPLY ", weapon_id, " rounds=",
+        int(local_player.ammo[weapon_id]))
+
 @rpc("any_peer", "call_remote", "reliable")
 func net_reload_request(reloading: bool, weapon_id: String,
-        ammo_left: int, seq := 0) -> void:
+        ammo_left: int, seq := 0, completed := false) -> void:
     if not Net.is_host:
         return
     var sender := multiplayer.get_remote_sender_id()
@@ -3607,11 +3692,20 @@ func net_reload_request(reloading: bool, weapon_id: String,
         _net_reload_req_at[sender] = now
         if not reloading:
             # end/cancel: always legal (completion, sprint, slide,
-            # vault, switch, death all land here), never refills
+            # vault, switch, death all land here). v5.3: a claimed
+            # completion inside the grace window refills the counted
+            # ledger (the guest finished one hop before the puppet
+            # timer); a cancel -- or a completion claimed far too
+            # early -- ends the reload with the counted rounds kept,
+            # so the ledger, not the claim, bounds the next shots.
             _net_reload_seq[p.name] = seq
-            if p.apply_remote_reload(false, p.reload_weapon_id()):
+            if completed and p.is_reloading() \
+                    and p.reload_remaining() <= NET_RELOAD_GRACE:
+                _finalize_reload(p)
+            elif p.apply_remote_reload(false, p.reload_weapon_id()):
                 print("[NETTEST] RELOAD_END ", p.pname, " ",
-                    p.weapon_id)
+                    p.weapon_id, " completed=", completed,
+                    " counted=", _counted_ammo(p, p.weapon_id))
             return
         var ok: bool = Weapons.DATA.has(weapon_id) \
             and weapon_id == p.weapon_id
@@ -3638,16 +3732,30 @@ func net_reload_request(reloading: bool, weapon_id: String,
             _net_reload_corr_at[sender] = now
             _send_reload_state(sender, p, seq)
             return
-        _net_reload_seq[p.name] = seq
         if p.is_reloading():
+            _net_reload_seq[p.name] = seq
             return  # duplicate start: first start wins, no restart
+        # v5.3: the claim must equal the host-counted rounds. A
+        # mismatch (cheat claim, or a legit desync from a rejected
+        # shot) is rejected and the counted rounds are pushed back;
+        # the guest re-presses reload with the true mag. Duration
+        # below is therefore priced from counted ammo, never claimed.
+        var counted := _counted_ammo(p, weapon_id)
+        if ammo_left != counted:
+            print("[NETTEST] RELOAD_AMMO_MISMATCH ", p.pname, " ",
+                weapon_id, " claim=", ammo_left, " counted=", counted)
+            _net_reload_corr_at[sender] = now
+            _send_ammo_correction(p, weapon_id, true)
+            _send_reload_state(sender, p, seq)
+            return
+        _net_reload_seq[p.name] = seq
         # host-derived duration: weapon + sanitized attachments +
-        # ammo state; the guest cannot claim a shorter reload
+        # counted ammo state; the guest cannot claim a shorter reload
         var dur := Weapons.reload_time(weapon_id,
-            p.attach_selection(weapon_id), ammo_left)
-        p.apply_remote_reload(true, weapon_id, dur, ammo_left)
+            p.attach_selection(weapon_id), counted)
+        p.apply_remote_reload(true, weapon_id, dur, counted)
         print("[NETTEST] RELOAD ", p.pname, " ", weapon_id,
-            " ammo_left=", ammo_left, " dur=", snappedf(dur, 0.01))
+            " ammo_left=", counted, " dur=", snappedf(dur, 0.01))
         return
 
 @rpc("authority", "call_remote", "reliable")
@@ -3670,8 +3778,19 @@ func net_player_reload(node_name: String, reloading: bool,
                         and _reload_sig(p) != _local_reload_sent:
                     return  # echo vs unsent newer local change; the
                     # poll sends it and a real correction then lands
-            var changed: bool = p.apply_remote_reload(reloading,
-                weapon_id, duration, ammo_left)
+            # v5.3: an end broadcast landing inside the grace window
+            # of our own reload expiry is that reload completing --
+            # finalize the refill instead of cancelling it (a frame
+            # stall can deliver the broadcast before local physics
+            # applies the completion refill).
+            var changed := false
+            if not reloading and p == local_player \
+                    and p.is_reloading() \
+                    and p.reload_remaining() <= NET_RELOAD_GRACE:
+                changed = _finalize_reload(p)
+            else:
+                changed = p.apply_remote_reload(reloading,
+                    weapon_id, duration, ammo_left)
             if p == local_player:
                 # host correction on our own body: remember what the
                 # host believes; the poll re-sends any difference
@@ -3749,17 +3868,65 @@ func net_remove_player(node_name: String) -> void:
             players.erase(p)
             _free_player_now(p)
 
+## v5.3 host shot counting: every accepted guest shot decrements
+## the puppet's counted magazine for that weapon (melee exempt --
+## infinite swings, never reloads). Shots are rejected host-side
+## while reloading (past the completion grace), on an empty counted
+## mag, during countdown/match-over, or with a non-finite direction;
+## a reject pushes the counted rounds back so the guest's local mag
+## resyncs. Respawn/rematch refill the ledger, switches preserve it
+## per weapon (and cancel any reload), pickups refill it -- all the
+## paths that already wrote the puppet ammo dict.
 @rpc("any_peer", "call_remote", "reliable")
 func net_shoot(origin: Vector3, dir: Vector3, weapon_id: String) -> void:
     if not Net.is_host:
         return
     var sender := multiplayer.get_remote_sender_id()
     for p in players:
-        if p.peer_id == sender and p.alive:
-            if weapon_id != p.weapon_id:
-                return  # loadout se bahar ki goli host nahi manta
-            resolve_shot(p, origin, dir, weapon_id)
+        if p.peer_id != sender or p.mode != "remote":
+            continue
+        if not p.alive or weapon_id != p.weapon_id \
+                or not Weapons.DATA.has(weapon_id):
+            return  # loadout se bahar ki goli host nahi manta
+        var melee: bool = String(Weapons.get_data(weapon_id).get(
+            "kind", "")) == "Melee"
+        var reject := ""
+        if countdown_active or match_over or p.frozen:
+            reject = "frozen"
+        elif not (is_finite(origin.x) and is_finite(origin.y)
+                and is_finite(origin.z) and is_finite(dir.x)
+                and is_finite(dir.y) and is_finite(dir.z)) \
+                or dir.length() < 0.5:
+            reject = "bad_dir"
+        elif not melee and p.is_reloading():
+            if p.reload_remaining() <= NET_RELOAD_GRACE \
+                    and p.reload_weapon_id() == weapon_id:
+                _finalize_reload(p)  # completed owner-side, one hop ago
+            else:
+                reject = "reloading"
+        if reject == "" and not melee \
+                and _counted_ammo(p, weapon_id) <= 0:
+            reject = "empty"
+        if reject != "":
+            net_shot_rejects += 1
+            var now_ms := Time.get_ticks_msec()
+            if now_ms - int(_net_shot_reject_at.get(sender,
+                    -1000)) >= 150:
+                _net_shot_reject_at[sender] = now_ms
+                print("[NETTEST] SHOT_REJECT ", p.pname, " ", weapon_id,
+                    " reason=", reject, " counted=",
+                    _counted_ammo(p, weapon_id), " reloading=",
+                    p.is_reloading())
+            if not melee:
+                _send_ammo_correction(p, weapon_id)
             return
+        if not melee:
+            p.ammo[weapon_id] = _counted_ammo(p, weapon_id) - 1
+            net_shots_counted += 1
+        p.shots_fired += int(Weapons.get_data(weapon_id)["pellets"])
+        p.invincible_until = 0.0  # attacking ends spawn protection
+        resolve_shot(p, origin, dir.normalized(), weapon_id)
+        return
 
 @rpc("authority", "call_remote", "unreliable")
 func net_tracer(from: Vector3, to: Vector3, team: int,

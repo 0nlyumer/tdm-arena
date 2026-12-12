@@ -760,11 +760,12 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char6Shoes": _mat(Color(0.55, 0.44, 0.36), 0.72, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
         "Char6Hair": _mat(Color(0.96, 0.94, 0.92), 0.90, _tex("res://assets/textures/vit_hair_shell6.png"), 1.0),
         "Char6Stubble": _mat(Color(0.42, 0.33, 0.28), 0.85, _tex("res://assets/textures/hair_strands.jpg"), 3.4),
-        "Char6EyeWhite": _mat(Color(0.94, 0.92, 0.90), 0.14, _tex("res://assets/textures/vit_sclera.png"), 1.0),
-        "Char6Iris": _mat(Color(1.0, 1.0, 1.0), 0.14, _tex("res://assets/textures/vit_iris6.png"), 1.0),
-        "Char6Lid": _mat(Color(0.62, 0.45, 0.36), 0.58),
+        "Char6EyeWhite": _mat(Color(0.87, 0.84, 0.81), 0.22, _tex("res://assets/textures/vit_sclera.png"), 1.0),
+        "Char6Iris": _mat(Color(0.92, 0.90, 0.88), 0.30, _tex("res://assets/textures/vit_iris6.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
+        "Char6Lid": _mat(Color(0.49, 0.37, 0.30), 0.62),
         "Char6Lash": _mat(Color(0.05, 0.04, 0.03), 0.50),
-        "Char6Cornea": _mat(Color(1.0, 1.0, 1.0, 0.06), 0.06),
+        "Char6Cornea": _mat(Color(1.0, 1.0, 1.0, 0.045), 0.06),
+        "Char6Pupil": _mat(Color(0.015, 0.012, 0.012), 0.22),
         "Char7Skin": _mat(Color(0.94, 0.98, 1.03), 0.58, skin_tex, 1.6, 0.0, skin_n, 0.5),
         "Char7Mouth": _mat(Color(0.52, 0.29, 0.27), 0.48),
         "Char7Shirt": _mat(Color(1.0, 1.0, 1.05), 0.96, _tex("res://assets/textures/char_hoodie.jpg"), 2.6, 0.0, cloth_n, 0.9),
@@ -773,10 +774,11 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char7Hair": _mat(Color(0.94, 0.92, 0.90), 0.92, _tex("res://assets/textures/vit_hair_shell7.png"), 1.0),
         "Char7Accent": _mat(Color(0.10, 0.10, 0.11), 0.9),
         "Char7EyeWhite": _mat(Color(0.92, 0.90, 0.88), 0.14, _tex("res://assets/textures/vit_sclera.png"), 1.0),
-        "Char7Iris": _mat(Color(1.0, 1.0, 1.0), 0.14, _tex("res://assets/textures/vit_iris7.png"), 1.0),
-        "Char7Lid": _mat(Color(0.58, 0.42, 0.34), 0.60),
+        "Char7Iris": _mat(Color(0.92, 0.90, 0.88), 0.30, _tex("res://assets/textures/vit_iris7.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
+        "Char7Lid": _mat(Color(0.46, 0.35, 0.28), 0.64),
         "Char7Lash": _mat(Color(0.05, 0.04, 0.03), 0.50),
-        "Char7Cornea": _mat(Color(1.0, 1.0, 1.0, 0.06), 0.06),
+        "Char7Cornea": _mat(Color(1.0, 1.0, 1.0, 0.045), 0.06),
+        "Char7Pupil": _mat(Color(0.015, 0.012, 0.012), 0.22),
         "Char8Skin": _mat(Color(1.05, 1.07, 1.11), 0.54, skin_tex, 1.6, 0.0, skin_n, 0.45),
         "Char8Mouth": _mat(Color(0.62, 0.35, 0.33), 0.46),
         "Char8Shirt": _mat(Color(0.42, 0.46, 0.35), 0.88, _tex("res://assets/textures/char_quilt.jpg"), 3.5, 0.0, cloth_n, 0.5),
@@ -787,10 +789,11 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char8Cap": _mat(Color(0.09, 0.09, 0.10), 0.94, null, 2.4, 0.0, cloth_n, 0.6),
         "Char8Accent": _mat(Color(0.16, 0.17, 0.16), 0.7),
         "Char8EyeWhite": _mat(Color(0.95, 0.93, 0.91), 0.14, _tex("res://assets/textures/vit_sclera.png"), 1.0),
-        "Char8Iris": _mat(Color(1.0, 1.0, 1.0), 0.14, _tex("res://assets/textures/vit_iris8.png"), 1.0),
-        "Char8Lid": _mat(Color(0.68, 0.50, 0.40), 0.56),
+        "Char8Iris": _mat(Color(0.92, 0.90, 0.88), 0.30, _tex("res://assets/textures/vit_iris8.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
+        "Char8Lid": _mat(Color(0.54, 0.42, 0.34), 0.60),
         "Char8Lash": _mat(Color(0.05, 0.04, 0.03), 0.48),
-        "Char8Cornea": _mat(Color(1.0, 1.0, 1.0, 0.06), 0.06),
+        "Char8Cornea": _mat(Color(1.0, 1.0, 1.0, 0.045), 0.06),
+        "Char8Pupil": _mat(Color(0.015, 0.012, 0.012), 0.22),
         "Char9Skin": _mat(Color(1.03, 1.05, 1.09), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.5),
         "Char9Mouth": _mat(Color(0.58, 0.33, 0.31), 0.48),
         "Char9Shirt": _mat(Color(0.97, 0.97, 0.97), 0.94, _tex("res://assets/textures/char_check.jpg"), 4.0, 0.0, cloth_n, 0.6),
@@ -802,11 +805,12 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char9Legs": _mat(Color(0.62, 0.47, 0.38), 0.58, null, 1.2, 0.0, skin_n, 0.4),
         "Char9Gloves": _mat(Color(0.09, 0.09, 0.10), 0.85, null, 2.0, 0.0, cloth_n, 0.4),
         "Char9Accent": _mat(Color(0.09, 0.09, 0.10), 0.92, null, 2.4, 0.0, cloth_n, 0.6),
-        "Char9EyeWhite": _mat(Color(0.94, 0.92, 0.90), 0.14, _tex("res://assets/textures/vit_sclera.png"), 1.0),
-        "Char9Iris": _mat(Color(1.0, 1.0, 1.0), 0.14, _tex("res://assets/textures/vit_iris9.png"), 1.0),
-        "Char9Lid": _mat(Color(0.64, 0.47, 0.38), 0.58),
+        "Char9EyeWhite": _mat(Color(0.87, 0.84, 0.81), 0.22, _tex("res://assets/textures/vit_sclera.png"), 1.0),
+        "Char9Iris": _mat(Color(0.92, 0.90, 0.88), 0.30, _tex("res://assets/textures/vit_iris9.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
+        "Char9Lid": _mat(Color(0.50, 0.39, 0.32), 0.62),  # v5.3 lid was the orange crescent over the iris
         "Char9Lash": _mat(Color(0.05, 0.04, 0.03), 0.50),
-        "Char9Cornea": _mat(Color(1.0, 1.0, 1.0, 0.06), 0.06),
+        "Char9Cornea": _mat(Color(1.0, 1.0, 1.0, 0.045), 0.06),
+        "Char9Pupil": _mat(Color(0.015, 0.012, 0.012), 0.22),
         # v4.7 painted strand shell (CharNHair) + v4.4 strand cards (
         # scissor below) + cylindrical painted face per sheet4 char
         "Char6Cards": _mat(Color(0.62, 0.56, 0.50), 0.84, _tex("res://assets/textures/vit_hair_cards6.png"), 1.0),
@@ -842,19 +846,36 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
             "Char8Cornea", "Char9Cornea"]:
         (mats[cn] as StandardMaterial3D).transparency = \
             BaseMaterial3D.TRANSPARENCY_ALPHA
-    # v5.2 wet eye: clearcoat + full specular on globe/iris/cornea so
-    # the domed cornea throws a moving highlight; lid/lash double-sided
+    # v5.2 wet eye: clearcoat on the domed cornea throws a moving
+    # highlight; v5.3 calmer (clearcoat/specular down, iris roughness
+    # up) -- full specular washed the pupil out at sun angles and the
+    # iris read solid orange-brown (char9). Pupil disc stays matte.
     for en in ["Char6Cornea", "Char7Cornea", "Char8Cornea", "Char9Cornea"]:
         var em := mats[en] as StandardMaterial3D
         em.clearcoat_enabled = true
-        em.clearcoat = 0.7
-        em.clearcoat_roughness = 0.06
-        em.metallic_specular = 0.5
+        em.clearcoat = 0.45
+        em.clearcoat_roughness = 0.08
+        em.metallic_specular = 0.35
         em.cull_mode = BaseMaterial3D.CULL_DISABLED
     for en in ["Char6EyeWhite", "Char6Iris", "Char7EyeWhite", "Char7Iris",
-            "Char8EyeWhite", "Char8Iris", "Char9EyeWhite", "Char9Iris"]:
-        (mats[en] as StandardMaterial3D).cull_mode = \
-            BaseMaterial3D.CULL_DISABLED
+            "Char8EyeWhite", "Char8Iris", "Char9EyeWhite", "Char9Iris",
+            "Char6Pupil", "Char7Pupil", "Char8Pupil", "Char9Pupil"]:
+        var em2 := mats[en] as StandardMaterial3D
+        em2.cull_mode = BaseMaterial3D.CULL_DISABLED
+        em2.metallic_specular = 0.22
+        em2.texture_filter = \
+            BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+    # v5.3 hair shell/cards/face anisotropy (with mipmaps now generated
+    # in the .import files): kills the striped/blocky shell alias at
+    # close zoom and grazing angles. Bucket mats are duplicates of
+    # these, and each texture owns its bucket, so the filter survives
+    # the body merge.
+    for hn2 in ["Char6Hair", "Char7Hair", "Char8Hair", "Char9Hair",
+            "Char6Cards", "Char7Cards", "Char8Cards", "Char9Cards",
+            "Char7BeardCards", "Char6Face", "Char7Face", "Char8Face",
+            "Char9Face"]:
+        (mats[hn2] as StandardMaterial3D).texture_filter = \
+            BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
     for ln in ["Char6Lid", "Char6Lash", "Char7Lid", "Char7Lash",
             "Char8Lid", "Char8Lash", "Char9Lid", "Char9Lash"]:
         (mats[ln] as StandardMaterial3D).cull_mode = \
@@ -865,7 +886,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
             "Char7BeardCards"]:
         var hm := mats[hn] as StandardMaterial3D
         hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-        hm.alpha_scissor_threshold = 0.30 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") or hn.begins_with("Char9") else 0.42  # v4.7 falloff / v3.3 gaps
+        hm.alpha_scissor_threshold = 0.24 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") or hn.begins_with("Char9") else 0.42  # v5.3 finer tips w/ 512 paint / v3.3 gaps
         hm.cull_mode = BaseMaterial3D.CULL_DISABLED
     # v2.5 clothing slots: equipped shirt/pants/boots colour replaces
     # the painted sheet material (albedo texture dropped so the colour
