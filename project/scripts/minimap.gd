@@ -16,10 +16,37 @@ const SAGE := Color(0.55, 0.68, 0.55, 0.50)
 const RUST := Color(0.78, 0.52, 0.40, 0.50)
 const SLATE := Color(0.55, 0.65, 0.78, 0.50)
 const WOOD := Color(0.85, 0.68, 0.40, 0.45)
+# Child AS: yard icons [centre, dims, rot, colour] -- pehle har
+# 20 Hz redraw par 17 _draw_rot_rect PackedVector2Array + corner
+# array literal allocate karte thay. Placement exact waisa hi
+# (Child M reference-layout icons, map_builder _stage_yards).
+const ICONS := [
+	[Vector2(-26.0, -10.5), Vector2(4.6, 4.6), 0.0, CREAM],
+	[Vector2(-19.0, -3.5), Vector2(2.6, 6.5), 0.0, SAGE],
+	[Vector2(-16.0, -1.2), Vector2(5.5, 2.6), 0.0, RUST],
+	[Vector2(-15.5, -10.0), Vector2(2.6, 5.0), -0.44, SLATE],
+	[Vector2(-24.5, 6.0), Vector2(3.5, 7.0), 0.0, WOOD],
+	[Vector2(-14.5, 7.5), Vector2(2.6, 9.5), -0.31, SLATE],
+	[Vector2(-10.5, -17.5), Vector2(6.5, 5.0), -0.49, WOOD],
+	[Vector2(-4.5, 12.5), Vector2(6.0, 2.6), -0.56, SAGE],
+	[Vector2(16.0, -7.5), Vector2(2.6, 10.0), 0.49, RUST],
+	[Vector2(25.0, -6.8), Vector2(5.0, 4.2), 0.0, WOOD],
+	[Vector2(20.5, 1.5), Vector2(6.0, 2.6), 0.0, SLATE],
+	[Vector2(23.0, 5.0), Vector2(2.6, 6.5), 0.0, SAGE],
+	[Vector2(18.5, 10.5), Vector2(2.6, 6.0), 0.0, RUST],
+	[Vector2(13.5, 16.5), Vector2(7.0, 5.0), 0.38, WOOD],
+	[Vector2(7.0, 19.0), Vector2(4.4, 6.5), 0.0, WOOD],
+	[Vector2(29.5, 8.5), Vector2(5.0, 5.0), 0.0, CREAM],
+	[Vector2(3.0, -12.5), Vector2(6.0, 2.6), -0.56, SLATE],
+]
+const DOORS := [Vector2(9.5, 0), Vector2(-9.5, 0), Vector2(0, 5.5),
+	Vector2(0, -5.5)]
 
 var match_ref: Node = null
 var _poly_cache := PackedVector2Array()  # AK perf: boundary poly per size
 var _poly_size := Vector2.ZERO
+var _icon_cache: Array = []  # Child AS: icon polys per size
+var _icon_size := Vector2.ZERO
 var _shot_seen := {}
 var _shot_dots: Array = []  # {pos: Vector2 (world xz), age: float}
 
@@ -56,8 +83,7 @@ func _draw() -> void:
 		_draw_rot_rect(Vector2(0, cz), Vector2(6.06, 2.44), 0.0,
 			Color(1, 1, 1, 0.30))
 	draw_circle(_map(Vector2.ZERO), 2.6, Color(0.98, 0.80, 0.25, 0.9))
-	for d in [Vector2(9.5, 0), Vector2(-9.5, 0), Vector2(0, 5.5),
-			Vector2(0, -5.5)]:
+	for d in DOORS:
 		var dp := _map(d)
 		draw_rect(Rect2(dp - Vector2(2.2, 2.2), Vector2(4.4, 4.4)),
 			Color(0.06, 0.09, 0.11, 0.9))
@@ -70,32 +96,15 @@ func _draw() -> void:
 		for seg in [[-11.0, -1.5], [1.5, 11.0]]:
 			draw_line(_map(Vector2(wx, seg[0])), _map(Vector2(wx, seg[1])),
 				Color(1, 1, 1, 0.75), 2.0)
-	# Child M reference-layout icons (map_builder _stage_yards,
-	# pictured positions; dims are (x, z) m, rot sign flipped)
-	var cream := CREAM
-	var sage := SAGE
-	var rust := RUST
-	var slate := SLATE
-	var wood := WOOD
-	# west: square block, L, angled block, log pile, train, pergola
-	_draw_rot_rect(Vector2(-26.0, -10.5), Vector2(4.6, 4.6), 0.0, cream)
-	_draw_rot_rect(Vector2(-19.0, -3.5), Vector2(2.6, 6.5), 0.0, sage)
-	_draw_rot_rect(Vector2(-16.0, -1.2), Vector2(5.5, 2.6), 0.0, rust)
-	_draw_rot_rect(Vector2(-15.5, -10.0), Vector2(2.6, 5.0), -0.44, slate)
-	_draw_rot_rect(Vector2(-24.5, 6.0), Vector2(3.5, 7.0), 0.0, wood)
-	_draw_rot_rect(Vector2(-14.5, 7.5), Vector2(2.6, 9.5), -0.31, slate)
-	_draw_rot_rect(Vector2(-10.5, -17.5), Vector2(6.5, 5.0), -0.49, wood)
-	_draw_rot_rect(Vector2(-4.5, 12.5), Vector2(6.0, 2.6), -0.56, sage)
-	# east: train, shed, L, single, pergola, logs, open frame, diag
-	_draw_rot_rect(Vector2(16.0, -7.5), Vector2(2.6, 10.0), 0.49, rust)
-	_draw_rot_rect(Vector2(25.0, -6.8), Vector2(5.0, 4.2), 0.0, wood)
-	_draw_rot_rect(Vector2(20.5, 1.5), Vector2(6.0, 2.6), 0.0, slate)
-	_draw_rot_rect(Vector2(23.0, 5.0), Vector2(2.6, 6.5), 0.0, sage)
-	_draw_rot_rect(Vector2(18.5, 10.5), Vector2(2.6, 6.0), 0.0, rust)
-	_draw_rot_rect(Vector2(13.5, 16.5), Vector2(7.0, 5.0), 0.38, wood)
-	_draw_rot_rect(Vector2(7.0, 19.0), Vector2(4.4, 6.5), 0.0, wood)
-	_draw_rot_rect(Vector2(29.5, 8.5), Vector2(5.0, 5.0), 0.0, cream)
-	_draw_rot_rect(Vector2(3.0, -12.5), Vector2(6.0, 2.6), -0.56, slate)
+	# Child AS: icon polys size-keyed cache se (placement exact)
+	if _icon_size != size:
+		_icon_size = size
+		_icon_cache = []
+		for icon in ICONS:
+			_icon_cache.append(_rot_rect_pts(icon[0], icon[1],
+				float(icon[2])))
+	for i in range(ICONS.size()):
+		draw_colored_polygon(_icon_cache[i], ICONS[i][3])
 	# enemy gunfire dots (recent shots, fading) — like the compass markers
 	if match_ref != null and match_ref.local_player != null:
 		var now := Time.get_ticks_msec() / 1000.0
@@ -163,11 +172,17 @@ func _draw() -> void:
 func _map(world: Vector2) -> Vector2:
 	return Vector2((world.x + 39.0) / 78.0 * size.x, (world.y + 23.0) / 46.0 * size.y)
 
-func _draw_rot_rect(centre: Vector2, dims: Vector2, rot: float,
-		col: Color) -> void:
+const CORNERS := [Vector2(-0.5, -0.5), Vector2(0.5, -0.5),
+	Vector2(0.5, 0.5), Vector2(-0.5, 0.5)]
+
+func _rot_rect_pts(centre: Vector2, dims: Vector2,
+		rot: float) -> PackedVector2Array:
 	var pts := PackedVector2Array()
-	for c in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5),
-			Vector2(0.5, 0.5), Vector2(-0.5, 0.5)]:
+	for c in CORNERS:
 		var local := Vector2(c.x * dims.x, c.y * dims.y).rotated(rot)
 		pts.append(_map(centre + local))
-	draw_colored_polygon(pts, col)
+	return pts
+
+func _draw_rot_rect(centre: Vector2, dims: Vector2, rot: float,
+		col: Color) -> void:
+	draw_colored_polygon(_rot_rect_pts(centre, dims, rot), col)

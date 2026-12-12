@@ -154,6 +154,10 @@ func _process(delta: float) -> void:
 			r_curl = 1.50
 		_life_rig.set("grip_right",
 			lerpf(1.0, r_curl if gun_on else 0.30, _relaxed_w))
+		# child AQ: lobby melee index wraps the handle too
+		_life_rig.set("grip_index_right", 1.45 if gun_on and
+			String(Weapons.get_data(_gun_weapon).get("kind", ""))
+			== "Melee" else 1.0)
 	if _emote_style != "":
 		_process_emote(delta)
 	elif _relaxed_w > 0.01:
@@ -687,6 +691,7 @@ func apply_equipment() -> void:
 		look["helmet_style"] = "none"  # v4.1 toggle; enemy hamesha show
 	if not bool(GS.settings.get("show_lobby_vest_bag", true)):
 		look["backpack_style"] = "none"  # vest chars par kit nahi, bag off
+		look["vest_style"] = "none"  # child AR: toggle vest item bhi band
 	var pack_color: Color = look.get("backpack_color", Color(0, 0, 0, 0))
 	CharacterLook.apply(_soldier, variant, GS.outfit_color(), pack_color, true, look)
 	_build_gun(_preview_weapon())

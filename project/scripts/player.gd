@@ -547,6 +547,7 @@ var _bot_skill := 1.0
 var _bot_stuck_t := 0.0
 var _bot_cover_until := 0.0
 var _bot_grenade_cd := 0.0
+var _bot_grenade_poll_t := 0.0  # Child AS: grouped-check throttle
 var _bot_heal_cd := 0.0       # v1.9 next med attempt time
 var _bot_retreat_until := 0.0  # v1.9 low-HP fall-back window
 var _bot_retreat_cd_until := 0.0  # v4.4 no re-retreat if heal impossible
@@ -838,14 +839,16 @@ func _find_anim(n: Node) -> AnimationPlayer:
 ## never the host's profile. Bots run the fitted-optic default.
 func attach_selection(wid: String) -> Dictionary:
     if _match_attach.has(wid):
-        return (_match_attach[wid] as Dictionary).duplicate()
+        return Weapons.sanitize_selection(wid,
+            _match_attach[wid] as Dictionary)
     if mode == "human":
         var sel := {}
         for slot in ["scope", "grip", "mag", "muzzle", "stock", "laser"]:
             sel[slot] = GS.get_attachment(wid, slot)
         return sel
     if net_attach.has(wid):
-        return (net_attach[wid] as Dictionary).duplicate()
+        return Weapons.sanitize_selection(wid,
+            net_attach[wid] as Dictionary)
     return {}
 
 ## Apply a LAN guest's synced attachment selections (already sanitized
@@ -1610,9 +1613,17 @@ static func _merge_held_gun(inst: Node3D, level := 0) -> Array:
             if not (n as Node3D).visible:
                 continue  # toggled-off attachment / hidden part
             if String(n.name).begins_with("attach_"):
+                # child AR: swapped scope (attach_scope_*_swap) aur
+                # holo overlay bhi LOD2 par rahen -- pehle fitted
+                # optic chhupa kar ye lagte thay aur 13 m par optic
+                # poora ghayab ho jata tha (silhouette toot-ti thi)
                 if level >= 2 and not String(n.name) in ["attach_scope_2x",
                         "attach_scope_4x", "attach_scope_8x",
-                        "attach_suppressor"]:
+                        "attach_suppressor"] \
+                        and not String(n.name).begins_with(
+                            "attach_scope_") \
+                        and not String(n.name).begins_with(
+                            "attach_aj_holo"):
                     continue
                 group = String(n.name) if level == 0 else "GunBody"
         if n is MeshInstance3D and n != inst:
@@ -3079,6 +3090,10 @@ func _align_gun_hands(delta: float, speed: float, firing: bool,
         # single-hand classes: left hangs with natural curl
         var r_curl := 1.50 if kind0 in ["Pistol", "Melee"] else 1.38
         _life_rig.set("grip_right", lerpf(1.0, r_curl, cw))
+        # child AQ: melee index wraps the handle (trigger-loose
+        # index is for guns only)
+        _life_rig.set("grip_index_right",
+            1.45 if kind0 == "Melee" else 1.0)
         _life_rig.set("grip_left", lerpf(1.0,
             1.38 if bool(preset["two_hand"]) else 0.30, cw))
     _wrist_r_w = 0.0 if throwing else maxf(cw,
@@ -4672,7 +4687,9 @@ func bot_init_route(route: Array, skill: float, lane := -1, role := "") -> void:
         _bot_jumpiness *= 1.5
 
 func _bot_is_sniper() -> bool:
-    return weapon_id in ["marksman", "longshot"]
+    # Child AS: array literal har call par allocate hota tha; ye
+    # physics frame mein bot ke ~5 jagah call hota hai (7 bot x 60).
+    return weapon_id == "marksman" or weapon_id == "longshot"
 
 func _bot_want_cover(now: float) -> bool:
     # hurt, reloading, or between bursts: get behind something solid
@@ -4904,9 +4921,9 @@ func _bot_move(delta: float) -> void:
                 # burst to the gun's interval instead.
                 if _bot_is_sniper():
                     _bot_burst_left = 1
-                elif weapon_id in ["wasp", "hornet"]:
+                elif weapon_id == "wasp" or weapon_id == "hornet":
                     _bot_burst_left = randi_range(8, 14)
-                elif weapon_id in ["twin", "pump"]:
+                elif weapon_id == "twin" or weapon_id == "pump":
                     _bot_burst_left = randi_range(1, 2)
                 elif weapon_id == "buzzsaw":
                     _bot_burst_left = randi_range(10, 18)
@@ -5021,8 +5038,12 @@ func _bot_move(delta: float) -> void:
                         match_ref.bot_new_route(self)
             elif to_wp.length() < 1.6:
                 _bot_route_idx += 1
-                if _bot_route_idx >= _bot_route.size():
-                    match_ref.bot_new_route(self)
+                if _bot_route_idx >= _bot_route.size() and match_ref:
+                    # Child AS: resume=true -- route-end par bot enemy
+                    # spawn par hota hai, fresh spawn-frame route
+                    # pass-by se wapas aakhri point par loop banata
+                    # tha (seed99). match.gd ab return trip deta hai.
+                    match_ref.bot_new_route(self, true)
             else:
                 move_dir = to_wp.normalized()
                 _turn_yaw_toward(atan2(-move_dir.x, -move_dir.z), delta, 5.5)
@@ -5133,7 +5154,14 @@ func _bot_move(delta: float) -> void:
     # route (trimmed to here, not back to the spawn exit).
     if move_dir.length() > 0.1:
         var moved := Vector2(global_position.x - prev_pos.x, global_position.z - prev_pos.z).length()
-        if moved < speed * delta * 0.25:
+        # Child AS wall-slide (seed13 target10): Raptor warehouse west
+        # door post (-10,1) par combat strafe mein vel 1.2 / intended
+        # ~3.4 = 0.35 ratio par 6 s+ phansa -- 0.25 threshold isay
+        # "movement" gin kar reset ho jata tha, aur anchor bhi nahi
+        # pakarta tha (oscillation 0.7 m cross kar jati thi). Ground
+        # accel rate 20/s hai, flip transient <0.2 s, is liye 0.42
+        # threshold normal strafe/advance ko false-positive nahi deta.
+        if moved < speed * delta * 0.42:
             _bot_stuck_t += delta
             if _bot_stuck_t > 0.4 and is_on_floor() \
                     and not _bot_stuck_jumped:
@@ -5229,6 +5257,14 @@ func _bot_maybe_grenade(now: float, dist: float, delta: float) -> void:
         return  # Easy bots keep their frags in the pouch
     if dist < 10.0 or dist > 24.0 or now - _bot_seen_at < 2.0:
         return
+    # Child AS: grouped/teammate scan (8 distance_to) har physics
+    # frame har bot par chalta tha, jabke throw chance per-second
+    # hai. 12 Hz poll + chance poll-interval se scale -- rate waisa.
+    _bot_grenade_poll_t -= delta
+    if _bot_grenade_poll_t > 0.0:
+        return
+    _bot_grenade_poll_t = 0.08
+    delta = 0.08
     # grouped enemies or a target holding one spot = frag it, cooked so
     # it bursts on arrival instead of bouncing away
     var grouped := 0

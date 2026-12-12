@@ -36,6 +36,7 @@ var _mode_title: Label
 var _mode_sub: Label
 var _fpp_chip: Button
 var _swatch_row: HBoxContainer
+var _swatch_selected := -1  # Child AS: swatch rebuild guard
 var _daily_btn: Button
 var _rank_label: Label
 var _inv_loadout: Label
@@ -778,9 +779,12 @@ func _refresh_friend_previews() -> void:
 				_friend_sigs[i] = sig
 				fp.set_remote_entry(entry)
 			fp.visible = true
-			fl.text = String(entry.get("name", "Dost")) + "  ·  " \
+			# Child AS: roster change par label bina change relayout
+			var fl_txt := String(entry.get("name", "Dost")) + "  ·  " \
 				+ String(Weapons.get_data(
 					String(entry.get("weapon", "viper")))["name"])
+			if fl.text != fl_txt:
+				fl.text = fl_txt
 			fl.visible = true
 		else:
 			_friend_sigs[i] = ""
@@ -822,13 +826,19 @@ func _refresh_swatches() -> void:
 	# profile["character"], preview + match read it via CharacterLook)
 	if _swatch_row == null:
 		return
+	var selected := clampi(int(GS.profile.get("character", 1)), 1, 9)
+	# Child AS: lobby screen har show par 9 button + 27 stylebox
+	# dobara bante thay; selected na badla ho to wahi row kaafi hai.
+	if selected == _swatch_selected \
+			and _swatch_row.get_child_count() == 9:
+		return
+	_swatch_selected = selected
 	_clear_children(_swatch_row)
 	var chips := {1: Color(0.92, 0.92, 0.90), 2: Color(0.16, 0.16, 0.18),
 		3: Color(0.36, 0.42, 0.26), 4: Color(0.55, 0.55, 0.55),
 		5: Color(0.42, 0.50, 0.34), 6: Color(0.88, 0.88, 0.86),
 		7: Color(0.20, 0.22, 0.20), 8: Color(0.40, 0.46, 0.32),
 		9: Color(0.62, 0.62, 0.62)}
-	var selected := clampi(int(GS.profile.get("character", 1)), 1, 9)
 	for ch in [1, 2, 3, 4, 5, 6, 7, 8, 9]:
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(68, 32)
@@ -2040,9 +2050,12 @@ func _select_armory(wid: String) -> void:
 		row.add_child(flow)
 		var cur_id := GS.get_attachment(wid, slot)
 		var def_id := InventoryData.default_attachment(slot)
+		# child AR: sirf is gun-kind ke qanooni options (crossbow par
+		# compensator/laser, Uzi par 8x ab armory mein aata hi nahi)
+		var legal := Weapons.attachment_options(wid, slot)
 		for opt in InventoryData.attachment_options(slot):
 			var oid := String(opt["id"])
-			if oid == def_id:
+			if oid == def_id or oid not in legal:
 				continue  # none/standard = koi tick nahi
 			var equipped: bool = oid == cur_id
 			var ab := _mk_button(flow, ("✓ " if equipped else "") + String(opt["name"]), 13,
@@ -2339,7 +2352,8 @@ func _refresh_loadout_label() -> void:
 	if _inv_loadout == null:
 		return
 	var parts: Array = []
-	for cat in ["shirt", "pants", "boots", "cap", "helmet", "backpack"]:
+	for cat in ["shirt", "pants", "boots", "cap", "helmet", "vest",
+			"backpack"]:
 		var it := InventoryData.get_item(GS.inventory_equipped(cat))
 		if not it.is_empty():
 			parts.append(String(it["name"]))

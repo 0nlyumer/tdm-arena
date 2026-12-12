@@ -238,6 +238,93 @@ static func scope_options(id: String) -> Array:
         _:
             return ["iron", "red_dot", "holo", "scope2", "scope3", "scope4"]
 
+## Child AR: har slot ke options gun-kind ke hisaab se (pehle armory
+## har gun ko har option deta tha -- crossbow par compensator/laser,
+## Uzi par 8x, pistol par stock; scope_options sirf HUD bag mein
+## lagta tha, armory usay bhi bypass karta tha). PUBG usool: choke
+## sirf shotgun, bullet loops shotgun/bolt-sniper, cheek pad
+## sniper/DMR, crossbow par sirf optic, pistol par grip/stock nahi,
+## LMG belt par mag slot nahi, bolt sniper par laser nahi.
+## Pehla option hamesha default (iron/none/standard) hai.
+static func attachment_options(id: String, slot: String) -> Array:
+    var kind := String(get_data(id).get("kind", "AR"))
+    if slot == "scope":
+        return scope_options(id)
+    if kind == "Melee":
+        return ["standard"] if slot == "mag" else ["none"]
+    match slot:
+        "grip":
+            match kind:
+                "Crossbow", "Pistol":
+                    return ["none"]
+                "Shotgun":
+                    return ["none", "vertical", "half", "light"]
+                "Sniper":
+                    return ["none", "thumb", "light", "angled"]
+                _:
+                    return ["none", "vertical", "angled", "thumb",
+                        "half", "light"]
+        "mag":
+            match kind:
+                "Crossbow", "LMG":
+                    return ["standard"]
+                "Shotgun":
+                    return ["standard", "quickdraw"]
+                _:
+                    return ["standard", "extended", "quickdraw",
+                        "ext_quickdraw"]
+        "muzzle":
+            match kind:
+                "Crossbow":
+                    return ["none"]
+                "Shotgun":
+                    return ["none", "choke", "suppressor",
+                        "flash_hider"]
+                "Pistol":
+                    return ["none", "suppressor", "flash_hider"]
+                _:
+                    return ["none", "compensator", "muzzle_brake",
+                        "flash_hider", "suppressor"]
+        "stock":
+            match kind:
+                "Crossbow", "Pistol":
+                    return ["none"]
+                "Shotgun":
+                    return ["none", "bullet_loops", "tactical"]
+                "Sniper":
+                    return ["none", "cheek_pad", "bullet_loops",
+                        "tactical"]
+                "DMR":
+                    return ["none", "cheek_pad", "tactical"]
+                _:
+                    return ["none", "tactical"]
+        "laser":
+            match kind:
+                "Crossbow", "Sniper":
+                    return ["none"]
+                _:
+                    return ["none", "laser"]
+    return ["none"]
+
+## Selection ko kind rules par saaf karo: ghair-qanooni option default
+## par wapas (stored purani choice / LAN guest / match override --
+## teeno isi se guzrein taake mesh, fx aur armory hamesha mutabiq
+## rahen). Scope "none" (fitted optic) qanooni rehta hai.
+static func sanitize_selection(id: String, sel: Dictionary) -> Dictionary:
+    var out := {}
+    for slot in ["scope", "grip", "mag", "muzzle", "stock", "laser"]:
+        if not sel.has(slot):
+            continue  # missing = caller ka default (fitted optic)
+        var opts := attachment_options(id, slot)
+        var want := String(sel.get(slot, ""))
+        if slot == "scope" and want == "none":
+            out[slot] = "none"
+        elif want in opts:
+            out[slot] = want
+        else:
+            out[slot] = String(opts[0])
+    return out
+
 const SCOPE_OPTION_LABEL := {"iron": "Iron Sights", "red_dot": "Red Dot",
     "holo": "Holo Sight", "scope2": "2x Scope", "scope3": "3x Scope",
     "scope4": "4x Scope", "scope6": "6x Scope", "scope8": "8x Scope",

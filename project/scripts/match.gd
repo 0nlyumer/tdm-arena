@@ -21,6 +21,7 @@ var _lmg_respawn_at := 0.0
 var _pickups: Array = []  # {kind,pos,node,available,respawn_at,label}
 var _profile_recorded := false  # profile accumulation happens once
 var _pickup_req_at := 0.0  # LAN client pickup-request throttle
+var _pickup_scan_t := 0.0  # Child AS: grant scan 20 Hz (bob per-frame)
 var _team_list_t := 0.0
 var _started_at := 0.0
 var _grenades: Array = []  # {node, vel, fuse, thrower, gtype}
@@ -697,6 +698,34 @@ func _make_roof_route(team: int, lane: int) -> Array:
 ## off the indoor container re-took the roof route and pushed the
 ## container side under the final raised waypoint forever.
 func bot_new_route(bot: Player, resume := false, avoid_lane := -1) -> void:
+    # Child AS route-end loop (seed99 target10): bot enemy spawn exit
+    # par route khatam karke fresh spawn-frame route leta tha, aur
+    # player.gd pass-by usay wapas aakhri waypoint par le aata tha --
+    # Shaheen (-31,12) par 6 s+ vel=0, stuck detector bhi khamosh
+    # (move_dir accept-frame par zero). Resume par bot apni lane ke
+    # aakhri point ke qareeb ho to wohi lane ULTI (return trip):
+    # doosri lane ulti karne se pehla waypoint map ke paar hota hai.
+    # avoid_lane se zyada zaroori hai -- wapas ka rasta yehi hai.
+    var returning := false
+    if resume and bot.bot_lane >= 0 and bot.bot_lane < 3 \
+            and bot.global_position.y <= 1.5:
+        var fin_arr: Array = ROUTE_LANES[bot.bot_lane][
+            ROUTE_LANES[bot.bot_lane].size() - 1]
+        var fin := Vector3(float(fin_arr[0]), 0.0, float(fin_arr[1]))
+        if bot.team == 1:
+            fin = Vector3(-fin.x, 0.0, -fin.z)
+        returning = Vector2(bot.global_position.x - fin.x,
+            bot.global_position.z - fin.z).length() < 4.5
+    if returning:
+        var rroute := _route_pts(bot.team, ROUTE_LANES[bot.bot_lane])
+        rroute.reverse()
+        bot.bot_init_route(rroute, bot._bot_skill, bot.bot_lane,
+            bot.bot_role)
+        bot_stats["lane_picks"][bot.team][bot.bot_lane] += 1
+        if bot.team == local_team and bot.alive and not countdown_active:
+            _bot_bark(bot, "bark_push", "Falling back "
+                + ["top", "mid", "bottom"][bot.bot_lane] + "!")
+        return
     # pick the lane fewest teammates are using (no 4-man single-lane rush)
     var counts := [0, 0, 0]
     for p in players:
@@ -1043,15 +1072,20 @@ func _spawn_damage_number(pos: Vector3, dmg: float, headshot: bool) -> void:
         "until": Time.get_ticks_msec() / 1000.0 + 0.8})
 
 func _update_damage_numbers(delta: float) -> void:
+    # Child AS: duplicate() har frame allocate hota tha, khali list
+    # par bhi (damage numbers default off hain). Reverse iterate.
+    if _dmg_numbers.is_empty():
+        return
     var now := Time.get_ticks_msec() / 1000.0
-    for entry in _dmg_numbers.duplicate():
+    for i in range(_dmg_numbers.size() - 1, -1, -1):
+        var entry: Dictionary = _dmg_numbers[i]
         var node: Label3D = entry["node"]
         node.global_position.y += delta * 0.9
         var left := float(entry["until"]) - now
         node.modulate.a = clampf(left / 0.35, 0.0, 1.0)
         if now >= float(entry["until"]):
             node.queue_free()
-            _dmg_numbers.erase(entry)
+            _dmg_numbers.remove_at(i)
 
 @rpc("authority", "call_remote", "unreliable")
 func net_damage_number(pos: Vector3, dmg: float, headshot: bool) -> void:
@@ -1907,8 +1941,15 @@ func _update_barks(delta: float) -> void:
             elif p.is_reloading() and not bool(prev["reloading"]) \
                     and randf() < 0.4:
                 _bot_bark(p, "bark_reload", "Reloading!")
-        _bark_prev[key] = {"target": has_target, "grenades": p.grenades,
-            "reloading": p.is_reloading()}
+        # Child AS: har poll (0.25 s) har bot par naya dict banta tha;
+        # prev dict hi mutate karo, pehli dafa banao.
+        if prev.is_empty():
+            _bark_prev[key] = {"target": has_target,
+                "grenades": p.grenades, "reloading": p.is_reloading()}
+        else:
+            prev["target"] = has_target
+            prev["grenades"] = p.grenades
+            prev["reloading"] = p.is_reloading()
 
 func _announce(text: String) -> void:
     hud.add_killfeed(text, Color(1, 0.9, 0.5))
@@ -2213,7 +2254,15 @@ func _update_pickups() -> void:
         if hud and hud.has_method("show_pickup_prompt"):
             hud.show_pickup_prompt("")
         return
-    if is_authority():
+    # Child AS: grant scan har frame 5 pickup x 8 player distance_to
+    # + settings lookups + duplicate() tha. 20 Hz par walk-over
+    # 50 ms late grant hota hai -- feel waisa, kaam 1/3. Prompt
+    # neeche per-frame hi hai (sirf local player).
+    _pickup_scan_t -= get_process_delta_time()
+    var scan_due := _pickup_scan_t <= 0.0
+    if scan_due:
+        _pickup_scan_t = 0.05
+    if is_authority() and scan_due:
         for pk in _pickups.duplicate():
             if pk not in _pickups:
                 continue
@@ -2242,8 +2291,8 @@ func _update_pickups() -> void:
                     best_p = p
             if best_p:
                 _grant_pickup(best_p, pk)
-    elif Net.is_online and local_player and local_player.alive \
-            and _pickup_is_auto(local_player):
+    elif scan_due and Net.is_online and local_player \
+            and local_player.alive and _pickup_is_auto(local_player):
         # LAN client walk-over: detect locally, host validates + grants
         var pk := _nearest_local_pickup()
         if not pk.is_empty() and now >= _pickup_req_at:
@@ -2356,11 +2405,11 @@ func _process(delta: float) -> void:
                 if String(_net_weapon_sent.get(p.name, "")) != p.weapon_id:
                     _net_weapon_sent[p.name] = p.weapon_id
                     rpc("net_player_weapon", p.name, p.weapon_id)
-        var text := ""
-        for p in players:
-            if p.team == local_team:
-                text += ("● " if p.alive else "○ ") + p.pname + "  HP " + str(int(maxf(0.0, p.health))) + "  K " + str(p.kills) + "\n"
-        hud.set_team_list(text)
+        # Child AS: yahan team-list string banti thi jo hud
+        # set_team_list istemal hi nahi karta (players se khud
+        # refresh karta hai, apne 0.25 s timer par bhi). String
+        # banana + dohra refresh dono hataye; LAN host sync upar
+        # waisa hi hai.
 
 func _spawn_tracer(from: Vector3, to: Vector3, team: int,
         weapon_id := "") -> void:
@@ -2398,11 +2447,11 @@ static func sanitize_attachments(attach: Dictionary) -> Dictionary:
         if not Weapons.DATA.has(String(wid)):
             continue
         var sel_in: Dictionary = attach[wid] if attach[wid] is Dictionary else {}
-        var sel := {}
-        for slot in ATTACH_SLOTS:
-            var opt := String(sel_in.get(slot, ""))
-            if opt in ATTACH_OPTIONS[slot]:
-                sel[slot] = opt
+        # child AR: kind rules (Weapons.sanitize_selection) --
+        # purana ATTACH_OPTIONS subset legal thumb/brake/choke/
+        # cheek/loops/scope6 gira deta tha, aur crossbow par
+        # compensator/laser guzar jata tha
+        var sel := Weapons.sanitize_selection(String(wid), sel_in)
         if not sel.is_empty():
             out[String(wid)] = sel
     return out

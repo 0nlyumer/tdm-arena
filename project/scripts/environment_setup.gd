@@ -37,6 +37,8 @@ var _watch_age := 0.0
 var _last_drop_age := -999.0
 var _applied_ti := 1
 var _decor_cache := {}  # Child AO: group arrays cached, size-change par refresh
+var _gs_cache: Node = null  # Child AS: GS autoload node cache
+const DUST_RATIO := [0.0, 0.55, 0.8, 1.0, 1.0]
 
 const TIERS := ["Smooth", "Balanced", "HD", "HDR", "Ultra HD"]
 
@@ -140,11 +142,14 @@ func build() -> void:
 
 func _settings() -> Dictionary:
     # GS is the game_state autoload; guard so this also works in isolated tests.
+    # Child AS: _watchdog har frame ye call karta tha aur har dafa
+    # get_node_or_null("/root/GS") path lookup hota tha. Node cache.
     if not is_inside_tree():
         return {}
-    var gs := get_node_or_null("/root/GS")
-    if gs and gs.get("settings") is Dictionary:
-        return gs.settings
+    if not is_instance_valid(_gs_cache):
+        _gs_cache = get_node_or_null("/root/GS")
+    if _gs_cache and _gs_cache.get("settings") is Dictionary:
+        return _gs_cache.settings
     return {}
 
 func _process(delta: float) -> void:
@@ -174,9 +179,13 @@ func _apply_decor_visibility(ti: int) -> void:
     # Child AO: har 0.4 s poll 3 group arrays allocate + har node par
     # visible set karta tha. Arrays cache (map detail baad mein banta
     # hai, is liye size badle to refresh), visible sirf change par.
+    # Child AS: AO cache ke bawajood size check ke liye har poll
+    # get_nodes_in_group array allocate karta tha. Count pehle
+    # (get_node_count_in_group, alloc nahi), array sirf change par.
     for grp in ["gfx_tier_light", "gfx_decor"]:
-        var nodes: Array = get_tree().get_nodes_in_group(grp)
-        if int(_decor_cache.get(grp + "_n", -1)) != nodes.size():
+        if int(_decor_cache.get(grp + "_n", -1)) \
+                != get_tree().get_node_count_in_group(grp):
+            var nodes: Array = get_tree().get_nodes_in_group(grp)
             _decor_cache[grp] = nodes
             _decor_cache[grp + "_n"] = nodes.size()
         for n in _decor_cache[grp]:
@@ -185,8 +194,9 @@ func _apply_decor_visibility(ti: int) -> void:
                 if (n as Node3D).visible != want:
                     (n as Node3D).visible = want
     # Cloud billboards are decoration: hide on Smooth.
-    var clouds: Array = get_tree().get_nodes_in_group("gfx_cloud")
-    if int(_decor_cache.get("gfx_cloud_n", -1)) != clouds.size():
+    if int(_decor_cache.get("gfx_cloud_n", -1)) \
+            != get_tree().get_node_count_in_group("gfx_cloud"):
+        var clouds: Array = get_tree().get_nodes_in_group("gfx_cloud")
         _decor_cache["gfx_cloud"] = clouds
         _decor_cache["gfx_cloud_n"] = clouds.size()
     for n in _decor_cache["gfx_cloud"]:
@@ -196,8 +206,11 @@ func _apply_decor_visibility(ti: int) -> void:
             (n as Node3D).visible = ti > 0
         # v5.7: ambient dust (260 GPU quads, alpha 0.16) thins out on
         # phone tiers; at that opacity the density step is unreadable.
-        if n is GPUParticles3D:
-            (n as GPUParticles3D).amount_ratio = [0.0, 0.55, 0.8, 1.0, 1.0][ti]
+        # Child AS: array literal har cloud har poll banta tha aur
+        # amount_ratio bina change set hota tha.
+        if n is GPUParticles3D \
+                and (n as GPUParticles3D).amount_ratio != DUST_RATIO[ti]:
+            (n as GPUParticles3D).amount_ratio = DUST_RATIO[ti]
 
 ## Sustained-slow-frame tier drop. Conservative on purpose: 12 s
 ## grace after install (loading/countdown/shader-compile hitches),

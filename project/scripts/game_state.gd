@@ -520,7 +520,14 @@ func set_loadout_sidearm(id: String) -> void:
 func get_attachment(weapon_id: String, slot: String) -> String:
 	var per_gun: Dictionary = profile.get("attachments", {}).get(weapon_id, {})
 	if per_gun.has(slot):
-		return String(per_gun[slot])
+		var want := String(per_gun[slot])
+		# child AR: purani stored ghair-qanooni choice (crossbow
+		# compensator, Uzi 8x) default par wapas -- armory/match/
+		# preview sab isi darwazay se parhte hain
+		if Weapons.DATA.has(weapon_id) and want != "none" \
+				and want not in Weapons.attachment_options(weapon_id, slot):
+			return String(Weapons.attachment_options(weapon_id, slot)[0])
+		return want
 	if slot == "laser":
 		return "none"  # guns start simple; laser khud lagao (armory)
 	return InventoryData.default_attachment(slot)

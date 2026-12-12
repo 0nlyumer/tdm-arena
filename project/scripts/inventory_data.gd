@@ -1,7 +1,9 @@
 extends RefCounted
 # Inventory catalog — all names/designs original (no PUBG items).
 # Categories (v2.5 PUBG-style tabs): shirt | pants | boots | gloves |
-# mask | cap | helmet | backpack | gun_skin (FIREARMS) | emote.
+# mask | cap | helmet | backpack | vest | gun_skin (FIREARMS) | emote.
+# Child AR: vest alag inventory item hai (pehle bag pehne par auto
+# aata tha, utarna/rang badalna mumkin nahi tha).
 # Legacy outfit/beard items stay in the catalog for save compat but
 # have no tab; clothing slots retint/replace character materials in
 # character_look.gd (style "orig"/"none" = approved sheet look).
@@ -30,6 +32,7 @@ const CATEGORIES := [
 	{"id": "cap", "label": "CAPS"},
 	{"id": "helmet", "label": "HELMETS"},
 	{"id": "backpack", "label": "BACKPACKS"},
+	{"id": "vest", "label": "VESTS"},
 	{"id": "gun_skin", "label": "FIREARMS"},
 	{"id": "grenade", "label": "GRENADES"},
 	{"id": "emote", "label": "EMOTES"},
@@ -117,6 +120,19 @@ const ITEMS := [
 	{"id": "bag3_blackgold", "name": "Qila Cyber Lv3", "category": "backpack", "rarity": "legend", "price": 6500, "style": "bag3", "finish": "cyber_cyan", "color": Color(0.08, 0.09, 0.11), "display": Color(0.0, 0.85, 0.95), "icon": "♛", "desc": "Lv3 qila cyber rig, cyan LED"},
 	{"id": "bag3_glacier", "name": "Ice Rig Lv3", "category": "backpack", "rarity": "legend", "price": 7000, "style": "bag3", "finish": "cyber_ice", "color": Color(0.08, 0.09, 0.11), "display": Color(0.0, 0.85, 0.95), "icon": "♛", "desc": "Lv3 cyber-carbon rig, ice LED"},
 	{"id": "bag3_dragon", "name": "Teal Rig Lv3", "category": "backpack", "rarity": "legend", "price": 8500, "style": "bag3", "finish": "cyber_teal", "color": Color(0.08, 0.09, 0.11), "display": Color(0.0, 0.85, 0.95), "icon": "♛", "desc": "Lv3 cyber-carbon rig, teal LED"},
+	# --- vests (child AR: alag item; style vest1/2/3 = plate size +
+	# pouch ladder, finish = plate skin; factory = helmet finish
+	# follow, AN wala behaviour barqarar) ---
+	{"id": "vest2_carbon", "name": "Carbon Vest Lv2", "category": "vest", "rarity": "aam", "price": 0, "style": "vest2", "finish": "factory", "color": Color(0.30, 0.32, 0.36), "display": Color(0.35, 0.42, 0.48), "icon": "▦", "desc": "Lv2 carbon plate, mag pouches"},
+	{"id": "vest_none", "name": "No Vest", "category": "vest", "rarity": "aam", "price": 0, "style": "none", "finish": "factory", "color": Color(0.45, 0.50, 0.32), "display": Color(0.55, 0.62, 0.35), "icon": "▦", "desc": "No vest"},
+	{"id": "vest1_carbon", "name": "Halki Vest Lv1", "category": "vest", "rarity": "aam", "price": 0, "style": "vest1", "finish": "factory", "color": Color(0.34, 0.36, 0.38), "display": Color(0.50, 0.56, 0.58), "icon": "▦", "desc": "Lv1 halki plate, do pouches"},
+	{"id": "vest1_desert", "name": "Registaan Vest Lv1", "category": "vest", "rarity": "khas", "price": 800, "style": "vest1", "finish": "desert", "color": Color(0.72, 0.62, 0.44), "display": Color(0.88, 0.70, 0.42), "icon": "▦", "desc": "Lv1 registaan camo vest"},
+	{"id": "vest2_desert", "name": "Registaan Vest Lv2", "category": "vest", "rarity": "khas", "price": 1600, "style": "vest2", "finish": "desert", "color": Color(0.72, 0.62, 0.44), "display": Color(0.88, 0.70, 0.42), "icon": "▦", "desc": "Lv2 registaan camo vest"},
+	{"id": "vest2_crimson", "name": "Laal Vest Lv2", "category": "vest", "rarity": "shahi", "price": 2800, "style": "vest2", "finish": "crimson", "color": Color(0.62, 0.10, 0.14), "display": Color(0.92, 0.16, 0.20), "icon": "▦", "desc": "Lv2 laal carbon vest"},
+	{"id": "vest3_carbon", "name": "Qila Vest Lv3", "category": "vest", "rarity": "shahi", "price": 4200, "style": "vest3", "finish": "factory", "color": Color(0.24, 0.26, 0.30), "display": Color(0.30, 0.38, 0.45), "icon": "▦", "desc": "Lv3 chaudi qila plate, gardan guard"},
+	{"id": "vest3_glacier", "name": "Barf Qila Vest Lv3", "category": "vest", "rarity": "legend", "price": 6500, "style": "vest3", "finish": "glacier", "color": Color(0.55, 0.78, 0.95), "display": Color(0.45, 0.80, 1.00), "icon": "♛", "desc": "Lv3 barf neeli qila vest"},
+	{"id": "vest3_dragon", "name": "Azdaha Qila Vest Lv3", "category": "vest", "rarity": "legend", "price": 8000, "style": "vest3", "finish": "dragon_flame", "color": Color(0.40, 0.14, 0.08), "display": Color(1.00, 0.42, 0.10), "icon": "♛", "desc": "Lv3 azdaha aag qila vest"},
+	{"id": "vest3_gold", "name": "Sunehri Qila Vest Lv3", "category": "vest", "rarity": "legend", "price": 9000, "style": "vest3", "finish": "royal_gold", "color": Color(0.90, 0.70, 0.30), "display": Color(1.00, 0.80, 0.22), "icon": "♛", "desc": "Lv3 poori sunehri qila vest"},
 	# --- beard shapes (v0.8 geometry variants) ---
 	{"id": "beard_full", "name": "Full Daadhi", "category": "beard", "rarity": "aam", "price": 0, "style": "full", "color": Color(0.16, 0.12, 0.09), "display": Color(0.35, 0.26, 0.18), "icon": "▼", "desc": "Bhari full daadhi, asal pehchan"},
 	{"id": "beard_short", "name": "Short Boxed", "category": "beard", "rarity": "aam", "price": 0, "style": "short", "color": Color(0.16, 0.12, 0.09), "display": Color(0.45, 0.34, 0.22), "icon": "▼", "desc": "Chhoti saaf boxed daadhi"},

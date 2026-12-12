@@ -89,6 +89,7 @@ var _emote_wheel: Control
 var _emotes := {}  # player instance id -> state dict
 var _emote_kill_seen := {}
 var _bot_emote_next_at := 0.0
+var _emote_poll_t := 0.0  # Child AS: bot-emote kill poll 5 Hz
 const EMOTE_DUR := {"wave": 2.2, "dance": 2.8, "spin": 1.3,
 	"jump": 1.5, "bow": 1.7}
 const InventoryData := preload("res://scripts/inventory_data.gd")
@@ -1467,13 +1468,33 @@ func _build_score() -> void:
 func _refresh_team_list() -> void:
 	if match_ref == null or _team_list_ctrl == null:
 		return
-	var rows: Array = []
+	# Child AS: har 0.25 s 4 naye dict + lightened colour bante thay
+	# aur deep-compare hota tha. Rows mutate karo, dirty field se.
+	var rows: Array = _team_list_ctrl.rows
+	var dirty := false
+	var ri := 0
 	for pl in match_ref.players:
-		if pl.team == match_ref.local_team:
+		if pl.team != match_ref.local_team:
+			continue
+		var hp := ceilf(maxf(0.0, pl.health))  # Child AO quantize
+		if ri >= rows.size():
 			rows.append({"chip_col": Player.TEAM_COLORS[pl.team].lightened(0.25),
-				"name": pl.pname, "alive": pl.alive,
-				"hp": ceilf(maxf(0.0, pl.health))})  # Child AO quantize
-	if rows != _team_list_ctrl.rows:
+				"name": pl.pname, "alive": pl.alive, "hp": hp})
+			dirty = true
+		else:
+			var row: Dictionary = rows[ri]
+			if row["name"] != pl.pname or row["alive"] != pl.alive \
+					or row["hp"] != hp:
+				row["name"] = pl.pname
+				row["alive"] = pl.alive
+				row["hp"] = hp
+				row["chip_col"] = Player.TEAM_COLORS[pl.team].lightened(0.25)
+				dirty = true
+		ri += 1
+	if rows.size() != ri:
+		rows.resize(ri)
+		dirty = true
+	if dirty:
 		_team_list_ctrl.rows = rows
 		_team_list_ctrl.queue_redraw()
 func _update_fire(p: Player) -> void:
@@ -1690,6 +1711,14 @@ func _update_emotes(delta: float, local: Player) -> void:
 		if cancel:
 			_stop_emote(id)
 	# bots occasionally emote after a kill: rare, only when safe
+	# Child AS: kill poll har frame 8 player + dict write tha; 5 Hz
+	# par bhi chance per-kill aik hi dafa evaluate hota hai (seen
+	# update ho jata hai), emote zyada se zyada 0.2 s late.
+	_emote_poll_t -= delta
+	if _emote_poll_t > 0.0:
+		_apply_emotes()
+		return
+	_emote_poll_t = 0.2
 	var now := Time.get_ticks_msec() / 1000.0
 	for pl in match_ref.players:
 		var id: int = pl.get_instance_id()

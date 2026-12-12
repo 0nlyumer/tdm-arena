@@ -218,6 +218,10 @@ static func bot_look(pname: String) -> Dictionary:
     lk["helmet_color"] = [Color(0.42, 0.46, 0.40), Color(0.22, 0.28, 0.30),
         Color(0.62, 0.52, 0.30), Color(0.34, 0.38, 0.34)][h % 4]
     lk["backpack_color"] = Color(0.08, 0.09, 0.11)  # carbon black
+    # child AR: bots ki vest bhi explicit level (finish factory =
+    # helmet finish follow, AN skin usool)
+    lk["vest_style"] = ["vest2", "vest3", "vest1", "vest2"][int(h / 48) % 4]
+    lk["vest_finish"] = "factory"
     lk["jacket"] = "open" if int(h / 96) % 3 == 0 else "closed"
     lk["sleeves"] = "rolled" if int(h / 288) % 3 == 0 else "long"
     lk["pads"] = int(h / 864) % 2 == 0
@@ -240,7 +244,7 @@ static func look_signature(variant: String, accent: Color,
             parts.append((lk.get(k, Color(0, 0, 0, 0)) as Color).to_html())
         for k in ["gloves_style", "mask_style", "cap_style",
                 "helmet_style", "backpack_style", "helmet_finish",
-                "backpack_finish"]:
+                "backpack_finish", "vest_style", "vest_finish"]:
             parts.append(String(lk.get(k, "")))
         parts.append(backpack_color.to_html())
         return "|".join(parts)
@@ -319,6 +323,41 @@ static func prewarm_cache_stats() -> Dictionary:
 ## weight blends the target toward the clip hand position (envelope).
 static func solve_arm_ik(skel: Skeleton3D, side: String,
         target_world: Vector3, weight: float, pole_world: Vector3) -> void:
+    # child AQ left-palm residual root cause: fore-grip wrist target
+    # sat 504mm from the shoulder on a 496mm arm, so the two-bone
+    # solver clamp left the palm 9-19mm off the handguard no matter
+    # the palm offset. Anatomical fix: clavicle protraction -- when
+    # the target is near/beyond reach, swing the Shoulder bone so
+    # the arm origin moves toward the target (deficit + 6mm, cap
+    # 28mm). Bounded/idempotent: once in reach the deficit is gone.
+    if skel != null and weight > 0.5:
+        var arm_b := skel.find_bone("mixamorig_" + side + "Arm")
+        var fore_b := skel.find_bone("mixamorig_" + side + "ForeArm")
+        var hand_b := skel.find_bone("mixamorig_" + side + "Hand")
+        if arm_b >= 0 and fore_b >= 0 and hand_b >= 0:
+            var clav := skel.get_bone_parent(arm_b)
+            if clav >= 0:
+                var inv0 := skel.global_transform.affine_inverse()
+                var s_pos0: Vector3 = skel.get_bone_global_pose(arm_b).origin
+                var e_pos0: Vector3 = skel.get_bone_global_pose(fore_b).origin
+                var h_pos0: Vector3 = skel.get_bone_global_pose(hand_b).origin
+                # skeleton space is cm-scaled: convert to metres
+                var skel_scale := maxf(
+                    skel.global_transform.basis.x.length(), 0.0001)
+                var reach := (s_pos0.distance_to(e_pos0) \
+                    + e_pos0.distance_to(h_pos0)) * skel_scale
+                var t_pos0: Vector3 = inv0 * target_world
+                var deficit := s_pos0.distance_to(t_pos0) * skel_scale \
+                    - reach * 0.985
+                if deficit > 0.002:
+                    var clav_pos: Vector3 = \
+                        skel.get_bone_global_pose(clav).origin
+                    var move_m := minf(deficit + 0.006, 0.028) * weight
+                    var want_origin := s_pos0 \
+                        + (t_pos0 - s_pos0).normalized() \
+                        * (move_m / skel_scale)
+                    _rotate_bone_toward(skel, clav,
+                        s_pos0 - clav_pos, want_origin - clav_pos)
     solve_limb_ik(skel, "mixamorig_" + side + "Arm",
         "mixamorig_" + side + "ForeArm", "mixamorig_" + side + "Hand",
         target_world, weight, pole_world)
@@ -544,6 +583,10 @@ static func _default_look() -> Dictionary:
         "helmet_style": "none", "helmet_color": Color(0, 0, 0, 0),
         "helmet_finish": "factory", "backpack_finish": "factory",
         "backpack_style": "none", "beard_style": "full",
+        # child AR vest item: "auto" = purana usool (bag ho to Lv2
+        # vest), "none" = band, vest1/2/3 = bag ke baghair bhi on.
+        # Equipped-item look hamesha explicit style deta hai.
+        "vest_style": "auto", "vest_finish": "factory",
         "jacket": "closed", "sleeves": "long",
         "pads": false, "gloves": false, "boots": false,
         "shirt_color": Color(0, 0, 0, 0),
@@ -558,7 +601,8 @@ static func _default_look() -> Dictionary:
 ## them against the same InventoryData catalog, so style + colour match
 ## exactly. Unknown / wrong-category IDs are dropped (host-validated).
 const LOOK_CATEGORIES := ["helmet", "backpack", "beard", "outfit",
-    "shirt", "pants", "boots", "gloves", "mask", "cap"]  # v2.5 slots
+    "shirt", "pants", "boots", "gloves", "mask", "cap",
+    "vest"]  # v2.5 slots + child AR vest item (purana client ignore)
 
 static func sanitize_look_items(items: Dictionary) -> Dictionary:
     var out := {}
@@ -600,6 +644,10 @@ static func look_from_items(items: Dictionary) -> Dictionary:
         lk["backpack_style"] = String(pack.get("style", "box"))
         lk["backpack_color"] = pack.get("color", Color.GRAY).darkened(0.25)
         lk["backpack_finish"] = String(pack.get("finish", "factory"))
+    var vest: Dictionary = InventoryData.get_item(String(clean.get("vest", "")))
+    if not vest.is_empty():
+        lk["vest_style"] = String(vest.get("style", "vest2"))
+        lk["vest_finish"] = String(vest.get("finish", "factory"))
     var beard: Dictionary = InventoryData.get_item(String(clean.get("beard", "")))
     if not beard.is_empty():
         lk["beard_style"] = String(beard.get("style", "full"))
@@ -1022,7 +1070,9 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
             "Char7BeardCards"]:
         var hm := mats[hn] as StandardMaterial3D
         hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-        hm.alpha_scissor_threshold = 0.10 if hn == "Char9Cards" else (0.18 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") else 0.42)  # child AI: semi-alpha card edges stay solid (char9 teeth)
+        # child AQ: char9 threshold 0.10 -> 0.34 so strand-tip
+        # alpha cuts fine strands, not a solid block edge
+        hm.alpha_scissor_threshold = 0.34 if hn == "Char9Cards" else (0.18 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") else 0.42)  # child AI: semi-alpha card edges stay solid (char9 teeth)
         hm.cull_mode = BaseMaterial3D.CULL_DISABLED
     # child F Char5 reference: hi-res textures stay crisp at lobby
     # distance/grazing angles (aniso+mips), cards/tattoo alpha-scissor,
@@ -1287,7 +1337,10 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
                     # 14mm BELOW the sweep, covering the opening
                     # with a level fringe edge just above the brows
                     # instead of uneven teeth.
-                    v.y = sweep_y - 0.014
+                    # child AQ: 2mm low-freq clump variation on
+                    # the level edge (flat clamp read as cut teeth)
+                    v.y = sweep_y - 0.014 \
+                        + 0.002 * sin(v.x * 52.0 + 0.7)
                 elif v.y < sweep_y:
                     v.y = lerpf(v.y, sweep_y, 0.92 * lvl)
                 elif v.y < sweep_y + 0.018:
@@ -1425,17 +1478,17 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # child AA sheet identity: 5 soft arch, 6 straight strong,
         # 7 heavy low, 8 high arch, 9 slim slight arch
         # child AM identity pass 3: brow contrast widened
-        var arch: float = {5: 0.0048, 6: 0.0012, 7: 0.0008,
-            8: 0.0070, 9: 0.0034}[ch]
-        var thick: float = {5: 1.08, 6: 1.30, 7: 1.45,
-            8: 0.94, 9: 1.04}[ch]
+        var arch: float = {5: 0.0052, 6: 0.0010, 7: 0.0005,
+            8: 0.0076, 9: 0.0030}[ch]  # child AQ pass 4
+        var thick: float = {5: 1.06, 6: 1.36, 7: 1.52,
+            8: 0.90, 9: 1.00}[ch]
         var drop: float = {5: 0.0, 6: -0.0015, 7: -0.005,
             8: 0.0025, 9: 0.0}[ch]
         var u := clampf((ax - 0.040) / 0.030, -1.2, 1.2)
         # child AE: brow set/spacing per sheet (7 close+low,
         # 8 wide+high, 9 slim set, 5 soft, 6 straight)
-        var brow_x: float = {5: 0.037, 6: 0.039, 7: 0.036,
-            8: 0.040, 9: 0.038}[ch]
+        var brow_x: float = {5: 0.037, 6: 0.039, 7: 0.035,
+            8: 0.041, 9: 0.038}[ch]  # child AQ pass 4
         v.x = signf(v.x) * (brow_x + (ax - 0.040) * 0.92)
         v.y = 1.855 + (v.y - 1.855) * (thick - 0.75 * absf(u)) \
             + (1.0 - u * u) * arch - 0.0015 + drop
@@ -1449,12 +1502,12 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             or "Cornea" in name or "Lid" in name or "Lash" in name
             or "Sock" in name or "Wet" in name) and "Eyelet" not in name:
         # child AM identity pass 3: eye set spread widened
-        var eye_s: float = {5: 1.02, 6: 0.89, 7: 0.84,
-            8: 1.14, 9: 0.93}[ch]
-        var eye_dx: float = {5: 0.0, 6: -0.0015, 7: -0.003,
-            8: 0.003, 9: 0.0015}[ch]
-        var eye_dy: float = {5: 0.0, 6: -0.0005, 7: -0.003,
-            8: 0.0025, 9: 0.0005}[ch]
+        var eye_s: float = {5: 1.02, 6: 0.87, 7: 0.82,
+            8: 1.17, 9: 0.91}[ch]  # child AQ pass 4
+        var eye_dx: float = {5: 0.0, 6: -0.0015, 7: -0.004,
+            8: 0.004, 9: 0.0015}[ch]
+        var eye_dy: float = {5: 0.0, 6: -0.0005, 7: -0.004,
+            8: 0.0035, 9: 0.0005}[ch]
         var eye_dz: float = {5: 0.0, 6: -0.0035, 7: -0.0045,
             8: 0.0015, 9: -0.0015}[ch]
         if "LoLid" in name:
@@ -1478,9 +1531,11 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         v.z += eye_dz
         return v
     if "Mouth" in name or "Lip" in name:
-        var mouth_s: float = {5: 0.98, 6: 1.10, 7: 0.90,
-            8: 0.88, 9: 1.14}[ch]  # AM identity pass 3
+        var mouth_s: float = {5: 0.98, 6: 1.13, 7: 0.87,
+            8: 0.85, 9: 1.17}[ch]  # child AQ pass 4
         v.x *= mouth_s
+        v.y += {5: 0.001, 6: -0.001, 7: -0.002, 8: 0.002,
+            9: -0.001}[ch]  # child AQ mouth height identity
         v.z += {5: 0.001, 6: 0.0, 7: -0.001, 8: 0.002,
             9: -0.001}[ch]
         return v
@@ -1592,6 +1647,9 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         var under := _gate_ss(0.100, 0.144, ax) * _gate_ss(1.42, 1.54, v.y)
         v.x += signf(v.x) * 0.038 * under
         v.y += 0.016 * under
+        # child AQ sliver: front under-extension reaches further
+        # under the pauldron front point (skin sliver over tattoo)
+        v.x += signf(v.x) * 0.014 * under * _gate_ss(0.0, 0.06, v.z)
         # AE iter2: in idle pose the ribbon floated as a handle
         # above the trapezius (weight split spine/shoulder);
         # seat it 22mm down into the shoulder line
@@ -1610,12 +1668,20 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # surface so they read as a strap merging into the top.
         var leg := _gate_ss(0.05, 0.092, absf(v.z)) \
             * _gate_ss(1.52, 1.44, v.y)
-        # iter2: tapering made a sharper point; instead shorten
-        # the leg up to the scoop line and widen slightly so it
-        # merges into the tank top edge
-        v.x = cx + (v.x - cx) * (1.0 + 0.10 * leg)
-        v.y += 0.038 * leg
-        v.z -= signf(v.z) * 0.016 * leg
+        # AM iter2 widening left flat triangular fins hanging in
+        # front of the tank (AQ chest shot). Child AQ: shorten
+        # harder, taper, and tuck the leg end INTO the tank body
+        # so the point is buried and the strap merges at the scoop.
+        v.x = cx + (v.x - cx) * (1.0 - 0.30 * leg)
+        v.y += 0.078 * leg
+        v.z -= signf(v.z) * 0.044 * leg
+        # child AQ flat-face fix: curve the ribbon around the chest
+        # (edges roll back, centre proud) + crown over the shoulder
+        var su := clampf((ax - 0.110) / 0.052, -1.2, 1.2)
+        v.z -= signf(v.z) * 0.017 * su * su \
+            * _gate_ss(0.03, 0.09, absf(v.z))
+        v.y += 0.008 * maxf(1.0 - su * su, 0.0) \
+            * _gate_ss(1.54, 1.60, v.y)
         return v
     if ch == 5 and name == "Char5Corset":
         # child AA: reference corset is a wide tan band under the
@@ -1663,7 +1729,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # shoulder, outer/front/back edges wrap down the deltoid
         # and tuck in, rim as a lower wider band.
         var rim := "Rim" in name
-        var px := 0.184  # child AM further inboard over the strap
+        var px := 0.180  # child AQ further inboard over the strap
         var pz := -0.086
         var ex := (v.x - px) / 0.068
         var ez2 := (v.z - pz) / 0.066
@@ -1678,7 +1744,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # as a lower band only peeking at the edge.
         var dome := 1.590 - 0.044 * pow(r2, 1.25) \
             - 0.012 * _gate_ss(0.20, 0.26, v.x) \
-            + 0.020 * _gate_ss(pz, pz + 0.052, v.z) * clampf(r2, 0.0, 1.0)  # AI iter3 front edge up: dark wedge was dome underside
+            + 0.009 * _gate_ss(pz, pz + 0.052, v.z) * clampf(r2, 0.0, 1.0)  # child AQ: AI +20mm front lift opened the skin sliver under the front point
         v.y = dome + (v.y - 1.589) * 0.30 - (0.004 if rim else 0.0)  # AI iter2 rim hugs dome
         var wrap := 1.0 - 0.08 * _gate_ss(0.35, 1.2, r2)
         v.x = px + (v.x - px) * (0.88 if rim else 1.06) * wrap
@@ -1686,7 +1752,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # point reaches over the strap front leg -- the skin
         # triangle lived in the z gap (pauldron front z-0.034 vs
         # strap front z0.092); rim band wider to cover the seam
-        v.z = pz + (v.z - pz) * (0.92 if rim else 1.10) * wrap + 0.018
+        v.z = pz + (v.z - pz) * (1.04 if rim else 1.20) * wrap + 0.026  # child AQ front point over strap leg
         return v
     if ch == 5 and "Necklace" in name:
         # child W: cord loop -> V down the chest to the pendant
@@ -1841,10 +1907,15 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # so every face read as the same Vitruvian family member):
         # 5 soft female jaw, 6 square athletic, 7 wide heavy,
         # 8 narrow female chin + cheek, 9 slim long face
-        var jaw_k: float = {5: 0.100, 6: -0.015, 7: -0.065,
-            8: 0.130, 9: 0.090}[ch]  # child AM identity pass 3
-        var cheek_k: float = {5: 0.018, 6: 0.032, 7: 0.050,
-            8: 0.036, 9: -0.014}[ch]
+        var jaw_k: float = {5: 0.110, 6: -0.025, 7: -0.075,
+            8: 0.140, 9: 0.100}[ch]  # child AQ pass 4
+        var cheek_k: float = {5: 0.018, 6: 0.034, 7: 0.056,
+            8: 0.040, 9: -0.020}[ch]
+        # child AQ head-width identity (6/7 broader, 8/9 narrower);
+        # fades out at the crown so hair seating is untouched
+        var head_w: float = {5: 0.99, 6: 1.02, 7: 1.045,
+            8: 0.97, 9: 0.985}[ch]
+        v.x *= lerpf(1.0, head_w, _gate_ss(1.95, 1.82, v.y))
         var chin_k: float = {5: 0.003, 6: 0.006, 7: 0.004,
             8: 0.002, 9: 0.005}[ch]
         if v.y < 1.76 and ax > 0.045:
@@ -1873,9 +1944,9 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # lip fullness (5/8 fuller, 7 thin under beard). Centre
         # strip only, so eye/brow seating is untouched.
         if v.z > 0.03 and ax < 0.055:
-            var nose_k: float = {5: 0.002, 6: 0.0085, 7: 0.006,
-                8: 0.0005, 9: 0.007}[ch]  # AM identity pass 3
-            var nose_w: float = {5: 0.015, 6: 0.018, 7: 0.030,
+            var nose_k: float = {5: 0.002, 6: 0.0095, 7: 0.007,
+                8: 0.0005, 9: 0.008}[ch]  # child AQ pass 4
+            var nose_w: float = {5: 0.015, 6: 0.018, 7: 0.033,
                 8: 0.013, 9: 0.013}[ch]
             v.z += nose_k * exp(-pow(ax / nose_w, 2.0)) \
                 * exp(-pow((v.y - 1.795) / 0.045, 2.0))
@@ -2405,8 +2476,17 @@ static func _vest_carrier(skel: Skeleton3D, lk: Dictionary,
     # saath, per-char width, plate/pouch finish = helmet finish.
     var pw: float = {5: 0.310, 6: 0.302, 7: 0.330, 8: 0.286,
         9: 0.296}.get(character, 0.335)
+    # child AR vest levels: Lv1 halki/tang plate 2 pouches, Lv2 asal,
+    # Lv3 chaudi plate + gardan guard + groin flap
+    var vest_level: int = {"vest1": 1, "vest2": 2, "vest3": 3}.get(
+        String(lk.get("vest_style", "auto")), 2)
+    pw *= {1: 0.92, 2: 1.0, 3: 1.07}[vest_level]
     var carbon_tex := _tex("res://assets/textures/carbon_weave.png")
-    var hfin := String(lk.get("helmet_finish", "factory"))
+    # vest item ki apni finish jeet-ti hai; factory ho to helmet
+    # finish follow (AN vest-skin usool barqarar)
+    var vfin := String(lk.get("vest_finish", "factory"))
+    var hfin := vfin if vfin != "factory" else String(
+        lk.get("helmet_finish", "factory"))
     var plate := _gear_mat(hfin, "main", Color(0.30, 0.32, 0.36), cloth_n) \
         if hfin != "factory" else _mat(Color(0.30, 0.32, 0.36), 0.52,
         carbon_tex, 5.5, 0.14)
@@ -2465,27 +2545,34 @@ static func _vest_carrier(skel: Skeleton3D, lk: Dictionary,
         for dv in range(-2, 3):
             _part(vest, _box(Vector3(0.008, 0.023, 0.012)),
                 Vector3(float(dv) * pw * 0.17, ry, 0.193), stitch)
-    # teen mag pouches: oopar uthay, mag tips flap se bahar, stitch,
-    # pull tab, LED tick -- gun ke neeche bhi parhe jate hain
-    for i in range(3):
-        var x := -0.104 + float(i) * 0.104
-        _part(vest, _sphere(16, 12), Vector3(x, -0.132, 0.192),
+    # mag pouches: oopar uthay, mag tips flap se bahar, stitch,
+    # pull tab, LED tick -- gun ke neeche bhi parhe jate hain.
+    # Child AR: Lv1 par do pouches; char7 (chaura torso, AN gap)
+    # pouches aage + phailay hue taake gun/shirt ke peeche na chhupain.
+    var pouch_xs: Array = [-0.058, 0.058] if vest_level == 1 \
+        else [-0.104, 0.0, 0.104]
+    var pouch_z := 0.014 if character == 7 else 0.0
+    if character == 7 and vest_level > 1:
+        pouch_xs = [-0.114, 0.0, 0.114]
+    for x in pouch_xs:
+        _part(vest, _sphere(16, 12), Vector3(x, -0.132, 0.192 + pouch_z),
             pouch_mat, Vector3(0.092, 0.158, 0.066))
         _part(vest, _box(Vector3(0.060, 0.052, 0.034)),
-            Vector3(x, -0.058, 0.196), accent,
+            Vector3(x, -0.058, 0.196 + pouch_z), accent,
             Vector3.ONE, Vector3(0.08, 0, 0))  # mag tip
         _part(vest, _box(Vector3(0.064, 0.009, 0.038)),
-            Vector3(x, -0.034, 0.198), webbing)  # mag baseplate line
+            Vector3(x, -0.034, 0.198 + pouch_z), webbing)  # baseplate
         _part(vest, _box(Vector3(0.096, 0.042, 0.068)),
-            Vector3(x, -0.082, 0.194), fabric, Vector3.ONE,
+            Vector3(x, -0.082, 0.194 + pouch_z), fabric, Vector3.ONE,
             Vector3(0.06, 0, 0))  # flap
         _part(vest, _box(Vector3(0.026, 0.052, 0.010)),
-            Vector3(x, -0.112, 0.228), webbing)  # pull tab
+            Vector3(x, -0.112, 0.228 + pouch_z), webbing)  # pull tab
         _part(vest, _box(Vector3(0.030, 0.008, 0.012)),
-            Vector3(x, -0.192, 0.220), glow)
+            Vector3(x, -0.192, 0.220 + pouch_z), glow)
         for side in [-1.0, 1.0]:
             _part(vest, _box(Vector3(0.004, 0.110, 0.006)),
-                Vector3(x + side * 0.038, -0.140, 0.222), stitch)
+                Vector3(x + side * 0.038, -0.140, 0.222 + pouch_z),
+                stitch)
     # comms pouch (right chest) + antenna + cable loop
     _part(vest, _sphere(14, 10), Vector3(pw * 0.40, 0.018, 0.150),
         pouch_mat, Vector3(0.062, 0.115, 0.058), Vector3(0, -0.40, 0))
@@ -2538,6 +2625,19 @@ static func _vest_carrier(skel: Skeleton3D, lk: Dictionary,
     chem.emission_energy_multiplier = 0.8
     _part(vest, _cyl(0.007, 0.072, 8), Vector3(-pw * 0.40, 0.036, 0.178),
         chem, Vector3.ONE, Vector3(0, 0, 0.30))
+    if vest_level >= 3:
+        # gardan guard + groin flap: Lv3 silhouette alag parhta hai
+        _part(vest, _sphere(18, 10), Vector3(0, 0.178, 0.118), plate,
+            Vector3(pw * 0.52, 0.075, 0.058), Vector3(-0.35, 0, 0))
+        _part(vest, _box(Vector3(pw * 0.40, 0.008, 0.008)),
+            Vector3(0, 0.196, 0.140), glow, Vector3.ONE,
+            Vector3(-0.35, 0, 0))
+        _part(vest, _sphere(16, 10), Vector3(0, -0.292, 0.150),
+            pouch_mat, Vector3(pw * 0.46, 0.115, 0.052),
+            Vector3(0.22, 0, 0))
+        _part(vest, _box(Vector3(0.034, 0.008, 0.010)),
+            Vector3(0, -0.322, 0.176), glow, Vector3.ONE,
+            Vector3(0.22, 0, 0))
 
 static func _attach_cosmetics(skel: Skeleton3D, head: Node3D,
         lk: Dictionary, cloth_n: Texture2D, backpack_color: Color,
@@ -2732,7 +2832,17 @@ static func _attach_cosmetics(skel: Skeleton3D, head: Node3D,
         pack.position = Vector3(0, -16.0, -15.0)  # cm in attachment space
         holders["pack"] = pack
         _cyber_pack(pack, pack_level, led)
-        _vest_carrier(skel, lk, led, cloth_n, holders)
+    # child AR: vest alag inventory item -- bag ke baghair bhi aata
+    # hai, vest_none par bag ke saath bhi nahi. "auto" purana usool
+    # (sirf bag ke saath) un looks ke liye jo item se nahi aaye.
+    var vest_style := String(lk.get("vest_style", "auto"))
+    if vest_style in ["vest1", "vest2", "vest3"] \
+            or (vest_style == "auto" and pack_level > 0):
+        var vled: Color = {"cyber_ice": Color(0.45, 0.85, 1.0),
+            "cyber_teal": Color(0.0, 0.90, 0.62)}.get(
+            String(lk.get("backpack_finish", "factory")),
+            Color(0.0, 0.75, 1.0))
+        _vest_carrier(skel, lk, vled, cloth_n, holders)
     if String(lk.get("gloves_style", "none")) != "none":
         var gc: Color = lk.get("gloves_color", Color.GRAY)
         var gm := _mat(gc, 0.85, null, 2.0, 0.0, cloth_n, 0.4)
@@ -3992,6 +4102,7 @@ class LifeRig:
     var debug_blink := false  # QA: hold eyes closed
     var grip_left := 1.0   # v3.6 per-hand curl factor (preview relaxed)
     var grip_right := 1.0
+    var grip_index_right := 1.0  # child AQ: melee index wraps too
     var debug_inspect := false
 
     var _skel: Skeleton3D
@@ -4095,18 +4206,32 @@ class LifeRig:
                     # ~89deg ready, ~27deg hanging (factor 0.3).
                     var curl: float = [0.85, 0.85, 0.45][joint - 1]
                     if side_name == "Right":
-                        curl *= 1.22  # AI iter2: clip right fingers extended, left already curled
+                        # child AQ: 1.22 was compensating for the
+                        # wrong curl sign (below); with the sign
+                        # fixed it would claw through the handle
+                        curl *= 0.98
                     curl *= {"Index": 0.86, "Middle": 1.0, "Ring": 1.06,
                         "Pinky": 1.16}.get(finger, 1.0)
                     if side_name == "Right" and finger == "Index":
                         curl = [0.48, 0.55, 0.32][joint - 1]  # trigger finger, still wraps a melee handle (AI)
                     elif finger == "Thumb":
                         curl = [0.42, 0.36, 0.18][joint - 1]  # child AI thumb closes over fingers
+                        if side_name == "Right":
+                            curl *= 1.35  # child AQ: right thumb tip sat 52-66mm off axis, bend 35
                     elif side_name == "Left":
                         curl *= 0.90  # fore-grip is fatter than pistol grip
-                    _fingers.append([b, curl,
-                        Vector3.FORWARD if finger == "Thumb" else Vector3.RIGHT,
-                        side_name, finger])
+                    # child AQ melee-wrap root cause: one curl
+                    # axis for both hands. Mixamo finger bones are
+                    # mirrored, so RIGHT on the right hand hyperextended
+                    # the fingers straight (AQ harness bend 1-23deg,
+                    # tips 85-122mm off the handle axis) while the
+                    # left wrapped (bend 65-89deg). Mirror the axis.
+                    var axis := Vector3.RIGHT
+                    if finger == "Thumb":
+                        axis = Vector3.FORWARD
+                    if side_name == "Right":
+                        axis = -axis
+                    _fingers.append([b, curl, axis, side_name, finger])
 
     func set_state(speed: float, p_stance: String, p_alive: bool, p_aiming: bool) -> void:
         state_speed = speed
@@ -4377,6 +4502,8 @@ class LifeRig:
         for i in range(_fingers.size()):
             var spec: Array = _fingers[i]
             var side_f := grip_left if String(spec[3]) == "Left" else grip_right
+            if String(spec[3]) == "Right" and String(spec[4]) == "Index":
+                side_f *= grip_index_right  # child AQ melee index
             # fidget phase per finger (not per joint — joint ripple = claw)
             var phase := float(["Index", "Middle", "Ring", "Pinky",
                 "Thumb"].find(String(spec[4]))) * 0.9
