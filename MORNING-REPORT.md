@@ -1,29 +1,24 @@
-# TDM Arena — Report (12 December 2026, v4.5.0 live)
+# TDM Arena — Report (12 December 2026, v5.5.0 live)
 
-Omer, assalam-o-alaikum. Seedhi baat pehle: **v4.5.0 live hai**
-(versionCode 44). Raat bhar mein characters naye asal jism
-(Vitruvian, CC0) par aa gaye, saari guns naap kar dobara bani aur
-detail hui, skins/helmet/bag/attachments/grenades/melee aa gaye,
-dost ke saath lobby aur LAN mazboot hua, aur hang ki ek aur asal
-jad — killfeed ka infinite loop jo memory kha jata tha — mil kar
-fix ho gayi. **Lekin saaf baat: characters abhi sheet ke 100%
-nahi hain — hamara apna naap takreeban 81–86% hai, farq ab bhi
-wazeh hai.** Sab se zaroori cheez ab **aap ka phone retest** hai
-(neeche checklist), aur 4 chhote faislay aap ke confirm ke muntazir
-hain (bag, lobby background, lobby placement, gun carry).
-
-Note: v4.5.0 par kaam jari hai (character crown/mustache/forehead
-ki halki behtari + hang audit) — wo abhi final/release nahi, is
-report ki saari baat v4.4.0 ki hai jo phone par install hogi.
+Omer, assalam-o-alaikum. Seedhi baat pehle: **v5.5.0 live hai**
+(versionCode 55). Pichhli report (v4.4.0) ke baad characters
+81–86% se barh kar **91–92.5%** tak aaye hain, aur dost ke saath
+LAN ab sirf movement nahi — stance, aim, reload, ammo, fire-rate,
+weapon-raise aur shot-origin tak host ke paas check hota hai.
+**Lekin saaf baat: characters abhi bhi sheet ke 100% nahi hain —
+91–92.5% hamara apna naap hai, 100% wala gate abhi pura nahi
+hua.** Sab se zaroori cheez ab bhi **aap ka phone retest** hai
+(neeche checklist), aur kuch faislay aap ke confirm ke muntazir
+hain (lobby, bag, background, gun carry — neeche list).
 
 ## Links
 
 - GitHub repo: https://github.com/0nlyumer/tdm-arena
-- Maujooda APK (v4.4.0):
-  https://github.com/0nlyumer/tdm-arena/releases/download/v4.4.0/TDM-Arena.apk
-- Local APK: `builds/TDM-Arena.apk` — 84,172,872 bytes (takreeban
-  80 MB), SHA-256
-  `36dc7e88a0ef93328a94525c5564c62a66e3f8ed34a846d3504eeab4df68f063`,
+- Maujooda APK (v5.5.0):
+  https://github.com/0nlyumer/tdm-arena/releases/download/v5.5.0/TDM-Arena.apk
+- Local APK: `builds/TDM-Arena.apk` — 85,987,400 bytes (takreeban
+  82 MB), SHA-256
+  `2a9d9e4ecb666058f8051be81fa5bab1694187e5f847c7725d828a464375cc87`,
   package `com.tdmarena.game`, arm64-v8a, signed (debug key —
   updates ke liye yehi key barqarar hai).
 - Game khulne par khud `version.json` check karta hai; naya version
@@ -35,73 +30,124 @@ reference tasveeron se **naap kar** banaye gaye hain (size, jagah,
 faasle wohi; models/textures apne ya CC0, credits game ke CREDITS
 screen par).
 
-## Raat ko kya bana (v3.3.0 → v4.4.0, mukhtasar)
+## Characters — 91–92.5%, gate abhi nahi
 
-- **Characters (sab se bara kaam):** purane 4 ke baad ab sheet wale
-  4 characters naye asal-insaani jism (Vitruvian CC0) par hain —
-  CLASSIC V, HOODIE V (daarhi wala), JACKET V (female, cap +
-  ponytail), CHECK V — kul 9 characters lobby mein. Kapre alag
-  shells hain, badle ja sakte hain. Baal/daarhi ab strand cards
-  hain, chehre par painted texture (socket/naak/gaal/jabra).
-  **Honest naap 81–86% sheet match — 100% wala gate abhi pura
-  nahi.** Kamzor hisse: baal ka crown (slab jaisa lagta hai),
-  mustache/daarhi ka jod, maathe ki hairline, haath ki ungliyan.
-  v4.5 mein inhi par halka kaam chal raha hai.
-  Saboot: `screenshots/v44-sheet4-composite.png`,
-  `v44-face-compare.png`, `v44-char{6..9}-face/lobby/full.png`.
-- **Guns 8/8 + nayi categories:** Viper/Bear/Wasp/Falcon/Marksman/
-  Twin/Longshot/Buzzsaw sab metre scale par naap kar dobara bani
-  (silhouette saboot `screenshots/v38-gun-all8-silhouette-lineup.png`),
-  phir har gun par detail (screw/pin/rail/selector waghera).
-  Nayi: Hornet SMG, Ridge, Kite DMR, Pump shotgun, Pistol,
-  Crossbow, Pan/Machete/Crowbar/Sickle melee, grenades
-  frag/smoke/stun/molotov. 9 finishes × 16 weapons = 144 skins,
-  armory/inventory mein, har gun ki skin save rehti hai.
-- **Gear:** Helmet Lv1/2/3 + Backpack Lv1/2/3 asal shaklon mein,
-  vest 30/40/55 protection naap kar verify, apna helmet settings
-  se chhupaya ja sakta hai (dushman ko dikhta hai), bag naram
-  (soft) shakl mein. Attachments shuru mein koi fitted nahi —
-  scope/grip/mag/muzzle/stock/laser armory se lagao/hatao, asal
-  asar ke saath (recoil, ADS, reload, capacity, suppressor −9dB).
-- **Map:** containers asal hardware ke saath, road khatam, sky
-  panorama, dono taraf L-ramps, spawn room deewar se laga hua
-  (roof step aur neelay dabbe khatam), border ke paar nazar band.
-  Spawn chhota + 3 exits (v3.0), warehouse 17.3×17.3 m naapa hua.
-- **Lobby/HUD/inventory:** lobby saaf (drum/crate khatam), character
-  diagonal carry stance mein, idle mein zinda harkatein (idhar
-  udhar dekhna, haath hilana, chheenk, wazan badalna). Loadout
-  lobby mein max 4 + pistol/melee, match ke andar carry chips.
-  HUD: compass ke upar counter, health neeche, octagon glass
-  buttons. Inventory: left character, right kapre.
-- **Dost lobby + LAN (v4.2):** dost lobby mein saath khara dikhta
-  hai — asal shakl/loadout/attachments/skin ke saath, host START
-  dabaye to dono match mein. Dushman ki girayi gun LAN par sync,
-  host loadout validate karta hai (anti-cheat: switch/shoot check).
-  Test: host 10/10, client 11/11.
-- **Hang/bot fix (v4.4):** killfeed ka infinite loop memory kha
-  kar game band kar sakta tha — fix. Bots ke atakne ki jadein
-  (lane, spawn room detour) fix — sim mein stuck=0. Route test
-  105/105. Pehle wale fix barqarar: tap-fire, scope atakna,
-  physics spiral cap, pooled effects, FPS watchdog.
-- **APK size:** v4.1 mein 116 MB ho gaya tha, v4.2 mein trim karke
-  83 MB par wapas (animation dedup, texture/audio compression) —
-  quality ka farq nahi.
+Sheet wale 4 characters (CLASSIC V, HOODIE V daarhi wala,
+JACKET V female cap + ponytail, CHECK V) asal-insaani jism
+(Vitruvian CC0) par hain, kul 9 characters lobby mein. v4.5 se
+v5.5 tak har round mein chehra/baal/aankh par kaam hua:
 
-## Aap ke confirm ke muntazir 4 faislay
+- Crown/mustache/daarhi ka jod, maathe ki hairline, fringe ke
+  band aur daant (teeth), temple patch — baal ab slab nahi lagta.
+- Har character ki apni painted face identity (1024 texture),
+  brows, stubble, tan band khatam, pehchan ka farq zyada wazeh.
+- Aankhein: iris/cornea domed, lid wrap, sclera veins, pupil
+  black disc, single catchlight, orange crescent wala bug fix.
+- Hair shell 1024 + mipmaps, strand cards bareek, fringe har
+  character ki alag silhouette.
+
+**Honest naap 91–92.5% sheet match — 100% wala gate abhi pura
+nahi.** Farq ab bhi nazar aata hai: chehra photoreal nahi, baal
+aur daarhi asal strand nahi (cards/shell hain), ungliyan pose
+mein kabhi shard jaisi. Sheet jaisi pehchan ke liye ya to bohat
+zyada haath ka sculpt kaam lagega ya paid model/artist. Aap ki
+aankh asal faisla hai — phone par lobby mein ghuma kar dekhein.
+Saboot: `screenshots/v55-sheet4-composite.png`,
+`v55-eye-zoom.png`, `v55-char{6..9}-face/lobby/full.png`
+(har version ke set `v45-*` se `v55-*` tak maujood hain, farq
+khud dekh sakte hain).
+
+## LAN — dost ke saath sync ab mukammal (v5.0–v5.5)
+
+Pehle LAN par sirf position/movement/score sync hota tha. Ab
+mehmaan (guest) ki har harkat host check karke sab screens par
+bhejta hai — cheat guest kuch bhi dawa kare, host apne hisaab
+se manzoor ya reject karta hai:
+
+- **Stance/slide (v5.0):** crouch/prone/slide sab screens par
+  asal shakl + asal capsule (hitbox) ke saath. Nakli slide
+  (khare khare low capsule) host pakar kar band kar deta hai.
+  Saboot: `screenshots/v50-remote-stance-lineup.png`.
+- **Aim/peek (v5.1):** ADS aur peek (jhaankna) sync; scope ki
+  chamak (glint) asal ADS par aati hai, nakli 4x/8x ka dawa
+  nahi chal sakta. Saboot: `v51-remote-ads-peek-lineup.png`.
+- **Reload (v5.2):** reload sab ko dikhta hai, waqt host khud
+  ginata hai (guest apna reload chhota nahi kar sakta), reload
+  ke darmiyan ADS reject. Saboot: `v52-remote-reload-lineup.png`.
+- **Ammo (v5.3):** host har goli ginata hai — khaali mag par
+  goli, reload ke darmiyan goli, ghalat ammo ka dawa, sab
+  reject aur mag wapas theek karke guest ko bhej diya jata hai.
+  Goli chalate hi spawn protection khatam.
+- **Fire-rate (v5.4):** har gun ki asal RPM host par laagu —
+  poora mag aik lamhe mein khaali karne wala cheat reject,
+  lekin asal trigger ka network jhatka (250 ms tak) qabool.
+- **Weapon-raise + shot-origin (v5.5):** do guns badal badal
+  kar dono ki RPM aik saath nahi mil sakti — har switch par
+  raise ka waqt laagu. Goli ka origin puppet se 5 metre se
+  zyada door ho to reject (map ke doosre kone se goli wala
+  cheat band).
+
+Har round ke test (host + client, dono taraf): stance 23/23 +
+27/27, aim 30/30 + 26/26, reload 34/34 + 29/29, ammo 34/34 +
+31/31, fire-rate 21/21 + 16/16, raise/origin 18/18 + 11/11.
+Tafseel: `LAN-STANCE-V50-CHILD-B.md` se
+`LAN-RAISE-ORIGIN-V55-CHILD-B.md` tak.
+
+## Baqi kaam jo is darmiyan hua (v4.5–v4.9)
+
+- **Hang/OOM audit (v4.5):** memory khane wale raaste band —
+  lambay sim mein memory flat 345 MB. Killfeed wala infinite
+  loop pehle hi fix tha.
+- **Polish (v4.6–v4.7):** nameplate chhota, shirt layering,
+  containers par alag alag markings (16/16 unique), armory
+  scope row, bag panel andar.
+- **Gameplay feel (v4.8):** accel/brake aur bot parity, ADS
+  blend/spread/speed, bloom recovery, hit feedback, respawn
+  numeric countdown.
+- **Stance capsule glide (v4.9):** hitbox aur aankh aik saath
+  harkat karte hain (prone-dodge se hitbox pehle nahi sikurta),
+  headroom safe — neeche cover mein khara nahi ho sakta.
+- **Guns/gear (pehle se barqarar):** 8 asal guns naap kar bani
+  + Hornet SMG, Ridge, Kite DMR, Pump shotgun, Pistol, Crossbow,
+  Pan/Machete/Crowbar/Sickle melee, grenades
+  frag/smoke/stun/molotov. 9 finishes × 16 weapons = 144 skins.
+  Helmet/Backpack Lv1/2/3, vest 30/40/55 protection, attachments
+  asal asar ke saath (recoil, ADS, reload, capacity,
+  suppressor −9dB).
+- **Map/lobby/HUD:** containers asal hardware ke saath, spawn
+  chhota + 3 exits, warehouse 17.3×17.3 m naapa hua, lobby mein
+  dost saath khara (asal shakl/loadout/skin), idle mein zinda
+  harkatein, compass ke upar counter, octagon glass buttons.
+
+## QA sweep (aaj, v5.5 ke baad)
+
+- UI audit 34/34, touch 64/64, route 105/105, weapon feel
+  46/46, slide/reload/damage 105/105 — sab pass, script error 0.
+- Collision 32/33 par aik asal bug mila: tez crouch→stand
+  neeche cover mein sar ceiling ke paar ja sakta tha (capsule
+  glide ke darmiyan headroom check reh jata tha). Fix karke
+  dobara chalaya — **collision 33/33**, slide suite phir
+  105/105. Ye fix abhi release nahi hua, agle version mein
+  jayega.
+- LAN spot check (WebSocket, host + client): raise/origin
+  18/18 + 11/11, stance 23/23 + 27/27 — sab pass. Bot sim
+  target 3: FINAL 3-1, exit saaf (`logs/v56-qa-sim.log`).
+
+## Aap ke confirm ke muntazir faislay
 
 Ye cheezein bana kar tasveerein tayyar hain, lekin **final lock
 nahi** — aap jo select/confirm karein ge wohi pakka hoga:
 
-1. **Bag design A/B/C:** A — Gol Thaila, B — Assault Curve,
+1. **Lobby placement:** character/dost ki jagah aur size lobby
+   mein theek hai? Tasveer: `screenshots/v42-lobby-friend.png`,
+   `v42-lobby-friends2.png`. Qareeb/door, left/right — jo kahein.
+2. **Bag design A/B/C:** A — Gol Thaila, B — Assault Curve,
    C — Hard Shell. Tasveer: `screenshots/v41-bag-options-abc.png`
    (pehne hue: `v41-bag-option-a-worn.png` … `c-worn.png`).
    Bas "A/B/C" bata dein.
-2. **Lobby background A/B/C:** `screenshots/v41-lobby-bg-option-a.png`,
+3. **Lobby background A/B/C:** `screenshots/v41-lobby-bg-option-a.png`,
    `v41-lobby-bg-option-b.png`, `v41-lobby-bg-option-c.png`.
    Kaun sa background rakhein?
-3. **Lobby placement:** character/dost ki jagah aur size lobby mein
-   theek hai? Tasveer: `screenshots/v42-lobby-friend.png`,
-   `v42-lobby-friends2.png`. Qareeb/door, left/right — jo kahein.
 4. **Gun carry:** lobby/match mein gun pakarne aur peeth par
    latkane ka andaaz — heavy gun do haath, pistol ek haath,
    peeth par diagonal, pistol belt par jhoolta hua.
@@ -111,7 +157,7 @@ nahi** — aap jo select/confirm karein ge wohi pakka hoga:
 
 ## Omer, aap ka phone retest (sab se zaroori)
 
-v4.4.0 install karke ye check karein — har point par bas
+v5.5.0 install karke ye check karein — har point par bas
 "theek / masla hai" bata dein, masla ho to kahan hua ye bhi:
 
 1. **Fire:** khaali jagah tap karein — goli nahi chalni chahiye.
@@ -125,15 +171,14 @@ v4.4.0 install karke ye check karein — har point par bas
    **HD/Ultra HD**. Kaun sa tier smooth chalta hai, bataein —
    default waisa hi set kar dein ge.
 5. **Characters:** lobby mein 9 characters ghuma kar dekhein —
-   chehra/baal/daarhi sheet ke kitna qareeb hai, sab se zyada
-   kya kharab lagta hai? (Hamara naap 81–86% hai, aap ki aankh
-   asal faisla hai.)
+   chehra/baal/daarhi sheet ke kitna qareeb hai (hamara naap
+   91–92.5% hai), sab se zyada kya kharab lagta hai?
 6. **Guns/gear:** armory mein skins, helmet/bag pehna kar dekhein;
    attachments laga kar recoil/ADS ka farq mehsoos karein.
 7. **LAN (doosra phone ho to):** ek host, doosra join — lobby mein
-   dost saath dikhta hai? Movement/score/emote/girayi gun sync
-   hoti hai? (Ye ENet ka asal test hoga, yahan WebSocket test
-   hua hai.)
+   dost saath dikhta hai? Crouch/prone/slide, ADS/peek, reload
+   doosri screen par waisay hi dikhte hain? (Ye ENet ka asal
+   test hoga, yahan WebSocket test hua hai.)
 8. **Map:** faasle aur jagahen reference jaisi lagti hain? Spawn
    se nikalne ke 3 raaste theek hain?
 
@@ -157,36 +202,36 @@ tier par 2v2 test hoga. Asal 4v4 online launch par Indie plan
 
 ## Honest kamiyan
 
-1. **Characters 100% nahi — 81–86% naapa gaya hai.** Chehra
-   photoreal nahi, baal ka crown slab jaisa, mustache/daarhi ke
-   jod aur maathe ki hairline kamzor, ungliyan pose mein kabhi
-   shard jaisi. Sheet jaisi pehchan ke liye ya to bohat zyada
-   haath ka sculpt kaam lagega ya paid model/artist. v4.5 mein
-   crown/mustache/forehead par halki behtari chal rahi hai, lekin
-   100% ka dawa ab bhi nahi.
+1. **Characters 100% nahi — 91–92.5% naapa gaya hai.** Chehra
+   photoreal nahi, baal/daarhi cards aur shell hain asal strand
+   nahi, ungliyan pose mein kabhi shard jaisi. 100% ka dawa
+   nahi — gate pura nahi hua.
 2. **Phone FPS ab bhi untested hai** — yahan software rendering
-   hai. APK 80 MB, LOD system, FPS watchdog tier khud girata hai —
-   lekin pakka jawab aap ke retest (upar point 4) se milega.
-3. **Hang ki ek jad (killfeed loop) fix hui hai, lekin asal saboot
-   phone par poora match hai** — yahan sim mein stuck=0 aur loop
-   band verify hai, phone ki memory/heat alag cheez hai.
+   hai. APK takreeban 82 MB, LOD system, FPS watchdog tier khud
+   girata hai — lekin pakka jawab aap ke retest (upar point 4)
+   se milega.
+3. **Hang ke raaste band kiye hain, lekin asal saboot phone par
+   poora match hai** — yahan sim mein stuck=0 aur memory flat
+   verify hai, phone ki memory/heat alag cheez hai.
 4. **Map ke naap reference se andaze hain** — asal metre kahin
    publish nahi. Aap ka playtest asal check hai.
 5. **ENet phone par untested** — LAN yahan WebSocket par poora
-   match sync test hua (host 10/10, client 11/11); phone default
-   ENet hai. WebSocket fallback hai.
+   sync test hua (upar ke saare numbers); phone default ENet
+   hai. WebSocket fallback hai.
 6. **Online aur Google sign-in chalu nahi** — dono aap ke upar
    wale 2 kaamon par ruke hain; code/UI tayyar hai.
-7. **Renderer GL Compatibility hai** (har Android phone par chalne
-   ke liye) — SSAO/SSR/volumetric fog jaise Unreal effects nahi.
-   Yehi PUBG visuals se sab se bara farq hai.
+7. **Renderer GL Compatibility hai** (har Android phone par
+   chalne ke liye) — SSAO/SSR/volumetric fog jaise Unreal
+   effects nahi. Yehi PUBG visuals se sab se bara farq hai.
 8. Chhoti cheezein: prone mein left haath fore-grip se kuch door
    rehta hai (pose ki had), inventory kapra rang badalta hai
-   design nahi, pause se bots nahi rukte (online style), friendly
-   fire bilkul nahi (design faisla — confirm kar dein), APK debug
-   key se signed hai (Play Store ke liye release key + $25 account
-   lagega), updater ka installer Android 10+ par phone test se
-   pakka hoga.
+   design nahi, pause se bots nahi rukte (online style),
+   friendly fire bilkul nahi (design faisla — confirm kar
+   dein), APK debug key se signed hai (Play Store ke liye
+   release key + $25 account lagega), updater ka installer
+   Android 10+ par phone test se pakka hoga. LAN par aimbot
+   jaisi direction cheat scope se bahar hai (dost ke saath
+   khelne ke liye hai).
 
 ## Version safar (mukhtasar)
 
@@ -206,25 +251,35 @@ tier par 2v2 test hoga. Asal 4v4 online launch par Indie plan
 | v4.1.0 | Sheet-4 Vitruvian characters (6–9), gun detail mukammal, hold/hang carry. |
 | v4.2.0 | APK 116→83 MB trim, dost lobby saath, LAN drop/loadout validate. |
 | v4.3.0 | Vitruvian chehra/baal polish, QA sweep fix (route waypoint asal fix). |
-| **v4.4.0 (live)** | **Strand hair/beard cards + face texture, bot stuck=0, killfeed hang loop fix, LAN 10/10 + 11/11.** |
+| v4.4.0 | Strand hair/beard cards + face texture, bot stuck=0, killfeed hang loop fix. Characters 81–86%. |
+| v4.5.0–v4.9.0 | Hang/OOM audit, polish, gameplay feel, stance capsule glide. Characters 81→88%. |
+| v5.0.0–v5.1.0 | Painted face identity, head/eye geometry; **LAN stance + ADS/peek sync**. Characters 86→90%. |
+| v5.2.0–v5.3.0 | Aankh/baal bareek; **LAN reload sync + host ammo ginati**. Characters 88→91%. |
+| v5.4.0 | Orange crescent fix, crown flow; **LAN fire-rate token bucket**. Characters 90–92%. |
+| **v5.5.0 (live)** | **Fringe teeth/temple/eye arc; LAN weapon-raise + shot-origin check. Characters 91–92.5%, gate abhi nahi.** |
 
 ## Screenshot saboot (kahan dekhein)
 
-- Characters: `screenshots/v44-sheet4-composite.png`,
-  `v44-face-compare.png`, `v44-char{6..9}-lobby/full/face.png`
+- Characters (taaza): `screenshots/v55-sheet4-composite.png`,
+  `v55-eye-zoom.png`, `v55-char{6..9}-lobby/full/face.png`
+  (purane set `v45-*` … `v54-*` farq ke liye)
+- LAN sync: `screenshots/v50-remote-stance-lineup.png`,
+  `v51-remote-ads-peek-lineup.png`,
+  `v52-remote-reload-lineup.png`
 - Guns: `screenshots/v41-guns-side-contact.png`,
   `v41-guns-close-contact.png`, `v38-gun-all8-silhouette-lineup.png`
 - Gear/bag: `screenshots/v41-gear-lv{1..3}-front/back/head.png`,
-  `v41-bag-options-abc.png`
+  `v41-bag-options-abc.png`, `v46-hud-bag.png`
 - Lobby/dost: `screenshots/v42-lobby-friend.png`,
-  `v41-lobby-bg-option-{a,b,c}.png`, `v41-lobby-buttons.png`
+  `v41-lobby-bg-option-{a,b,c}.png`, `v46-lobby.png`,
+  `v47-lobby.png`
 - Carry/hold: `screenshots/v41-hold-*.png`, `v41-hang-*.png`
-- Map: `screenshots/v41-map-overview.png`, `v41-map-spawn.png`,
-  `v26-map-sidebyside.png`
-- HUD/inventory: `screenshots/v41-hud-match.png`,
-  `v41-inventory.png`, `v41-armory-loadout.png`
+- Map: `screenshots/v47-map-containers.png`, `v46-map-overview.png`,
+  `v46-map-spawn.png`, `v26-map-sidebyside.png`
+- HUD/inventory: `screenshots/v46-hud-match.png`,
+  `v47-hud-match.png`, `v46-inventory.png`, `v47-armory.png`
 - Purane sets version-dar-version farq ke liye maujood hain
-  (`v09-*` se `v43-*`).
+  (`v09-*` se `v54-*`).
 
 Note: tasveerein is computer ki software rendering se hain — phone
 par game is se smooth chalegi, asal FPS aap ke test se pata chalega.

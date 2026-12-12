@@ -762,7 +762,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char6Stubble": _mat(Color(0.42, 0.33, 0.28), 0.85, _tex("res://assets/textures/hair_strands.jpg"), 3.4),
         "Char6EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
         "Char6Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris6.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
-        "Char6Lid": _mat(Color(0.80, 0.78, 0.76), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.5 darker warm, pale lower arc
+        "Char6Lid": _mat(Color(0.84, 0.76, 0.70), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.5 darker warm, pale lower arc
         "Char6UpLid": _mat(Color(0.84, 0.82, 0.80), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.4 shadow gradient, orange crescent fix
         "Char6Lash": _mat(Color(0.05, 0.04, 0.03), 0.50),
         "Char6Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.14),
@@ -776,7 +776,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char7Accent": _mat(Color(0.10, 0.10, 0.11), 0.9),
         "Char7EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
         "Char7Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris7.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
-        "Char7Lid": _mat(Color(0.76, 0.74, 0.72), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
+        "Char7Lid": _mat(Color(0.80, 0.72, 0.66), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char7UpLid": _mat(Color(0.80, 0.78, 0.76), 0.82, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char7Lash": _mat(Color(0.05, 0.04, 0.03), 0.50),
         "Char7Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.14),
@@ -792,7 +792,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char8Accent": _mat(Color(0.16, 0.17, 0.16), 0.7),
         "Char8EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
         "Char8Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris8.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
-        "Char8Lid": _mat(Color(0.84, 0.82, 0.80), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
+        "Char8Lid": _mat(Color(0.88, 0.80, 0.74), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char8UpLid": _mat(Color(0.88, 0.86, 0.84), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char8Lash": _mat(Color(0.05, 0.04, 0.03), 0.48),
         "Char8Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.14),
@@ -810,7 +810,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char9Accent": _mat(Color(0.09, 0.09, 0.10), 0.92, null, 2.4, 0.0, cloth_n, 0.6),
         "Char9EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
         "Char9Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris9.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
-        "Char9Lid": _mat(Color(0.81, 0.79, 0.77), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
+        "Char9Lid": _mat(Color(0.85, 0.77, 0.71), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char9UpLid": _mat(Color(0.85, 0.83, 0.81), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.4 gradient: flat lid was the orange crescent
         "Char9Lash": _mat(Color(0.05, 0.04, 0.03), 0.50),
         "Char9Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.14),

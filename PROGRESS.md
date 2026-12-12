@@ -569,3 +569,8 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - Fringe teeth temple patch eye arc reduced, single catchlight. Honest 91-92.5 gate NOT met.
 - Weapon-raise policing alternating bounded, shot origin 5m validation. LAN raise 18/18+11/11 regressions touch64 sim stuck0.
 - APK 85,987,400 code55 sha256 2a9d9e4e...
+
+## v5.6.0 (12 Dec 2026, ~10:45 PKT)
+- Char7 fringe clumps, char9 icicles gone, temple patch smaller, eye ring reduced. Honest 91.5-93 gate NOT met.
+- Collision crouch-stand ceiling fix 33/33, morning report refreshed v5.5, QA sweep UI34 touch64 route105 weapon46 slide105.
+- APK 86,048,840 code56 sha256 650482ff...

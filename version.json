@@ -1,6 +1,6 @@
 {
-  "versionCode": 55,
-  "versionName": "5.5.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v5.5.0/TDM-Arena.apk",
-  "notes": "v5.5.0: fringe teeth temple patch eye arc honest 91-92.5% not 100, weapon-raise policing shot origin validation LAN. Raise 18/18+11/11 regressions touch64 sim stuck0."
+  "versionCode": 56,
+  "versionName": "5.6.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v5.6.0/TDM-Arena.apk",
+  "notes": "v5.6.0: char7 fringe clumps icicles gone eye ring honest 91.5-93% not 100, collision crouch-stand ceiling fix, morning report v5.5. QA34 touch64 collision33 route105 sim stuck0."
 }

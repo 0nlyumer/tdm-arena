@@ -3079,8 +3079,11 @@ func _apply_stance(instant := false, glide_time := -1.0) -> void:
     var want_h := _stance_height(stance)
     if stance == _capsule_stance and not instant:
         return  # bots re-apply every frame; glide already targeted
-    if want_h > _capsule_h + 0.01 and alive and not instant \
-            and not _headroom_clear(want_h):
+    # Judge growth against the stance we are leaving, not the gliding
+    # capsule: a rapid crouch->stand under low cover (capsule not yet
+    # shrunk) skipped the headroom check and stood through the ceiling.
+    if want_h > _stance_height(_capsule_stance) + 0.01 and alive \
+            and not instant and not _headroom_clear(want_h):
         stance = _capsule_stance  # not enough headroom: stay down
         return
     _capsule_stance = stance
