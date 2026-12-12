@@ -2400,7 +2400,7 @@ func add_kill_entry(killer: String, killer_team: int, wname: String,
 		hs.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(hs)
 	row.add_child(_feed_name(victim, victim_team))
-	_push_feed(panel)
+	_push_feed(panel, "kill")
 
 func _feed_name(pname: String, team: int, right := false) -> Label:
 	var l := Label.new()
@@ -2431,39 +2431,86 @@ func _feed_panel(bg: Color, border: Color, border_w: int) -> PanelContainer:
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	return panel
 
-func _push_feed(panel: PanelContainer) -> void:
+# v4.9 feed priority: kills own the 5 slots. Radio barks and plain
+# announcements ("note") are capped at 2 of the 5 and can NEVER evict
+# a kill entry -- before, a bark burst (global cd 2.4 s, feed life
+# 5.15 s) routinely pushed real kills off the feed. A note arriving
+# at a full all-kill feed is dropped; a kill arriving at a full feed
+# evicts the oldest note before the oldest kill. Notes also fade
+# sooner (2.8+0.6 s vs kill 4.2+0.8 s) so slots return to kills.
+const FEED_MAX := 5
+const FEED_NOTE_MAX := 2
+
+func _feed_kind(c: Node) -> String:
+	return String(c.get_meta("feed_kind", "kill"))
+
+func _evict_feed(c: Node) -> void:
+	if c.has_meta("feed_tween"):
+		(c.get_meta("feed_tween") as Tween).kill()
+	# queue_free alone does not drop the child count until frame end,
+	# so eviction must remove_child first (the v4.4 OOM-loop lesson).
+	_killfeed.remove_child(c)
+	c.queue_free()
+
+## QA/debug: live feed composition {kill, note, total}.
+func feed_counts() -> Dictionary:
+	var out := {"kill": 0, "note": 0, "total": 0}
+	if _killfeed:
+		for c in _killfeed.get_children():
+			out[_feed_kind(c)] = int(out.get(_feed_kind(c), 0)) + 1
+			out["total"] = int(out["total"]) + 1
+	return out
+
+## Returns false when a note is dropped (feed full of kills).
+func _push_feed(panel: PanelContainer, kind := "kill") -> bool:
+	panel.set_meta("feed_kind", kind)
+	var counts := feed_counts()
+	if kind != "kill" and (int(counts["note"]) >= FEED_NOTE_MAX
+			or int(counts["total"]) >= FEED_MAX):
+		var oldest_note: Node = null
+		for c in _killfeed.get_children():
+			if _feed_kind(c) != "kill":
+				oldest_note = c
+				break
+		if oldest_note == null:
+			panel.queue_free()
+			return false  # all-kill feed: bark yields, kill stays
+		_evict_feed(oldest_note)  # freshest note wins the note slots
 	_killfeed.add_child(panel)
-	while _killfeed.get_child_count() > 5:
-		var old := _killfeed.get_child(0)
-		if old.has_meta("feed_tween"):
-			(old.get_meta("feed_tween") as Tween).kill()
-		# queue_free alone does not drop the child count until frame
-		# end, so this loop spun forever (allocating until OOM) once
-		# a sixth feed entry landed inside the fade window.
-		_killfeed.remove_child(old)
-		old.queue_free()
+	while _killfeed.get_child_count() > FEED_MAX:
+		var victim: Node = _killfeed.get_child(0)
+		for c in _killfeed.get_children():
+			if _feed_kind(c) != "kill":
+				victim = c  # notes evict before kills, oldest first
+				break
+		_evict_feed(victim)
 	panel.modulate.a = 0.0
 	var tw := create_tween()
 	panel.set_meta("feed_tween", tw)
 	tw.tween_property(panel, "modulate:a", 1.0, 0.15)
-	tw.tween_interval(4.2)
-	tw.tween_property(panel, "modulate:a", 0.0, 0.8)
+	tw.tween_interval(4.2 if kind == "kill" else 2.8)
+	tw.tween_property(panel, "modulate:a", 0.0,
+		0.8 if kind == "kill" else 0.6)
 	tw.tween_callback(panel.queue_free)
+	return true
 
 ## Plain feed line (radio barks / announcements / net messages).
-func add_killfeed(text: String, color: Color) -> void:
+## kind "note" (default) is slot-capped and never evicts a kill;
+## the structured-kill fallback path passes kind "kill".
+func add_killfeed(text: String, color: Color, kind := "note") -> bool:
 	if not _built:
 		print("[FEED] ", text)
-		return
+		return false
 	var panel := _feed_panel(Color(0.04, 0.06, 0.08, 0.55),
 		Color(1, 1, 1, 0.15), 1)
+	panel.set_meta("feed_text", text)
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", 15)
 	l.add_theme_color_override("font_color", color)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(l)
-	_push_feed(panel)
+	return _push_feed(panel, kind)
 
 func show_hitmarker(kill: bool) -> void:
 	if not bool(GS.settings.get("hitmarker", true)):

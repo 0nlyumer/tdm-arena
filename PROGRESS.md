@@ -534,3 +534,8 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - Char7 fringe band broken, hair tones darkened, ponytail stripes gone, stubble, shoulder shards weights. Honest 83-87 gate NOT met.
 - Gameplay feel: accel/brake+bot parity, ADS blend spread/speed, bloom recovery, hit feedback envelope, respawn numeric countdown. QA34 touch64 sim FINAL.
 - APK 85,270,600 code48 sha256 fc70802b...
+
+## v4.9.0 (12 Dec 2026, ~06:20 PKT)
+- Char7 fringe/beard finer, char8 tan band gone, identity spread wider. Honest 84-88 gate NOT met.
+- Stance capsule glide eye-matched headroom safe, killfeed notes cap2 never evict kills. QA34 touch64 sim stuck0.
+- APK 85,364,808 code49 sha256 c360196e...

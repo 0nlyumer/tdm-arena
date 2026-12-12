@@ -1,6 +1,6 @@
 {
-  "versionCode": 48,
-  "versionName": "4.8.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v4.8.0/TDM-Arena.apk",
-  "notes": "v4.8.0: char7 fringe band broken hair tones ponytail stripes honest 83-87% not 100, gameplay feel accel ADS blend bloom hit feedback respawn countdown. QA34 touch64."
+  "versionCode": 49,
+  "versionName": "4.9.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v4.9.0/TDM-Arena.apk",
+  "notes": "v4.9.0: char7 fringe/beard finer char8 tan band gone identity spread honest 84-88% not 100, stance capsule glide, killfeed radio cap. QA34 touch64 sim stuck0."
 }

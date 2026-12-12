@@ -993,7 +993,7 @@ func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) 
             attacker == local_player, victim == local_player)
     else:
         hud.add_killfeed(feed,
-            Player.TEAM_COLORS[attacker.team].lightened(0.35))
+            Player.TEAM_COLORS[attacker.team].lightened(0.35), "kill")
     _note_kill_banner(attacker == local_player, attacker.pname,
         attacker.team, suicide)
     hud.set_score(score[0], score[1])
@@ -1732,7 +1732,7 @@ func _bot_bark(bot: Player, sound: String, text: String) -> void:
     if bot.team == local_team:
         Sfx.play(sound, -15.0, pitch)  # radio in the ear
         hud.add_killfeed("[radio] " + bot.pname + ": " + text,
-            Color(0.65, 0.85, 1.0))
+            Color(0.65, 0.85, 1.0), "note")  # v4.9: capped, yields to kills
     else:
         if dist > 58.0:
             return  # too far to hear, and no free intel
@@ -3255,7 +3255,7 @@ func net_kill(killer: String, victim: String, wname: String, headshot: bool, tea
     else:
         hud.add_killfeed(killer + "  [" + wname
             + (" ☠HS" if headshot else "") + "]  " + victim,
-            Player.TEAM_COLORS[team].lightened(0.35))
+            Player.TEAM_COLORS[team].lightened(0.35), "kill")
     # v2.0 banner on the client too (host path is _kill/_note_kill_banner)
     if local_victim:
         _streak_count = 0

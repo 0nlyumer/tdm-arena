@@ -407,8 +407,15 @@ var _gun_drop_from := Transform3D.IDENTITY
 var _gun_drop_to := Transform3D.IDENTITY
 var _death_fade_nodes: Array = []
 # v1.7 stance transition: smoothed eye height (camera + FPP gun) so
-# crouch/prone height changes glide instead of stepping with the capsule
-var _eye_h_smooth := 1.62
+# crouch/prone height changes glide instead of stepping with the capsule.
+# v4.9: the capsule now glides on the same timing (see _apply_stance);
+# _eye_virtual_h is the mode-independent eye (bots/remote have no camera)
+# that eye_pos() reports, stepped at the same rates as the camera eye.
+const EYE_RATE_DOWN := 2.4  # m/s, eye travel going down (crouch/prone)
+const EYE_RATE_UP := 1.9    # m/s, rising is a touch slower
+var _eye_h_smooth := 1.58
+var _eye_virtual_h := 1.58
+var _capsule_target_eye := 1.58
 var _shake := 0.0
 var _prev_vy := 0.0
 var _was_on_floor := true
@@ -1557,22 +1564,31 @@ func switch_weapon(id: String) -> void:
         if match_ref and match_ref.has_method("on_hud_weapon"):
             match_ref.on_hud_weapon()
 
+## Eye height glides with the stance transition (v4.9): a prone press
+## no longer drops the shot/LOS origin instantly while the camera and
+## capsule are still travelling. Stand eye = camera target 1.58.
 func eye_pos() -> Vector3:
-    var h := 1.62
-    if stance == "crouch": h = 1.12
-    elif stance == "prone": h = 0.55
-    return global_position + Vector3(0, h, 0)
+    return global_position + Vector3(0, _eye_virtual_h, 0)
 
+## Head-zone floor, interpolated over the gliding capsule height
+## (anchors: prone 0.70->0.45, crouch 1.15->1.05, stand 1.80->1.42).
 func head_height() -> float:
-    if stance == "crouch": return 1.05
-    if stance == "prone": return 0.45
-    return 1.42
+    if _capsule_h <= 1.15:
+        return lerpf(0.45, 1.05, clampf((_capsule_h - 0.70) / 0.45, 0.0, 1.0))
+    return lerpf(1.05, 1.42, clampf((_capsule_h - 1.15) / 0.65, 0.0, 1.0))
 
-## Top of the collision capsule for the current stance (hit-zone math).
+## Top of the collision capsule RIGHT NOW (mid-glide included), so
+## hit zones / grenade exposure follow the real hitbox, not the stance
+## the player pressed a frame ago.
 func stance_top() -> float:
-    if stance == "crouch": return 1.15
-    if stance == "prone": return 0.70
-    return 1.80
+    return _capsule_h
+
+## Current / target capsule height (QA harness + debug).
+func capsule_height() -> float:
+    return _capsule_h
+
+func capsule_target_height() -> float:
+    return _capsule_target_h
 
 ## World position of the gun muzzle (tracer origin, so tracers leave the
 ## barrel and land on the crosshair hit point).
@@ -1716,7 +1732,7 @@ func on_respawn() -> void:
     reset_loadout_carry()
     clear_input_buffer()
     stance = "stand"
-    _apply_stance()
+    _apply_stance(true)  # respawn teleport: capsule snaps with the body
     ads = false
     _ads_blend = 0.0
     peek = 0.0
@@ -1768,7 +1784,7 @@ func on_respawn() -> void:
     _death_t = -1.0
     _land_dip = 0.0
     _land_dip_target = 0.0
-    _eye_h_smooth = 1.62
+    _eye_h_smooth = 1.58
     for n in _death_fade_nodes:
         if is_instance_valid(n):
             (n as GeometryInstance3D).transparency = 0.0
@@ -1809,6 +1825,7 @@ func _physics_process(delta: float) -> void:
         _remote_prev_pos = global_position
         _remote_speed = lerpf(_remote_speed,
             Vector2(delta_pos.x, delta_pos.z).length() / maxf(delta, 0.001), delta * 8.0)
+        _update_capsule_glide(delta)
         _animate(delta, _remote_speed)
         _update_nameplate(delta)
         _update_shield(now)
@@ -1847,7 +1864,7 @@ func _physics_process(delta: float) -> void:
                 _:
                     stance = "stand"
                     peek = 0.0
-            _apply_stance()
+            _apply_stance(true)  # countdown pose: exact, no glide
         _animate(delta, 0.0)
         _update_camera(delta)
         _update_nameplate(delta)
@@ -1867,6 +1884,10 @@ func _physics_process(delta: float) -> void:
         _human_move(delta)
     elif mode == "bot":
         _bot_move(delta)
+    # v4.9: step the capsule glide after movement (headroom is judged
+    # where the body ended the frame) and in the same frame the eye
+    # steps in _update_camera, so hitbox and eye arrive together.
+    _update_capsule_glide(delta)
     var h_speed := Vector2(velocity.x, velocity.z).length()
     _update_spread(h_speed)
     _update_footsteps(prev_pos)
@@ -2647,7 +2668,7 @@ func _update_camera(delta: float) -> void:
     # v1.7 stance glide: constant-rate eye travel (crouch ~0.23 s,
     # prone ~0.45 s, rising a touch slower) instead of an exp lerp
     # whose first frame steps hardest right when the clip starts
-    var eye_rate := 2.4 if target_h < _eye_h_smooth else 1.9
+    var eye_rate := EYE_RATE_DOWN if target_h < _eye_h_smooth else EYE_RATE_UP
     _eye_h_smooth = move_toward(_eye_h_smooth, target_h, delta * eye_rate)
     _shake = lerpf(_shake, 0.0, delta * 6.0)
     var bob_y := absf(cos(_bob_phase)) * 0.019 * clampf(
@@ -2961,13 +2982,41 @@ func _human_move(delta: float) -> void:
         try_shoot()
     _trigger_was_down = firing
 
-var _capsule_stance := "stand"
+var _capsule_stance := "stand"  # stance the capsule is gliding toward
+var _capsule_h := 1.80          # current capsule height (mid-glide too)
+var _capsule_target_h := 1.80
+var _capsule_rate := 0.0        # m/s for the current glide
+var _capsule_hold_t := 0.0      # s growth has been headroom-blocked
 
-func _stance_height(s: String) -> float:
+static func stance_capsule_height(s: String) -> float:
     match s:
         "crouch": return 1.15
         "prone": return 0.70  # == 2*radius, the smallest valid capsule
         _: return 1.80
+
+static func stance_eye_height(s: String) -> float:
+    match s:
+        "crouch": return 1.12
+        "prone": return 0.55
+        _: return 1.58
+
+## Capsule speed that makes the hitbox arrive exactly when the eye
+## does: same duration as the eye travel at EYE_RATE_DOWN/UP.
+## stand->crouch 0.65m in 0.19s, stand->prone 1.10m in 0.43s,
+## prone->stand 1.10m in 0.54s. Pure/static for the QA harness.
+static func capsule_glide_rate(from_h: float, to_h: float,
+        from_eye: float, to_eye: float) -> float:
+    var dh := absf(to_h - from_h)
+    var de := absf(to_eye - from_eye)
+    if dh < 0.001:
+        return 0.0
+    var eye_rate := EYE_RATE_DOWN if to_eye < from_eye else EYE_RATE_UP
+    if de < 0.001:
+        return eye_rate
+    return eye_rate * dh / de
+
+func _stance_height(s: String) -> float:
+    return stance_capsule_height(s)
 
 ## True if a capsule of `height` fits here without entering world geometry.
 ## Growing the capsule blindly (prone->stand under a crate/shelf/roof edge)
@@ -2987,15 +3036,73 @@ func _headroom_clear(height: float) -> bool:
     query.exclude = [get_rid()]
     return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
-func _apply_stance() -> void:
+func _set_capsule_h(h: float) -> void:
+    _capsule_h = h
+    if _capsule:
+        _capsule.height = h
+    if _col_shape:
+        _col_shape.position.y = h / 2.0  # bottom stays planted at feet
+
+## v4.9 stance capsule glide. Before, the capsule snapped to the new
+## height on the press frame while the eye glided 0.19-0.54 s, so a
+## prone-dodge shrank the hitbox before the body visually arrived.
+## Now _apply_stance only retargets; _update_capsule_glide steps the
+## height at capsule_glide_rate() so hitbox and eye arrive together.
+## Growth blocked by cover mid-glide holds, then cancels the rise.
+## instant=true is for teleports/scripted arcs (respawn, vault,
+## countdown pose) where there is no transition to match.
+## glide_time overrides the duration (slide eye dip, see try_slide).
+func _apply_stance(instant := false, glide_time := -1.0) -> void:
     var want_h := _stance_height(stance)
-    if want_h > _stance_height(_capsule_stance) + 0.01 and alive \
+    if stance == _capsule_stance and not instant:
+        return  # bots re-apply every frame; glide already targeted
+    if want_h > _capsule_h + 0.01 and alive and not instant \
             and not _headroom_clear(want_h):
         stance = _capsule_stance  # not enough headroom: stay down
-        want_h = _stance_height(stance)
+        return
     _capsule_stance = stance
-    _capsule.height = want_h
-    _col_shape.position.y = want_h / 2.0
+    _capsule_hold_t = 0.0
+    _capsule_target_h = want_h
+    _capsule_target_eye = stance_eye_height(stance)
+    if instant or absf(want_h - _capsule_h) < 0.001:
+        _capsule_rate = 0.0
+        _eye_virtual_h = _capsule_target_eye
+        _set_capsule_h(want_h)
+        return
+    _capsule_rate = absf(want_h - _capsule_h) / glide_time \
+        if glide_time > 0.01 else capsule_glide_rate(_capsule_h, want_h,
+            _eye_virtual_h, _capsule_target_eye)
+
+## Step capsule + virtual eye one physics frame. Growth is checked
+## against headroom at the CANDIDATE height every frame: rising into
+## a shelf/cover edge mid-glide holds the capsule just below it
+## (stance stays targeted, growth resumes when clear) instead of
+## clipping through. Shrinking is always safe (top only lowers).
+func _update_capsule_glide(delta: float) -> void:
+    if delta <= 0.0:
+        return
+    var eye_rate := EYE_RATE_DOWN if _capsule_target_eye < _eye_virtual_h \
+        else EYE_RATE_UP
+    _eye_virtual_h = move_toward(_eye_virtual_h, _capsule_target_eye,
+        delta * eye_rate)
+    if absf(_capsule_target_h - _capsule_h) < 0.0005:
+        return
+    var cand := move_toward(_capsule_h, _capsule_target_h,
+        _capsule_rate * delta)
+    if cand > _capsule_h + 0.0005 and alive and not is_vaulting() \
+            and not _headroom_clear(cand):
+        # Hold below the cover and retry; if it stays blocked, cancel
+        # the rise to the highest stance that fits -- otherwise the
+        # stance anim/eye read "stand" with the head through the shelf
+        # while only the capsule politely holds underneath.
+        _capsule_hold_t += delta
+        if _capsule_hold_t > 0.30:
+            _capsule_hold_t = 0.0
+            stance = "crouch" if _capsule_h >= 1.15 else "prone"
+            _apply_stance()
+        return
+    _capsule_hold_t = 0.0
+    _set_capsule_h(cand)
 
 # ---------------- player-player separation (no mixing/overlap) ----------------
 const BODY_RADIUS := 0.35
@@ -3189,7 +3296,10 @@ func _start_vault(to: Vector3, top_y: float, kind: String, f: Vector3,
         0.42, 0.72) if kind == "vault" else clampf(
         0.48 + (top_y - _vault_from.y) * 0.16, 0.55, 0.78)
     stance = "stand"
-    _apply_stance()
+    # Vault arc is scripted with the capsule disabled and the landing
+    # spot pre-validated: snap, so a prone->vault does not land with a
+    # still-growing capsule that headroom-holds under the cover edge.
+    _apply_stance(true)
     ads = false
     if is_reloading():
         cancel_reload()  # hands leave the gun: reload aborted, mag kept
@@ -3422,7 +3532,7 @@ func try_slide(dir := Vector3.ZERO) -> bool:
     _slide_t = 0.0
     slide_count += 1
     stance = "crouch"
-    _apply_stance()
+    _apply_stance(false, absf(0.92 - _eye_h_smooth) / EYE_RATE_DOWN)
     ads = false
     sprinting = false
     if is_reloading():
@@ -3449,7 +3559,8 @@ func _end_slide(with_cooldown := true, stand_up := false) -> void:
     # (sprint can re-engage at once); holding crouch stays crouched.
     if stand_up and stance == "crouch":
         stance = "stand"
-        _apply_stance()  # headroom guard may keep the crouch
+        # eye rises 0.92 -> 1.58; capsule growth matches that travel
+        _apply_stance(false, absf(1.58 - 0.92) / EYE_RATE_UP)
 
 func slide_cooldown_left() -> float:
     return maxf(0.0, _slide_cd_until - Time.get_ticks_msec() / 1000.0)
