@@ -173,50 +173,32 @@ def detail_bear():
 
 # ================= WASP (Uzi) detail =================
 def detail_wasp():
-    for sy in (0.030, -0.030):  # stamped-receiver screws + seams
-        screw(0.235, 0.030, sy); screw(0.485, 0.030, sy)
-        screw(0.235, -0.028, sy); screw(0.485, -0.028, sy)
-        panel_line(0.220, 0.500, 0.039, sy)
-    pin(0.260, -0.012, 0.030); pin(0.455, -0.012, 0.030)
-    # cocking-knob grooves + top-cover latch
-    for i in range(4):
-        box("cock_groove", 0.346 + i * 0.009, 0.070, 0.003, 0.014, 0.034,
+    # Micro UZI coords (child Q rebuild: 0.475 m, stock folded)
+    for sy in (0.029, -0.029):  # stamped-receiver screws + seams
+        screw(0.055, 0.038, sy); screw(0.375, 0.038, sy)
+        screw(0.055, -0.018, sy); screw(0.375, -0.018, sy)
+        panel_line(0.040, 0.390, 0.050, sy)
+    pin(0.085, -0.040, 0.026); pin(0.330, -0.040, 0.026)
+    for i in range(4):  # cocking-knob grooves
+        box("cock_groove", 0.192 + i * 0.009, 0.080, 0.003, 0.014, 0.036,
             DK(), bevel=0.0003)
-    box("cover_latch", 0.228, 0.052, 0.020, 0.010, 0.030, MM())
-    # selector markings + mag-release button (grip base tell)
-    for i in range(3):
-        box("sel_mark", 0.288 + i * 0.012, 0.002, 0.007, 0.002, 0.003, MM(),
-            cy=-0.031, bevel=0.0003)
-    cyl_y("mag_release", 0.338, -0.150, 0.009, 0.046, MD(), verts=14)
-    # grip panel checkering both faces
-    grip_ribs(0.336, -0.045, -0.135, 0.022, rake=0.06, n=7)
-    # barrel-nut knurl rings + muzzle bore
+    box("cover_latch", 0.038, 0.058, 0.018, 0.010, 0.030, MM())
+    # grip-mag witness holes (mag group: reload travel)
     for i in range(4):
-        cyl_x("nut_knurl", 0.510 + i * 0.010, 0.514 + i * 0.010, 0.0255,
-              DK(), verts=18)
-    cyl_x("muzzle_bore", 0.636, 0.641, 0.0045, DK(), verts=12)
-    # stock hinge pin + buttplate ribs
-    pin(0.215, 0.002, 0.027, 0.006)
-    for i in range(4):
-        box("butt_rib", 0.001, -0.040 + i * 0.024, 0.004, 0.008, 0.040,
-            DK(), bevel=0.0005)
-    # rear-sight aperture plate + front post guard screws
-    box("rs_aperture", 0.238, 0.078, 0.006, 0.024, 0.030, MD())
-    cyl_x("rs_hole", 0.234, 0.242, 0.004, DK(), cz=0.080, verts=10)
-    screw(0.488, 0.056, 0.021, 0.0035); screw(0.488, 0.056, -0.021, 0.0035)
-    # grip-mag witness holes + ribs (mag group: reload travel)
-    for i in range(4):
-        z = -0.085 - i * 0.028
+        z = -0.185 - i * 0.014
         for sy in (0.015, -0.015):
-            cyl_y("mag_witness", 0.342, z, 0.0032, 0.004, DK(), "mag",
+            cyl_y("mag_witness", 0.198, z, 0.0032, 0.004, DK(), "mag",
                   cy=sy, verts=10)
-            box("mag_rib2", 0.342, z + 0.014, 0.032, 0.004, 0.003, DK(),
-                "mag", cy=sy, bevel=0.0005)
     for i in range(5):
-        z = -0.085 - i * 0.032
+        z = -0.195 - i * 0.018
         for sy in (0.017, -0.017):
-            cyl_y("mag_witness", 0.341, z, 0.0032, 0.004, DK(),
+            cyl_y("mag_witness", 0.198, z, 0.0032, 0.004, DK(),
                   "attach_ext_mag", cy=sy, verts=10)
+    # folded-stock hinge pin + buttplate ribs
+    pin(0.038, -0.062, 0.026, 0.006)
+    for i in range(5):
+        box("butt_rib", 0.283, -0.120 - i * 0.028, 0.004, 0.010, 0.038,
+            DK(), bevel=0.0005)
 
 # ================= FALCON (SCAR) detail =================
 def detail_falcon():

@@ -135,8 +135,8 @@ func build(p_main: Node) -> void:
 	var bg := TextureRect.new()
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.48, 0.68, 1.0])
-	grad.colors = PackedColorArray([Color(0.38, 0.48, 0.58), Color(0.55, 0.62, 0.68),
-		Color(0.68, 0.65, 0.57), Color(0.34, 0.32, 0.29)])  # v3.0 muted blue-grey
+	grad.colors = PackedColorArray([Color(0.30, 0.42, 0.55), Color(0.47, 0.56, 0.63),
+		Color(0.62, 0.59, 0.51), Color(0.30, 0.29, 0.27)])  # Child R: deeper zenith, was flat pale wash
 	var gtex := GradientTexture2D.new()
 	gtex.gradient = grad
 	gtex.fill_from = Vector2(0.5, 0.0)
@@ -630,15 +630,15 @@ func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float, ba
 	env.ambient_light_energy = 0.42
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.85 if backdrop else 1.02  # v3.0 lobby scene desaturated (mature)
+	env.adjustment_saturation = 0.90 if backdrop else 1.02  # Child R: 0.85 greyed the backdrop  # v3.0 lobby scene desaturated (mature)
 	env.adjustment_contrast = 1.05
 	if backdrop:
 		# v1.5 depth: backdrop hazes with distance, hero stays crisp
 		env.fog_enabled = true
 		env.fog_mode = Environment.FOG_MODE_DEPTH
 		env.fog_light_color = Color(0.55, 0.64, 0.74)
-		env.fog_depth_begin = 11.0
-		env.fog_depth_end = 58.0  # v1.5b first pass ghosted the backdrop white
+		env.fog_depth_begin = 14.0  # Child R: containers at 15-17 m were half-fogged
+		env.fog_depth_end = 70.0  # v1.5b first pass ghosted the backdrop white
 		env.fog_sky_affect = 0.0
 	we.environment = env
 	vp.add_child(we)
@@ -668,7 +668,7 @@ func _build_lobby_backdrop(vp: SubViewport) -> void:
 	plane.size = Vector2(90, 45)
 	ground.mesh = plane
 	ground.position = Vector3(0, -0.10, -10)
-	ground.material_override = _pbr_mat("asphalt", Color(0.48, 0.46, 0.43), Vector3(16, 8, 1))  # v1.5 sunlit yard, not dark brown
+	ground.material_override = _pbr_mat("asphalt", Color(0.35, 0.37, 0.40), Vector3(16, 8, 1))  # Child R: blue-grey counters warm asphalt albedo (read as sand)
 	root.add_child(ground)
 	# warehouse block + roof, left-rear
 	_tex_box(root, Vector3(-13, 2.6, -21), Vector3(22, 5.2, 5), "corrugated", Color(0.22, 0.25, 0.27))
@@ -683,31 +683,10 @@ func _build_lobby_backdrop(vp: SubViewport) -> void:
 	# v4.0 (Omer): drums/crates/props khatam — saaf PUBG lobby,
 	# sirf door ki buildings/containers + ring + light poles.
 
-## v1.6.0: desaturate/darken a GLB prop's materials in place.
-## Textured surfaces take the warm-grey tint as an albedo multiplier;
-## flat-colour surfaces (forklift yellow/orange) also lerp toward
-## their luminance grey by `desat` — tint alone cannot desaturate.
-func _mute_prop(root: Node, tint: Color, desat: float) -> void:
-	for node in root.find_children("*", "MeshInstance3D", true, false):
-		var mi := node as MeshInstance3D
-		if mi.mesh == null:
-			continue
-		for s in range(mi.mesh.get_surface_count()):
-			var mat := mi.get_surface_override_material(s)
-			if mat == null:
-				mat = mi.mesh.surface_get_material(s)
-			if not (mat is StandardMaterial3D):
-				continue
-			var dup := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
-			var base := dup.albedo_color
-			if desat > 0.0 and dup.albedo_texture == null:
-				var lum := base.r * 0.299 + base.g * 0.587 + base.b * 0.114
-				base = base.lerp(Color(lum, lum, lum, base.a), desat)
-			dup.albedo_color = Color(base.r * tint.r, base.g * tint.g,
-				base.b * tint.b, base.a)
-			dup.roughness = maxf(dup.roughness, 0.68)
-			dup.metallic = minf(dup.metallic, 0.25)
-			mi.set_surface_override_material(s, dup)
+	# Child R BUGFIX: crane/far stacks/ring/puddle/light poles were
+	# stranded inside the unused _mute_prop() below (never called in
+	# this file), so the lobby backdrop silently lost them. Restored
+	# here -- same current backdrop, no bg option locked in.
 	# distant crane silhouette + far container stacks (depth layers)
 	var crane_mat := _pbr_mat("painted_metal", Color(0.16, 0.18, 0.20), Vector3(1, 4, 1))
 	for spec in [[Vector3(-19, 6.5, -30), Vector3(0.5, 13, 0.5)],
@@ -781,6 +760,31 @@ func _mute_prop(root: Node, tint: Color, desat: float) -> void:
 		lamp.material_override = lm
 		root.add_child(lamp)
 
+## v1.6.0: desaturate/darken a GLB prop's materials in place.
+## Textured surfaces take the warm-grey tint as an albedo multiplier;
+## flat-colour surfaces (forklift yellow/orange) also lerp toward
+## their luminance grey by `desat` — tint alone cannot desaturate.
+func _mute_prop(root: Node, tint: Color, desat: float) -> void:
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for s in range(mi.mesh.get_surface_count()):
+			var mat := mi.get_surface_override_material(s)
+			if mat == null:
+				mat = mi.mesh.surface_get_material(s)
+			if not (mat is StandardMaterial3D):
+				continue
+			var dup := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+			var base := dup.albedo_color
+			if desat > 0.0 and dup.albedo_texture == null:
+				var lum := base.r * 0.299 + base.g * 0.587 + base.b * 0.114
+				base = base.lerp(Color(lum, lum, lum, base.a), desat)
+			dup.albedo_color = Color(base.r * tint.r, base.g * tint.g,
+				base.b * tint.b, base.a)
+			dup.roughness = maxf(dup.roughness, 0.68)
+			dup.metallic = minf(dup.metallic, 0.25)
+			mi.set_surface_override_material(s, dup)
 func _pbr_mat(tex: String, tint: Color, uv: Vector3) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	# v3.2 mint fix: raw corrugated/painted/roof/asphalt albedos carry
@@ -808,7 +812,7 @@ func _tex_box(parent: Node3D, pos: Vector3, size: Vector3, tex: String, tint: Co
 	mi.mesh = box
 	mi.position = pos
 	mi.rotation.y = rot_y
-	mi.material_override = _pbr_mat(tex, tint, Vector3(maxf(size.x, size.z) / 2.2, size.y / 2.2, 1))
+	mi.material_override = _pbr_mat(tex, tint, Vector3(maxf(size.x, size.z) / 1.6, size.y / 1.6, 1))  # Child R: corrugation/brick pitch was oversized
 	parent.add_child(mi)
 	return mi
 

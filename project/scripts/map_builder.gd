@@ -324,7 +324,7 @@ static func _mm_flush(parent: Node3D) -> void:
     var splat := BoxMesh.new(); splat.size = Vector3(1, 0.012, 1)
     splat.material = _mm_alpha_mat("scorch.png")
     defs["splat"] = splat
-    var joint := BoxMesh.new(); joint.size = Vector3(1, 0.012, 0.07)
+    var joint := BoxMesh.new(); joint.size = Vector3(1, 0.012, 0.10)  # Child R: 0.07 read invisible at play distance
     joint.material = _mm_mat(_mat(Color(0.30, 0.30, 0.29), 0.95))
     defs["joint"] = joint
     var ao := QuadMesh.new(); ao.size = Vector2.ONE
@@ -1033,7 +1033,7 @@ static func _container_local(parent: Node3D, pos: Vector3, size: Vector3,
             add_box(parent, Vector3(rx, centre.y,
                 pos.z + sz * (size.z / 2 + 0.015)),
                 Vector3(0.09, size.y - 0.30, 0.05),
-                colour.darkened(0.16), 0, false)
+                colour.darkened(0.22), 0, false)  # Child R: rib contrast
     var door_x := pos.x + door_dir * (size.x / 2 + 0.09)
     for rz in [-0.78, -0.27, 0.27, 0.78]:
         add_cyl(parent, Vector3(door_x, centre.y, pos.z + rz * size.z / 2),
@@ -1084,12 +1084,12 @@ static func _container_local(parent: Node3D, pos: Vector3, size: Vector3,
             pos.y + size.y - 0.42, pos.z + sz * (size.z / 2 + 0.04)),
             0 if sz > 0 else PI, 0.34, Color(0.95, 0.94, 0.90, 0.88))
         # v4.7 varied markings: ISO type code + gross weight, far end
-        _label(parent, type_code, Vector3(pos.x + size.x / 2 - 0.62,
-            pos.y + size.y - 0.42, pos.z + sz * (size.z / 2 + 0.04)),
-            0 if sz > 0 else PI, 0.26, Color(0.95, 0.94, 0.90, 0.80))
-        _label(parent, gross, Vector3(pos.x + size.x / 2 - 0.95,
-            pos.y + size.y - 0.78, pos.z + sz * (size.z / 2 + 0.04)),
-            0 if sz > 0 else PI, 0.20, Color(0.95, 0.94, 0.90, 0.72))
+        # Child R: type+gross one 2-line Label3D (was 2) -- 20 fewer
+        # Label3D draws across the 10 containers, same read.
+        _label(parent, type_code + "\n" + gross,
+            Vector3(pos.x + size.x / 2 - 0.85,
+            pos.y + size.y - 0.60, pos.z + sz * (size.z / 2 + 0.04)),
+            0 if sz > 0 else PI, 0.23, Color(0.95, 0.94, 0.90, 0.78))
         for k in range(3):
             var sx_off := -size.x / 2 + 0.9 + k * (size.x - 1.8) / 2.0 \
                 + sin(pos.x + k * 2.7) * 0.4
@@ -1124,7 +1124,7 @@ static func _ramp(parent: Node3D, top_edge: Vector3, dir: Vector2,
     var centre := top_edge + Vector3(d.x * run / 2, -height / 2, d.y * run / 2)
     # sloped steel plate (visual + rotated collider, same transform)
     var plate := add_tex_box(parent, centre, Vector3(width, 0.14, slope_len),
-        "corrugated", Color(0.38, 0.40, 0.42), 0, false, 0.5, 0.62, 0.35)
+        "corrugated", Color(0.32, 0.34, 0.36), 0, false, 0.5, 0.62, 0.35)  # Child R: darker steel, was pale
     plate.transform.basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
     var body := StaticBody3D.new()
     var shape := CollisionShape3D.new()
@@ -1139,19 +1139,19 @@ static func _ramp(parent: Node3D, top_edge: Vector3, dir: Vector2,
     # stepped boxes, grounded look, no extra collision)
     for i in range(7):
         var t := (float(i) + 0.5) / 7.0
-        var gp := top_edge + Vector3(d.x * run * t, -height * t + 0.06,
+        var gp := top_edge + Vector3(d.x * run * t, -height * t + 0.10,  # Child R: strips were half-buried in the 0.14 plate
             d.y * run * t)
         var strip := add_box(parent, gp, Vector3(width - 0.12, 0.035, 0.16),
-            Color(0.72, 0.58, 0.22), 0, false)
+            Color(0.42, 0.36, 0.20), 0, false)  # Child R: muted grip paint (0.55 still read toy yellow in sun)
         strip.transform.basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
     for sgn in [-1, 1]:
-        for i in range(5):
-            var t2 := (float(i) + 0.5) / 5.0
+        for i in range(9):  # Child R: 5 steps read as sawtooth stairs; 9 = smoother cheek (merged, no extra draws)
+            var t2 := (float(i) + 0.5) / 9.0
             var hh := height * (1.0 - t2)
             var cp: Vector3 = top_edge + Vector3(d.x * run * t2, -height / 2,
                 d.y * run * t2) + Vector3(side.x, 0, side.y) * sgn * (width / 2)
             add_box(parent, Vector3(cp.x, hh / 2, cp.z),
-                Vector3(0.08, hh, run / 5 + 0.04), Color(0.30, 0.32, 0.34),
+                Vector3(0.08, hh, run / 9 + 0.04), Color(0.28, 0.30, 0.32),
                 yaw, false)
 
 ## Train carriage on its track bed (same footprint as v0.1).
@@ -1637,7 +1637,7 @@ static func _stage_ground(parent: Node3D, st: Dictionary) -> void:
     # outer grass/dirt apron (reference: green surround), then the
     # concrete yard as a flat polygon fan matching BOUNDARY exactly.
     add_tex_box(parent, Vector3(0, -0.55, 0), Vector3(900, 0.5, 900), "grass",
-        Color(0.42, 0.50, 0.36), 0, false, 0.1, 1.0, 0, Vector3(90, 90, 1))
+        Color(0.38, 0.52, 0.34), 0, false, 0.1, 1.0, 0, Vector3(90, 90, 1))  # Child R: cooler green, was brown-olive
     var verts := PackedVector3Array()
     var norms := PackedVector3Array()
     var uvs := PackedVector2Array()
@@ -1661,7 +1661,7 @@ static func _stage_ground(parent: Node3D, st: Dictionary) -> void:
     # the slab was invisible and the yard read as dark grass apron.
     var slab_mat: StandardMaterial3D = _tex_mat("concrete", concrete_tint, 0.92, 0, Vector3.ONE).duplicate()
     slab_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-    slab_mat.albedo_color = Color(1.38, 1.36, 1.28)  # PBR albedo is dark (85/255); yard slab reads light open concrete
+    slab_mat.albedo_color = Color(1.16, 1.14, 1.08)  # Child R: was 1.38 blown near-white, texture/joints washed out; still light open concrete
     slab_mesh.surface_set_material(0, slab_mat)
     slab.mesh = slab_mesh
     slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1673,11 +1673,11 @@ static func _stage_ground(parent: Node3D, st: Dictionary) -> void:
     for i in range(9):
         var jx := -32.0 + i * 8.0
         _mm_add("joint", Vector3(jx, 0.012, 0), Vector3(0, PI / 2, 0),
-            Vector3(30, 1, 1), Color(0.42, 0.40, 0.37))
+            Vector3(30, 1, 1), Color(0.34, 0.33, 0.31))
     for i in range(5):
         var jz := -16.0 + i * 8.0
         _mm_add("joint", Vector3(0, 0.012, jz), Vector3.ZERO,
-            Vector3(56, 1, 1), Color(0.42, 0.40, 0.37))
+            Vector3(56, 1, 1), Color(0.34, 0.33, 0.31))
 
 static func _stage_perimeter(parent: Node3D, st: Dictionary) -> void:
     var concrete_tint: Color = st["concrete_tint"]
@@ -1800,20 +1800,20 @@ static func _stage_huts(parent: Node3D, st: Dictionary) -> bool:
         for cz in [-6.8, 6.8]:
             var roof := add_tex_box(parent,
                 Vector3(side * 36.2, 3.55, cz), Vector3(6.4, 0.16, 9.6),
-                "roof_metal", Color(0.42, 0.40, 0.38), 0, true, 0.35, 0.8,
+                "roof_metal", Color(0.33, 0.36, 0.40), 0, true, 0.35, 0.8,  # Child R: blue-grey canopy roof (neutral albedo is warm)
                 0.08, Vector3(3, 4, 1))
             roof.rotation.z = side * 0.10
             for px in [33.9, 38.4]:
                 for pz in [cz - 4.4, cz + 4.4]:
                     add_box(parent, Vector3(side * px, 1.7, pz),
-                        Vector3(0.28, 3.4, 0.28), Color(0.36, 0.30, 0.24),
+                        Vector3(0.28, 3.4, 0.28), Color(0.30, 0.31, 0.33),  # Child R: steel posts, was wood brown
                         0, true)
             add_box(parent, Vector3(side * 33.9, 3.28, cz),
-                Vector3(0.24, 0.30, 9.2), Color(0.40, 0.33, 0.25), 0, false)
+                Vector3(0.24, 0.30, 9.2), Color(0.32, 0.33, 0.35), 0, false)
             # truss diagonals on the open front
             for tz in [cz - 2.2, cz + 2.2]:
                 var brace := add_box(parent, Vector3(side * 34.6, 2.5, tz),
-                    Vector3(0.12, 2.2, 0.12), Color(0.36, 0.30, 0.24), 0, false)
+                    Vector3(0.12, 2.2, 0.12), Color(0.30, 0.31, 0.33), 0, false)
                 brace.rotation.z = side * 0.7
         _barrel(parent, Vector3(side * 38.0, 0, -side * 11.2),
             Color(0.42, 0.50, 0.58))
@@ -1853,7 +1853,7 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
     # platforms. Four doors stay (E/W x=+-9.5, N/S z=+-5.5).
     var cont_colours := [Color(0.50, 0.20, 0.14), Color(0.16, 0.28, 0.46), Color(0.30, 0.38, 0.22), Color(0.42, 0.30, 0.18)]
     st["cont_colours"] = cont_colours
-    var ware_tint := Color(0.60, 0.65, 0.57)
+    var ware_tint := Color(0.58, 0.59, 0.57)  # Child R: neutralised, was yellow-green interior wash
     _wall_with_gaps(parent, Vector3(-9.5, 0, -5.5), Vector3(-9.5, 0, 5.5), 4.6,
         [[5.5, 2.4]], "warehouse_wall", ware_tint, 0.22, 0.6, 0.35)
     _wall_with_gaps(parent, Vector3(9.5, 0, -5.5), Vector3(9.5, 0, 5.5), 4.6,
@@ -1869,7 +1869,7 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
     # flat roof slab + parapet (reference roof is plain, no ridge,
     # no AC units / vents clutter)
     add_tex_box(parent, Vector3(0, 4.75, 0), Vector3(20.2, 0.3, 12.2), "roof_metal",
-        Color(0.27, 0.26, 0.25), 0, true, 0.3, 0.78, 0.10, Vector3(7, 4, 1))
+        Color(0.30, 0.30, 0.31), 0, true, 0.3, 0.78, 0.10, Vector3(7, 4, 1))  # Child R: cooler roof grey
     for s in [-1, 1]:
         add_box(parent, Vector3(0, 5.02, s * 5.98), Vector3(20.2, 0.28, 0.24),
             Color(0.28, 0.28, 0.30), 0, false)
@@ -1938,11 +1938,11 @@ static func _stage_warehouse(parent: Node3D, st: Dictionary) -> void:
     # interior: clean slab, pillars, trusses, lamps -- no shelving /
     # corner stacks / barrels / cones (decluttered, reference-open)
     var floor_slab := add_tex_box(parent, Vector3(0, 0.01, 0),
-        Vector3(18.8, 0.05, 10.8), "concrete", Color(0.84, 0.82, 0.76),
+        Vector3(18.8, 0.05, 10.8), "concrete", Color(0.80, 0.76, 0.68),  # Child R: warm floor counters blue sky ambient indoors
         0, false, 0.3, 0.9, 0, Vector3(6, 4, 1))
     floor_slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     var ceiling := add_tex_box(parent, Vector3(0, 4.57, 0),
-        Vector3(18.8, 0.05, 10.8), "corrugated", Color(0.40, 0.42, 0.40),
+        Vector3(18.8, 0.05, 10.8), "corrugated", Color(0.34, 0.36, 0.36),
         0, false, 0.3, 0.8, 0.2, Vector3(8, 5, 1))
     ceiling.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     for px in [-6.0, 6.0]:
@@ -1975,7 +1975,7 @@ static func _pergola(parent: Node3D, pos: Vector3, rot_y: float,
     root.position = pos
     root.rotation.y = rot_y
     parent.add_child(root)
-    var wood := Color(0.46, 0.37, 0.27)
+    var wood := Color(0.40, 0.33, 0.25)  # Child R: pergola wood less orange
     for px in [-w / 2 + 0.3, w / 2 - 0.3]:
         for pz in [-d / 2 + 0.3, d / 2 - 0.3]:
             add_box(root, Vector3(px, 1.5, pz), Vector3(0.26, 3.0, 0.26),
@@ -2000,7 +2000,7 @@ static func _log_pile(parent: Node3D, pos: Vector3, rot_y: float,
     root.position = pos
     root.rotation.y = rot_y
     parent.add_child(root)
-    var log_mat := _tex_mat("wood_plank", Color(0.78, 0.66, 0.50), 0.9)
+    var log_mat := _tex_mat("wood_plank", Color(0.62, 0.52, 0.40), 0.9)  # Child R: logs read orange in sun
     var end_mat := _mat(Color(0.82, 0.72, 0.55), 0.95)
     for i in range(count):
         var lx := (float(i) - float(count - 1) / 2.0) * 0.88
@@ -2252,9 +2252,9 @@ static func _backdrop(parent: Node3D) -> void:
     var crane := Vector3(-86, 0, -58)
     for off in [-7, 7]:
         add_box(parent, crane + Vector3(off, 11, 0), Vector3(1.4, 22, 1.4),
-            Color(0.72, 0.48, 0.20), 0, false)
+            Color(0.42, 0.33, 0.22), 0, false)  # Child R: weathered crane (flat mat + sun still read cream at 0.55)
     add_box(parent, crane + Vector3(0, 22.6, 0), Vector3(34, 1.6, 1.8),
-        Color(0.78, 0.52, 0.22), 0, false)
+        Color(0.46, 0.36, 0.24), 0, false)
     add_box(parent, crane + Vector3(6, 18.5, 0), Vector3(0.18, 7, 0.18),
         Color(0.25, 0.25, 0.27), 0, false)
     add_tex_box(parent, crane + Vector3(6, 13.6, 0), Vector3(6, 2.6, 2.4),

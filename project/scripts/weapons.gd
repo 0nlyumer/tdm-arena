@@ -95,7 +95,7 @@ const DATA := {
         "scope": "reddot", "recoil_v": 0.0062, "recoil_h": 0.0028, "climb": 0.03,
         "pattern": [0.4, 0.8, 0.5, -0.2, -0.7, -0.9, -0.5, 0.1, 0.6, 0.8],
         "ads_time": 0.16, "bloom": 0.045, "falloff": [25.0, 50.0, 0.50], "sound": "shot_smg", "reload_sound": "reload_smg",
-        "view_scale": 0.90, "view_rot_y": PI / 2.0, "grip_frac": 0.447, "fore_frac": 0.618, "grip_y_frac": 0.617, "head_mult": 1.8, "limb_mult": 0.95, "reserve": -1, "attachments": [{"slot": "optic", "type": "red_dot", "label": "Red Dot", "mesh": "attach_red_dot", "model": "res://assets/models_v07/attach_red_dot.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}]},
+        "view_scale": 0.90, "view_rot_y": PI / 2.0, "grip_frac": 0.317, "fore_frac": 0.610, "grip_y_frac": 0.465, "head_mult": 1.8, "limb_mult": 0.95, "reserve": -1, "attachments": [{"slot": "optic", "type": "red_dot", "label": "Red Dot", "mesh": "attach_red_dot", "model": "res://assets/models_v07/attach_red_dot.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}]},
     "longshot": {"name": "P-AWM", "kind": "Sniper", "damage": 105.0, "interval": 1.85, "mag": 5, "base_mag": 5, "tdm_oneshot": true,
         "reload": 4.6, "reload_empty": 5.1, "auto": false, "pellets": 1, "spread": 0.05, "ads_spread": 0.0,
         "recoil": 2.6, "range": 450.0, "model": "res://assets/models_v03/gun_awm_world.glb", "zoom_fov": 18.0,
@@ -109,7 +109,7 @@ const DATA := {
         "scope": "2x", "recoil_v": 0.0135, "recoil_h": 0.0048, "climb": 0.035,
         "pattern": [0.4, 0.9, 1.3, 0.9, 0.2, -0.5, -1.1, -1.3, -0.8, -0.2],
         "ads_time": 0.34, "bloom": 0.055, "falloff": [50.0, 100.0, 0.75], "sound": "shot_lmg", "reload_sound": "reload_heavy",
-        "view_scale": 0.90, "view_rot_y": PI / 2.0, "grip_frac": 0.262, "fore_frac": 0.591, "grip_y_frac": 0.453, "head_mult": 2.3, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "scope_2x", "label": "2x Scope", "mesh": "attach_scope_2x", "model": "res://assets/models_v07/attach_scope_2x.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Belt Box", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "grip", "type": "foregrip", "label": "Foregrip", "mesh": "attach_foregrip", "model": "res://assets/models_v07/attach_foregrip.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
+        "view_scale": 0.90, "view_rot_y": PI / 2.0, "grip_frac": 0.262, "fore_frac": 0.540, "grip_y_frac": 0.453, "head_mult": 2.3, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "scope_2x", "label": "2x Scope", "mesh": "attach_scope_2x", "model": "res://assets/models_v07/attach_scope_2x.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Belt Box", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "grip", "type": "foregrip", "label": "Foregrip", "mesh": "attach_foregrip", "model": "res://assets/models_v07/attach_foregrip.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
     # ---- v4.0 categories: mid sniper / DMR / SMG / pistol / pump /
     # crossbow / melee (own names, metre models build_guns_v40.py) ----
     "ridge": {"name": "P-24", "kind": "Sniper", "damage": 88.0, "interval": 1.65, "mag": 5, "base_mag": 5,
@@ -123,7 +123,7 @@ const DATA := {
         "recoil": 1.1, "range": 320.0, "model": "res://assets/models_v03/gun_kite_world.glb", "zoom_fov": 26.0,
         "scope": "4x", "recoil_v": 0.030, "recoil_h": 0.004, "climb": 0.02, "pattern": [0.4, 0.8, 0.6, 0.9],
         "ads_time": 0.30, "bloom": 0.03, "falloff": [90.0, 180.0, 0.78], "sound": "shot_dmr", "reload_sound": "reload",
-        "view_scale": 0.90, "view_rot_y": PI / 2.0, "grip_frac": 0.33, "fore_frac": 0.63, "grip_y_frac": 0.47, "head_mult": 2.4, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "scope_4x", "label": "4x Scope", "mesh": "attach_scope_4x", "model": "res://assets/models_v07/attach_scope_4x.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
+        "view_scale": 0.90, "view_rot_y": PI / 2.0, "grip_frac": 0.31, "fore_frac": 0.63, "grip_y_frac": 0.45, "head_mult": 2.4, "limb_mult": 0.6, "reserve": -1, "attachments": [{"slot": "optic", "type": "scope_4x", "label": "4x Scope", "mesh": "attach_scope_4x", "model": "res://assets/models_v07/attach_scope_4x.glb"}, {"slot": "muzzle", "type": "suppressor", "label": "Suppressor", "mesh": "attach_suppressor", "model": "res://assets/models_v07/attach_suppressor.glb"}, {"slot": "mag", "type": "ext_mag", "label": "Extended Mag", "mesh": "attach_ext_mag", "model": "res://assets/models_v07/attach_ext_mag.glb"}, {"slot": "laser", "type": "laser", "label": "Laser", "mesh": "attach_laser", "model": "res://assets/models_v07/attach_laser.glb"}]},
     "hornet": {"name": "P-UMP", "kind": "SMG", "damage": 27.0, "interval": 0.045, "mag": 35, "base_mag": 25,
         "reload": 2.0, "reload_empty": 2.8, "auto": true, "pellets": 1, "spread": 0.026, "ads_spread": 0.011,
         "recoil": 0.42, "range": 95.0, "model": "res://assets/models_v03/gun_hornet_world.glb", "zoom_fov": 56.0,
@@ -685,9 +685,9 @@ static func switch_time(id: String) -> float:
 # 12 Dec). Was a uniform -0.038: P-Uzi/P-SKS/shotgun support hand sat
 # 5-7 cm BELOW the handguard (latka), AR foregrip hand 2 cm high.
 const FORE_Y_OFF := {"viper": -0.055, "bear": -0.054, "falcon": -0.054,
-    "wasp": 0.030, "hornet": -0.005, "marksman": 0.000, "ridge": 0.005,
-    "longshot": -0.005, "kite": 0.020, "twin": 0.005, "pump": 0.010,
-    "crossbow": -0.035, "buzzsaw": -0.050, "pistol": 0.0, "pan": 0.0,
+    "wasp": 0.038, "hornet": -0.005, "marksman": 0.000, "ridge": 0.005,
+    "longshot": -0.005, "kite": 0.025, "twin": 0.005, "pump": 0.010,
+    "crossbow": -0.035, "buzzsaw": -0.035, "pistol": 0.0, "pan": 0.0,
     "machete": 0.0, "crowbar": 0.0, "sickle": 0.0}
 
 static func fore_y_off(id: String) -> float:
@@ -758,10 +758,10 @@ static func hold_preset(id: String) -> Dictionary:
             p["lobby_hand"] = Vector3(0.35, 1.06, 0.14)
             p["lobby_up"] = Vector3(0.0, 0.15, 1.0)
             p["lobby_along"] = -0.06  # hand over the top, stock above
-            p["stand_dir"] = Vector3(-0.16, -0.24, 0.97)
-            p["stand_hand"] = Vector3(0.17, 1.24, 0.06)
-            p["run_dir"] = Vector3(-0.40, -0.34, 0.85)
-            p["run_hand"] = Vector3(0.17, 1.15, 0.16)
+            p["stand_dir"] = Vector3(-0.10, -0.13, 0.985)
+            p["stand_hand"] = Vector3(0.15, 1.29, 0.01)
+            p["run_dir"] = Vector3(-0.34, -0.26, 0.90)
+            p["run_hand"] = Vector3(0.16, 1.20, 0.10)
             p["sprint_dir"] = Vector3(-0.30, -0.72, 0.62)
             p["sprint_hand"] = Vector3(0.24, 1.08, 0.18)
         "Pistol":

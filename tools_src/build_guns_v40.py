@@ -56,23 +56,81 @@ def build_ridge():
     box("ext_mag", 0.50, -0.095, 0.080, 0.115, 0.036, M("GunMagSteel"), group="attach_ext_mag")
     return "gun_ridge_world.glb"
 
-# ---- KITE: DMR semi (SKS-type proportions, 1.02 m, wood) ----
+# ---- KITE: DMR semi (SKS proportions, 1.02 m, laminated wood) ----
+# Real SKS (reference/guns-real/sks.jpeg): ONE-PIECE wood stock with
+# wrist (NO pistol grip), flush fixed mag, silver bolt carrier, leaf
+# rear sight, gas tube over barrel, folded bayonet under barrel,
+# cleaning rod, hooded front sight.
 def build_kite():
     clear(); setup_mats()
-    stock_prism(0.0, 0.36, 0.030, -0.070, 0.044, M("GunWood"))
-    box("receiver", 0.46, 0.022, 0.28, 0.058, 0.048, M("GunMetalDark"))
-    prism("handguard", [(0.58, 0.035), (0.86, 0.030), (0.87, -0.025), (0.59, -0.030)], 0.046, M("GunWood"))
-    cyl_x("barrel", 0.84, 1.00, 0.010, M("GunMetalMid"), verts=20)
-    cyl_x("muzzle", 0.99, 1.02, 0.013, M("GunMetalDark"), verts=20)
-    grip_prism(0.38, -0.028)
-    trigger_group(0.42, 0.48, -0.032, -0.070)
-    mag_curve("mag", [(0.53, -0.05), (0.535, -0.10), (0.55, -0.145)], 0.024, 0.028, M("GunMagSteel"))
-    box("rail", 0.46, 0.058, 0.22, 0.010, 0.032, M("GunMetalMid"))
-    box("sight_front", 0.94, 0.045, 0.012, 0.055, 0.030, M("GunMetalDark"))
-    scope(0.46, 0.060, 0.22, 0.019, "attach_scope_4x")
-    suppressor(0.97, 0.17, 0.018)
-    mag_curve("ext_mag", [(0.53, -0.05), (0.54, -0.12), (0.565, -0.185)], 0.026, 0.030, M("GunMagSteel"), group="attach_ext_mag")
-    laser(0.80, -0.01, 0.036)
+    # one-piece stock: butt -> wrist -> fore-end under receiver
+    prism("stock", [(0.0, 0.028), (0.30, 0.030), (0.40, 0.012),
+                    (0.58, -0.006), (0.86, -0.010), (0.875, -0.038),
+                    (0.60, -0.052), (0.44, -0.058), (0.36, -0.082),
+                    (0.28, -0.078), (0.16, -0.092), (0.0, -0.104)],
+          0.046, M("GunWood"))
+    box("buttplate", 0.005, -0.038, 0.012, 0.138, 0.048, M("GunMetalDark"))
+    # wrist swell where the firing hand wraps (no pistol grip on SKS)
+    prism("wrist", [(0.300, -0.010), (0.400, -0.018), (0.410, -0.066),
+                    (0.330, -0.086), (0.295, -0.055)], 0.050, M("GunWood"))
+    # receiver + silver bolt carrier + charging handle
+    box("receiver", 0.460, 0.026, 0.300, 0.052, 0.046, M("GunMetalDark"))
+    box("bolt_carrier", 0.455, 0.048, 0.190, 0.018, 0.038,
+        M("GunSteelBright"))
+    cyl_y("charging", 0.545, 0.042, 0.009, 0.040, M("GunMetalMid"),
+          cy=0.040, verts=12)
+    box("receiver_cover", 0.345, 0.046, 0.090, 0.022, 0.042,
+        M("GunMetalDark"))
+    # leaf rear sight on barrel block
+    box("rs_block", 0.605, 0.048, 0.045, 0.026, 0.036, M("GunMetalDark"))
+    box("rs_leaf", 0.595, 0.066, 0.060, 0.007, 0.020, M("GunMetalMid"),
+        rot_y=-0.18)
+    # wood upper handguard + gas tube + barrel
+    prism("handguard", [(0.625, 0.038), (0.855, 0.034), (0.860, 0.002),
+                        (0.630, -0.002)], 0.044, M("GunWood"))
+    cyl_x("gas_tube", 0.610, 0.875, 0.011, M("GunMetalDark"), cz=0.020,
+          verts=16)
+    cyl_x("barrel", 0.600, 1.005, 0.0105, M("GunMetalMid"), cz=-0.006,
+          verts=18)
+    box("gas_block", 0.868, 0.008, 0.030, 0.052, 0.032, M("GunMetalDark"))
+    cyl_x("muzzle", 0.995, 1.022, 0.013, M("GunMetalDark"), cz=-0.006,
+          verts=16)
+    # hooded front sight
+    box("fs_base", 0.965, 0.014, 0.024, 0.034, 0.026, M("GunMetalDark"))
+    box("fs_ear", 0.965, 0.048, 0.008, 0.040, 0.006, M("GunMetalDark"),
+        cy=0.014)
+    box("fs_ear", 0.965, 0.048, 0.008, 0.040, 0.006, M("GunMetalDark"),
+        cy=-0.014)
+    cyl_z("fs_post", 0.965, 0.028, 0.064, 0.003, M("GunMetalMid"))
+    # folded bayonet under barrel (silver blade, the SKS tell)
+    prism("bayonet", [(0.660, -0.048), (0.935, -0.044), (0.952, -0.052),
+                      (0.670, -0.062)], 0.007, M("GunSteelBright"))
+    cyl_x("bayonet_handle", 0.925, 0.965, 0.011, M("GunMetalDark"),
+          cz=-0.052, verts=12)
+    cyl_x("clean_rod", 0.640, 0.950, 0.0032, M("GunMetalMid"), cz=-0.020,
+          verts=8)
+    # trigger group inside stock wrist + flush fixed magazine
+    trigger_group(0.400, 0.470, -0.050, -0.100)
+    prism("mag", [(0.495, -0.040), (0.565, -0.040), (0.570, -0.082),
+                  (0.500, -0.088)], 0.032, M("GunMetalDark"), group="mag")
+    box("mag_floor", 0.533, -0.088, 0.078, 0.009, 0.036, M("GunMetalMid"),
+        group="mag")
+    # sling swivels
+    box("sling_rear", 0.120, -0.100, 0.026, 0.014, 0.008, M("GunMetalMid"),
+        rot_y=0.3)
+    box("sling_front", 0.800, -0.052, 0.026, 0.014, 0.008, M("GunMetalMid"),
+        rot_y=0.3)
+    # attachments: scope rail + scope, suppressor, ext curved mag, laser
+    box("rail", 0.460, 0.062, 0.220, 0.010, 0.032, M("GunMetalMid"))
+    scope(0.460, 0.064, 0.22, 0.019, "attach_scope_4x")
+    suppressor(0.990, 0.170, 0.018)
+    for obj, g in PARTS:  # bore line z=-0.006
+        if g == "attach_suppressor":
+            obj.location.z -= 0.006
+    mag_curve("ext_mag", [(0.530, -0.045), (0.538, -0.110),
+                          (0.562, -0.175)], 0.026, 0.030, M("GunMagSteel"),
+              group="attach_ext_mag")
+    laser(0.800, -0.012, 0.036)
     return "gun_kite_world.glb"
 
 # ---- HORNET: compact SMG (Vector-type proportions, 0.64 m) ----

@@ -2631,10 +2631,12 @@ func _align_gun_hands(delta: float, speed: float, firing: bool,
         # v5.7 carry grip wrap: firmer finger curl on grip hands
         # (right index stays loose on trigger per LifeRig spec);
         # single-hand classes: left hangs with natural curl
-        _life_rig.set("grip_right", lerpf(1.0, 1.20, cw))
+        var r_curl := 1.50 if kind0 in ["Pistol", "Melee"] else 1.20
+        _life_rig.set("grip_right", lerpf(1.0, r_curl, cw))
         _life_rig.set("grip_left", lerpf(1.0,
             1.20 if bool(preset["two_hand"]) else 0.30, cw))
-    _wrist_r_w = 0.0 if throwing else maxf(cw, 0.55) \
+    _wrist_r_w = 0.0 if throwing else maxf(cw,
+        0.88 if kind0 in ["Pistol", "Melee"] else 0.55) \
         if alive and stance != "prone" else 0.0
     _wrist_l_w = _ik_amount if bool(preset["two_hand"]) \
         and not reloading and not throwing else 0.0

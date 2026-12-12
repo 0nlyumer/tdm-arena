@@ -94,7 +94,7 @@ func build() -> void:
     if ResourceLoader.exists(pano_path):
         var pano := PanoramaSkyMaterial.new()
         pano.panorama = load(pano_path)
-        pano.energy_multiplier = 1.05
+        pano.energy_multiplier = 0.98  # Child R: sky was washed pale vs sunlit yard
         sky.sky_material = pano
     else:
         sky.sky_material = _sky_mat
@@ -117,9 +117,9 @@ func build() -> void:
     env.fog_enabled = true
     env.fog_light_color = Color(0.72, 0.78, 0.82)  # v1.5 blue aerial haze, not beige
     env.fog_light_energy = 1.0
-    env.fog_sun_scatter = 0.5
+    env.fog_sun_scatter = 0.35  # Child R: less horizon white-out
     env.fog_density = 0.0010
-    env.fog_sky_affect = 0.25
+    env.fog_sky_affect = 0.12  # Child R: fog was bleaching the panorama
     # Film tonemap + gentle glow (both supported in Compatibility).
     env.tonemap_mode = Environment.TONE_MAPPER_ACES
     env.tonemap_exposure = 1.02

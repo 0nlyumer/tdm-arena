@@ -16,21 +16,35 @@ def clear():
 
 # ---------- procedural textures (own, painted in code) ----------
 def make_tex(name, base, vary, wood=False):
-    S = 160
+    # child Q surface pass: 256px, laminated wood grain bands, blued
+    # metal blotch + scratch wear, polymer stipple (own painted tex)
+    S = 256
     img = bpy.data.images.new(name, S, S)
     px = []
     for y in range(S):
         for x in range(S):
             n = random.random() * vary
             if wood:
-                g = 0.5 + 0.5 * math.sin((x * 0.55) + 6.0 * math.sin(y * 0.045) + random.random() * 2.0)
-                f = 0.82 + 0.26 * g
-                r, gg, b = base[0] * f, base[1] * f, base[2] * f
+                # long grain streaks + laminate light/dark bands + knots
+                g = 0.5 + 0.5 * math.sin(y * 0.32 + 5.0 * math.sin(x * 0.020)
+                                         + 1.6 * math.sin(y * 0.045 + x * 0.006))
+                band = 0.5 + 0.5 * math.sin(y * 0.055 + 2.0 * math.sin(x * 0.010))
+                knot = max(0.0, 1.0 - ((x - 70) ** 2 + (y - 170) ** 2) / 900.0)
+                f = 0.80 + 0.20 * g + 0.12 * band - 0.22 * knot \
+                    + (random.random() - 0.5) * 0.07
+                r = base[0] * f * (1.0 + 0.10 * band)
+                gg = base[1] * f
+                b = base[2] * f * (1.0 - 0.12 * band)
             else:
-                f = 1.0 - vary / 2 + n
-                # faint scratches / wear streaks
+                blotch = 0.5 + 0.5 * math.sin(x * 0.045 + 3.0 * math.sin(y * 0.03)) \
+                    * math.sin(y * 0.05 + 2.0 * math.sin(x * 0.025))
+                f = 1.0 - vary / 2 + n + (blotch - 0.5) * 0.16
                 if (x * 7 + y * 13) % 211 == 0:
-                    f *= 1.35
+                    f *= 1.45  # bright scratch / edge wear
+                if (x * 11 - y * 5) % 337 == 0:
+                    f *= 0.62  # dark scuff
+                if (x % 6 == 0 and y % 6 == 0):
+                    f *= 0.88  # stipple / cast texture read
                 r, gg, b = base[0] * f, base[1] * f, base[2] * f
             px += [min(r, 1), min(gg, 1), min(b, 1), 1.0]
     img.pixels = px
@@ -63,13 +77,15 @@ def setup_mats():
     MATS.clear()
     metal_tex = make_tex("tex_metal", (0.16, 0.17, 0.19), 0.35)
     poly_tex = make_tex("tex_poly", (0.10, 0.10, 0.11), 0.30)
-    wood_tex = make_tex("tex_wood", (0.30, 0.16, 0.075), 0.2, wood=True)
+    wood_tex = make_tex("tex_wood", (0.33, 0.175, 0.080), 0.2, wood=True)
     mat("GunMetalDark", None, 0.42, 0.85, metal_tex)
     mat("GunMetalMid", (0.12, 0.13, 0.15), 0.5, 0.8)
+    # bright worn steel: bolt carriers, M249 grey receiver, SKS bayonet
+    mat("GunSteelBright", (0.40, 0.42, 0.45), 0.34, 0.9)
     mat("GunPolymer", None, 0.82, 0.0, poly_tex)
     mat("GunPolymerGrey", (0.20, 0.21, 0.22), 0.85, 0.0)
-    mat("GunWood", None, 0.68, 0.0, wood_tex)
-    mat("GunBakelite", (0.07, 0.028, 0.014), 0.6, 0.0)
+    mat("GunWood", None, 0.62, 0.0, wood_tex)
+    mat("GunBakelite", (0.17, 0.065, 0.030), 0.55, 0.0)
     mat("GunMagSteel", (0.075, 0.08, 0.09), 0.48, 0.75)
     mat("GunRubber", (0.05, 0.05, 0.06), 0.95, 0.0)
     mat("GunLensRed", (0.25, 0.02, 0.02), 0.25, 0.0, emit=(1, 0.08, 0.05))
@@ -260,7 +276,7 @@ def build_viper():
 def build_bear():
     clear(); setup_mats()
     prism("stock", [(0.010, 0.022), (0.165, 0.028), (0.252, 0.006), (0.252, -0.034),
-                    (0.12, -0.064), (0.010, -0.090)], 0.045, M("GunWood"))
+                    (0.17, -0.052), (0.12, -0.064), (0.010, -0.090)], 0.045, M("GunWood"))
     box("buttplate", 0.005, -0.034, 0.010, 0.116, 0.047, M("GunMetalDark"))
     box("receiver", 0.390, 0.008, 0.285, 0.056, 0.050, M("GunMetalDark"))
     box("dust_cover", 0.392, 0.042, 0.260, 0.020, 0.046, M("GunMetalMid"))
@@ -297,10 +313,25 @@ def build_bear():
     # rear tangent sight
     box("rs_base", 0.522, 0.058, 0.045, 0.014, 0.034, M("GunMetalDark"))
     box("rs_leaf", 0.515, 0.072, 0.055, 0.008, 0.022, M("GunMetalMid"), rot_y=-0.28)
-    # banana mag (the AK tell)
+    # silver bolt carrier showing in the ejection port (real AKM tell)
+    box("bolt_carrier", 0.468, 0.020, 0.062, 0.018, 0.004,
+        M("GunSteelBright"), cy=0.027)
+    box("carrier_rail", 0.420, 0.032, 0.150, 0.006, 0.003,
+        M("GunSteelBright"), cy=0.026)
+    # palm-swell lower handguard + upper wood over gas tube
+    prism("hg_swell", [(0.545, -0.008), (0.695, -0.008), (0.700, -0.040),
+                       (0.550, -0.048)], 0.057, M("GunWood"))
+    # banana mag (the AK tell) + long spine ribs down both faces
     mag_curve("mag", [(0.438, -0.038), (0.444, -0.088), (0.464, -0.138),
                       (0.498, -0.182), (0.538, -0.208)],
               0.030, 0.028, M("GunMagSteel"))
+    for sy in (0.0155, -0.0155):
+        for dx in (-0.014, 0.0, 0.014):
+            for (mx, mz, ma) in [(0.445, -0.085, 0.06), (0.462, -0.135, 0.38),
+                                 (0.495, -0.178, 0.68)]:
+                box("mag_spine", mx + dx, mz, 0.005, 0.044, 0.002,
+                    M("GunMetalDark"), group="mag", cy=sy, rot_y=ma,
+                    bevel=0.0006)
     # attachments
     box("rail_adapter", 0.420, 0.056, 0.150, 0.009, 0.034, M("GunMetalDark"), group="attach_red_dot")
     red_dot(0.420, 0.060)
@@ -313,56 +344,109 @@ def build_bear():
     laser(0.660, -0.018, 0.037)
     return "gun_ak47_world.glb"
 
-# ================= WASP (Uzi rebuild, 0.64 m stock ext.) =================
+# ================= WASP (Micro UZI rebuild, 0.475 m, stock folded) =================
+# Real Micro UZI (reference/guns-real/uzi-micro.jpg): compact stamped
+# receiver, 2 long side ribs, A/F/S selector plate, ribbed grip panels
+# with mag through grip, big trigger-guard loop, short compensator,
+# folding stock folded DOWN under the receiver, tall ear sights.
 def build_wasp():
     clear(); setup_mats()
-    # folding twin-strut stock, extended
-    box("buttplate", 0.009, -0.008, 0.018, 0.108, 0.042, M("GunMetalDark"))
-    for sy in (0.017, -0.017):
-        box("stock_strut", 0.112, 0.030, 0.195, 0.013, 0.010, M("GunMetalMid"), cy=sy)
-        box("stock_diag", 0.112, -0.020, 0.200, 0.012, 0.010, M("GunMetalMid"), cy=sy, rot_y=0.16)
-    box("stock_brace", 0.045, 0.002, 0.012, 0.070, 0.040, M("GunMetalMid"))
-    box("hinge", 0.215, 0.002, 0.030, 0.075, 0.052, M("GunMetalDark"))
-    # boxy stamped receiver + top cover + side ribs
-    box("receiver", 0.360, 0.002, 0.295, 0.076, 0.058, M("GunMetalDark"))
-    box("top_cover", 0.360, 0.046, 0.285, 0.014, 0.050, M("GunMetalDark"))
-    for sy in (0.030, -0.030):
-        for rz in (0.022, -0.002, -0.026):
-            box("recv_rib", 0.360, rz, 0.260, 0.007, 0.004, M("GunMetalMid"), cy=sy, bevel=0.001)
-    box("eject_port", 0.420, 0.018, 0.055, 0.022, 0.004, M("GunRubber"), cy=0.030)
-    box("selector", 0.300, -0.012, 0.030, 0.012, 0.008, M("GunMetalDark"), cy=-0.032)
-    # barrel + nut protruding
-    cyl_x("barrel_nut", 0.505, 0.548, 0.024, M("GunMetalDark"), verts=18)
-    cyl_x("barrel", 0.545, 0.638, 0.010, M("GunMetalMid"))
-    cyl_x("muzzle_ring", 0.628, 0.640, 0.013, M("GunMetalDark"))
-    # grip near-vertical, magazine THROUGH grip (the Uzi tell)
-    prism("grip", [(0.312, -0.028), (0.362, -0.028), (0.356, -0.148), (0.310, -0.142)],
-          0.042, M("GunPolymer"))
-    box("grip_safety", 0.308, -0.085, 0.010, 0.085, 0.030, M("GunPolymerGrey"), rot_y=0.05)
-    prism("mag", [(0.326, -0.040), (0.360, -0.040), (0.357, -0.202), (0.324, -0.202)],
-          0.028, M("GunMagSteel"), group="mag")
-    box("mag_base", 0.341, -0.208, 0.052, 0.013, 0.034, M("GunRubber"), group="mag")
+    # receiver + top cover + tapered lower frame
+    box("receiver", 0.210, 0.012, 0.380, 0.082, 0.056, M("GunMetalDark"))
+    box("top_cover", 0.210, 0.058, 0.360, 0.014, 0.048, M("GunMetalDark"))
+    prism("lower_frame", [(0.045, -0.028), (0.375, -0.028), (0.345, -0.062),
+                          (0.120, -0.068), (0.055, -0.052)], 0.048,
+          M("GunMetalDark"))
+    box("rear_plate", 0.018, 0.008, 0.016, 0.096, 0.052, M("GunMetalMid"))
+    cyl_y("sling_loop", 0.020, -0.052, 0.011, 0.006, M("GunMetalMid"),
+          cy=0.0, verts=14)
+    for sy in (0.029, -0.029):
+        # two long stamped ribs (the Uzi receiver tell)
+        for rz in (0.026, 0.002):
+            box("recv_rib", 0.225, rz, 0.300, 0.009, 0.005,
+                M("GunMetalMid"), cy=sy, bevel=0.0015)
+        # selector plate + detent marks
+        box("sel_plate", 0.195, -0.045, 0.110, 0.024, 0.004,
+            M("GunPolymer"), cy=sy * 0.86, bevel=0.002)
+        for i in range(3):
+            box("sel_mark", 0.165 + i * 0.026, -0.045, 0.009, 0.010,
+                0.003, M("GunSteelBright"), cy=sy * 0.90, bevel=0.0004)
+    box("eject_port", 0.300, 0.028, 0.060, 0.024, 0.004, M("GunRubber"),
+        cy=0.029)
+    box("bolt_face", 0.302, 0.028, 0.040, 0.016, 0.003,
+        M("GunSteelBright"), cy=0.030)
+    # barrel nut (knurled) + short compensator with top slots
+    cyl_x("barrel_nut", 0.398, 0.434, 0.024, M("GunMetalDark"), verts=18)
+    for i in range(4):
+        cyl_x("nut_knurl", 0.402 + i * 0.008, 0.406 + i * 0.008, 0.0255,
+              M("GunMetalMid"), verts=18)
+    cyl_x("comp", 0.432, 0.475, 0.016, M("GunMetalDark"), verts=18)
     for i in range(3):
-        box("mag_rib", 0.342, -0.165 - i * 0.016, 0.038, 0.005, 0.031, M("GunMetalMid"), group="mag", bevel=0.001)
-    trigger_group(0.368, 0.430, -0.038, -0.080)
-    # foregrip panel under front receiver (support hand)
-    prism("fore_panel", [(0.438, -0.034), (0.502, -0.034), (0.496, -0.096), (0.446, -0.090)],
-          0.046, M("GunPolymer"))
-    # top cocking knob + ear sights
-    box("cock_stem", 0.360, 0.058, 0.016, 0.012, 0.016, M("GunMetalDark"))
-    box("cock_knob", 0.360, 0.070, 0.038, 0.016, 0.032, M("GunPolymer"))
-    for sx, nm in [(0.238, "sight_rear"), (0.488, "sight_front")]:
-        box(nm + "_base", sx, 0.056, 0.026, 0.010, 0.040, M("GunMetalDark"))
-        box(nm + "_ear", sx, 0.074, 0.009, 0.030, 0.006, M("GunMetalDark"), cy=0.017)
-        box(nm + "_ear", sx, 0.074, 0.009, 0.030, 0.006, M("GunMetalDark"), cy=-0.017)
-        cyl_z(nm + "_post", sx, 0.058, 0.086, 0.003, M("GunMetalMid"))
-    # attachments: red dot / suppressor / longer grip-mag only (no foregrip/laser)
-    red_dot(0.415, 0.053, scale=0.9)
-    suppressor(0.618, 0.142, 0.017)
-    prism("ext_mag", [(0.324, -0.040), (0.362, -0.040), (0.359, -0.250), (0.322, -0.250)],
-          0.032, M("GunMagSteel"), group="attach_ext_mag")
-    box("ext_mag_base", 0.341, -0.257, 0.056, 0.014, 0.038, M("GunRubber"), group="attach_ext_mag")
-    return "gun_mp5_world.glb"  # same path: weapons.gd/preview unchanged filename
+        box("comp_slot", 0.444 + i * 0.011, 0.014, 0.006, 0.010, 0.020,
+            M("GunRubber"), bevel=0.0006)
+    cyl_x("muzzle_bore", 0.473, 0.477, 0.006, M("GunRubber"), verts=12)
+    # grip near-vertical, ribbed panels, magazine THROUGH grip
+    prism("grip", [(0.168, -0.052), (0.222, -0.052), (0.218, -0.168),
+                   (0.172, -0.162)], 0.044, M("GunPolymer"))
+    for sy in (0.0235, -0.0235):
+        prism("grip_panel", [(0.176, -0.070), (0.216, -0.070),
+                             (0.213, -0.152), (0.180, -0.148)], 0.004,
+              M("GunRubber"), cy=sy)
+        for i in range(7):
+            box("grip_rib", 0.197, -0.082 - i * 0.011, 0.036, 0.0035,
+                0.003, M("GunMetalDark"), cy=sy * 1.04, bevel=0.0005)
+    box("grip_safety", 0.164, -0.105, 0.010, 0.080, 0.028,
+        M("GunPolymerGrey"), rot_y=0.04)
+    prism("mag", [(0.182, -0.060), (0.214, -0.060), (0.212, -0.232),
+                  (0.184, -0.232)], 0.028, M("GunMagSteel"), group="mag")
+    box("mag_base", 0.198, -0.238, 0.048, 0.013, 0.034, M("GunRubber"),
+        group="mag")
+    box("mag_release", 0.198, -0.172, 0.034, 0.020, 0.038,
+        M("GunMetalDark"), group="mag")
+    # big trigger-guard loop + curved trigger
+    box("tg_front", 0.332, -0.080, 0.008, 0.068, 0.009, M("GunMetalDark"),
+        rot_y=0.18)
+    box("tg_bot", 0.282, -0.112, 0.105, 0.008, 0.009, M("GunMetalDark"))
+    box("tg_rear", 0.232, -0.085, 0.008, 0.055, 0.009, M("GunMetalDark"),
+        rot_y=-0.15)
+    box("trigger", 0.272, -0.078, 0.009, 0.052, 0.008, M("GunMetalMid"),
+        rot_y=0.42)
+    # fore handguard under front receiver (support hand)
+    prism("fore_panel", [(0.335, -0.040), (0.398, -0.040), (0.394, -0.092),
+                         (0.340, -0.088)], 0.046, M("GunPolymer"))
+    for i in range(3):
+        box("fore_rib", 0.348 + i * 0.018, -0.066, 0.007, 0.046, 0.050,
+            M("GunRubber"), bevel=0.0008)
+    # folding stock FOLDED down: twin struts + hanging buttplate
+    for sy in (0.019, -0.019):
+        box("stock_strut", 0.155, -0.082, 0.240, 0.011, 0.008,
+            M("GunMetalMid"), cy=sy, rot_y=0.10)
+    box("stock_hinge", 0.038, -0.062, 0.026, 0.040, 0.048,
+        M("GunMetalDark"))
+    prism("buttplate", [(0.262, -0.092), (0.282, -0.092), (0.286, -0.238),
+                        (0.268, -0.244)], 0.040, M("GunMetalDark"))
+    box("butt_pad", 0.276, -0.168, 0.010, 0.150, 0.042, M("GunRubber"),
+        rot_y=0.03)
+    # top cocking knob + tall ear sights
+    box("cock_stem", 0.205, 0.068, 0.016, 0.012, 0.016, M("GunMetalDark"))
+    box("cock_knob", 0.205, 0.080, 0.040, 0.016, 0.034, M("GunPolymer"))
+    for sx, nm in [(0.058, "sight_rear"), (0.372, "sight_front")]:
+        box(nm + "_base", sx, 0.066, 0.030, 0.012, 0.044, M("GunMetalDark"))
+        box(nm + "_ear", sx, 0.086, 0.010, 0.034, 0.007, M("GunMetalDark"),
+            cy=0.019)
+        box(nm + "_ear", sx, 0.086, 0.010, 0.034, 0.007, M("GunMetalDark"),
+            cy=-0.019)
+        cyl_z(nm + "_post", sx, 0.068, 0.098, 0.0032, M("GunMetalMid"))
+    cyl_y("rs_dial", 0.058, 0.082, 0.012, 0.048, M("GunMetalMid"), verts=14)
+    # attachments: red dot / suppressor / longer grip-mag only
+    red_dot(0.275, 0.065, scale=0.85)
+    suppressor(0.462, 0.132, 0.017)
+    prism("ext_mag", [(0.180, -0.060), (0.216, -0.060), (0.214, -0.282),
+                      (0.182, -0.282)], 0.032, M("GunMagSteel"),
+          group="attach_ext_mag")
+    box("ext_mag_base", 0.198, -0.289, 0.052, 0.014, 0.038, M("GunRubber"),
+        group="attach_ext_mag")
+    return "gun_mp5_world.glb"  # same path: weapons.gd filename unchanged
 
 def export(fname):
     # join per group (attach_* stay single named nodes; body by material)

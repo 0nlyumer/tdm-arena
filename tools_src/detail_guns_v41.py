@@ -287,40 +287,27 @@ def detail_ridge():
 
 # ================= KITE (SKS-type DMR) =================
 def detail_kite():
-    for sy in (0.025, -0.025):
-        screw(0.345, 0.038, sy); screw(0.575, 0.038, sy)
-        panel(0.325, 0.595, 0.000, sy)
-        checkering(0.620, 0.830, -0.002, sy * 0.96, n=8, h=0.042)
-        checkering(0.060, 0.200, -0.028, sy * 0.90, n=6, h=0.045)
-        vents(0.640, 0.820, 0.022, sy * 0.96, n=5, r=0.0032)
-    pin(0.400, 0.005, 0.024, 0.0032)
-    rail_grooves(0.360, 0.565, 0.058, 0.017)
-    # charging handle + ejection port + selector
-    cyl_y("charging", 0.540, 0.030, 0.007, 0.035, MM(), cy=-0.038)
-    box("charge_knob", 0.540, 0.030, 0.030, 0.018, 0.016, MD(), cy=-0.058)
-    box("eject_port", 0.470, 0.034, 0.070, 0.020, 0.003, DK(), cy=-0.025)
-    for i in range(3):
-        box("sel_mark", 0.385, -0.012 + i * 0.012, 0.009, 0.002, 0.003,
-            MM(), cy=-0.025, bevel=0.0003)
-    grip_ribs(0.368, -0.048, -0.122, 0.018, n=6)
-    mag_witness([(0.538, -0.085), (0.546, -0.122)], 0.015)
-    mag_witness([(0.540, -0.095), (0.552, -0.145)], 0.016,
+    # SKS coords (child Q: one-piece stock, no checkering on real wood)
+    for sy in (0.024, -0.024):
+        screw(0.350, 0.030, sy); screw(0.575, 0.030, sy)
+        panel(0.325, 0.600, 0.006, sy)
+        # stock cross-bolt + fore-end pin (real SKS furniture tells)
+        cyl_y("cross_bolt", 0.520, -0.028, 0.007, 0.004, MM(), cy=sy,
+              verts=12)
+        cyl_y("stock_pin", 0.240, -0.045, 0.006, 0.004, MM(), cy=sy,
+              verts=12)
+    pin(0.400, 0.018, 0.024, 0.0032)
+    rail_grooves(0.360, 0.565, 0.062, 0.017)
+    for i in range(4):  # rear leaf graduation ticks
+        box("rs_tick", 0.575 + i * 0.010, 0.068 + i * 0.0018, 0.003,
+            0.004, 0.022, DK(), bevel=0.0003)
+    mag_witness([(0.533, -0.062)], 0.017)
+    mag_witness([(0.540, -0.095), (0.552, -0.140)], 0.016,
                 "attach_ext_mag")
-    # front sight hood + post, gas tube, cleaning rod, bayonet lug
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.015, minor_radius=0.003,
-        major_segments=18, minor_segments=8, location=(0.940, 0, 0.062),
-        rotation=(0, math.radians(90), 0))
-    hood = bpy.context.active_object; hood.name = "fs_hood"
-    finish(hood, MD(), "body", 0)
-    cyl_z("fs_post", 0.940, 0.045, 0.068, 0.0028, MM())
-    cyl_x("gas_tube", 0.600, 0.860, 0.008, MM(), cz=0.042, verts=12)
-    cyl_x("clean_rod", 0.620, 0.920, 0.0032, MM(), cz=-0.038, verts=8)
-    box("bayonet_lug", 0.900, -0.022, 0.028, 0.012, 0.010, MD())
-    muzzle_slots(0.994, 1.016, 0.013)
-    cyl_x("muzzle_bore", 1.018, 1.022, 0.004, DK(), verts=12)
-    butt_ribs(0.001, -0.060, 0.020, 0.046)
-    sling_stud(0.760, -0.042)
-    turret_knurl(0.460, 0.105, "attach_scope_4x")
+    muzzle_slots(0.998, 1.018, 0.013, cz=-0.006)
+    cyl_x("muzzle_bore", 1.020, 1.024, 0.004, DK(), cz=-0.006, verts=12)
+    butt_ribs(0.001, -0.085, 0.012, 0.046)
+    turret_knurl(0.460, 0.109, "attach_scope_4x")
 
 # ================= HORNET (Vector-type SMG) =================
 def detail_hornet():

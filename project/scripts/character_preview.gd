@@ -146,8 +146,14 @@ func _process(delta: float) -> void:
 		# child L: gun hidden -> right hand hangs loose too (was
 		# grip-claw 1.25 with no gun: muday hue haath)
 		var gun_on := bool(GS.settings.get("show_lobby_weapon", true))
+		# child Q: pistol/melee single-hand wrap firmer (ungliyan
+		# handle ke gird band, khuli nahi)
+		var r_curl := 1.25
+		if String(Weapons.get_data(_gun_weapon).get("kind", "")) \
+				in ["Pistol", "Melee"]:
+			r_curl = 1.50
 		_life_rig.set("grip_right",
-			lerpf(1.0, 1.25 if gun_on else 0.30, _relaxed_w))
+			lerpf(1.0, r_curl if gun_on else 0.30, _relaxed_w))
 	if _emote_style != "":
 		_process_emote(delta)
 	elif _relaxed_w > 0.01:
