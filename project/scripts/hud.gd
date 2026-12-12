@@ -328,14 +328,17 @@ class Crosshair:
 		var g := gap
 		var l := tick_len
 		# dark outline pass first so ticks read on bright ground
-		for r in [Rect2(-g - l - 1, -ht - 1, l + 2, thick + 2),
-				Rect2(g - 1, -ht - 1, l + 2, thick + 2),
-				Rect2(-ht - 1, -g - l - 1, thick + 2, l + 2),
-				Rect2(-ht - 1, g - 1, thick + 2, l + 2)]:
-			draw_rect(r, Color(0, 0, 0, 0.55))
-		for r in [Rect2(-g - l, -ht, l, thick), Rect2(g, -ht, l, thick),
-				Rect2(-ht, -g - l, thick, l), Rect2(-ht, g, thick, l)]:
-			draw_rect(r, col)
+		# Child BK perf: _draw har frame chalta hai (dynamic gap);
+		# do Rect2 arrays allocate honay ki bajaye seedha draw.
+		var outline := Color(0, 0, 0, 0.55)
+		draw_rect(Rect2(-g - l - 1, -ht - 1, l + 2, thick + 2), outline)
+		draw_rect(Rect2(g - 1, -ht - 1, l + 2, thick + 2), outline)
+		draw_rect(Rect2(-ht - 1, -g - l - 1, thick + 2, l + 2), outline)
+		draw_rect(Rect2(-ht - 1, g - 1, thick + 2, l + 2), outline)
+		draw_rect(Rect2(-g - l, -ht, l, thick), col)
+		draw_rect(Rect2(g, -ht, l, thick), col)
+		draw_rect(Rect2(-ht, -g - l, thick, l), col)
+		draw_rect(Rect2(-ht, g, thick, l), col)
 
 # v2.3 scope reticle: mil-dot cross inside the scope window + breath
 # bar (shows while breath is spent / held). Window matches the black

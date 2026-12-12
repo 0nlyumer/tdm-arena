@@ -597,7 +597,33 @@ func _pick_spawn(team: int) -> Vector3:
             return s  # a clear point, with some randomness between them
     return best
 
+var _net_sane_pos := {}  # player name -> last sane remote position (BK)
+var net_pos_sanitized := 0  # QA/debug: NaN/absurd remote pos restores
+
 func _physics_process(_delta: float) -> void:
+    # Child BK LAN: guest apni position ka authority hai
+    # (MultiplayerSynchronizer). NaN/Inf ya absurd position host
+    # puppet par aaye to separate_pair ka overlap NaN ban kar
+    # movable doosre player (bot/host) ko bhi NaN kar deta tha --
+    # poison phailta tha. Remote pos sane hadd se bahar ho to
+    # aakhri sane pos wapas; legit arena |x|<=41 |z|<=25 hai,
+    # hadd us se oopar hai taake spawn/roof/jump kabhi na katay.
+    for p in players:
+        if p.mode != "remote":
+            continue
+        var pos: Vector3 = p.global_position
+        if is_finite(pos.x) and is_finite(pos.y) and is_finite(pos.z) \
+                and absf(pos.x) <= 60.0 and absf(pos.z) <= 40.0 \
+                and pos.y >= -5.0 and pos.y <= 30.0:
+            _net_sane_pos[p.name] = pos
+        else:
+            net_pos_sanitized += 1
+            p.global_position = _net_sane_pos.get(p.name,
+                _pick_spawn(p.team))
+        if not (is_finite(p.rotation.x) and is_finite(p.rotation.y)
+                and is_finite(p.rotation.z)):
+            p.rotation = Vector3(0.0,
+                p.yaw if is_finite(p.yaw) else 0.0, 0.0)
     # player-player separation: bodies never mix/overlap (bots included)
     # Child BC perf: har physics frame do range() arrays bantay thay.
     var n_players := players.size()
@@ -3383,23 +3409,47 @@ func net_profile(payload: Dictionary) -> void:
             .substr(0, 16) if raw_name is String else ""
         if clean_name != "":
             p.set_pname(clean_name)
+        # Child BK LAN audit: profile sirf roster build par aata hai
+        # (join/rematch/late-join -- countdown ya spawn-invincible
+        # window), lekin host har 1 s par dobara qabool kar leta tha.
+        # Match ke beech resend se guest melee foran badal sakta tha
+        # (_host_can_switch melee_id maanta hai), attachments badal
+        # kar mag_size/damage fx le sakta tha (set_net_attachments ->
+        # refresh_attachments), aur token badal kar fresh med pool /
+        # departed K/D restore le sakta tha. Gear/token sirf gear
+        # window mein: pehla profile (token abhi khali), countdown,
+        # dead, ya spawn-invincible. Naam/look cosmetic hain, woh
+        # har dafa -- lekin identical look/attach par rebuild skip
+        # (CharacterLook.apply + gun equip mehenga hai, 1 s spam).
+        var gear_window: bool = p.net_token == "" or countdown_active \
+            or not p.alive or p.is_invincible()
         var raw_token: Variant = payload.get("token", "")
         var token := (raw_token as String).substr(0, 64) \
             if raw_token is String else ""
-        p.net_token = token
-        p.set_net_look(Net.clean_look(payload.get("look", {})))
-        p.set_net_attachments(sanitize_attachments(
-            payload.get("attach", {}) \
-            if payload.get("attach", {}) is Dictionary else {}))
-        # v4.2 loadout host-validate: carry host copy isi se banti hai
-        p.net_loadout = Net.sanitize_loadout(payload.get("loadout", {})
-            if payload.get("loadout") is Dictionary else {})
-        if String(p.carried[1]) not in Weapons.PRIMARY_IDS:
-            p.carried = [String(p.net_loadout["primaries"][0]),
-                String(p.net_loadout["pistol"])]
-        p.melee_id = String(p.net_loadout["melee"])
+        if gear_window:
+            p.net_token = token
+        else:
+            token = p.net_token  # restore/med key purana hi rahe
+        var clean_look: Dictionary = Net.clean_look(payload.get("look", {}))
+        if CharacterLook.sanitize_look_items(clean_look) \
+                != p.net_look_items:
+            p.set_net_look(clean_look)
+        if gear_window:
+            var clean_attach: Dictionary = sanitize_attachments(
+                payload.get("attach", {})
+                if payload.get("attach", {}) is Dictionary else {})
+            if clean_attach != p.net_attach:
+                p.set_net_attachments(clean_attach)
+            # v4.2 loadout host-validate: carry host copy isi se banti hai
+            p.net_loadout = Net.sanitize_loadout(
+                payload.get("loadout", {})
+                if payload.get("loadout") is Dictionary else {})
+            if String(p.carried[1]) not in Weapons.PRIMARY_IDS:
+                p.carried = [String(p.net_loadout["primaries"][0]),
+                    String(p.net_loadout["pistol"])]
+            p.melee_id = String(p.net_loadout["melee"])
         var restored := false
-        if token != "" and _departed.has(token):
+        if gear_window and token != "" and _departed.has(token):
             var d: Dictionary = _departed[token]
             if Time.get_ticks_msec() / 1000.0 - float(d["at"]) \
                     <= DEPARTED_TTL:

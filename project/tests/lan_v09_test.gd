@@ -16,6 +16,7 @@ extends Node
 #   --v09=host-grenade|client-grenade AW grenade host validation
 #   --v09=host-bc|client-bc         BC countdown pickup + RPC rate limits
 #   --v09=host-bg|client-bg         BG malformed-type profile + lobby rate
+#   --v09=host-bk|client-bk         BK mid-match profile gear gate + NaN pos
 # Prints [V09] PASS/FAIL; exit code = failures. Save backed up/restored.
 
 const MatchScript := preload("res://scripts/match.gd")
@@ -86,6 +87,8 @@ func _ready() -> void:
 		"client-bc": _client_bc()
 		"host-bg": _host_bg()
 		"client-bg": _client_bg()
+		"host-bk": _host_bk()
+		"client-bk": _client_bk()
 		"host-crash": _host_crash()
 		"client-crash": _client_crash()
 		_: _finish()
@@ -2683,5 +2686,74 @@ func _client_bg() -> void:
 	await _wait(1.0)
 	await _ready_pad()
 	check("returned to lobby after host leave (bg)",
+		await _wait_until(func(): return _lobby_shown, 40.0))
+	_finish()
+
+# ------------------------------------------- BK LAN edges ----
+## Match ke beech net_profile resend se melee/attach/token badalna
+## aur NaN position replication se host poison -- dono band honay
+## chahiyein. Client spawn strip se bahar ja kar invincible khatam
+## karta hai, phir hamla profile + NaN pos bhejta hai.
+func _host_bk() -> void:
+	if not _start_host():
+		_finish()
+		return
+	check("guest joined for bk", await _wait_guest_profile())
+	await _host_pad("1 bk attack")
+	var g := _guest()
+	check("mid-match melee nahi badla", g != null and g.melee_id == "machete",
+		g.melee_id if g else "no guest")
+	var viper_attach: Dictionary = g.net_attach.get("viper", {}) if g else {}
+	check("mid-match attach nahi badla",
+		String(viper_attach.get("mag", "")) == "extended", str(viper_attach))
+	check("mid-match token nahi badla",
+		g != null and g.net_token != "" and g.net_token != "bk-fake-token")
+	check("guest pos finite hai", g != null
+		and is_finite(g.global_position.x)
+		and is_finite(g.global_position.y)
+		and is_finite(g.global_position.z), str(g.global_position) if g else "")
+	check("NaN pos sanitize hua", m.net_pos_sanitized > 0,
+		"count=%d" % m.net_pos_sanitized)
+	var all_finite := true
+	for p in m.players:
+		all_finite = all_finite and is_finite(p.global_position.x) \
+			and is_finite(p.global_position.z)
+	check("koi player NaN nahi hua", all_finite)
+	await _host_pad("2 bk legit")
+	g = _guest()
+	check("legit profile ke baad bhi melee machete",
+		g != null and g.melee_id == "machete")
+	await _wait(2.0)
+	m.exit_to_lobby()
+	await _wait_until(func(): return _lobby_shown, 10.0)
+	_finish()
+
+func _client_bk() -> void:
+	if not _start_client():
+		_finish()
+		return
+	check("roster 8", await _wait_roster(), "players=" + str(m.players.size()))
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 30.0))
+	await _wait(1.0)
+	var lp: Player = m.local_player
+	# spawn strip se bahar: host puppet ki invincibility khatam
+	lp.global_position = Vector3(0.0, 1.0, 0.0)
+	await _wait(1.5)
+	m.rpc_id(1, "net_profile", {"name": "GuestAli",
+		"token": "bk-fake-token", "look": {},
+		"attach": {"viper": {"mag": "standard"}},
+		"loadout": {"primaries": ["bear"], "pistol": "pistol",
+			"melee": "pan"}})
+	await _wait(0.5)
+	lp.global_position = Vector3(NAN, 1.0, 0.0)
+	await _wait(1.0)
+	lp.global_position = Vector3(0.0, 1.0, 0.0)
+	await _wait(1.0)
+	await _ready_pad()
+	m.rpc_id(1, "net_profile", m.local_profile_payload())
+	await _wait(1.0)
+	await _ready_pad()
+	check("returned to lobby after host leave (bk)",
 		await _wait_until(func(): return _lobby_shown, 40.0))
 	_finish()

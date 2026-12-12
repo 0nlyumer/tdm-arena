@@ -136,7 +136,8 @@ def build_kite():
     box("buttplate", 0.005, -0.038, 0.012, 0.138, 0.048, M("GunMetalDark"))
     # wrist swell where the firing hand wraps (no pistol grip on SKS)
     prism("wrist", [(0.300, -0.010), (0.400, -0.018), (0.410, -0.066),
-                    (0.330, -0.086), (0.295, -0.055)], 0.050, M("GunWood"))
+                    (0.330, -0.086), (0.295, -0.055)], 0.047, M("GunWood"),
+          bevel=0.007)  # BJ patch outline blend
     # receiver + silver bolt carrier + charging handle
     box("receiver", 0.460, 0.022, 0.300, 0.046, 0.044, M("GunMetalDark"))
     cyl_x("receiver_cover", 0.318, 0.545, 0.021, M("GunMetalDark"),
@@ -153,6 +154,27 @@ def build_kite():
           cy=0.040, verts=12)
     box("receiver_cover", 0.345, 0.046, 0.090, 0.022, 0.042,
         M("GunMetalDark"))
+    # BJ stock groove lines + cheek swell + receiver stamped panel
+    for sy in (0.0235, -0.0235):
+        box("stock_groove", 0.170, -0.018, 0.260, 0.003, 0.002,
+            M("GunBakelite"), cy=sy, rot_y=0.03, bevel=0.0005)
+        box("stock_groove2", 0.170, -0.062, 0.240, 0.003, 0.002,
+            M("GunBakelite"), cy=sy, rot_y=-0.02, bevel=0.0005)
+        box("fore_groove", 0.680, -0.028, 0.300, 0.003, 0.002,
+            M("GunBakelite"), cy=sy, bevel=0.0005)
+        prism("cheek", [(0.045, -0.012), (0.150, -0.006), (0.235, -0.018),
+                        (0.240, -0.058), (0.150, -0.078), (0.050, -0.066)],
+              0.004, M("GunWood"), cy=sy * 1.02, bevel=0.002)
+        box("recv_recess", 0.460, 0.018, 0.200, 0.034, 0.002,
+            M("GunDetailDark"), cy=sy * 0.96, bevel=0.001)
+        box("recv_frame_t", 0.460, 0.037, 0.210, 0.004, 0.003,
+            M("GunMetalMid"), cy=sy * 0.96, bevel=0.0008)
+        box("recv_frame_b", 0.460, -0.001, 0.210, 0.004, 0.003,
+            M("GunMetalMid"), cy=sy * 0.96, bevel=0.0008)
+    box("eject_port", 0.500, 0.026, 0.070, 0.018, 0.003,
+        M("GunRubber"), cy=0.0235)  # BJ visible-side port
+    box("eject_bolt", 0.495, 0.026, 0.046, 0.010, 0.003,
+        M("GunSteelBright"), cy=0.0240)
     # leaf rear sight on barrel block
     box("rs_block", 0.605, 0.048, 0.045, 0.026, 0.036, M("GunMetalDark"))
     box("rs_leaf", 0.595, 0.066, 0.060, 0.007, 0.020, M("GunMetalMid"),
@@ -188,6 +210,16 @@ def build_kite():
           cz=-0.052, verts=12)
     cyl_x("clean_rod", 0.640, 0.950, 0.0032, M("GunMetalMid"), cz=-0.020,
           verts=8)
+    for sy in (0.0225, -0.0225):  # BJ handguard grain grooves
+        box("hg_groove", 0.740, 0.028, 0.210, 0.003, 0.002,
+            M("GunBakelite"), cy=sy, bevel=0.0005)
+        box("hg_groove2", 0.740, 0.006, 0.210, 0.003, 0.002,
+            M("GunBakelite"), cy=sy, bevel=0.0005)
+    box("bayonet_edge", 0.800, -0.058, 0.250, 0.002, 0.007,
+        M("GunSteelBright"), bevel=0.0005)
+    for i in range(3):  # BJ bayonet handle rings
+        cyl_x("bayonet_ring", 0.932 + i * 0.011, 0.936 + i * 0.011,
+              0.012, M("GunMetalMid"), cz=-0.052, verts=12)
     # trigger group inside stock wrist + flush fixed magazine
     trigger_group(0.400, 0.470, -0.050, -0.100)
     box("tg_rear", 0.402, -0.075, 0.007, 0.050, 0.010, M("GunMetalDark"),
@@ -196,6 +228,9 @@ def build_kite():
                   (0.500, -0.088)], 0.032, M("GunMetalDark"), group="mag")
     box("mag_floor", 0.533, -0.088, 0.078, 0.009, 0.036, M("GunMetalMid"),
         group="mag")
+    for mz in (-0.058, -0.072):  # BJ mag ribs
+        box("mag_rib", 0.533, mz, 0.072, 0.004, 0.034,
+            M("GunMetalMid"), group="mag", bevel=0.0008)
     # sling swivels
     box("sling_rear", 0.120, -0.100, 0.026, 0.014, 0.008, M("GunMetalMid"),
         rot_y=0.3)
@@ -453,7 +488,26 @@ def build_pump():
     cyl_y("hammer_pin", 0.332, 0.026, 0.007, 0.054, M("GunMetalMid"),
           verts=12)
     box("eject_port", 0.475, 0.028, 0.080, 0.026, 0.004, M("GunRubber"),
-        cy=-0.026)
+        cy=0.026)  # BJ visible side (pehle galat side tha)
+    box("eject_bolt", 0.468, 0.028, 0.052, 0.016, 0.004,
+        M("GunSteelBright"), cy=0.0265)
+    box("eject_frame_t", 0.475, 0.043, 0.086, 0.004, 0.003,
+        M("GunMetalMid"), cy=0.026, bevel=0.0008)
+    box("eject_frame_b", 0.475, 0.013, 0.086, 0.004, 0.003,
+        M("GunMetalMid"), cy=0.026, bevel=0.0008)
+    for sy in (0.0245, -0.0245):
+        # BJ stamped receiver panel + stock grooves/cheek
+        box("recv_recess", 0.410, 0.002, 0.130, 0.038, 0.002,
+            M("GunDetailDark"), cy=sy, bevel=0.001)
+        box("recv_frame_b", 0.410, -0.019, 0.140, 0.004, 0.003,
+            M("GunMetalMid"), cy=sy, bevel=0.0008)
+        box("stock_groove", 0.150, -0.006, 0.230, 0.003, 0.002,
+            M("GunBakelite"), cy=sy * 0.96, rot_y=0.02, bevel=0.0005)
+        box("stock_groove2", 0.150, -0.048, 0.210, 0.003, 0.002,
+            M("GunBakelite"), cy=sy * 0.96, bevel=0.0005)
+        prism("cheek", [(0.035, -0.002), (0.130, 0.004), (0.215, -0.006),
+                        (0.220, -0.042), (0.130, -0.058), (0.040, -0.048)],
+              0.004, M("GunWood"), cy=sy * 0.98, bevel=0.002)
     trigger_group(0.355, 0.425, -0.020, -0.068)
     box("tg_rear", 0.357, -0.044, 0.007, 0.048, 0.010, M("GunMetalDark"),
         rot_y=-0.12)
@@ -480,6 +534,13 @@ def build_pump():
     for sy in (0.018, -0.018):  # action bars receiver -> forend
         box("action_bar", 0.575, 0.002, 0.090, 0.007, 0.004,
             M("GunSteelBright"), cy=sy)
+    for rx in (0.600, 0.880):  # BJ mag-tube bands
+        cyl_x("tube_band", rx, rx + 0.012, 0.0135, M("GunMetalMid"),
+              cz=-0.006, verts=16)
+    cyl_x("muzzle_ring", 0.985, 0.997, 0.0145, M("GunMetalMid"),
+          cz=0.034, verts=20)
+    box("carrier", 0.460, -0.026, 0.090, 0.008, 0.028,
+        M("GunMetalMid"))  # BJ shell carrier under receiver
     cyl_z("bead", 0.995, 0.048, 0.058, 0.0035, M("GunBrass"))
     cyl_x("muzzle_bore", 1.018, 1.022, 0.008, M("GunRubber"), cz=0.034,
           verts=14)

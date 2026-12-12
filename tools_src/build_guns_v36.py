@@ -484,8 +484,24 @@ def build_wasp():
         box("sel_plate", 0.195, -0.045, 0.110, 0.024, 0.004,
             M("GunMetalDark"), cy=sy * 0.86, bevel=0.002)
         for i in range(3):
-            box("sel_mark", 0.165 + i * 0.026, -0.045, 0.006, 0.007,
-                0.003, M("GunMetalMid"), cy=sy * 0.88, bevel=0.0004)  # BB engraved, safed nahi
+            box("sel_mark", 0.165 + i * 0.026, -0.045, 0.004, 0.005,
+                0.002, M("GunMetalMid"), cy=sy * 0.845, bevel=0.0004)  # BJ flush engraved
+    # BJ stamped receiver depth: channel shadow over each rib, vertical
+    # stiffening bridges between ribs, panel seams, cover edge highlight
+    for sy in (0.0285, -0.0285):
+        for rz in (0.024, 0.001):
+            box("rib_shadow", 0.225, rz + 0.0055, 0.300, 0.003, 0.002,
+                M("GunDetailDark"), cy=sy, bevel=0.0005)
+        for bx in (0.105, 0.165, 0.225, 0.285, 0.345):
+            box("rib_bridge", bx, 0.0125, 0.009, 0.017, 0.0025,
+                M("GunMetalDark"), cy=sy, bevel=0.0008)
+        for sx2 in (0.068, 0.382):
+            box("panel_seam", sx2, 0.008, 0.003, 0.066, 0.002,
+                M("GunDetailDark"), cy=sy, bevel=0.0005)
+        box("cover_edge", 0.210, 0.061, 0.356, 0.003, 0.002,
+            M("GunMetalMid"), cy=sy * 0.80, bevel=0.0005)
+        box("lower_step", 0.210, -0.030, 0.330, 0.004, 0.002,
+            M("GunMetalMid"), cy=sy * 0.90, bevel=0.0005)
     box("eject_port", 0.300, 0.028, 0.060, 0.024, 0.004, M("GunRubber"),
         cy=0.029)
     box("bolt_face", 0.302, 0.028, 0.040, 0.016, 0.003,
@@ -521,6 +537,8 @@ def build_wasp():
     for i in range(4):
         cyl_y("mag_witness", 0.198, -0.185 - i * 0.013, 0.0028, 0.030,
               M("GunRubber"), group="mag", verts=8)
+    box("mag_spine", 0.2145, -0.150, 0.004, 0.150, 0.020,
+        M("GunMetalMid"), group="mag", bevel=0.001)  # BJ mag front spine
     box("mag_release", 0.198, -0.172, 0.034, 0.020, 0.038,
         M("GunMetalDark"), group="mag")
     # big trigger-guard loop + curved trigger
@@ -537,6 +555,10 @@ def build_wasp():
     for i in range(4):
         box("fore_rib", 0.344 + i * 0.015, -0.062, 0.004, 0.040, 0.049,
             M("GunRubber"), bevel=0.0008)
+    for sy in (0.0245, -0.0245):  # BJ fore-panel horizontal grooves
+        for gz in (-0.048, -0.062, -0.076):
+            box("fore_groove", 0.365, gz, 0.056, 0.003, 0.002,
+                M("GunDetailDark"), cy=sy, bevel=0.0005)
     # folding stock FOLDED down: twin struts + hanging buttplate
     for sy in (0.031, -0.031):  # outboard: struts pass BESIDE grip
         box("stock_strut", 0.155, -0.080, 0.240, 0.009, 0.007,
@@ -547,6 +569,13 @@ def build_wasp():
                         (0.268, -0.244)], 0.040, M("GunMetalDark"))
     box("butt_pad", 0.275, -0.168, 0.008, 0.148, 0.040, M("GunPolymer"),
         rot_y=0.03)
+    for i in range(6):  # BJ buttpad ribs (hanging slab read khatam)
+        box("butt_rib", 0.280, -0.108 - i * 0.024, 0.004, 0.007, 0.042,
+            M("GunRubber"), bevel=0.001)
+    cyl_y("stock_hinge_pin", 0.038, -0.062, 0.009, 0.056,
+          M("GunMetalMid"), verts=12)
+    cyl_y("rear_buffer", 0.028, 0.008, 0.018, 0.054,
+          M("GunMetalDark"), verts=16)
     # top cocking knob + tall ear sights
     box("cock_stem", 0.205, 0.068, 0.016, 0.012, 0.016, M("GunMetalDark"))
     box("cock_knob", 0.205, 0.079, 0.038, 0.015, 0.032, M("GunPolymer"))

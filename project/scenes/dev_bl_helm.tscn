@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://devblhelm0001"]
+
+[ext_resource type="Script" path="res://scripts/dev_bl_helm.gd" id="1"]
+
+[node name="DevBlHelm" type="Node"]
+script = ExtResource("1")
