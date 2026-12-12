@@ -26,9 +26,11 @@ def build_longshot():
     # butt block (rear) + top spine + bottom bar + raked grip pillar
     # (front) leave a clear hole x~0.18-0.29, z~-0.01..-0.08.
     # BB: gol thumbhole — har kinara multi-point curve, trapezoid khatam
-    prism("butt", [(0.014, 0.038), (0.110, 0.038), (0.152, 0.028),
-                   (0.170, 0.004), (0.172, -0.030), (0.162, -0.066),
-                   (0.142, -0.102), (0.112, -0.126), (0.070, -0.133),
+    # BF: thumbhole bara — butt ka agla kinara peeche, spine patli,
+    # bar neeche, grip pillar patla; bahari AABB wohi, hole ~+35% area
+    prism("butt", [(0.014, 0.038), (0.100, 0.038), (0.132, 0.026),
+                   (0.146, 0.002), (0.148, -0.032), (0.140, -0.068),
+                   (0.122, -0.102), (0.096, -0.126), (0.062, -0.133),
                    (0.014, -0.128)], 0.048, G, bevel=0.006)
     prism("cheek_riser", [(0.028, 0.058), (0.090, 0.062), (0.160, 0.060),
                           (0.196, 0.048), (0.210, 0.036), (0.150, 0.030),
@@ -39,19 +41,19 @@ def build_longshot():
     box("butt_spacer", 0.010, -0.045, 0.010, 0.168, 0.050, M("GunBakelite"))
     box("butt_spacer2", 0.016, -0.045, 0.004, 0.160, 0.048, M("GunRubber"))
     box("buttpad", 0.003, -0.045, 0.008, 0.176, 0.052, M("GunRubber"))
-    prism("stock_spine", [(0.150, 0.038), (0.260, 0.034), (0.350, 0.030),
-                          (0.372, 0.012), (0.366, -0.002), (0.300, -0.004),
-                          (0.225, -0.006), (0.185, -0.010), (0.165, 0.002)],
+    prism("stock_spine", [(0.130, 0.038), (0.260, 0.034), (0.350, 0.030),
+                          (0.372, 0.012), (0.366, 0.000), (0.300, 0.004),
+                          (0.225, 0.004), (0.175, 0.000), (0.148, 0.010)],
           0.046, G, bevel=0.005)
-    prism("stock_bar", [(0.130, -0.098), (0.190, -0.088), (0.255, -0.082),
-                        (0.292, -0.088), (0.298, -0.108), (0.272, -0.126),
-                        (0.200, -0.132), (0.140, -0.130), (0.118, -0.112)],
+    prism("stock_bar", [(0.112, -0.104), (0.180, -0.098), (0.252, -0.094),
+                        (0.290, -0.098), (0.296, -0.112), (0.270, -0.128),
+                        (0.198, -0.133), (0.130, -0.131), (0.104, -0.116)],
           0.044, G, bevel=0.005)
-    # raked grip = front pillar of the thumbhole
-    prism("grip", [(0.298, -0.002), (0.334, -0.006), (0.346, -0.022),
+    # raked grip = front pillar of the thumbhole (BF patla, grip x wohi)
+    prism("grip", [(0.300, -0.002), (0.334, -0.006), (0.346, -0.022),
                    (0.344, -0.055), (0.336, -0.100), (0.326, -0.142),
-                   (0.306, -0.150), (0.286, -0.140), (0.282, -0.100),
-                   (0.286, -0.052), (0.290, -0.020)],
+                   (0.306, -0.150), (0.292, -0.140), (0.290, -0.100),
+                   (0.294, -0.052), (0.296, -0.020)],
           0.036, G, bevel=0.006)  # BB palm-swell gol pillar, grip x wohi
     box("grip_cap", 0.302, -0.146, 0.052, 0.010, 0.040, M("GunRubber"), rot_y=-0.25)
     for i in range(3):  # grip ribs, flush
@@ -141,15 +143,27 @@ def build_longshot():
 # ================= BUZZSAW (M249 proportions, 1.035 m) =================
 def build_buzzsaw():
     clear(); setup38()
-    # solid stock + shoulder-rest flip piece + buttpad
-    prism("stock", [(0.014, 0.034), (0.120, 0.034), (0.200, 0.026),
-                    (0.255, 0.012), (0.268, -0.028), (0.210, -0.048),
-                    (0.140, -0.066), (0.070, -0.088), (0.014, -0.104)],
-          0.052, M("GunPolymer"))
-    # cheek swell + wrist taper (real M249 stock is not a flat wedge)
-    prism("stock_swell", [(0.020, 0.026), (0.150, 0.024), (0.190, -0.010),
-                          (0.120, -0.058), (0.020, -0.080)], 0.058,
-          M("GunPolymer"))
+    # BF: stock wedge khatam — upar seedhi comb, neeche concave curve
+    # wrist notch tak (asal M249 stock), butt gehra, aage patla gala
+    prism("stock", [(0.014, 0.034), (0.130, 0.034), (0.205, 0.028),
+                    (0.252, 0.014), (0.268, -0.010), (0.262, -0.034),
+                    (0.228, -0.040), (0.192, -0.038), (0.158, -0.046),
+                    (0.122, -0.062), (0.084, -0.082), (0.046, -0.098),
+                    (0.014, -0.104)],
+          0.052, M("GunPolymer"), bevel=0.005)
+    # cheek swell sirf upari hisse par (poora wedge nahi)
+    prism("stock_swell", [(0.022, 0.028), (0.140, 0.026), (0.185, 0.006),
+                          (0.150, -0.022), (0.070, -0.034), (0.022, -0.028)],
+          0.058, M("GunPolymer"), bevel=0.005)
+    for sy in (0.0275, -0.0275):  # BF stamped side panel: recess + frame
+        prism("stock_panel", [(0.040, -0.038), (0.150, -0.034),
+                              (0.175, -0.052), (0.120, -0.078),
+                              (0.052, -0.090), (0.036, -0.062)],
+              0.002, M("GunDetailDark"), cy=sy, bevel=0.001)
+        for i in range(3):  # panel ke andar horizontal stiffening ribs
+            box("stock_rib", 0.098, -0.052 - i * 0.013, 0.082, 0.004,
+                0.002, M("GunPolymer"), cy=sy * 1.03, rot_y=0.10,
+                bevel=0.0008)
     box("stock_sling", 0.030, 0.048, 0.020, 0.022, 0.010, M("GunMetalDark"))
     box("buttpad", 0.007, -0.035, 0.014, 0.146, 0.054, M("GunRubber"), rot_y=0.04)
     for i in range(5):
@@ -182,12 +196,24 @@ def build_buzzsaw():
     # two-tone receiver: grey steel side plates (real M249 read) +
     # feed-tray / charging slot detail on both faces
     for sy in (0.0335, -0.0335):
-        # BB: teen segmented stamped panels (bara grey slab khatam)
+        # BB teen segmented panels; BF stamped depth: utha hua frame,
+        # andar recessed gehra panel, vertical stiffening ribs —
+        # flat grey rectangle read khatam
         for pcx, pw in [(0.318, 0.088), (0.420, 0.096), (0.522, 0.088)]:
-            box("recv_plate", pcx, 0.004, pw, 0.062, 0.003,
-                M("GunReceiverGrey"), cy=sy, bevel=0.002)
-            box("recv_plate_in", pcx, 0.004, pw - 0.020, 0.044, 0.0015,
-                M("GunReceiverGrey"), cy=sy * 1.02, bevel=0.0015)
+            box("recv_plate", pcx, 0.004, pw, 0.062, 0.002,
+                M("GunDetailDark"), cy=sy * 0.97, bevel=0.002)
+            box("recv_plate_in", pcx, 0.004, pw - 0.016, 0.046, 0.003,
+                M("GunReceiverGrey"), cy=sy * 1.01, bevel=0.002)
+            for fz in (0.033, -0.025):  # frame top/bottom uthi patri
+                box("recv_frame", pcx, fz, pw, 0.006, 0.004,
+                    M("GunReceiverGrey"), cy=sy * 1.04, bevel=0.001)
+            for fx in (pcx - pw / 2 + 0.003, pcx + pw / 2 - 0.003):
+                box("recv_frame_v", fx, 0.004, 0.006, 0.062, 0.004,
+                    M("GunReceiverGrey"), cy=sy * 1.04, bevel=0.001)
+            for i in range(3):  # andar ki stiffening ribs
+                box("recv_stiff", pcx - pw / 4 + i * pw / 4, 0.004,
+                    0.005, 0.042, 0.002, M("GunDetailDark"),
+                    cy=sy * 1.06, bevel=0.0008)
         for i in range(9):  # rivet row
             cyl_y("recv_rivet", 0.285 + i * 0.034, -0.032, 0.0032, 0.004,
                   M("GunMetalMid"), cy=sy * 1.04, verts=8)

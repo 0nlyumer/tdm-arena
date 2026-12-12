@@ -364,7 +364,18 @@ def build_bear():
                     (0.205, -0.040), (0.155, -0.050), (0.105, -0.066),
                     (0.055, -0.082), (0.010, -0.090)], 0.045, M("GunWood"))
     box("buttplate", 0.005, -0.034, 0.010, 0.116, 0.047, M("GunMetalDark"))
+    for sy in (0.0235, -0.0235):  # BF stock groove lines (flat wedge nahi)
+        box("stock_groove", 0.105, -0.004, 0.110, 0.003, 0.002,
+            M("GunDetailDark"), cy=sy, rot_y=0.05, bevel=0.0008)
+        box("stock_groove2", 0.095, -0.030, 0.090, 0.003, 0.002,
+            M("GunDetailDark"), cy=sy, rot_y=0.18, bevel=0.0008)
     box("receiver", 0.390, 0.006, 0.285, 0.052, 0.048, M("GunMetalDark"))
+    for sy in (0.025, -0.025):  # BF stamped receiver: recessed lambi ribs
+        for rz in (0.020, -0.002, -0.016):
+            box("recv_stamp", 0.375, rz, 0.210, 0.005, 0.002,
+                M("GunDetailDark"), cy=sy, bevel=0.0008)
+        box("recv_step", 0.390, -0.021, 0.270, 0.004, 0.003,
+            M("GunMetalMid"), cy=sy, bevel=0.0008)
     prism("dust_cover", [(0.262, 0.030), (0.270, 0.048), (0.300, 0.054),
                          (0.500, 0.054), (0.522, 0.046), (0.522, 0.030)],
           0.044, M("GunMetalDark"))  # AV rounded cover, not a slab
@@ -420,12 +431,14 @@ def build_bear():
     mag_curve("mag", [(0.438, -0.038), (0.443, -0.086), (0.460, -0.132),
                       (0.490, -0.174), (0.524, -0.198)],
               0.028, 0.027, M("GunMagSteel"))  # AV 30rd curve
-    for sy in (0.0155, -0.0155):
-        for dx in (-0.014, 0.0, 0.014):
-            for (mx, mz, ma) in [(0.444, -0.084, 0.06), (0.459, -0.130, 0.36),
-                                 (0.487, -0.170, 0.64)]:
-                box("mag_spine", mx + dx, mz, 0.004, 0.040, 0.002,
-                    M("GunMetalDark"), group="mag", cy=sy, rot_y=ma,
+    # BF: spine ribs chhoti + curve ke saath aligned (scratchy lambi
+    # diagonal lines bahar nikalti theen), recessed gehra rang
+    for sy in (0.0145, -0.0145):
+        for dx in (-0.012, 0.0, 0.012):
+            for (mx, mz, ma) in [(0.443, -0.086, 0.10), (0.452, -0.112, 0.28),
+                                 (0.466, -0.140, 0.46), (0.486, -0.166, 0.62)]:
+                box("mag_spine", mx + dx, mz, 0.004, 0.026, 0.002,
+                    M("GunDetailDark"), group="mag", cy=sy, rot_y=ma,
                     bevel=0.0006)
     # attachments
     box("rail_adapter", 0.420, 0.056, 0.150, 0.009, 0.034, M("GunMetalDark"), group="attach_red_dot")

@@ -15,6 +15,7 @@ extends Node
 #   --v09=host-raise|client-raise    v5.5 raise gate + origin check
 #   --v09=host-grenade|client-grenade AW grenade host validation
 #   --v09=host-bc|client-bc         BC countdown pickup + RPC rate limits
+#   --v09=host-bg|client-bg         BG malformed-type profile + lobby rate
 # Prints [V09] PASS/FAIL; exit code = failures. Save backed up/restored.
 
 const MatchScript := preload("res://scripts/match.gd")
@@ -83,6 +84,8 @@ func _ready() -> void:
 		"client-grenade": _client_grenade()
 		"host-bc": _host_bc()
 		"client-bc": _client_bc()
+		"host-bg": _host_bg()
+		"client-bg": _client_bg()
 		"host-crash": _host_crash()
 		"client-crash": _client_crash()
 		_: _finish()
@@ -2604,5 +2607,81 @@ func _client_bc() -> void:
 	check("legit crouch local", lp.stance == "crouch")
 	await _ready_pad()
 	check("returned to lobby after host leave (bc)",
+		await _wait_until(func(): return _lobby_shown, 40.0))
+	_finish()
+
+# ------------------------------------------- BG LAN edges ----
+## Guest payload ke andar galat type (name={...}, primaries=[{...}])
+## par String(Variant) SCRIPT ERROR se sanitize abort hota tha aur
+## host lobby roster mein null entry ghus jata tha; alternating
+## lobby profiles par roster broadcast bhi bina hadd tha. Client
+## malformed burst bhejta hai, host roster/guest halat check karta
+## hai, phir legit profile wapas aana chahiye.
+func _host_bg() -> void:
+	if not _start_host():
+		_finish()
+		return
+	check("guest joined for bg", await _wait_guest_profile())
+	await _host_pad("1 malformed")
+	var entry: Variant = null
+	for k in Net.lobby_roster:
+		if k != "1":
+			entry = Net.lobby_roster[k]
+	check("lobby roster entry dict hai (null nahi)",
+		entry is Dictionary, str(entry))
+	if entry is Dictionary:
+		check("roster name String hai",
+			entry.get("name") is String, str(entry.get("name")))
+		var prims: Variant = (entry.get("loadout", {}) as Dictionary)\
+			.get("primaries", [])
+		var prims_ok: bool = prims is Array and not prims.is_empty()
+		if prims_ok:
+			for id in prims:
+				prims_ok = prims_ok and id is String
+		check("roster primaries String list hai", prims_ok, str(prims))
+	var g := _guest()
+	check("malformed net_profile se naam nahi bigra",
+		g != null and g.pname == "GuestAli",
+		g.pname if g else "no guest")
+	await _host_pad("2 legit")
+	entry = null
+	for k in Net.lobby_roster:
+		if k != "1":
+			entry = Net.lobby_roster[k]
+	check("legit lobby profile wapas aaya",
+		entry is Dictionary and entry.get("name") == "GuestAli",
+		str(entry.get("name") if entry is Dictionary else entry))
+	await _wait(2.0)
+	m.exit_to_lobby()
+	await _wait_until(func(): return _lobby_shown, 10.0)
+	_finish()
+
+func _client_bg() -> void:
+	if not _start_client():
+		_finish()
+		return
+	check("roster 8", await _wait_roster(), "players=" + str(m.players.size()))
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 30.0))
+	await _wait(1.0)
+	var bad := {"name": {"x": 1}, "weapon": [], "outfit": {},
+		"gun_skin": [], "look": {"helmet": {}, "character": [1]},
+		"attach": {"scope": {}},
+		"loadout": {"primaries": [{"x": 1}, 123], "pistol": {},
+			"melee": []}}
+	for i in range(20):
+		var alt := bad.duplicate()
+		alt["name"] = {"y": i}  # alternating: identical-guard bypass
+		Net.rpc_id(1, "net_lobby_profile", alt)
+	m.rpc_id(1, "net_profile", {"name": {"x": 1}, "token": [1],
+		"look": {"helmet": {}, "character": "x"},
+		"attach": {"viper": {"scope": {}}},
+		"loadout": {"primaries": [{}], "pistol": {}, "melee": []}})
+	await _wait(1.0)
+	await _ready_pad()
+	Net._send_lobby_profile()  # legit, rate window guzar chuka
+	await _wait(1.0)
+	await _ready_pad()
+	check("returned to lobby after host leave (bg)",
 		await _wait_until(func(): return _lobby_shown, 40.0))
 	_finish()

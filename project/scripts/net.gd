@@ -44,6 +44,7 @@ var _match_ready_local := false  # client: mera match node ban gaya
 var _ready_peers := {}           # host: peer_id -> true (match ready)
 var _lobby_poll_t := 0.0
 var _lobby_sent_sig := ""
+var _lobby_profile_at := {}  # peer -> last accepted net_lobby_profile msec (BG)
 const InventoryData := preload("res://scripts/inventory_data.gd")
 const ATTACH_SLOTS := ["scope", "grip", "mag", "muzzle", "stock", "laser"]
 const ATTACH_OPTIONS := {
@@ -67,6 +68,7 @@ func _ready() -> void:
         peer_left.emit(id)
         if is_host:
             _ready_peers.erase(id)
+            _lobby_profile_at.erase(id)
             if lobby_roster.erase(str(id)):
                 _broadcast_lobby_roster())
     multiplayer.connected_to_server.connect(func():
@@ -335,21 +337,42 @@ func local_lobby_entry() -> Dictionary:
             "melee": String(lo.get("melee", "pan"))},
         "attach": attach}
 
+## Child BG: guest payload ke andar galat type (name={...},
+## primaries=[{...}]) par String(Variant) runtime SCRIPT ERROR se
+## sanitize function beech mein abort hota tha aur host roster mein
+## null entry ghus jata tha. Har guest-facing field type-check se
+## guzarta hai; legit client hamesha String bhejta hai.
+static func _s(v: Variant, fallback := "") -> String:
+    return v if v is String else fallback
+
+## Look dict ko sanitize_look_items se pehle type-safe banao
+## (us ke andar bhi String()/int() guest values par chalta hai).
+static func clean_look(v: Variant) -> Dictionary:
+    var out := {}
+    if v is Dictionary:
+        for k in v:
+            if k is String and v[k] is String:
+                out[k] = v[k]
+        var ch: Variant = v.get("character", 0)
+        if ch is int or ch is float:
+            out["character"] = int(ch)
+    return out
+
 ## Loadout host-validate: max 4 primary (catalog), 1 pistol, 1 melee.
 static func sanitize_loadout(lo: Dictionary) -> Dictionary:
     var prims: Array = []
     var raw: Array = lo.get("primaries", []) \
         if lo.get("primaries") is Array else []
     for id in raw:
-        if String(id) in Weapons.PRIMARY_IDS and String(id) not in prims:
-            prims.append(String(id))
+        if _s(id) in Weapons.PRIMARY_IDS and _s(id) not in prims:
+            prims.append(_s(id))
     if prims.is_empty():
         prims = ["viper"]
     prims = prims.slice(0, Weapons.LOADOUT_MAX_PRIMARY)
-    var pistol := String(lo.get("pistol", "pistol"))
+    var pistol := _s(lo.get("pistol", "pistol"), "pistol")
     if pistol not in Weapons.PISTOL_IDS:
         pistol = "pistol"
-    var melee := String(lo.get("melee", "pan"))
+    var melee := _s(lo.get("melee", "pan"), "pan")
     if melee not in Weapons.MELEE_IDS:
         melee = "pan"
     return {"primaries": prims, "pistol": pistol, "melee": melee}
@@ -357,7 +380,7 @@ static func sanitize_loadout(lo: Dictionary) -> Dictionary:
 static func sanitize_attach(sel_in: Dictionary) -> Dictionary:
     var sel := {}
     for slot in ATTACH_SLOTS:
-        var opt := String(sel_in.get(slot, ""))
+        var opt := _s(sel_in.get(slot, ""))
         if opt in ATTACH_OPTIONS[slot]:
             sel[slot] = opt
     return sel
@@ -367,22 +390,22 @@ static func sanitize_attach(sel_in: Dictionary) -> Dictionary:
 func sanitize_lobby_entry(entry: Dictionary) -> Dictionary:
     var lo := sanitize_loadout(entry.get("loadout", {}) \
         if entry.get("loadout") is Dictionary else {})
-    var weapon := String(entry.get("weapon", ""))
+    var weapon := _s(entry.get("weapon", ""))
     if weapon not in lo["primaries"]:
         weapon = String(lo["primaries"][0])
-    var outfit := String(entry.get("outfit", "teal"))
+    var outfit := _s(entry.get("outfit", "teal"), "teal")
     if not GS.OUTFITS.has(outfit):
         outfit = "teal"
-    var skin := String(entry.get("gun_skin", ""))
+    var skin := _s(entry.get("gun_skin", ""))
     var skin_item: Dictionary = InventoryData.get_item(skin)
     if skin_item.is_empty() \
             or String(skin_item.get("category", "")) != "gun_skin":
         skin = "skin_factory"
-    var nm := String(entry.get("name", "Player")).strip_edges().substr(0, 16)
+    var nm := _s(entry.get("name", "Player"), "Player") \
+        .strip_edges().substr(0, 16)
     return {"name": nm if nm != "" else "Player",
         "look": CharacterLook.sanitize_look_items(
-            entry.get("look", {}) if entry.get("look") is Dictionary
-            else {}),
+            clean_look(entry.get("look", {}))),
         "outfit": outfit, "gun_skin": skin, "weapon": weapon,
         "loadout": lo,
         "attach": sanitize_attach(entry.get("attach", {})
@@ -443,6 +466,13 @@ func net_lobby_profile(entry: Dictionary) -> void:
     var sender := multiplayer.get_remote_sender_id()
     if sender <= 1:
         return
+    # Child BG: identical-profile guard AW ka tha, lekin do profiles
+    # alternate karke bhejne par har RPC poora roster broadcast karta
+    # tha. Legit refresh poll 1.5 s par hai; 500 ms hadd kaafi hai.
+    var now_ms := Time.get_ticks_msec()
+    if now_ms - int(_lobby_profile_at.get(sender, -10000)) < 500:
+        return
+    _lobby_profile_at[sender] = now_ms
     var clean := sanitize_lobby_entry(entry)
     # Child AW: identical profile dobara bhejne par poora roster
     # broadcast nahi (spam amplification); asal tabdeeli waisi hi.

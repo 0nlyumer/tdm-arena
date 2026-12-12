@@ -43,7 +43,8 @@ var _idle_beh_t := 0.0
 var _idle_beh_dur := 1.0
 var _idle_next := 5.0
 var _sneeze_next := 0.0  # child AU rare sneeze timer (set in _ready)
-var _tissue: MeshInstance3D  # Char5 ships its own GLB; reload on switch
+var _tissue: MeshInstance3D
+var _pocket_slit: MeshInstance3D  # child BE pocket mouth visual  # Char5 ships its own GLB; reload on switch
 # v4.2 dost preview: remote entry (Net lobby roster) — exact character/
 # kapray/helmet/bag/weapon/skin, local GS settings is par NAHI lagte.
 var remote_entry := {}
@@ -535,9 +536,11 @@ func pocket_local() -> Vector3:
 ## crumple folds + curled edges, flat-shaded double-sided. Still a
 ## held prop, not cloth sim -- folds catch light like crumpled paper.
 func _tissue_mesh() -> ArrayMesh:
+	# child BE: 12x12 (BA 8x8), asymmetric crumple, one corner
+	# flap folded over, vertex-colour fold shading (not flat blob)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := 8
+	var n := 12
 	var pts := {}
 	for j in range(n + 1):
 		for i in range(n + 1):
@@ -545,11 +548,17 @@ func _tissue_mesh() -> ArrayMesh:
 			var v := float(j) / n
 			var x := (u - 0.5) * 0.105
 			var y := (v - 0.5) * 0.115
-			var z := 0.011 * sin(u * 19.0 + v * 7.0) \
-				+ 0.009 * sin(v * 23.0 - u * 5.0) \
-				+ 0.016 * pow(absf(u - 0.5) * 2.0, 3.0) \
-				+ 0.012 * pow(absf(v - 0.5) * 2.0, 3.0) \
-				- 0.010 * exp(-pow((u - 0.45) / 0.18, 2.0))
+			var z := 0.010 * sin(u * 23.0 + v * 9.0) \
+				+ 0.008 * sin(v * 27.0 - u * 7.0) \
+				+ 0.005 * sin((u + v) * 31.0) \
+				+ 0.018 * pow(absf(u - 0.5) * 2.0, 3.0) \
+				+ 0.013 * pow(absf(v - 0.5) * 2.0, 3.0) \
+				- 0.011 * exp(-pow((u - 0.45) / 0.18, 2.0))
+			# corner flap: top-right folds back over the sheet
+			var flap := _ss(0.72, 1.0, u) * _ss(0.70, 1.0, v)
+			x -= 0.030 * flap
+			y -= 0.026 * flap
+			z += 0.020 * flap
 			pts[Vector2i(i, j)] = Vector3(x, y, z)
 	for j in range(n):
 		for i in range(n):
@@ -557,8 +566,10 @@ func _tissue_mesh() -> ArrayMesh:
 			var b: Vector3 = pts[Vector2i(i + 1, j)]
 			var c: Vector3 = pts[Vector2i(i, j + 1)]
 			var d: Vector3 = pts[Vector2i(i + 1, j + 1)]
-			st.add_vertex(a); st.add_vertex(b); st.add_vertex(c)
-			st.add_vertex(b); st.add_vertex(d); st.add_vertex(c)
+			for pt in [a, b, c, b, d, c]:
+				var shade := clampf(0.82 + pt.z * 6.0, 0.72, 1.0)
+				st.set_color(Color(shade, shade, shade * 0.99))
+				st.add_vertex(pt)
 	st.generate_normals()
 	return st.commit()
 
@@ -644,6 +655,7 @@ func _apply_idle_alive(delta: float) -> void:
 				var tm := _mat(Color(0.96, 0.96, 0.94))  # child BA crumple
 				tm.cull_mode = BaseMaterial3D.CULL_DISABLED
 				tm.roughness = 0.92
+				tm.vertex_color_use_as_albedo = true  # child BE fold shading
 				_tissue.material_override = tm
 				_tissue.mesh = _tissue_mesh()
 				_tissue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -692,6 +704,21 @@ func _apply_idle_alive(delta: float) -> void:
 					* (1.0 - 0.45 * _ss(0.84, 0.92, t))
 				_tissue.scale = Vector3.ONE * tscale
 			_tissue.visible = t > 0.18 and t < 0.92
+			# child BE: pocket mouth slit on the thigh front while
+			# the hand grabs/returns (anchor = pocket_local())
+			if _pocket_slit == null:
+				_pocket_slit = MeshInstance3D.new()
+				var sb := BoxMesh.new()
+				sb.size = Vector3(0.085, 0.014, 0.006)
+				_pocket_slit.mesh = sb
+				var sm := _mat(Color(0.16, 0.15, 0.14))
+				sm.roughness = 0.95
+				_pocket_slit.material_override = sm
+				_pocket_slit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(_pocket_slit)
+			_pocket_slit.global_position = to_global(pocket_local() + Vector3(0, 0.01, 0.012))
+			_pocket_slit.global_rotation = global_rotation + Vector3(-0.35, 0, 0.18)
+			_pocket_slit.visible = t > 0.04 and t < 0.96
 		"shift":  # thak kar weight aik taang se doosri par
 			var sway := sin(t * TAU) * env
 			_pose_bone("mixamorig_Hips", _sq("mixamorig_Hips")

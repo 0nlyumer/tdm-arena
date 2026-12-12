@@ -82,7 +82,8 @@ var _health_cluster: Control  # v2.1 single-draw health bar + number
 var _baked_tex := {}  # v2.1 Button -> baked-art TextureRect
 var _slot_tex := {}  # v2.1 weapon id -> [normal, selected] textures
 var _fps_t := 0.0
-var _throw_last := ""
+var _throw_last_mode := ""  # BG: key string har frame allocate hota tha
+var _throw_last_under := false
 # v2.6.0 in-match emote wheel + procedural emote driver (local + bots).
 # Bone offsets mirror character_preview.gd lobby emotes; applied in
 # frame_pre_draw so they layer over clip + LifeRig + hand IK.
@@ -2139,7 +2140,7 @@ func _process(delta: float) -> void:
 	if _fx_bucket == "":
 		_fx_bucket = String(Weapons.get_data(p.weapon_id)["scope"])
 	var scoped_now: bool = p.ads and p.alive and p.ads_blend() > 0.8 \
-		and _fx_bucket in ["4x", "8x"]
+		and (_fx_bucket == "4x" or _fx_bucket == "8x")  # BG: array alloc/frame tha
 	_scope.visible = scoped_now
 	if _scope_reticle:
 		_scope_reticle.breath_frac = p.breath_frac
@@ -2213,10 +2214,10 @@ func _refresh_throw_toggle(p: Player) -> void:
 		return
 	var mode := p.throw_mode()
 	var under := p.throw_underhand()
-	var key := mode + ("|u" if under else "|o")
-	if key == _throw_last:
+	if mode == _throw_last_mode and under == _throw_last_under:
 		return  # v2.1: was restyling the pill every frame
-	_throw_last = key
+	_throw_last_mode = mode
+	_throw_last_under = under
 	var col := Color(0.35, 0.9, 1.0) if under else Color(1.0, 0.85, 0.3)
 	_throw_toggle.text = mode.to_upper()
 	_throw_toggle.add_theme_color_override("font_color", col)
@@ -2272,7 +2273,9 @@ func _refresh_loadout_picker(p: Player) -> void:
 	if not show:
 		return
 	var ids: Array = _loadout_ids
-	var sig := ",".join(ids) + "|" + p.weapon_id
+	# BG: ids show par cache hain, sirf weapon badalta hai -- join
+	# har frame (invincible window) bekaar allocate karta tha.
+	var sig := p.weapon_id
 	if sig == _loadout_sig:
 		return
 	_loadout_sig = sig

@@ -1429,7 +1429,13 @@ func _update_grenades(delta: float) -> void:
     var steps := clampi(int(ceil(delta / (1.0 / 60.0))), 1, 6)
     var sub := delta / float(steps)
     for step_i in range(steps):
-        for g in _grenades.duplicate():
+        # Child BG perf: duplicate() har substep allocate hota tha;
+        # reverse index (explode beech mein erase karta hai, reverse
+        # mein index mehfooz -- BC pickup wala pattern).
+        var gi := _grenades.size() - 1
+        while gi >= 0:
+            var g: Dictionary = _grenades[gi]
+            gi -= 1
             var node: Node3D = g["node"]
             g["fuse"] = float(g["fuse"]) - sub
             var vel: Vector3 = g["vel"]
@@ -1487,7 +1493,10 @@ func _update_grenade_zones(delta: float) -> void:
     if _smoke_clouds.is_empty() and _fire_zones.is_empty():
         return  # Child AW: do duplicate() har frame, khali list par bhi
     var now := Time.get_ticks_msec() / 1000.0
-    for c in _smoke_clouds.duplicate():
+    var ci := _smoke_clouds.size() - 1
+    while ci >= 0:
+        var c: Dictionary = _smoke_clouds[ci]
+        ci -= 1
         var node: Node3D = c["node"]
         var left := float(c["until"]) - now
         if left <= 0.0:
@@ -1508,7 +1517,10 @@ func _update_grenade_zones(delta: float) -> void:
             if node.has_meta("mat_core"):
                 (node.get_meta("mat_core") as StandardMaterial3D)\
                     .albedo_color.a = a * 0.9
-    for z in _fire_zones.duplicate():
+    var zi := _fire_zones.size() - 1
+    while zi >= 0:
+        var z: Dictionary = _fire_zones[zi]
+        zi -= 1
         if now >= float(z["until"]):
             _fire_zones.erase(z)
             continue
@@ -2563,16 +2575,23 @@ func _local_token() -> String:
 static func sanitize_attachments(attach: Dictionary) -> Dictionary:
     var out := {}
     for wid in attach:
-        if not Weapons.DATA.has(String(wid)):
+        # Child BG: galat-type wid/slot value par String(Variant)
+        # abort karta tha (guest payload); sirf String guzarta hai.
+        if not (wid is String) or not Weapons.DATA.has(wid):
             continue
-        var sel_in: Dictionary = attach[wid] if attach[wid] is Dictionary else {}
+        var raw_sel: Dictionary = attach[wid] \
+            if attach[wid] is Dictionary else {}
+        var sel_in := {}
+        for slot in raw_sel:
+            if slot is String and raw_sel[slot] is String:
+                sel_in[slot] = raw_sel[slot]
         # child AR: kind rules (Weapons.sanitize_selection) --
         # purana ATTACH_OPTIONS subset legal thumb/brake/choke/
         # cheek/loops/scope6 gira deta tha, aur crossbow par
         # compensator/laser guzar jata tha
-        var sel := Weapons.sanitize_selection(String(wid), sel_in)
+        var sel := Weapons.sanitize_selection(wid, sel_in)
         if not sel.is_empty():
-            out[String(wid)] = sel
+            out[wid] = sel
     return out
 
 ## What this device sends the host after joining: display name, look
@@ -3143,6 +3162,11 @@ func _update_lan_ping(delta: float) -> void:
 @rpc("any_peer", "call_remote", "unreliable")
 func net_ping(sent_msec: int) -> void:
     # Child BC: bina hadd pong amplification tha (legit 2 s par hai).
+    # Child BG: host check bhi -- guest doosre guest ko ping karke
+    # pong RPC trigger nahi kar sakta (authority pong waisay bhi
+    # guest se qabool nahi hota, lekin kaam hi na ho).
+    if not Net.is_host:
+        return
     var sender := multiplayer.get_remote_sender_id()
     if not _net_rate_ok("ping", sender, 500):
         return
@@ -3352,15 +3376,21 @@ func net_profile(payload: Dictionary) -> void:
     for p in players:
         if p.peer_id != sender or p.mode != "remote":
             continue
-        var clean_name := String(payload.get("name", "")).strip_edges() \
-            .substr(0, 16)
+        # Child BG: galat-type name/token par String(Variant) abort
+        # karta tha; type-check pehle (Net._s wala usool).
+        var raw_name: Variant = payload.get("name", "")
+        var clean_name := (raw_name as String).strip_edges() \
+            .substr(0, 16) if raw_name is String else ""
         if clean_name != "":
             p.set_pname(clean_name)
-        var token := String(payload.get("token", "")).substr(0, 64)
+        var raw_token: Variant = payload.get("token", "")
+        var token := (raw_token as String).substr(0, 64) \
+            if raw_token is String else ""
         p.net_token = token
-        p.set_net_look(payload.get("look", {}))
+        p.set_net_look(Net.clean_look(payload.get("look", {})))
         p.set_net_attachments(sanitize_attachments(
-            payload.get("attach", {})))
+            payload.get("attach", {}) \
+            if payload.get("attach", {}) is Dictionary else {}))
         # v4.2 loadout host-validate: carry host copy isi se banti hai
         p.net_loadout = Net.sanitize_loadout(payload.get("loadout", {})
             if payload.get("loadout") is Dictionary else {})

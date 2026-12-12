@@ -155,8 +155,19 @@ def build_marksman():
     for i in range(4):  # wrist checkering ribs
         box("wrist_rib", 0.268 + i * 0.012, -0.052, 0.005, 0.055, 0.047,
             M("GunWalnut"), rot_y=0.5, bevel=0.001)
+    for sy in (0.023, -0.023):  # BF stock groove + fore groove line
+        box("stock_groove", 0.140, -0.040, 0.170, 0.004, 0.002,
+            M("GunDetailDark"), cy=sy, rot_y=0.10, bevel=0.0008)
+        box("fore_groove", 0.700, -0.030, 0.330, 0.005, 0.002,
+            M("GunDetailDark"), cy=sy, bevel=0.0008)
     # receiver + barrel (600 mm) + stepped muzzle
     box("receiver", 0.395, 0.008, 0.190, 0.052, 0.046, M("GunMetalDark"))
+    cyl_x("receiver_top", 0.305, 0.490, 0.020, M("GunMetalDark"),
+          cz=0.030, verts=18)  # BF gol top, slab nahi
+    box("eject_port", 0.420, 0.016, 0.070, 0.022, 0.003,
+        M("GunDetailDark"), cy=-0.024, bevel=0.001)
+    for px in (0.330, 0.470):
+        cyl_y("recv_pin", px, -0.006, 0.0035, 0.050, M("GunMetalMid"), verts=10)
     cyl_x("receiver_ring", 0.465, 0.495, 0.026, M("GunMetalDark"), cz=0.012, verts=18)
     cyl_x("barrel_rear", 0.480, 0.760, 0.0135, M("GunMetalDark"), cz=0.012)
     cyl_x("barrel_front", 0.755, 1.095, 0.0095, M("GunMetalDark"), cz=0.012)  # AV blued, stepped

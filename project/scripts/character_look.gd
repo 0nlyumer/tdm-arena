@@ -1085,7 +1085,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         # alpha cuts fine strands, not a solid block edge
         # child AU: char9 finer strand cut 0.34 -> 0.40
         # child BA: 0.40 -> 0.46, 6px clumps cut as strands
-        hm.alpha_scissor_threshold = 0.46 if hn == "Char9Cards" else (0.18 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") else 0.42)
+        hm.alpha_scissor_threshold = 0.52 if hn == "Char9Cards" else (0.18 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") else 0.42)
         hm.cull_mode = BaseMaterial3D.CULL_DISABLED
     # child F Char5 reference: hi-res textures stay crisp at lobby
     # distance/grazing angles (aniso+mips), cards/tattoo alpha-scissor,
@@ -1438,14 +1438,20 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
                 # centre opening), and break every straight strip edge
                 # with a fine 1.3mm strand groove displacement.
                 var edge := low * (1.0 - front * 0.85)
+                # child BE crown strips: BA pull-in only hit low
+                # side/back (edge=low), crown cards stayed slabs.
+                # Crown/non-front cards now also seat 7mm into shell.
+                var crown := _gate_ss(1.88, 1.96, v.y) * (1.0 - front * 0.7)
                 var rel9 := v - Vector3(0, 1.83, -0.03)
                 if rel9.length() > 0.01:
-                    v -= rel9.normalized() * 0.010 * edge  # child BA 7->10mm
-                    v += rel9.normalized() * 0.0020 \
-                        * sin(ang * 130.0 + v.y * 55.0)  # child BA groove
-                # side/back tips taper in harder (slab bottom edge)
-                v.x *= 1.0 - 0.09 * edge * _gate_ss(1.84, 1.72, v.y) \
-                    * _gate_ss(0.055, 0.10, ax)  # child BA
+                    v -= rel9.normalized() * (0.011 * edge + 0.004 * crown)  # BE iter2
+                    v += rel9.normalized() * 0.0016 \
+                        * sin(ang * 170.0 + v.y * 70.0)  # child BE groove
+                # side/back tips taper + scalloped bottom (no slab edge)
+                v.x *= 1.0 - 0.13 * edge * _gate_ss(1.84, 1.72, v.y) \
+                    * _gate_ss(0.055, 0.10, ax)  # child BE
+                v.y += 0.005 * sin(ang * 90.0 + 1.1) * edge \
+                    * _gate_ss(1.86, 1.74, v.y)  # child BE scallop
         return v
     if ch == 5 and ("Hair" in name or "Scalp" in name \
             or "Cards" in name):
@@ -1663,7 +1669,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # down onto the trapezius, front/back ends merge down
         # into the tank.
         var cx := 0.110 * signf(v.x)
-        v.x = cx + (v.x - cx) * 1.12  # child BA 1.28 slab -> 1.12
+        v.x = cx + (v.x - cx) * 1.04  # child BE strap block tang (BA 1.12)
         # child AI strap gap: strap weights Spine2/Shoulder,
         # pauldron Shoulder/Arm, so idle pose pulled them apart
         # at the bind touch point (x0.144). Outer-top corner now
@@ -1702,13 +1708,13 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # front of the tank (AQ chest shot). Child AQ: shorten
         # harder, taper, and tuck the leg end INTO the tank body
         # so the point is buried and the strap merges at the scoop.
-        v.x = cx + (v.x - cx) * (1.0 - 0.42 * leg)  # child BA slab taper
+        v.x = cx + (v.x - cx) * (1.0 - 0.55 * leg)  # child BE leg taper
         v.y += 0.078 * leg
         v.z -= signf(v.z) * 0.044 * leg
         # child AQ flat-face fix: curve the ribbon around the chest
         # (edges roll back, centre proud) + crown over the shoulder
         var su := clampf((ax - 0.110) / 0.052, -1.2, 1.2)
-        v.z -= signf(v.z) * 0.017 * su * su \
+        v.z -= signf(v.z) * 0.024 * su * su \
             * _gate_ss(0.03, 0.09, absf(v.z))
         v.y += 0.008 * maxf(1.0 - su * su, 0.0) \
             * _gate_ss(1.54, 1.60, v.y)
@@ -1745,13 +1751,18 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             s *= 1.0 + 0.018 * sin(ax * 80.0)  # soft cloth folds
         # taper the cut top edge into the arm (no flat ring cap)
         var top_ax := 0.40 if "Wrap" in name else 0.27
-        s *= _gate_profile(ax, [[top_ax - 0.09, 0.60],  # child BA slab top taper
+        s *= _gate_profile(ax, [[top_ax - 0.09, 0.52],  # child BE slab top taper
             [top_ax, 1.0], [0.70, 1.0]])
         v.y = c.x + (v.y - c.x) * s
         v.z = c.y + (v.z - c.y) * s
         # child BA shoulder slab: top ring drops/rounds into the
         # deltoid instead of a flat grey block edge
-        v.y -= 0.020 * _gate_ss(top_ax + 0.09, top_ax, ax)
+        v.y -= 0.024 * _gate_ss(top_ax + 0.09, top_ax, ax)  # child BE iter2
+        # child BE strap-block: flat front face of the sleeve top
+        # ring rolls back around the arm (block -> cuff curve)
+        var roll := _gate_ss(top_ax + 0.10, top_ax, ax)
+        v.z -= 0.020 * roll * _gate_ss(0.0, 0.06, v.z - c.y)
+        v.x += signf(v.x) * 0.012 * roll
         return v
     if ch == 5 and "Pauldron" in name:
         # child AE: AA mapped the flat authored cap (x .132-.256,
@@ -1931,7 +1942,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
                 var tf := _gate_ss(0.06, 0.18, v.z)
                 v.y += 0.020 * (1.0 - tf) * _gate_ss(0.01, 0.045, v.y)
                 v.y -= 0.010 * tf * tf
-                v.x = cxt + (v.x - cxt) * (1.06 - 0.20 * tf)
+                v.x = cxt + (v.x - cxt) * (1.06 - 0.26 * tf)  # BE toe bevel
             if v.z > 0.115:
                 v.z = 0.115 + (v.z - 0.115) * 0.72
         else:
@@ -1964,7 +1975,9 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
                 * _gate_ss(0.045, 0.085, ax)
             v.x *= 1.0 - jaw_k * jt
         # cheekbones: widen + forward at y~1.80, sides only
-        var ck := exp(-pow((v.y - 1.80) / 0.035, 2.0)) \
+        var cheek_y: float = {5: 1.805, 6: 1.795, 7: 1.785,
+            8: 1.815, 9: 1.800}[ch]  # child BE pass 7
+        var ck := exp(-pow((v.y - cheek_y) / 0.035, 2.0)) \
             * _gate_ss(0.05, 0.09, ax)
         v.x *= 1.0 + cheek_k * ck
         v.z += 0.35 * cheek_k * ck * _gate_ss(-0.02, 0.05, v.z)
@@ -2003,9 +2016,41 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             v.z -= 0.002 * exp(-pow(ax / 0.012, 2.0)) \
                 * exp(-pow((v.y - 1.725) / 0.014, 2.0)) \
                 * (1.0 if ch in [6, 7] else 0.3)
+        # child BE jaw-side spikes: sparse head-shell verts below
+        # the jaw angle stuck out as pale shards (char5 worst).
+        # Lower side verts blend in/down into the neck line.
+        var jaw_side := _gate_ss(1.72, 1.64, v.y) \
+            * _gate_ss(0.048, 0.088, ax)
+        var js_k: float = {5: 0.0, 6: 0.05, 7: 0.04, 8: 0.10,
+            9: 0.08}[ch]
+        v.x *= 1.0 - js_k * jaw_side
+        # BE iter3: y-drop tore the head-shell bottom ring into
+        # a jagged collar (iter2 shot) -- x-only tuck now
+        # child BE identity pass 7: forehead slope + chin
+        # projection + cheek height differ per sheet (pass 6
+        # widened widths; profile still read one family).
+        if v.z > 0.02 and ax < 0.075:
+            var fore_k: float = {5: -0.002, 6: 0.004, 7: 0.006,
+                8: -0.004, 9: 0.001}[ch]
+            v.z += fore_k * exp(-pow((v.y - 1.885) / 0.035, 2.0))
+            var chin_z: float = {5: 0.001, 6: 0.005, 7: 0.003,
+                8: -0.001, 9: 0.004}[ch]
+            v.z += chin_z * exp(-pow(ax / 0.028, 2.0)) \
+                * exp(-pow((v.y - 1.685) / 0.025, 2.0))
         return v
     # ---- body: chest, hands/fingers, joints, feet + ankle
     if "Body" in name:
+        # child BE chest natural: subtle pec swell + sternum
+        # groove (6/7/9), soft upper chest (8); under clothes
+        # shells, visible at neckline/tee edge only.
+        if ch >= 6 and v.y > 1.30 and v.y < 1.62 and ax < 0.20 \
+                and v.z > 0.0:
+            var pec_k: float = {6: 0.010, 7: 0.013, 8: 0.006,
+                9: 0.008}[ch]
+            v.z += pec_k * exp(-pow((ax - 0.075) / 0.055, 2.0)) \
+                * exp(-pow((v.y - 1.46) / 0.075, 2.0))
+            v.z -= 0.004 * exp(-pow(ax / 0.018, 2.0)) \
+                * exp(-pow((v.y - 1.47) / 0.09, 2.0))
         # child W char5 chest patch: the front chest surface hung
         # in front of the tank scoop as a mottled bib. Below the
         # neckline curve it now sits behind the tank; the visible
@@ -2058,7 +2103,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             var tuck := _gate_ss(1.555, 1.625, v.y) \
                 * (1.0 - _gate_ss(0.090, 0.140, ax)) \
                 * _gate_ss(-0.14, -0.06, v.z)
-            v.x *= 1.0 - 0.26 * tuck
+            v.x *= 1.0 - 0.26 * tuck  # child BE iter4 = BA (stronger tore collar)
             v.z = -0.02 + (v.z + 0.02) * (1.0 - 0.22 * tuck)
             v.y -= 0.022 * tuck
             return v
@@ -2074,7 +2119,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
                 # pull in + slope down into the shoulder line.
                 var spike := _gate_ss(0.065, 0.105, ax) \
                     * _gate_ss(1.70, 1.60, v.y)
-                v.x *= 1.0 - 0.17 * spike
+                v.x *= 1.0 - 0.17 * spike  # child BE iter4 = BA
                 v.y -= 0.020 * spike
                 v.z -= 0.008 * spike * _gate_ss(0.0, -0.05, v.z)
             return v
@@ -2087,12 +2132,12 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             var fx := 0.48 + (ax - 0.48) * 0.90
             v.x = signf(v.x) * fx
             var palm := _gate_ss(0.62, 0.54, ax)
-            var wrist := 1.0 - 0.10 \
+            var wrist := 1.0 - 0.13 \
                 * exp(-pow((ax - 0.53) / 0.028, 2.0))
-            var knuckle := 1.0 + 0.07 \
+            var knuckle := 1.0 + 0.09 \
                 * exp(-pow((ax - 0.595) / 0.030, 2.0))
             var tip_t := _gate_ss(0.58, 0.69, ax)
-            var hs := wrist * knuckle * (1.0 - 0.16 * tip_t)
+            var hs := wrist * knuckle * (1.0 - 0.20 * tip_t)  # BE
             v.z = hc.y + (v.z - hc.y) * hs * (1.0 + 0.08 * palm)
             v.y = hc.x + (v.y - hc.x) * hs
             v.z += 0.014 * tip_t * tip_t  # finger curl forward
@@ -2104,22 +2149,22 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             # 0.42 as W assumed)
             var ac := _gate_arm_c(ax, ch)
             var a_s := 1.0 \
-                + 0.06 * exp(-pow((ax - 0.215) / 0.055, 2.0)) \
-                - 0.08 * exp(-pow((ax - 0.355) / 0.032, 2.0)) \
-                + 0.06 * exp(-pow((ax - 0.43) / 0.045, 2.0)) \
-                - 0.05 * exp(-pow((ax - 0.53) / 0.03, 2.0))
+                + 0.07 * exp(-pow((ax - 0.215) / 0.055, 2.0)) \
+                - 0.10 * exp(-pow((ax - 0.355) / 0.030, 2.0)) \
+                + 0.07 * exp(-pow((ax - 0.43) / 0.045, 2.0)) \
+                - 0.06 * exp(-pow((ax - 0.53) / 0.03, 2.0))  # BE joints
             v.y = ac.x + (v.y - ac.x) * a_s
             v.z = ac.y + (v.z - ac.y) * a_s
             return v
         if v.y > 0.40 and v.y < 0.78 and ax > 0.05 and ax < 0.24:
             # knee taper + patella front, calf swell below
             var kcx := 0.145 * signf(v.x)
-            var ks := 1.0 - 0.06 * exp(-pow((v.y - 0.575) / 0.045, 2.0)) \
-                + 0.07 * exp(-pow((v.y - 0.44) / 0.070, 2.0))
+            var ks := 1.0 - 0.08 * exp(-pow((v.y - 0.575) / 0.042, 2.0)) \
+                + 0.08 * exp(-pow((v.y - 0.44) / 0.070, 2.0))  # BE knee/calf
             v.x = kcx + (v.x - kcx) * ks
             v.z = -0.045 + (v.z + 0.045) * ks
             if v.z > 0.0:
-                v.z += 0.008 * exp(-pow((v.y - 0.575) / 0.040, 2.0))
+                v.z += 0.010 * exp(-pow((v.y - 0.575) / 0.038, 2.0))  # BE patella
             return v
         if ch == 5 and mat_name == "Char5Shoes" and v.y < 0.10:
             # bare-foot mesh -> boot foot. Child W: individual toe
@@ -3757,7 +3802,7 @@ static func _add_hand_tube(merged: MeshInstance3D, character: int,
         _tube_into(acc,
             [wrist - palm_dir * 0.025, wrist + palm_dir * 0.01,
                 wrist.lerp(mid1, 0.55), wrist.lerp(mid1, 0.92)],
-            [0.027, 0.032, 0.033, 0.027],  # child AF: palm patla
+            [0.026, 0.031, 0.032, 0.026],  # child BE palm taper
             [[[hand_bi, 1.0]], [[hand_bi, 1.0]], [[hand_bi, 1.0]],
                 [[hand_bi, 1.0]]],
             u, v, Vector2(0.55, 1.15))  # child AI: u=palm normal (thin), v=finger spread (wide); swapped read as a vertical sheet
@@ -3778,17 +3823,21 @@ static func _add_hand_tube(merged: MeshInstance3D, character: int,
         var points: Array = []
         var radii: Array = []
         var bws: Array = []
-        var r0: float = 0.0105 if finger == "Thumb" else 0.0086  # child AI slimmer tube fingers
+        # child BE natural: per-finger thickness (pinky slim,
+        # middle fullest, thumb slimmer than BA club)
+        var r0: float = {"Thumb": 0.0098, "Index": 0.0084,
+            "Middle": 0.0088, "Ring": 0.0084,
+            "Pinky": 0.0072}[finger]
         for j in range(3):
             points.append(pts[j])
-            radii.append(r0 * (1.0 - 0.13 * float(j)))
+            radii.append(r0 * (1.06 - 0.15 * float(j)))  # BE knuckle
             bws.append([[bis[j], 1.0]])
             if j < 2:
                 points.append((pts[j] as Vector3).lerp(pts[j + 1], 0.5))
-                radii.append(r0 * (0.94 - 0.13 * float(j)))
+                radii.append(r0 * (0.90 - 0.14 * float(j)))  # BE waist
                 bws.append([[bis[j], 0.5], [bis[j + 1], 0.5]])
         points.append(tip)
-        radii.append(r0 * 0.62)
+        radii.append(r0 * 0.55)  # BE fingertip taper
         bws.append([[bis[2], 1.0]])
         _tube_into(acc, points, radii, bws, u, v, Vector2(0.92, 1.0))
     var arrays := []
@@ -4315,7 +4364,11 @@ class LifeRig:
                             # machete/pan/pistol, bend 56-63deg.
                             curl *= 1.92
                         else:
-                            curl *= 1.45  # child BA left thumb 40mm stand/54mm lobby (AU x1.18)
+                            # child BE tradeoff: BA uniform x1.45 gave
+                            # stand 44mm / lobby 41mm. Proximal less,
+                            # distal more opposition -- tip wraps the
+                            # fore-grip without over-curling the base.
+                            curl *= [1.28, 1.52, 1.78][joint - 1]  # BE sweep1 final (stand42/lobby43)
                     elif side_name == "Left":
                         curl *= 0.90  # fore-grip is fatter than pistol grip
                     # child AQ melee-wrap root cause: one curl
@@ -4333,7 +4386,7 @@ class LifeRig:
                         # child BA: left thumb opposition tilt
                         # stronger (handguard fatter, tip sat
                         # 40/54mm off axis); right AU tilt kept
-                        var tilt := 0.68 if side_name == "Left" else 0.42
+                        var tilt := 0.62 if side_name == "Left" else 0.42  # child BE
                         axis = (Vector3.FORWARD
                             + Vector3.RIGHT * tilt).normalized()
                     if side_name == "Right":
