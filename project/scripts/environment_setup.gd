@@ -36,6 +36,7 @@ var _slow_t := 0.0
 var _watch_age := 0.0
 var _last_drop_age := -999.0
 var _applied_ti := 1
+var _decor_cache := {}  # Child AO: group arrays cached, size-change par refresh
 
 const TIERS := ["Smooth", "Balanced", "HD", "HDR", "Ultra HD"]
 
@@ -170,13 +171,29 @@ func _process(delta: float) -> void:
 func _apply_decor_visibility(ti: int) -> void:
     if not is_inside_tree():
         return
-    for n in get_tree().get_nodes_in_group("gfx_tier_light"):
-        (n as Node3D).visible = ti >= int(n.get_meta("min_tier", 1))
-    for n in get_tree().get_nodes_in_group("gfx_decor"):
-        (n as Node3D).visible = ti >= int(n.get_meta("min_tier", 1))
+    # Child AO: har 0.4 s poll 3 group arrays allocate + har node par
+    # visible set karta tha. Arrays cache (map detail baad mein banta
+    # hai, is liye size badle to refresh), visible sirf change par.
+    for grp in ["gfx_tier_light", "gfx_decor"]:
+        var nodes: Array = get_tree().get_nodes_in_group(grp)
+        if int(_decor_cache.get(grp + "_n", -1)) != nodes.size():
+            _decor_cache[grp] = nodes
+            _decor_cache[grp + "_n"] = nodes.size()
+        for n in _decor_cache[grp]:
+            if is_instance_valid(n):
+                var want: bool = ti >= int(n.get_meta("min_tier", 1))
+                if (n as Node3D).visible != want:
+                    (n as Node3D).visible = want
     # Cloud billboards are decoration: hide on Smooth.
-    for n in get_tree().get_nodes_in_group("gfx_cloud"):
-        (n as Node3D).visible = ti > 0
+    var clouds: Array = get_tree().get_nodes_in_group("gfx_cloud")
+    if int(_decor_cache.get("gfx_cloud_n", -1)) != clouds.size():
+        _decor_cache["gfx_cloud"] = clouds
+        _decor_cache["gfx_cloud_n"] = clouds.size()
+    for n in _decor_cache["gfx_cloud"]:
+        if not is_instance_valid(n):
+            continue
+        if (n as Node3D).visible != (ti > 0):
+            (n as Node3D).visible = ti > 0
         # v5.7: ambient dust (260 GPU quads, alpha 0.16) thins out on
         # phone tiers; at that opacity the density step is unreadable.
         if n is GPUParticles3D:

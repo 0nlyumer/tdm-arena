@@ -63,6 +63,7 @@ var _scoreboard: PanelContainer  # v1.7 mid-match scoreboard (TAB hold / tap sco
 var _sb_box: VBoxContainer
 var _sb_touch_open := false
 var _sb_refresh_t := 0.0
+var _sb_sig := ""  # Child AO: scoreboard rebuild sirf data badle par
 var _shield_pill: PanelContainer  # v1.7 spawn-protection timer
 var _shield_label: Label
 var _shield_bar: ProgressBar
@@ -1471,7 +1472,7 @@ func _refresh_team_list() -> void:
 		if pl.team == match_ref.local_team:
 			rows.append({"chip_col": Player.TEAM_COLORS[pl.team].lightened(0.25),
 				"name": pl.pname, "alive": pl.alive,
-				"hp": maxf(0.0, pl.health)})
+				"hp": ceilf(maxf(0.0, pl.health))})  # Child AO quantize
 	if rows != _team_list_ctrl.rows:
 		_team_list_ctrl.rows = rows
 		_team_list_ctrl.queue_redraw()
@@ -2818,6 +2819,17 @@ func _update_scoreboard(delta: float) -> void:
 func _refresh_scoreboard() -> void:
 	if _sb_box == null or match_ref == null:
 		return
+	# Child AO: khula scoreboard har 0.3 s poora tree (~50 label)
+	# dobara banata tha chahe kuch badla ho ya na. Sig wahi data hai
+	# jo rows dikhate hain (score + K/D/A/alive per player).
+	var sig := "%d-%d/%d|" % [int(match_ref.score[0]),
+		int(match_ref.score[1]), int(match_ref.target_score)]
+	for pl in match_ref.players:
+		sig += "%s:%d,%d,%d,%s;" % [pl.pname, pl.kills, pl.deaths,
+			pl.assists, str(pl.alive)]
+	if sig == _sb_sig and _sb_box.get_child_count() > 0:
+		return
+	_sb_sig = sig
 	for c in _sb_box.get_children():
 		_sb_box.remove_child(c)
 		c.queue_free()
@@ -2926,7 +2938,11 @@ func _update_shield_pill(p: Player) -> void:
 	var show := p.alive and left > 0.0
 	_shield_pill.visible = show
 	if show:
-		_shield_label.text = "🛡 SPAWN PROTECTION %.1f" % left
+		# Child AO: 1-decimal label har frame relayout tha (AK respawn
+		# label wala hi bug); string badle tab hi set karo (60->10 Hz)
+		var shield_txt := "🛡 SPAWN PROTECTION %.1f" % left
+		if _shield_label.text != shield_txt:
+			_shield_label.text = shield_txt
 		_shield_bar.value = clampf(left, 0.0, 5.0)
 
 ## v2.1 LAN rematch (host): hide results, clear transient feed/banner
@@ -2947,6 +2963,7 @@ func reset_for_rematch() -> void:
 	if _bag_panel:
 		_bag_panel.visible = false
 	_sb_touch_open = false
+	_sb_sig = ""  # Child AO: rematch par fresh rows lazmi
 	if _scoreboard:
 		_scoreboard.visible = false
 	if _killfeed:

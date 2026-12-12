@@ -266,9 +266,22 @@ func _ready() -> void:
 			var grip_w: Vector3 = p._gun_mount.global_position
 			var fore_w: Vector3 = p._gun_mount.global_transform \
 				* Vector3(0, Weapons.fore_y_off(wid), -p._fore_dist)
+			# child AM palm-centre metric: palm = wrist + Y*52mm
+			# (wrist->knuckle/2) + Z*10mm (palm hollow); grip point
+			# is mount origin back along +z 18mm (player.gd offset)
+			var gb0 := p._gun_mount.global_transform.basis.orthonormalized()
+			var hb_r0 := (p._skel.global_transform.basis
+				* p._skel.get_bone_global_pose(p._bone_rh).basis).orthonormalized()
+			var hb_l0 := (p._skel.global_transform.basis
+				* p._skel.get_bone_global_pose(p._bone_lh).basis).orthonormalized()
+			var rpalm: Vector3 = rh + hb_r0.y * 0.052 + hb_r0.z * 0.010
+			var lpalm: Vector3 = lh + hb_l0.y * 0.052 + hb_l0.z * 0.010
+			var grip_pt: Vector3 = grip_w - gb0.z * 0.018 \
+				- Vector3(0, 0.004, 0)
 			print("[GUNSAF] STAND ", wid,
-				" rh_grip=%.3f lh_fore=%.3f fore_dist=%.3f ik=%.2f carry=%.2f wrist_r=%.2f wrist_l=%.2f" % [
+				" rh_grip=%.3f lh_fore=%.3f rpalm_grip=%.3f lpalm_fore=%.3f fore_dist=%.3f ik=%.2f carry=%.2f wrist_r=%.2f wrist_l=%.2f" % [
 				rh.distance_to(grip_w), lh.distance_to(fore_w),
+				rpalm.distance_to(grip_pt), lpalm.distance_to(fore_w),
 				p._fore_dist, p._ik_amount, p._carry_w,
 				p._wrist_r_w, p._wrist_l_w],
 				" rh_local=", p._hand_local(p._bone_rh).snapped(

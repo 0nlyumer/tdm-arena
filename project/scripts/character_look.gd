@@ -397,17 +397,15 @@ static func _rotate_bone_toward(skel: Skeleton3D, bone: int,
 ## back around it (index loose on trigger via LifeRig curl); left hand
 ## palm up under the handguard/foregrip, fingers across and curling up
 ## the far side. gun_basis_world = held gun mount basis (orthonormal).
-static func orient_hand_on_gun(skel: Skeleton3D, side: String,
-        gun_basis_world: Basis, weight: float,
-        style := "grip") -> void:
-    if skel == null or weight <= 0.01:
-        return
-    var hand := skel.find_bone("mixamorig_" + side + "Hand")
-    if hand < 0:
-        return
-    var gx := gun_basis_world.x.normalized()
-    var gy := gun_basis_world.y.normalized()
-    var gz := gun_basis_world.z.normalized()
+## Child AM: desired wrap axes [finger_dir, palm_facing] in the
+## same space as gun_basis (world for orient, player-local for the
+## carry target). Single source so IK target + wrist orientation
+## can never disagree about where the palm sits.
+static func hand_wrap_axes(side: String, gun_basis: Basis,
+        style := "grip") -> Array:
+    var gx := gun_basis.x.normalized()
+    var gy := gun_basis.y.normalized()
+    var gz := gun_basis.z.normalized()
     var fy: Vector3  # finger direction
     var pz: Vector3  # palm facing
     # bone Z = palm facing (verified 12 Dec crops: palm to camera when
@@ -438,6 +436,32 @@ static func orient_hand_on_gun(skel: Skeleton3D, side: String,
         fy = (fy - gy * fy.dot(gy)).normalized()
         pz = (gy * 0.90 + gx * 0.20).normalized()
     pz = (pz - fy * pz.dot(fy)).normalized()
+    return [fy, pz]
+
+## Child AM palm offset: wrist (Hand bone origin, the old IK
+## target) -> palm centre. Wrist->middle knuckle measures ~104mm
+## on this rig, palm centre ~half of it along the finger dir,
+## plus 10mm toward the palm hollow (grip cylinder centre sits
+## off the palm surface, inside the finger curl). IK targets are
+## grip_point - palm_offset, so the PALM lands on the grip axis;
+## before this the palm sat 52-58mm beside it (AM harness
+## rpalm_grip/lpalm_fore) and fingers wrapped empty air.
+static func palm_offset(side: String, gun_basis: Basis,
+        style := "grip") -> Vector3:
+    var axes := hand_wrap_axes(side, gun_basis, style)
+    return axes[0] * 0.052 + axes[1] * 0.010
+
+static func orient_hand_on_gun(skel: Skeleton3D, side: String,
+        gun_basis_world: Basis, weight: float,
+        style := "grip") -> void:
+    if skel == null or weight <= 0.01:
+        return
+    var hand := skel.find_bone("mixamorig_" + side + "Hand")
+    if hand < 0:
+        return
+    var axes := hand_wrap_axes(side, gun_basis_world, style)
+    var fy: Vector3 = axes[0]
+    var pz: Vector3 = axes[1]
     var px := fy.cross(pz).normalized()
     # desired is world; bone global pose is skeleton space
     var desired := (skel.global_transform.basis.orthonormalized()
@@ -1241,8 +1265,10 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             var sweep_y := 1.868 + 0.010 * _gate_ss(-0.09, 0.09, v.x) \
                 * (1.0 if ch in [6, 9] else 0.3)
             if ch == 9:
-                sweep_y = 1.866 + 0.006 * sin(v.x * 48.0 + 1.2) \
-                    + 0.006 * _gate_ss(-0.09, 0.09, v.x)
+                # child AM: AI sweep sat low on the -x side with
+                # 6mm sine teeth; raise + flatten the wave
+                sweep_y = 1.870 + 0.0025 * sin(v.x * 48.0 + 1.2) \
+                    + 0.004 * _gate_ss(-0.09, 0.09, v.x)
             var lvl := _gate_ss(1.95, 1.87, v.y) * front
             # child AI char9 teeth root cause: gaps between card
             # quads showed forehead skin because the scalp edge
@@ -1254,7 +1280,15 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             elif "Cards" not in name:
                 sweep_y -= 0.003
             if "Cards" in name:
-                if v.y < sweep_y:
+                if ch == 9 and v.y < sweep_y - 0.014:
+                    # child AM iter3: clamp at sweep+3mm exposed
+                    # the shell's authored front opening as a big
+                    # skin gap (iter2 shot). Card strips now level
+                    # 14mm BELOW the sweep, covering the opening
+                    # with a level fringe edge just above the brows
+                    # instead of uneven teeth.
+                    v.y = sweep_y - 0.014
+                elif v.y < sweep_y:
                     v.y = lerpf(v.y, sweep_y, 0.92 * lvl)
                 elif v.y < sweep_y + 0.018:
                     v.y = lerpf(v.y, sweep_y + 0.018, 0.35 * lvl)
@@ -1262,16 +1296,41 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
                 # solid shell/scalp edge pulled DOWN to just
                 # behind the card tips, pushed proud of the
                 # forehead skin so card gaps read hair
-                if v.y > sweep_y and v.y < sweep_y + 0.055:
+                if ch == 9:
+                    # AM iter2: full pull to below the card tips.
+                    # Diag AABBs: cards front z0.082, shell z0.084,
+                    # scalp z0.068 -- the solid fill was BURIED in
+                    # the forehead skin, so inter-card gaps read
+                    # skin no matter the levelling. Push the shell/
+                    # scalp fringe band well proud of the forehead
+                    # so gaps read hair and the edge reads solid.
+                    if v.y < sweep_y + 0.055:
+                        v.y = lerpf(v.y, sweep_y, maxf(0.88 * lvl,
+                            front * 0.97))
+                    # AM iter5: proud shell (iter2-4, +20mm) sat IN
+                    # FRONT of the cards and exposed its own authored
+                    # centre opening as a skin gap; cards must stay
+                    # the front layer covering the opening. Back to
+                    # AI's 5mm, fill only between card strips.
+                    v.z += 0.005 * front * _gate_ss(1.92, 1.86, v.y)
+                elif v.y > sweep_y and v.y < sweep_y + 0.055:
                     v.y = lerpf(v.y, sweep_y, 0.88 * lvl)
+                    v.z += 0.005 * front * _gate_ss(1.92, 1.86, v.y)
                 elif v.y <= sweep_y:
                     v.y = lerpf(v.y, sweep_y, 0.90 * lvl)
-                v.z += 0.005 * front * _gate_ss(1.92, 1.86, v.y)
+                    v.z += 0.005 * front * _gate_ss(1.92, 1.86, v.y)
         # sides: edge drops to a tapered sideburn over the temple,
         # strongest at the front-side hairline corner
         var side := _gate_ss(0.050, 0.095, ax) * low
         var temple := side * _gate_ss(-0.06, 0.045, v.z)
-        v.y -= side_dn * (side * 0.75 + temple * 0.55)
+        # child AM char9 teeth root cause #2: this sideburn drop
+        # ran AFTER fringe levelling and pulled the front fringe
+        # corners back down ~20mm, re-cutting the teeth the
+        # levelling had just removed. Front fringe band exempt.
+        var fringe_exempt := 1.0
+        if ch == 9:
+            fringe_exempt = 1.0 - front * _gate_ss(1.93, 1.86, v.y)
+        v.y -= side_dn * (side * 0.75 + temple * 0.55) * fringe_exempt
         # keep the side panel just outside the head (no bald strip);
         # scalp underlay expands a touch more than shell/cards
         var out_k := 0.055 if "Scalp" in name else 0.028
@@ -1295,13 +1354,15 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         if rel.length() > 0.01:
             # child AE: no clump displacement on the low front
             # fringe band -- it re-cut the levelled edge into teeth
-            var fringe_calm := 1.0 - 0.85 * front * _gate_ss(1.90, 1.84, v.y)
+            var fringe_calm := 1.0 - (0.97 if ch == 9 else 0.85) \
+                * front * _gate_ss(1.90, 1.84, v.y)  # AM char9
             v += rel.normalized() * clump * amp * (0.35 + 0.65 * top) * fringe_calm
         if v.y > 1.962:  # crown: less smooth dome
             v.y = 1.962 + (v.y - 1.962) * 0.80
         v.z -= top * 0.007  # sweep back off the forehead
-        if ch == 9:  # wavy fringe sweep
-            v.x += sin(v.y * 30.0) * 0.004 * front
+        if ch == 9:  # wavy fringe sweep (AM: 4mm shift opened
+            # card/shell gaps at the fringe, now 1.5mm)
+            v.x += sin(v.y * 30.0) * 0.0015 * front
         return v
     if ch == 5 and ("Hair" in name or "Scalp" in name \
             or "Cards" in name):
@@ -1363,12 +1424,13 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
     if "Brow" in name:
         # child AA sheet identity: 5 soft arch, 6 straight strong,
         # 7 heavy low, 8 high arch, 9 slim slight arch
-        var arch: float = {5: 0.0042, 6: 0.0018, 7: 0.0012,
-            8: 0.0058, 9: 0.0030}[ch]
-        var thick: float = {5: 1.10, 6: 1.22, 7: 1.35,
-            8: 1.0, 9: 1.1}[ch]
-        var drop: float = {5: 0.0, 6: -0.001, 7: -0.0035,
-            8: 0.002, 9: 0.0}[ch]
+        # child AM identity pass 3: brow contrast widened
+        var arch: float = {5: 0.0048, 6: 0.0012, 7: 0.0008,
+            8: 0.0070, 9: 0.0034}[ch]
+        var thick: float = {5: 1.08, 6: 1.30, 7: 1.45,
+            8: 0.94, 9: 1.04}[ch]
+        var drop: float = {5: 0.0, 6: -0.0015, 7: -0.005,
+            8: 0.0025, 9: 0.0}[ch]
         var u := clampf((ax - 0.040) / 0.030, -1.2, 1.2)
         # child AE: brow set/spacing per sheet (7 close+low,
         # 8 wide+high, 9 slim set, 5 soft, 6 straight)
@@ -1386,14 +1448,15 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
     if ("Eye" in name or "Iris" in name or "Pupil" in name
             or "Cornea" in name or "Lid" in name or "Lash" in name
             or "Sock" in name or "Wet" in name) and "Eyelet" not in name:
-        var eye_s: float = {5: 1.0, 6: 0.92, 7: 0.88,
-            8: 1.10, 9: 0.96}[ch]
-        var eye_dx: float = {5: 0.0, 6: -0.001, 7: -0.002,
-            8: 0.002, 9: 0.001}[ch]
-        var eye_dy: float = {5: 0.0, 6: 0.0, 7: -0.002,
-            8: 0.002, 9: 0.0}[ch]
-        var eye_dz: float = {5: 0.0, 6: -0.003, 7: -0.004,
-            8: 0.001, 9: -0.001}[ch]
+        # child AM identity pass 3: eye set spread widened
+        var eye_s: float = {5: 1.02, 6: 0.89, 7: 0.84,
+            8: 1.14, 9: 0.93}[ch]
+        var eye_dx: float = {5: 0.0, 6: -0.0015, 7: -0.003,
+            8: 0.003, 9: 0.0015}[ch]
+        var eye_dy: float = {5: 0.0, 6: -0.0005, 7: -0.003,
+            8: 0.0025, 9: 0.0005}[ch]
+        var eye_dz: float = {5: 0.0, 6: -0.0035, 7: -0.0045,
+            8: 0.0015, 9: -0.0015}[ch]
         if "LoLid" in name:
             v.y = 1.826 + (v.y - 1.826) * 0.52
             v.z -= 0.0022
@@ -1415,8 +1478,8 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         v.z += eye_dz
         return v
     if "Mouth" in name or "Lip" in name:
-        var mouth_s: float = {5: 1.0, 6: 1.06, 7: 0.94,
-            8: 0.92, 9: 1.10}[ch]
+        var mouth_s: float = {5: 0.98, 6: 1.10, 7: 0.90,
+            8: 0.88, 9: 1.14}[ch]  # AM identity pass 3
         v.x *= mouth_s
         v.z += {5: 0.001, 6: 0.0, 7: -0.001, 8: 0.002,
             9: -0.001}[ch]
@@ -1521,9 +1584,14 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # at the bind touch point (x0.144). Outer-top corner now
         # extends 24mm out + 10mm up UNDER the pauldron dome,
         # so pose separation stays covered.
-        var under := _gate_ss(0.112, 0.144, ax) * _gate_ss(1.46, 1.56, v.y)
-        v.x += signf(v.x) * 0.024 * under
-        v.y += 0.010 * under
+        # child AM strap triangle: AI extension covered the top
+        # touch point only; the front leg top (y1.42-1.52, z front)
+        # still left a bare skin triangle between strap outer edge
+        # and the pauldron front point in idle pose. Wider/taller
+        # under-extension, front leg included.
+        var under := _gate_ss(0.100, 0.144, ax) * _gate_ss(1.42, 1.54, v.y)
+        v.x += signf(v.x) * 0.038 * under
+        v.y += 0.016 * under
         # AE iter2: in idle pose the ribbon floated as a handle
         # above the trapezius (weight split spine/shoulder);
         # seat it 22mm down into the shoulder line
@@ -1535,6 +1603,19 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         v.y -= 0.035 * _gate_ss(-0.11, -0.148, v.z)  # back merges tank
         # outer edge drops slightly over the shoulder point
         v.y -= 0.010 * _gate_ss(0.115, 0.145, ax) * _gate_ss(1.55, 1.61, v.y)
+        # child AM strap triangle face: the widened front/back
+        # legs hung as flat triangular slabs in front of the tank
+        # in idle pose (weight split). Taper the lower legs toward
+        # the strap centreline and tuck them back into the tank
+        # surface so they read as a strap merging into the top.
+        var leg := _gate_ss(0.05, 0.092, absf(v.z)) \
+            * _gate_ss(1.52, 1.44, v.y)
+        # iter2: tapering made a sharper point; instead shorten
+        # the leg up to the scoop line and widen slightly so it
+        # merges into the tank top edge
+        v.x = cx + (v.x - cx) * (1.0 + 0.10 * leg)
+        v.y += 0.038 * leg
+        v.z -= signf(v.z) * 0.016 * leg
         return v
     if ch == 5 and name == "Char5Corset":
         # child AA: reference corset is a wide tan band under the
@@ -1582,7 +1663,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # shoulder, outer/front/back edges wrap down the deltoid
         # and tuck in, rim as a lower wider band.
         var rim := "Rim" in name
-        var px := 0.190  # child AI inboard: inner edge overlaps strap
+        var px := 0.184  # child AM further inboard over the strap
         var pz := -0.086
         var ex := (v.x - px) / 0.068
         var ez2 := (v.z - pz) / 0.066
@@ -1600,8 +1681,12 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             + 0.020 * _gate_ss(pz, pz + 0.052, v.z) * clampf(r2, 0.0, 1.0)  # AI iter3 front edge up: dark wedge was dome underside
         v.y = dome + (v.y - 1.589) * 0.30 - (0.004 if rim else 0.0)  # AI iter2 rim hugs dome
         var wrap := 1.0 - 0.08 * _gate_ss(0.35, 1.2, r2)
-        v.x = px + (v.x - px) * (0.80 if rim else 1.04) * wrap
-        v.z = pz + (v.z - pz) * (0.78 if rim else 0.97) * wrap
+        v.x = px + (v.x - px) * (0.88 if rim else 1.06) * wrap
+        # child AM: footprint forward (+18mm, z x1.10) so the front
+        # point reaches over the strap front leg -- the skin
+        # triangle lived in the z gap (pauldron front z-0.034 vs
+        # strap front z0.092); rim band wider to cover the seam
+        v.z = pz + (v.z - pz) * (0.92 if rim else 1.10) * wrap + 0.018
         return v
     if ch == 5 and "Necklace" in name:
         # child W: cord loop -> V down the chest to the pendant
@@ -1756,10 +1841,10 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # so every face read as the same Vitruvian family member):
         # 5 soft female jaw, 6 square athletic, 7 wide heavy,
         # 8 narrow female chin + cheek, 9 slim long face
-        var jaw_k: float = {5: 0.085, 6: 0.010, 7: -0.045,
-            8: 0.110, 9: 0.070}[ch]  # child AI stronger jaw identity
-        var cheek_k: float = {5: 0.010, 6: 0.022, 7: 0.038,
-            8: 0.026, 9: -0.006}[ch]
+        var jaw_k: float = {5: 0.100, 6: -0.015, 7: -0.065,
+            8: 0.130, 9: 0.090}[ch]  # child AM identity pass 3
+        var cheek_k: float = {5: 0.018, 6: 0.032, 7: 0.050,
+            8: 0.036, 9: -0.014}[ch]
         var chin_k: float = {5: 0.003, 6: 0.006, 7: 0.004,
             8: 0.002, 9: 0.005}[ch]
         if v.y < 1.76 and ax > 0.045:
@@ -1788,10 +1873,10 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # lip fullness (5/8 fuller, 7 thin under beard). Centre
         # strip only, so eye/brow seating is untouched.
         if v.z > 0.03 and ax < 0.055:
-            var nose_k: float = {5: 0.002, 6: 0.006, 7: 0.004,
-                8: 0.001, 9: 0.005}[ch]
-            var nose_w: float = {5: 0.016, 6: 0.019, 7: 0.026,
-                8: 0.014, 9: 0.015}[ch]
+            var nose_k: float = {5: 0.002, 6: 0.0085, 7: 0.006,
+                8: 0.0005, 9: 0.007}[ch]  # AM identity pass 3
+            var nose_w: float = {5: 0.015, 6: 0.018, 7: 0.030,
+                8: 0.013, 9: 0.013}[ch]
             v.z += nose_k * exp(-pow(ax / nose_w, 2.0)) \
                 * exp(-pow((v.y - 1.795) / 0.045, 2.0))
             var ridge_k: float = {5: 0.0, 6: 0.003, 7: 0.005,
@@ -2313,70 +2398,145 @@ static func _vest_carrier(skel: Skeleton3D, lk: Dictionary,
     var vest := _attach(skel, "mixamorig_Spine2", "GearVest")
     holders["vest"] = vest
     var character := int(lk.get("character", 1))
-    var pw := 0.305 if character >= 5 else 0.335  # plate width
+    # child AN: flat strike-face slab boxy tha, pouches gun ke peeche
+    # neeche chhupte thay, chars 5-9 par verify nahi tha, vest skin
+    # helmet finish follow nahi karta tha. Ab curved segmented plate
+    # (centre + do side panels wrap), pouches oopar/aage mag tips ke
+    # saath, per-char width, plate/pouch finish = helmet finish.
+    var pw: float = {5: 0.310, 6: 0.302, 7: 0.330, 8: 0.286,
+        9: 0.296}.get(character, 0.335)
     var carbon_tex := _tex("res://assets/textures/carbon_weave.png")
-    var plate := _mat(Color(0.30, 0.32, 0.36), 0.52, carbon_tex, 5.5, 0.14)
+    var hfin := String(lk.get("helmet_finish", "factory"))
+    var plate := _gear_mat(hfin, "main", Color(0.30, 0.32, 0.36), cloth_n) \
+        if hfin != "factory" else _mat(Color(0.30, 0.32, 0.36), 0.52,
+        carbon_tex, 5.5, 0.14)
+    var accent := _gear_mat(hfin, "accent", Color(0.16, 0.17, 0.18),
+        cloth_n)
     var fabric := _mat(Color(0.075, 0.082, 0.088), 0.92, null, 2.0, 0.0,
         cloth_n, 0.5)
-    var pouch_mat := _mat(Color(0.11, 0.115, 0.12), 0.88, null, 2.0, 0.0,
-        cloth_n, 0.5)
+    var pouch_mat := _gear_mat(hfin, "dark", Color(0.11, 0.115, 0.12),
+        cloth_n) if hfin != "factory" else _mat(Color(0.11, 0.115, 0.12),
+        0.88, null, 2.0, 0.0, cloth_n, 0.5)
     var webbing := _mat(Color(0.16, 0.17, 0.18), 0.9, null, 2.0, 0.0,
         cloth_n, 0.4)
+    var stitch := _mat(Color(0.42, 0.44, 0.46), 0.9)
     var glow := _mat(led, 0.12)
     glow.emission_enabled = true
     glow.emission = led
     glow.emission_energy_multiplier = 1.05
-    # front plate (rounded) + top edge LED piping + chest patch
-    _part(vest, _sphere(22, 16), Vector3(0, -0.045, 0.156), plate,
-        Vector3(pw, 0.37, 0.068))
-    _part(vest, _box(Vector3(pw * 0.84, 0.30, 0.020)),
-        Vector3(0, -0.040, 0.186), plate)  # flat strike face
-    _part(vest, _box(Vector3(pw * 0.72, 0.008, 0.008)),
-        Vector3(0, 0.118, 0.180), glow)
-    _part(vest, _box(Vector3(0.105, 0.052, 0.012)),
-        Vector3(0, 0.068, 0.198), fabric)  # admin / ID patch panel
-    _part(vest, _box(Vector3(0.070, 0.010, 0.014)),
-        Vector3(0, 0.068, 0.200), glow)
-    # molle rows on the plate belly
-    for r in range(3):
-        _part(vest, _box(Vector3(pw * 0.78, 0.020, 0.010)),
-            Vector3(0, 0.002 - r * 0.038, 0.198), webbing)
-    # three mag pouches with flaps + pull tabs
-    for i in range(3):
-        var x := -0.108 + float(i) * 0.108
-        _part(vest, _sphere(16, 12), Vector3(x, -0.148, 0.188),
-            pouch_mat, Vector3(0.092, 0.165, 0.062))
-        _part(vest, _box(Vector3(0.096, 0.048, 0.066)),
-            Vector3(x, -0.082, 0.190), fabric, Vector3.ONE,
-            Vector3(0.06, 0, 0))
-        _part(vest, _box(Vector3(0.026, 0.055, 0.010)),
-            Vector3(x, -0.115, 0.222), webbing)
-        _part(vest, _box(Vector3(0.030, 0.008, 0.012)),
-            Vector3(x, -0.205, 0.215), glow)
-    # side cummerbund wrapping to the bag + side pouches
+    # curved segmented front plate: centre panel + wrap side panels +
+    # tapered upper chest (flat slab khatam)
+    _part(vest, _sphere(24, 16), Vector3(0, -0.048, 0.148), plate,
+        Vector3(pw * 0.76, 0.365, 0.082))
     for side in [-1.0, 1.0]:
-        _part(vest, _box(Vector3(0.030, 0.20, 0.24)),
-            Vector3(side * (pw * 0.5 + 0.012), -0.055, 0.045), fabric,
-            Vector3.ONE, Vector3(0, side * 0.12, 0))
+        _part(vest, _sphere(20, 14),
+            Vector3(side * pw * 0.360, -0.050, 0.126), plate,
+            Vector3(pw * 0.48, 0.345, 0.070),
+            Vector3(0, -side * 0.46, 0))
+        # side edge LED piping panel seam par
+        _part(vest, _box(Vector3(0.007, 0.270, 0.007)),
+            Vector3(side * pw * 0.405, -0.048, 0.158), glow,
+            Vector3.ONE, Vector3(0, -side * 0.46, side * 0.05))
+    _part(vest, _sphere(22, 12), Vector3(0, 0.098, 0.140), plate,
+        Vector3(pw * 0.88, 0.155, 0.066), Vector3(-0.20, 0, 0))
+    _part(vest, _sphere(20, 12), Vector3(0, -0.198, 0.142), plate,
+        Vector3(pw * 0.78, 0.120, 0.064), Vector3(0.16, 0, 0))
+    # top edge LED piping teen segments mein (curve follow)
+    _part(vest, _box(Vector3(pw * 0.46, 0.008, 0.008)),
+        Vector3(0, 0.140, 0.166), glow)
+    for side in [-1.0, 1.0]:
+        _part(vest, _box(Vector3(pw * 0.30, 0.008, 0.008)),
+            Vector3(side * pw * 0.345, 0.128, 0.150), glow,
+            Vector3.ONE, Vector3(0, -side * 0.46, -side * 0.10))
+    # admin / ID patch + velcro strips + LED line
+    _part(vest, _box(Vector3(0.105, 0.052, 0.012)),
+        Vector3(0, 0.072, 0.190), fabric)
+    _part(vest, _box(Vector3(0.070, 0.010, 0.014)),
+        Vector3(0, 0.072, 0.192), glow)
+    for side in [-1.0, 1.0]:
+        _part(vest, _box(Vector3(0.038, 0.030, 0.010)),
+            Vector3(side * 0.082, 0.072, 0.184), accent,
+            Vector3.ONE, Vector3(0, -side * 0.18, 0))
+    # molle rows with stitch dividers (plate belly)
+    for r in range(3):
+        var ry := 0.012 - r * 0.036
+        _part(vest, _box(Vector3(pw * 0.72, 0.019, 0.010)),
+            Vector3(0, ry, 0.192), webbing)
+        for dv in range(-2, 3):
+            _part(vest, _box(Vector3(0.008, 0.023, 0.012)),
+                Vector3(float(dv) * pw * 0.17, ry, 0.193), stitch)
+    # teen mag pouches: oopar uthay, mag tips flap se bahar, stitch,
+    # pull tab, LED tick -- gun ke neeche bhi parhe jate hain
+    for i in range(3):
+        var x := -0.104 + float(i) * 0.104
+        _part(vest, _sphere(16, 12), Vector3(x, -0.132, 0.192),
+            pouch_mat, Vector3(0.092, 0.158, 0.066))
+        _part(vest, _box(Vector3(0.060, 0.052, 0.034)),
+            Vector3(x, -0.058, 0.196), accent,
+            Vector3.ONE, Vector3(0.08, 0, 0))  # mag tip
+        _part(vest, _box(Vector3(0.064, 0.009, 0.038)),
+            Vector3(x, -0.034, 0.198), webbing)  # mag baseplate line
+        _part(vest, _box(Vector3(0.096, 0.042, 0.068)),
+            Vector3(x, -0.082, 0.194), fabric, Vector3.ONE,
+            Vector3(0.06, 0, 0))  # flap
+        _part(vest, _box(Vector3(0.026, 0.052, 0.010)),
+            Vector3(x, -0.112, 0.228), webbing)  # pull tab
+        _part(vest, _box(Vector3(0.030, 0.008, 0.012)),
+            Vector3(x, -0.192, 0.220), glow)
+        for side in [-1.0, 1.0]:
+            _part(vest, _box(Vector3(0.004, 0.110, 0.006)),
+                Vector3(x + side * 0.038, -0.140, 0.222), stitch)
+    # comms pouch (right chest) + antenna + cable loop
+    _part(vest, _sphere(14, 10), Vector3(pw * 0.40, 0.018, 0.150),
+        pouch_mat, Vector3(0.062, 0.115, 0.058), Vector3(0, -0.40, 0))
+    _part(vest, _cyl(0.0035, 0.150, 6), Vector3(pw * 0.44, 0.135, 0.138),
+        fabric, Vector3.ONE, Vector3(0, 0, -0.10))
+    var cable := TorusMesh.new()
+    cable.inner_radius = 0.026
+    cable.outer_radius = 0.031
+    cable.rings = 16
+    cable.ring_segments = 6
+    _part(vest, cable, Vector3(pw * 0.36, 0.088, 0.168), fabric,
+        Vector3.ONE, Vector3(0.3, -0.4, 0))
+    # side cummerbund: elastic segments + side plate + side pouch
+    for side in [-1.0, 1.0]:
+        _part(vest, _sphere(18, 12),
+            Vector3(side * (pw * 0.5 + 0.006), -0.058, 0.045), plate,
+            Vector3(0.052, 0.205, 0.235))
         for r in range(3):
-            _part(vest, _box(Vector3(0.012, 0.018, 0.20)),
-                Vector3(side * (pw * 0.5 + 0.030), 0.005 - r * 0.045,
+            _part(vest, _box(Vector3(0.012, 0.017, 0.195)),
+                Vector3(side * (pw * 0.5 + 0.030), 0.002 - r * 0.044,
                     0.045), webbing)
         _part(vest, _sphere(14, 10),
-            Vector3(side * (pw * 0.5 + 0.028), -0.165, 0.075),
-            pouch_mat, Vector3(0.055, 0.125, 0.105))
-        # shoulder pad over the bag strap line
-        _part(vest, _box(Vector3(0.062, 0.016, 0.150)),
-            Vector3(side * 0.13, 0.172, 0.055), fabric,
-            Vector3.ONE, Vector3(0.18, 0, side * 0.04))
-    # drag handle + chem light on the chest edge
+            Vector3(side * (pw * 0.5 + 0.024), -0.168, 0.078),
+            pouch_mat, Vector3(0.056, 0.122, 0.104))
+        _part(vest, _box(Vector3(0.010, 0.009, 0.070)),
+            Vector3(side * (pw * 0.5 + 0.052), -0.132, 0.078), glow)
+        # padded shoulder strap: teen segments + buckle (slab nahi)
+        for seg in range(3):
+            _part(vest, _box(Vector3(0.062, 0.017, 0.052)),
+                Vector3(side * 0.128, 0.166 - seg * 0.010,
+                    0.108 - seg * 0.052), fabric,
+                Vector3.ONE, Vector3(0.22 + seg * 0.10, 0, side * 0.04))
+        _part(vest, _box(Vector3(0.046, 0.036, 0.016)),
+            Vector3(side * 0.128, 0.128, 0.142), accent)
+        _part(vest, _box(Vector3(0.028, 0.008, 0.018)),
+            Vector3(side * 0.128, 0.128, 0.144), glow)
+    # waist belt + buckle pouches ke neeche
+    _part(vest, _box(Vector3(pw * 0.84, 0.034, 0.016)),
+        Vector3(0, -0.238, 0.168), fabric)
+    _part(vest, _box(Vector3(0.052, 0.040, 0.020)),
+        Vector3(0, -0.238, 0.172), accent)
+    _part(vest, _box(Vector3(0.030, 0.009, 0.022)),
+        Vector3(0, -0.238, 0.174), glow)
+    # drag handle + chem light
     _part(vest, _box(Vector3(0.090, 0.018, 0.014)),
-        Vector3(0, 0.145, 0.168), webbing)
+        Vector3(0, 0.152, 0.160), webbing)
     var chem := _mat(led, 0.3)
     chem.emission_enabled = true
     chem.emission = led
     chem.emission_energy_multiplier = 0.8
-    _part(vest, _cyl(0.007, 0.075, 8), Vector3(pw * 0.42, 0.030, 0.188),
+    _part(vest, _cyl(0.007, 0.072, 8), Vector3(-pw * 0.40, 0.036, 0.178),
         chem, Vector3.ONE, Vector3(0, 0, 0.30))
 
 static func _attach_cosmetics(skel: Skeleton3D, head: Node3D,

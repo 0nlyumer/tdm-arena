@@ -763,15 +763,24 @@ func _still_reason(p) -> Array:
 	if p._bot_cover_pos != Vector3.INF:
 		cover_dist = Vector2(p.global_position.x - p._bot_cover_pos.x,
 			p.global_position.z - p._bot_cover_pos.z).length()
+	# Child AO: timers bhi -- sample instant par tgt=none honay se
+	# cover/retreat hold route_still lagta tha, asal wajah chhup jati thi
 	var detail := ("role=%s lane=%d stance=%s route=%d/%d wp=%s "
 		+ "tgt=%s tgt_d=%.1f cover_d=%.1f shots_spot=%d frozen=%s "
-		+ "vault=%s reload=%s vel=%.1f") % [
+		+ "vault=%s reload=%s vel=%.1f at_cover=%s cover_in=%.1f "
+		+ "hide_in=%.1f peek_in=%.1f retreat_in=%.1f hold_in=%.1f "
+		+ "yield_in=%.1f stuck_eps=%d ammo=%d floor=%s") % [
 		p.bot_role, p.bot_lane, p.stance, p._bot_route_idx, route.size(),
 		str(wp.round()) if wp != Vector3.INF else "none",
 		tgt.pname if tgt else "none", tgt_dist, cover_dist,
 		p._bot_shots_at_spot, str(p.frozen), str(p.is_vaulting()),
 		str(p.is_reloading()),
-		Vector2(p.velocity.x, p.velocity.z).length()]
+		Vector2(p.velocity.x, p.velocity.z).length(),
+		str(p._bot_at_cover), p._bot_cover_until - now,
+		p._bot_hide_until - now, p._bot_peek_until - now,
+		p._bot_retreat_until - now, p._bot_hold_until - now,
+		p._bot_yield_until - now, p._bot_stuck_eps,
+		int(p.ammo.get(p.weapon_id, 0)), str(p.is_on_floor())]
 	if p.frozen:
 		return [false, "frozen_after_go", detail]
 	if now < p._bot_hold_until:

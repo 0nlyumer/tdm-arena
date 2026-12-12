@@ -627,8 +627,15 @@ const ROUTE_LANES := [
      [-18.0, -14.6], [-13.0, -12.6], [-7.0, -11.2], [-1.0, -9.0],
      [6.0, -9.4], [9.0, -11.5], [13.0, -13.8], [19.0, -13.5],
      [24.0, -12.0], [29.0, -12.2], [32.0, -11.8]],
-    [[-36.6, 0.0], [-32.0, 0.0], [-27.0, 1.6], [-22.0, 2.0],
-     [-17.0, 1.4], [-12.0, 0.6], [-6.0, 0.0], [0.0, 0.0], [6.0, 0.0],
+    # Child AO door funnel: [-12,0.6]->[-6,0] segment west door
+    # (gap z -1.2..1.2, posts inner |z|=1.11) ko z=0.875 par cross
+    # karta tha -- combat drift ke baad bot post/wall edge par phas
+    # jata, aur resume-route nearest-waypoint andar walay bot ko
+    # east wall ke paar [11,-0.6] bhej deta tha. Funnel points door
+    # centre se guzarte hain; placement/geometry untouched.
+    [[-36.6, 0.0], [-32.0, 0.0], [-27.0, 1.6], [-22.0, 1.8],
+     [-17.0, 1.4], [-12.0, 0.6], [-10.5, 0.0], [-8.0, 0.0],
+     [-6.0, 0.0], [0.0, 0.0], [6.0, 0.0], [8.0, 0.0], [10.5, 0.0],
      [11.0, -0.6], [16.0, -1.4], [21.0, -1.7], [26.0, -1.4],
      [29.0, -0.7], [32.0, 0.0]],
     [[-38.0, 11.8], [-32.0, 11.8], [-28.0, 12.3], [-23.0, 13.8],
@@ -674,7 +681,7 @@ func _make_roof_route(team: int, lane: int) -> Array:
     # stuck-jumped forever. v3.0: approach via the centre spawn exit,
     # rounding the spawn-exit container end like lane 1.
     var pts := _route_pts(team, [[-36.6, 0.0], [-32.0, 0.0],
-        [-27.0, 1.6], [-22.0, 2.0], [-17.0, 1.4], [-12.0, 0.6],
+        [-27.0, 1.6], [-22.0, 1.8], [-17.0, 1.4], [-12.0, 0.6],
         [-10.5, 0.0]], false)
     var tail := [Vector3(-6.4, 0, 0), Vector3(-6.4, 0, sz * 3.2),
         Vector3(-4.0, 1.3, sz * 3.2), Vector3(-1.8, 2.6, sz * 3.2),
@@ -689,7 +696,7 @@ func _make_roof_route(team: int, lane: int) -> Array:
 ## mid-map bots back to their own spawn exit, and a sniper that fell
 ## off the indoor container re-took the roof route and pushed the
 ## container side under the final raised waypoint forever.
-func bot_new_route(bot: Player, resume := false) -> void:
+func bot_new_route(bot: Player, resume := false, avoid_lane := -1) -> void:
     # pick the lane fewest teammates are using (no 4-man single-lane rush)
     var counts := [0, 0, 0]
     for p in players:
@@ -702,6 +709,20 @@ func bot_new_route(bot: Player, resume := false) -> void:
     for i in range(3):
         if counts[i] == min_count:
             options.append(i)
+    # Child AO: stuck-escalation reroute current lane avoid kare --
+    # tie par wohi lane dobara milna deadlock ko dobara banata tha.
+    if avoid_lane >= 0 and options.size() > 1:
+        options.erase(avoid_lane)
+    elif avoid_lane >= 0 and options == [avoid_lane]:
+        # least-used sirf wohi lane hai: doosri sab se kam wali lo
+        var alt := -1
+        var alt_count := 99
+        for i in range(3):
+            if i != avoid_lane and counts[i] < alt_count:
+                alt_count = counts[i]
+                alt = i
+        if alt >= 0:
+            options = [alt]
     var lane: int = options[randi() % options.size()]
     var route := _make_route(bot.team, lane, bot.bot_role,
         not resume or bot.global_position.y > 1.5)
@@ -760,9 +781,17 @@ func bot_cover_point(bot: Player, target: Player) -> Vector3:
         if d >= best_dist:
             continue
         # cover only counts if the target cannot see a crouched bot there
-        if not has_los(target_eye, c + Vector3(0, 0.85, 0), target):
-            best = c
-            best_dist = d
+        if has_los(target_eye, c + Vector3(0, 0.85, 0), target):
+            continue
+        # Child AO: cover point bot ki seedhi line mein reachable bhi
+        # ho -- warna bot container/wall ke paar walay point ki taraf
+        # beeline karke side par phasta tha (seed58 centre Baaz).
+        # Smoke walking nahi rokta, is liye ignore_smoke.
+        if d > 2.5 and not has_los(bot.eye_pos(),
+                c + Vector3(0, 0.85, 0), bot, true):
+            continue
+        best = c
+        best_dist = d
     return best
 
 ## Nearest hard-cover point regardless of enemy sightline (v1.9 low-HP
@@ -770,12 +799,20 @@ func bot_cover_point(bot: Player, target: Player) -> Vector3:
 func bot_nearest_cover(bot: Player) -> Vector3:
     var best := Vector3.INF
     var best_dist := 18.0
+    var fallback := Vector3.INF
+    var fallback_dist := 18.0
     for c in COVER_POINTS:
         var d := bot.global_position.distance_to(c)
-        if d < best_dist:
+        if d < fallback_dist:
+            fallback = c
+            fallback_dist = d
+        # Child AO: reachable (bot-LOS clear) cover prefer, upar wala
+        # beeline-stuck retreat mein bhi hota tha
+        if d < best_dist and (d <= 2.5 or has_los(bot.eye_pos(),
+                c + Vector3(0, 0.85, 0), bot, true)):
             best = c
             best_dist = d
-    return best
+    return best if best != Vector3.INF else fallback
 
 ## Smoke blocks sight (v4.0): segment a-b passing through an active
 ## smoke cloud (centre within 0.85 x radius of the segment, cloud at

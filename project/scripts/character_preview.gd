@@ -197,8 +197,19 @@ func _process(delta: float) -> void:
 	var along := float(preset["lobby_along"])
 	if String(preset["lobby_mode"]) == "shoulder":
 		along *= _gun_fore
-	var ready_pos := rh + ready_dir * 0.015 + Vector3(0, 0.012, 0)
-	var low_pos := rh - low_dir * along + Vector3(0, 0.012, 0)
+	# child AM palm offset: gun grip point sits at the palm centre,
+	# not the wrist bone (IK plants the wrist one palm length back)
+	var rstyle0 := "grip"
+	if String(preset["lobby_mode"]) == "shoulder":
+		rstyle0 = "forestock"
+	elif String(preset["lobby_mode"]) == "stick":
+		rstyle0 = "top"
+	elif String(preset["lobby_mode"]) == "melee":
+		rstyle0 = "handle"
+	var palm_local := CharacterLook.palm_offset("Right",
+		Basis(x_axis, y_axis, z_axis), rstyle0)
+	var ready_pos := rh + palm_local + ready_dir * 0.015 + Vector3(0, 0.012, 0)
+	var low_pos := rh + palm_local - low_dir * along + Vector3(0, 0.012, 0)
 	_gun.transform = Transform3D(Basis(x_axis, y_axis, z_axis),
 		ready_pos.lerp(low_pos, _relaxed_w))
 	# wrist wrap on the grips (haath muday/latkay na lagen)
@@ -318,6 +329,27 @@ func _apply_relaxed_pose(delta: float) -> void:
 	var gun_dir := Vector3(-ld2.x, ld2.y, ld2.z).normalized()
 	var l_target := to_global(grip_local + gun_dir * _gun_fore
 		+ Vector3(0, Weapons.fore_y_off(_gun_weapon), 0))
+	# child AM palm offset (see _process): wrist back, palm on grip
+	if bool(GS.settings.get("show_lobby_weapon", true)):
+		var lu2: Vector3 = preset["lobby_up"]
+		var gz2 := -gun_dir
+		var gy2 := Vector3(-lu2.x, lu2.y, lu2.z).normalized()
+		gy2 = (gy2 - gz2 * gy2.dot(gz2)).normalized()
+		var gx2 := gy2.cross(gz2).normalized()
+		var gun_basis2 := (global_transform.basis
+			* Basis(gx2, gy2, gz2)).orthonormalized()
+		var rstyle2 := "grip"
+		if String(preset["lobby_mode"]) == "shoulder":
+			rstyle2 = "forestock"
+		elif String(preset["lobby_mode"]) == "stick":
+			rstyle2 = "top"
+		elif String(preset["lobby_mode"]) == "melee":
+			rstyle2 = "handle"
+		r_target -= CharacterLook.palm_offset("Right",
+			gun_basis2, rstyle2)
+		if two_hand:
+			l_target -= CharacterLook.palm_offset("Left",
+				gun_basis2)
 	if not two_hand or not bool(GS.settings.get("show_lobby_weapon", true)):
 		l_target = to_global(Vector3(hw, hh + float(prm[2]) * 0.3, 0.02))
 	_apply_stance(w, breath, shift, fwd, right)

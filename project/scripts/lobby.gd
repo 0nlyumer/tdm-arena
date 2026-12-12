@@ -1764,7 +1764,9 @@ func _build_friends() -> void:
 func _refresh_friends() -> void:
 	if _friends_rows == null:
 		return
-	_wire_clicks(self)
+	# Child AO: _wire_clicks(self) poora lobby tree scan karta tha
+	# rows banne se pehle bhi; nayi rows no_click + apna sound hai,
+	# static buttons _ready mein wired hain. Scan hata diya.
 	_clear_children(_friends_rows)
 	if GS.friends.is_empty():
 		# Bare empty state (standing UI rule): icon + label, nothing else.
@@ -2249,7 +2251,7 @@ func _refresh_inventory() -> void:
 	_clear_children(_inv_grid)
 	if _inv_category == "character":
 		_refresh_character_cards()
-		_wire_clicks(self)
+		# Child AO: cards no_click+own sound; full-tree scan waste tha
 		_refresh_loadout_label()
 		_refresh_inv_detail()
 		return
@@ -2329,7 +2331,7 @@ func _refresh_inventory() -> void:
 			_refresh_inventory()
 			if _inv_category == "emote":
 				_inv_preview.play_emote(String(InventoryData.get_item(id_copy).get("style", "wave"))))
-	_wire_clicks(self)
+	# Child AO: cards/detail buttons no_click+own sound; scan waste tha
 	_refresh_loadout_label()
 	_refresh_inv_detail()
 

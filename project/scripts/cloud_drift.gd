@@ -5,15 +5,16 @@ extends Node3D
 var speed := 0.0045  # rad/s
 var _t := 0.0
 var _base_y: Array = []
+var _kids: Array = []  # Child AO: get_children() har frame allocate tha
 
 func _ready() -> void:
-    for c in get_children():
+    _kids = get_children()
+    for c in _kids:
         _base_y.append((c as Node3D).position.y)
 
 func _process(delta: float) -> void:
     rotation.y += speed * delta
     _t += delta
-    var kids := get_children()
-    for i in range(mini(kids.size(), _base_y.size())):
-        var c := kids[i] as Node3D
+    for i in range(mini(_kids.size(), _base_y.size())):
+        var c := _kids[i] as Node3D
         c.position.y = _base_y[i] + sin(_t * 0.05 + i * 1.7) * 1.6

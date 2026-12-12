@@ -107,7 +107,22 @@ func _draw() -> void:
 			if shot_at > float(_shot_seen.get(key, -99.0)):
 				_shot_seen[key] = shot_at
 				if now - shot_at < 0.25:
-					_shot_dots.append({"pos": Vector2(pl.global_position.x, pl.global_position.z), "at": now})
+					# Child AO: auto-fire har shot par naya dot jodta tha
+					# (4 enemy x ~14 = 56 dots/draw). Qareebi taaza dot
+					# refresh karo, cap 24 -- read waisa hi.
+					var spos := Vector2(pl.global_position.x, pl.global_position.z)
+					var merged := false
+					for d in _shot_dots:
+						if now - float(d["at"]) < 0.35 \
+								and (d["pos"] as Vector2).distance_to(spos) < 2.5:
+							d["pos"] = spos
+							d["at"] = now
+							merged = true
+							break
+					if not merged:
+						_shot_dots.append({"pos": spos, "at": now})
+						while _shot_dots.size() > 24:
+							_shot_dots.pop_front()
 		for i in range(_shot_dots.size() - 1, -1, -1):
 			# Child Y: age wall-clock se (pehle har _draw par frame delta
 			# jama hota tha; redraw throttle ho to age galat ho jata)

@@ -551,6 +551,17 @@ var _bot_heal_cd := 0.0       # v1.9 next med attempt time
 var _bot_retreat_until := 0.0  # v1.9 low-HP fall-back window
 var _bot_retreat_cd_until := 0.0  # v4.4 no re-retreat if heal impossible
 var _bot_stuck_jumped := false  # v4.4 one jump per stuck episode
+# Child AO stuck investigation (seed58 target10: 6 stuck, sab warehouse
+# door par): per-frame moved-check body-deadlock oscillation ko miss
+# karta tha (separation push = "movement", net zero). Anchor progress
+# check + yield-backoff + escalation ab asal recovery hai.
+var _bot_anchor_pos := Vector3.INF  # progress anchor (net displacement)
+var _bot_anchor_t := 0.0
+var _bot_stuck_eps := 0              # episodes in the current cluster
+var _bot_stuck_ep_at := -99.0
+var _bot_yield_until := 0.0          # backing out of a doorway/blocker
+var _bot_yield_dir := Vector3.ZERO
+var _bot_at_cover := false           # set per-frame in _bot_move
 var bot_lane := 1  # 0 top / 1 mid / 2 bottom; match balances lanes per team
 var bot_role := "rusher"  # rusher | support | anchor | sniper
 var _bot_cover_pos := Vector3.INF  # chosen cover point (INF = none)
@@ -1049,9 +1060,22 @@ static func _aj_attachment_detail(inst: Node3D, data: Dictionary,
     var lens := _aj_mat("GunLensDark", Color(0.10, 0.28, 0.34), 0.12, 0.4)
     var gun_ab := _model_aabb(inst)
     var cz := gun_ab.get_center().z
+    var kind := String(data.get("kind", "AR"))
+    # child AN: baqi guns verify -- purana generic anchor pistol/wasp par
+    # oversize, sniper/shotgun par stock riser hawa mein, angled grip
+    # handguard se alag float, curved mag par plate slab banta tha.
+    # Ab size gun lambai se scale, anchor fore/grip fractions se (data
+    # mein pehle se measured hain), fitted node ho to wahi jeet-ta hai.
+    var s := clampf(gun_ab.size.x / 0.95, 0.68, 1.05)
+    var fore_frac := float(data.get("fore_frac", 0.62))
+    var grip_frac := float(data.get("grip_frac", 0.30))
+    var grip_y := float(data.get("grip_y_frac", 0.50))
+    var fore_x := gun_ab.position.x + gun_ab.size.x * fore_frac
+    var fore_top := gun_ab.position.y + gun_ab.size.y \
+        * clampf(grip_y + 0.07, 0.42, 0.62)
     # ---- muzzle types (anchor = fitted suppressor/choke AABB) ----
     var muzzle := String(sel.get("muzzle", "none"))
-    if muzzle in ["compensator", "muzzle_brake", "flash_hider"]:
+    if muzzle in ["compensator", "muzzle_brake", "flash_hider", "choke"]:
         var ab := _aj_anchor(inst, "attach_suppressor")
         if ab.size.x <= 0.0:
             ab = _aj_anchor(inst, "attach_choke")
@@ -1060,203 +1084,322 @@ static func _aj_attachment_detail(inst: Node3D, data: Dictionary,
         var cy := ab.get_center().y if ab.size.x > 0.0 \
             else gun_ab.position.y + gun_ab.size.y * 0.62
         if muzzle == "compensator":
-            # chhota chaura body, upar 3 slots (gas upar, muzzle neeche)
-            _aj_part(inst, "attach_aj_comp", _aj_cyl_x(0.021, 0.058),
-                Vector3(tip_x + 0.020, cy, cz), dark,
+            _aj_part(inst, "attach_aj_comp", _aj_cyl_x(0.019 * s, 0.052 * s),
+                Vector3(tip_x + 0.018 * s, cy, cz), dark,
                 Vector3(0, 0, PI / 2.0))
-            _aj_part(inst, "attach_aj_comp_ring", _aj_cyl_x(0.023, 0.010),
-                Vector3(tip_x - 0.004, cy, cz), mid,
+            _aj_part(inst, "attach_aj_comp_ring", _aj_cyl_x(0.021 * s, 0.009),
+                Vector3(tip_x - 0.003, cy, cz), mid,
                 Vector3(0, 0, PI / 2.0))
             for i in range(3):
                 _aj_part(inst, "attach_aj_comp_slot",
-                    _aj_box(Vector3(0.009, 0.012, 0.030)),
-                    Vector3(tip_x + 0.006 + i * 0.015, cy + 0.018, cz),
-                    rubber)
-            _aj_part(inst, "attach_aj_comp_bore", _aj_cyl_x(0.007, 0.004),
-                Vector3(tip_x + 0.050, cy, cz), rubber,
+                    _aj_box(Vector3(0.008, 0.010, 0.026 * s)),
+                    Vector3(tip_x + 0.005 + i * 0.013 * s,
+                        cy + 0.016 * s, cz), rubber)
+            _aj_part(inst, "attach_aj_comp_bore", _aj_cyl_x(0.006, 0.004),
+                Vector3(tip_x + 0.045 * s, cy, cz), rubber,
                 Vector3(0, 0, PI / 2.0))
         elif muzzle == "muzzle_brake":
-            # boxy brake, dono taraf bare ports
             _aj_part(inst, "attach_aj_brake",
-                _aj_box(Vector3(0.068, 0.044, 0.044)),
-                Vector3(tip_x + 0.026, cy, cz), dark)
+                _aj_box(Vector3(0.060 * s, 0.038 * s, 0.038 * s)),
+                Vector3(tip_x + 0.023 * s, cy, cz), dark)
             for i in range(2):
                 for side in [-1.0, 1.0]:
                     _aj_part(inst, "attach_aj_brake_port",
-                        _aj_box(Vector3(0.016, 0.026, 0.006)),
-                        Vector3(tip_x + 0.012 + i * 0.028, cy,
-                            cz + side * 0.022), rubber)
-            _aj_part(inst, "attach_aj_brake_bore", _aj_cyl_x(0.008, 0.004),
-                Vector3(tip_x + 0.061, cy, cz), rubber,
+                        _aj_box(Vector3(0.014, 0.022 * s, 0.006)),
+                        Vector3(tip_x + 0.010 + i * 0.025 * s, cy,
+                            cz + side * 0.019 * s), rubber)
+            _aj_part(inst, "attach_aj_brake_bore", _aj_cyl_x(0.007, 0.004),
+                Vector3(tip_x + 0.054 * s, cy, cz), rubber,
                 Vector3(0, 0, PI / 2.0))
+        elif muzzle == "choke":
+            # fitted choke mesh ke tip par knurled ring (shotgun pehchan)
+            var choke_tip := ab.position.x + ab.size.x if ab.size.x > 0.0 \
+                else tip_x
+            _aj_part(inst, "attach_aj_choke_ring",
+                _aj_cyl_x(0.021 * s, 0.020),
+                Vector3(choke_tip - 0.008, cy, cz), mid,
+                Vector3(0, 0, PI / 2.0))
+            for i in range(4):
+                var ang := float(i) * PI / 2.0 + PI / 4.0
+                _aj_part(inst, "attach_aj_choke_slot",
+                    _aj_box(Vector3(0.012, 0.005, 0.005)),
+                    Vector3(choke_tip - 0.008, cy + sin(ang) * 0.020 * s,
+                        cz + cos(ang) * 0.020 * s), rubber)
         else:  # flash_hider: patla body + 4 prongs
-            _aj_part(inst, "attach_aj_flash", _aj_cyl_x(0.016, 0.040),
-                Vector3(tip_x + 0.014, cy, cz), dark,
+            _aj_part(inst, "attach_aj_flash", _aj_cyl_x(0.014 * s, 0.036 * s),
+                Vector3(tip_x + 0.012 * s, cy, cz), dark,
                 Vector3(0, 0, PI / 2.0))
             for i in range(4):
                 var ang := float(i) * PI / 2.0 + PI / 4.0
                 _aj_part(inst, "attach_aj_flash_prong",
-                    _aj_box(Vector3(0.030, 0.006, 0.006)),
-                    Vector3(tip_x + 0.048, cy + sin(ang) * 0.013,
-                        cz + cos(ang) * 0.013), dark)
-    # ---- grip types (anchor = fitted foregrip AABB top) ----
+                    _aj_box(Vector3(0.026 * s, 0.005, 0.005)),
+                    Vector3(tip_x + 0.042 * s, cy + sin(ang) * 0.011 * s,
+                        cz + cos(ang) * 0.011 * s), dark)
+    # ---- grip types: mount block handguard se jodta hai (float band) --
     var grip := String(sel.get("grip", "none"))
     if grip in ["angled", "thumb", "half", "light"]:
         var gab := _aj_anchor(inst, "attach_foregrip")
-        var gx := gab.get_center().x if gab.size.x > 0.0 \
-            else gun_ab.position.x + gun_ab.size.x * 0.68
-        var gtop := gab.position.y + gab.size.y if gab.size.y > 0.0 \
-            else gun_ab.position.y + gun_ab.size.y * 0.42
+        var gx := gab.get_center().x if gab.size.x > 0.0 else fore_x
+        var gtop := gab.position.y + gab.size.y + 0.010 \
+            if gab.size.y > 0.0 else fore_top
+        _aj_part(inst, "attach_aj_grip_mount",
+            _aj_box(Vector3(0.068 * s, 0.018, 0.034 * s)),
+            Vector3(gx, gtop - 0.005, cz), dark)
         match grip:
             "angled":
+                # slim wedge + front lip + 2 ribs (chunky boot khatam)
                 _aj_part(inst, "attach_aj_grip_angled",
-                    _aj_box(Vector3(0.082, 0.038, 0.034)),
-                    Vector3(gx, gtop - 0.028, cz), poly,
-                    Vector3(0, 0, -0.62))
+                    _aj_box(Vector3(0.070 * s, 0.023, 0.029 * s)),
+                    Vector3(gx + 0.003, gtop - 0.024 * s, cz), poly,
+                    Vector3(0, 0, -0.46))
                 _aj_part(inst, "attach_aj_grip_angled_lip",
-                    _aj_box(Vector3(0.018, 0.052, 0.036)),
-                    Vector3(gx + 0.034, gtop - 0.040, cz), rubber,
-                    Vector3(0, 0, -0.62))
+                    _aj_box(Vector3(0.013, 0.038 * s, 0.031 * s)),
+                    Vector3(gx + 0.029 * s, gtop - 0.034 * s, cz), rubber,
+                    Vector3(0, 0, -0.46))
+                for i in range(2):
+                    _aj_part(inst, "attach_aj_grip_angled_rib",
+                        _aj_box(Vector3(0.008, 0.026, 0.031 * s)),
+                        Vector3(gx - 0.012 * s + i * 0.016 * s,
+                            gtop - 0.020 * s - i * 0.007, cz), rubber,
+                        Vector3(0, 0, -0.46))
             "thumb":
                 _aj_part(inst, "attach_aj_grip_thumb",
-                    _aj_box(Vector3(0.034, 0.062, 0.034)),
-                    Vector3(gx, gtop - 0.040, cz), poly,
-                    Vector3(0, 0, 0.18))
+                    _aj_box(Vector3(0.029 * s, 0.047 * s, 0.029 * s)),
+                    Vector3(gx, gtop - 0.033 * s, cz), poly,
+                    Vector3(0, 0, 0.16))
                 for side in [-1.0, 1.0]:
                     _aj_part(inst, "attach_aj_grip_thumb_rest",
-                        _aj_box(Vector3(0.070, 0.014, 0.008)),
-                        Vector3(gx - 0.006, gtop - 0.018,
-                            cz + side * 0.024), rubber,
-                        Vector3(0, 0, 0.22))
+                        _aj_box(Vector3(0.058 * s, 0.011, 0.007)),
+                        Vector3(gx - 0.004, gtop - 0.016,
+                            cz + side * 0.021 * s), rubber,
+                        Vector3(0, 0, 0.20))
             "half":
                 _aj_part(inst, "attach_aj_grip_half",
-                    _aj_box(Vector3(0.040, 0.058, 0.036)),
-                    Vector3(gx, gtop - 0.036, cz), poly,
+                    _aj_box(Vector3(0.035 * s, 0.045 * s, 0.031 * s)),
+                    Vector3(gx, gtop - 0.031 * s, cz), poly,
                     Vector3(0, 0, 0.10))
                 for i in range(3):
                     _aj_part(inst, "attach_aj_grip_half_rib",
-                        _aj_box(Vector3(0.044, 0.007, 0.039)),
-                        Vector3(gx + 0.002 - i * 0.002,
-                            gtop - 0.020 - i * 0.016, cz), rubber)
+                        _aj_box(Vector3(0.038 * s, 0.006, 0.033 * s)),
+                        Vector3(gx + 0.001 - i * 0.002,
+                            gtop - 0.018 - i * 0.013 * s, cz), rubber)
             "light":
                 _aj_part(inst, "attach_aj_grip_light",
-                    _aj_box(Vector3(0.062, 0.028, 0.028)),
-                    Vector3(gx, gtop - 0.024, cz), poly,
-                    Vector3(0, 0, -0.78))
+                    _aj_box(Vector3(0.054 * s, 0.019, 0.025 * s)),
+                    Vector3(gx, gtop - 0.021 * s, cz), poly,
+                    Vector3(0, 0, -0.70))
                 _aj_part(inst, "attach_aj_grip_light_cap",
-                    _aj_box(Vector3(0.016, 0.040, 0.030)),
-                    Vector3(gx + 0.024, gtop - 0.040, cz), rubber,
-                    Vector3(0, 0, -0.78))
-    # ---- mag: quickdraw tape band + pull loop (ext par bhi) ----
+                    _aj_box(Vector3(0.013, 0.033 * s, 0.027 * s)),
+                    Vector3(gx + 0.021 * s, gtop - 0.033 * s, cz), rubber,
+                    Vector3(0, 0, -0.70))
+    # ---- mag: quickdraw tape + ranger plate + pull loop ----
     var mag := String(sel.get("mag", "standard"))
     if mag in ["quickdraw", "ext_quickdraw"]:
         var mab := _aj_anchor(inst, "attach_ext_mag")
-        if mab.size.y > 0.0:
-            var base_y := mab.position.y + (0.012 if mag == "ext_quickdraw"
-                else mab.size.y * 0.30)
-            var mx := mab.get_center().x + mab.size.x * 0.10
+        if mab.size.y > 0.0 and kind == "LMG":
+            # ammo box par slab nahi: front tape band + pull handle
             _aj_part(inst, "attach_aj_mag_tape",
-                _aj_box(Vector3(mab.size.x * 0.86, 0.026,
-                    mab.size.z + 0.008)),
-                Vector3(mx, base_y + 0.030, cz), rubber,
-                Vector3(0, 0, -0.10))
+                _aj_box(Vector3(mab.size.x * 0.72, 0.024, mab.size.z + 0.010)),
+                Vector3(mab.get_center().x, mab.position.y + 0.052,
+                    mab.get_center().z), rubber)
+            var handle := TorusMesh.new()
+            handle.inner_radius = 0.020
+            handle.outer_radius = 0.026
+            handle.rings = 14
+            handle.ring_segments = 6
+            _aj_part(inst, "attach_aj_mag_loop", handle,
+                Vector3(mab.get_center().x, mab.position.y + 0.018,
+                    mab.get_center().z), poly, Vector3(0, PI / 2.0, 0))
+        elif mab.size.y > 0.0:
+            var base_y := mab.position.y + (0.010 if mag == "ext_quickdraw"
+                else mab.size.y * 0.28)
+            var curved := mab.size.x > 0.115
+            var mx := mab.position.x + mab.size.x - 0.038 if curved \
+                else mab.get_center().x + mab.size.x * 0.06
+            var mrot := -0.52 if curved else -0.10
+            var mwid := minf(mab.size.x * 0.92, 0.074)
+            _aj_part(inst, "attach_aj_mag_tape",
+                _aj_box(Vector3(mwid, 0.022, mab.size.z + 0.008)),
+                Vector3(mx - (0.016 if curved else 0.0), base_y + 0.034, cz),
+                rubber, Vector3(0, 0, mrot))
             _aj_part(inst, "attach_aj_mag_plate",
-                _aj_box(Vector3(mab.size.x * 1.02, 0.012,
-                    mab.size.z + 0.012)),
-                Vector3(mx + 0.004, base_y, cz), poly,
-                Vector3(0, 0, -0.10))
+                _aj_box(Vector3(mwid + 0.004, 0.011, mab.size.z + 0.012)),
+                Vector3(mx, base_y, cz), poly, Vector3(0, 0, mrot))
             var loop := TorusMesh.new()
-            loop.inner_radius = 0.016
-            loop.outer_radius = 0.021
+            loop.inner_radius = 0.013
+            loop.outer_radius = 0.017
             loop.rings = 14
             loop.ring_segments = 6
             _aj_part(inst, "attach_aj_mag_loop", loop,
-                Vector3(mx + 0.006, base_y - 0.020, cz), rubber,
-                Vector3(PI / 2.0, 0, 0))
-    # ---- stock types (pehle koi mesh nahi tha) ----
+                Vector3(mx + (0.010 if curved else 0.004), base_y - 0.016, cz),
+                rubber, Vector3(PI / 2.0, 0, 0))
+        elif wid == "crossbow":
+            var qab := _aj_anchor(inst, "attach_quiver")
+            if qab.size.x > 0.0:
+                _aj_part(inst, "attach_aj_mag_tape",
+                    _aj_box(Vector3(minf(qab.size.x * 0.8, 0.09), 0.022,
+                        qab.size.z + 0.010)),
+                    Vector3(qab.get_center().x, qab.get_center().y,
+                        qab.get_center().z), rubber)
+        elif kind in ["Sniper", "DMR"]:
+            # fitted ext_mag nahi (marksman): chhota mag + tape receiver
+            # ke neeche, grip_frac se aage wali jagah par
+            var mx2 := gun_ab.position.x + gun_ab.size.x * (grip_frac + 0.14)
+            var my2 := gun_ab.position.y + gun_ab.size.y * 0.30
+            _aj_part(inst, "attach_aj_mag_body",
+                _aj_box(Vector3(0.052, 0.068, 0.032)),
+                Vector3(mx2, my2, cz), dark, Vector3(0, 0, -0.12))
+            _aj_part(inst, "attach_aj_mag_tape",
+                _aj_box(Vector3(0.056, 0.020, 0.038)),
+                Vector3(mx2 + 0.004, my2 - 0.020, cz), rubber,
+                Vector3(0, 0, -0.12))
+            _aj_part(inst, "attach_aj_mag_plate",
+                _aj_box(Vector3(0.058, 0.010, 0.040)),
+                Vector3(mx2 + 0.008, my2 - 0.038, cz), poly,
+                Vector3(0, 0, -0.12))
+    # ---- stock: top line grip_y se (sniper/shotgun par hawa band) ----
     var stock := String(sel.get("stock", "none"))
     if stock in ["tactical", "cheek_pad", "bullet_loops"]:
         var sx := gun_ab.position.x
-        var sy := gun_ab.position.y + gun_ab.size.y * 0.70
+        var sy := gun_ab.position.y + gun_ab.size.y \
+            * (0.62 if kind == "Pistol"
+            else clampf(grip_y + 0.17, 0.55, 0.74))
+        var slen := minf(0.145, gun_ab.size.x * 0.20)
         if stock == "tactical":
             _aj_part(inst, "attach_aj_stock_riser",
-                _aj_box(Vector3(0.150, 0.026, 0.046)),
-                Vector3(sx + 0.105, sy + 0.016, cz), poly,
-                Vector3(0, 0, 0.05))
+                _aj_box(Vector3(slen, 0.019, 0.042 * s)),
+                Vector3(sx + slen * 0.5 + 0.010, sy + 0.006, cz), poly,
+                Vector3(0, 0, 0.04))
             _aj_part(inst, "attach_aj_stock_pad",
-                _aj_box(Vector3(0.020, 0.115, 0.052)),
-                Vector3(sx + 0.006, sy - 0.045, cz), rubber)
-            _aj_part(inst, "attach_aj_stock_qd", _aj_cyl_x(0.009, 0.056),
-                Vector3(sx + 0.055, sy - 0.055, cz), mid,
-                Vector3(PI / 2.0, 0, 0))
+                _aj_box(Vector3(0.016, minf(0.105, gun_ab.size.y * 0.34),
+                    0.048 * s)),
+                Vector3(sx + 0.004, sy - 0.036, cz), rubber)
+            if slen > 0.11:
+                _aj_part(inst, "attach_aj_stock_qd",
+                    _aj_cyl_x(0.008, 0.050 * s),
+                    Vector3(sx + slen * 0.42, sy - 0.046, cz), mid,
+                    Vector3(PI / 2.0, 0, 0))
         elif stock == "cheek_pad":
             _aj_part(inst, "attach_aj_stock_cheek",
-                _aj_box(Vector3(0.170, 0.034, 0.058)),
-                Vector3(sx + 0.115, sy + 0.014, cz), rubber,
-                Vector3(0, 0, 0.04))
+                _aj_box(Vector3(slen * 1.08, 0.025, 0.052 * s)),
+                Vector3(sx + slen * 0.54 + 0.008, sy + 0.004, cz), rubber,
+                Vector3(0, 0, 0.03))
             for i in range(3):
                 _aj_part(inst, "attach_aj_stock_cheek_strap",
-                    _aj_box(Vector3(0.016, 0.075, 0.062)),
-                    Vector3(sx + 0.055 + i * 0.060, sy - 0.018, cz), poly)
-        else:  # bullet_loops: stock side par shell loops
-            for i in range(5):
-                var shx := sx + 0.045 + i * 0.034
+                    _aj_box(Vector3(0.014, 0.058, 0.056 * s)),
+                    Vector3(sx + 0.030 + i * slen * 0.38, sy - 0.024, cz),
+                    poly)
+        else:  # bullet_loops
+            var lab2 := _aj_anchor(inst, "attach_bullet_loops")
+            if lab2.size.x > 0.0:
+                # fitted shells pehle se hain: doosri row nahi, sirf
+                # elastic band + divider ticks un ke upar
                 _aj_part(inst, "attach_aj_loop_band",
-                    _aj_box(Vector3(0.020, 0.052, 0.006)),
-                    Vector3(shx, sy - 0.030, cz + 0.028), poly)
-                _aj_part(inst, "attach_aj_loop_shell",
-                    _aj_cyl_x(0.0095, 0.046, 12),
-                    Vector3(shx, sy - 0.028, cz + 0.036), shell_red)
-                _aj_part(inst, "attach_aj_loop_brass",
-                    _aj_cyl_x(0.0095, 0.014, 12),
-                    Vector3(shx, sy - 0.056, cz + 0.036), brass)
-    # ---- holo sight: boxy window, red-dot tube se alag pehchan ----
+                    _aj_box(Vector3(lab2.size.x * 0.94, 0.019, 0.008)),
+                    Vector3(lab2.get_center().x, lab2.get_center().y,
+                        lab2.position.z + lab2.size.z + 0.002), poly)
+                for i in range(4):
+                    _aj_part(inst, "attach_aj_loop_divider",
+                        _aj_box(Vector3(0.007, 0.030, 0.009)),
+                        Vector3(lab2.position.x + lab2.size.x
+                            * (0.18 + i * 0.21), lab2.get_center().y,
+                            lab2.position.z + lab2.size.z + 0.002), rubber)
+            else:
+                for i in range(5):
+                    var shx := sx + 0.040 + i * 0.032
+                    _aj_part(inst, "attach_aj_loop_band",
+                        _aj_box(Vector3(0.019, 0.048, 0.006)),
+                        Vector3(shx, sy - 0.042, cz + 0.026 * s), poly)
+                    _aj_part(inst, "attach_aj_loop_shell",
+                        _aj_cyl_x(0.009, 0.042, 12),
+                        Vector3(shx, sy - 0.040, cz + 0.033 * s), shell_red)
+                    _aj_part(inst, "attach_aj_loop_brass",
+                        _aj_cyl_x(0.009, 0.013, 12),
+                        Vector3(shx, sy - 0.066, cz + 0.033 * s), brass)
+    # ---- holo: slim window housing, rail = fitted optic ka bottom ----
     if String(sel.get("scope", "")) == "holo":
         var oab := _aj_anchor(inst, "attach_red_dot")
+        for nm in ["attach_scope_2x", "attach_scope_4x", "attach_scope_8x"]:
+            if oab.size.x <= 0.0:
+                oab = _aj_anchor(inst, nm)
         var ox := oab.get_center().x if oab.size.x > 0.0 \
             else gun_ab.position.x + gun_ab.size.x * 0.42
-        var oy := oab.get_center().y if oab.size.y > 0.0 \
-            else gun_ab.position.y + gun_ab.size.y * 0.86
+        var rail := minf(oab.position.y,
+            gun_ab.position.y + gun_ab.size.y * 0.83) \
+            if oab.size.y > 0.0 \
+            else gun_ab.position.y + gun_ab.size.y * 0.80
         _aj_part(inst, "attach_aj_holo_base",
-            _aj_box(Vector3(0.085, 0.020, 0.042)),
-            Vector3(ox, oy - 0.034, cz), dark)
+            _aj_box(Vector3(0.066 * s, 0.012, 0.036 * s)),
+            Vector3(ox, rail + 0.006, cz), dark)
+        _aj_part(inst, "attach_aj_holo_housing",
+            _aj_box(Vector3(0.062 * s, 0.018, 0.034 * s)),
+            Vector3(ox, rail + 0.020, cz), dark)
         for side in [-1.0, 1.0]:
             _aj_part(inst, "attach_aj_holo_wall",
-                _aj_box(Vector3(0.072, 0.040, 0.007)),
-                Vector3(ox, oy - 0.008, cz + side * 0.020), dark)
+                _aj_box(Vector3(0.056 * s, 0.026, 0.005)),
+                Vector3(ox, rail + 0.041, cz + side * 0.016 * s), dark)
         _aj_part(inst, "attach_aj_holo_top",
-            _aj_box(Vector3(0.072, 0.008, 0.047)),
-            Vector3(ox, oy + 0.014, cz), dark)
+            _aj_box(Vector3(0.056 * s, 0.006, 0.037 * s)),
+            Vector3(ox, rail + 0.056, cz), dark)
+        _aj_part(inst, "attach_aj_holo_chamfer",
+            _aj_box(Vector3(0.012 * s, 0.005, 0.037 * s)),
+            Vector3(ox + 0.030 * s, rail + 0.052, cz), dark,
+            Vector3(0, 0, -0.45))
         _aj_part(inst, "attach_aj_holo_glass",
-            _aj_box(Vector3(0.004, 0.032, 0.034)),
-            Vector3(ox + 0.012, oy - 0.008, cz), lens)
-        _aj_part(inst, "attach_aj_holo_knob", _aj_cyl_x(0.011, 0.012),
-            Vector3(ox - 0.030, oy - 0.020, cz + 0.028), mid,
+            _aj_box(Vector3(0.003, 0.023, 0.027 * s)),
+            Vector3(ox + 0.013 * s, rail + 0.041, cz), lens)
+        _aj_part(inst, "attach_aj_holo_glass_rear",
+            _aj_box(Vector3(0.003, 0.023, 0.027 * s)),
+            Vector3(ox - 0.016 * s, rail + 0.041, cz), lens)
+        _aj_part(inst, "attach_aj_holo_plate",
+            _aj_box(Vector3(0.032 * s, 0.009, 0.002)),
+            Vector3(ox - 0.004, rail + 0.020, cz + 0.018 * s), mid)
+        _aj_part(inst, "attach_aj_holo_knob", _aj_cyl_x(0.008, 0.010),
+            Vector3(ox - 0.024 * s, rail + 0.018, cz + 0.020 * s), mid,
             Vector3(PI / 2.0, 0, 0))
-    # ---- 3x/6x: magnification ring band (2x/4x mesh se pehchan) ----
+        _aj_part(inst, "attach_aj_holo_battery", _aj_cyl_x(0.009, 0.010),
+            Vector3(ox + 0.026 * s, rail + 0.020, cz + 0.019 * s), mid,
+            Vector3(PI / 2.0, 0, 0))
+    # ---- 3x/6x: magnification ring (tube par, mount jitna bara nahi) --
     if String(sel.get("scope", "")) in ["scope3", "scope6"]:
         var sab := _aj_anchor(inst, "attach_scope_2x")
         if sab.size.x <= 0.0:
             sab = _aj_anchor(inst, "attach_scope_4x")
+        if sab.size.x <= 0.0:
+            sab = _aj_anchor(inst, "attach_scope_8x")
         if sab.size.x > 0.0:
+            var ring_r := minf(sab.size.y * 0.30, 0.027)
+            var ring_y := sab.get_center().y + sab.size.y * 0.16
             _aj_part(inst, "attach_aj_scope_magring",
-                _aj_cyl_x(sab.size.y * 0.54, 0.020, 20),
+                _aj_cyl_x(ring_r, 0.018, 20),
+                Vector3(sab.get_center().x - sab.size.x * 0.18, ring_y, cz),
+                rubber, Vector3(0, 0, PI / 2.0))
+            _aj_part(inst, "attach_aj_scope_magring_tick",
+                _aj_box(Vector3(0.010, 0.012, 0.008)),
                 Vector3(sab.get_center().x - sab.size.x * 0.18,
-                    sab.get_center().y, cz), rubber,
-                Vector3(0, 0, PI / 2.0))
-    # ---- laser emitter lens (glow read) ----
+                    ring_y + ring_r + 0.004, cz), mid)
+    # ---- laser: fitted lens, warna fore-end ke neeche emitter ----
     if String(sel.get("laser", "none")) in ["laser", "on", "equipped"]:
         var lab := _aj_anchor(inst, "attach_laser")
+        var emit := _aj_mat("GunLensDark", Color(0.85, 0.12, 0.08), 0.2, 0.2)
+        emit.emission_enabled = true
+        emit.emission = Color(1.0, 0.10, 0.06)
+        emit.emission_energy_multiplier = 1.6
         if lab.size.x > 0.0:
-            var emit := _aj_mat("GunLensDark", Color(0.85, 0.12, 0.08),
-                0.2, 0.2)
-            emit.emission_enabled = true
-            emit.emission = Color(1.0, 0.10, 0.06)
-            emit.emission_energy_multiplier = 1.6
             _aj_part(inst, "attach_aj_laser_lens",
                 _aj_cyl_x(0.007, 0.005, 12),
                 Vector3(lab.position.x + lab.size.x + 0.001,
                     lab.get_center().y, lab.get_center().z), emit,
+                Vector3(0, 0, PI / 2.0))
+        else:
+            var lx := fore_x + 0.055 * s
+            var ly := fore_top - 0.022
+            _aj_part(inst, "attach_aj_laser_body",
+                _aj_box(Vector3(0.046 * s, 0.025, 0.027 * s)),
+                Vector3(lx, ly, cz), dark)
+            _aj_part(inst, "attach_aj_laser_lens",
+                _aj_cyl_x(0.006, 0.005, 12),
+                Vector3(lx + 0.025 * s, ly, cz), emit,
                 Vector3(0, 0, PI / 2.0))
 
 func _equip_model() -> void:
@@ -2077,6 +2220,11 @@ func on_respawn() -> void:
     _bot_hide_until = 0.0
     _bot_stuck_t = 0.0
     _bot_stuck_jumped = false
+    _bot_anchor_pos = Vector3.INF  # Child AO: stuck state nayi life mein nahi
+    _bot_anchor_t = 0.0
+    _bot_stuck_eps = 0
+    _bot_yield_until = 0.0
+    _bot_at_cover = false
     _cook_started_at = -1.0
     recent_damagers.clear()
     _equip_total = Weapons.switch_time(weapon_id)
@@ -2841,7 +2989,9 @@ func _align_vault_hands(delta: float) -> void:
     if _ik_target:
         # fore-grip target kept fresh for the non-planting hand
         _ik_target.global_position = _gun_mount.global_transform * \
-            Vector3(0.0, Weapons.fore_y_off(weapon_id), -_fore_dist)
+            Vector3(0.0, Weapons.fore_y_off(weapon_id), -_fore_dist) \
+            - CharacterLook.palm_offset("Left",
+                _gun_mount.global_transform.basis.orthonormalized())
 
 ## TPP/bot/remote: gun grip sits in the right hand, barrel along the
 ## right->left hand line (both hands on the gun in ready/carry), blending
@@ -2937,7 +3087,14 @@ func _align_gun_hands(delta: float, speed: float, firing: bool,
     _wrist_l_w = _ik_amount if bool(preset["two_hand"]) \
         and not reloading and not throwing else 0.0
     var grip_pos := grip.lerp(carry_grip, cw)
-    _carry_hand_local = grip_pos
+    # child AM palm offset: IK target is the WRIST, grip_pos is
+    # where the PALM centre belongs -- plant the wrist one palm
+    # length back along the wrap axes (basis here is player-local,
+    # palm_offset returns the same space). Gun placement itself
+    # is untouched, so ADS/sight alignment cannot shift.
+    _carry_hand_local = grip_pos - CharacterLook.palm_offset(
+        "Right", basis,
+        "handle" if kind0 == "Melee" else "grip")
     _carry_hand_w = cw
     _gun_mount.transform = Transform3D(basis,
         grip_pos - dir * 0.018 + Vector3(0.0, 0.004, 0.0))  # palm into grip
@@ -2973,8 +3130,12 @@ func _align_gun_hands(delta: float, speed: float, firing: bool,
         if reloading and _reload_prop and _reload_prop.visible:
             _ik_target.global_position = _reload_prop.global_position
         else:
+            # child AM: support wrist one palm length back from
+            # the fore-grip point, palm centre on the handguard
             _ik_target.global_position = _gun_mount.global_transform * \
-                Vector3(0.0, Weapons.fore_y_off(weapon_id), -_fore_dist)
+                Vector3(0.0, Weapons.fore_y_off(weapon_id), -_fore_dist) \
+                - CharacterLook.palm_offset("Left",
+                    _gun_mount.global_transform.basis.orthonormalized())
 
 ## v3.1 reload prop travel on the reload phase curve. Mag guns:
 ## old mag gun->pouch (0.08-0.30), grab (hidden at pouch), new mag
@@ -4713,6 +4874,7 @@ func _bot_move(delta: float) -> void:
                         speed = 4.4
                     "juke":
                         speed = 4.8  # fast snap after the fake
+        _bot_at_cover = at_cover  # Child AO: stuck recovery peek-flip kare, route reset nahi
         if at_cover:
             ads = peeking and dist > 12.0
         _apply_stance()
@@ -4756,6 +4918,7 @@ func _bot_move(delta: float) -> void:
         stance = "stand"
         _apply_stance()
         _bot_want_cover_now = false
+        _bot_at_cover = false
         _bot_cover_dist = 999.0
         # enemy ducked out of sight recently: frag the last-known spot
         # (v1.9: Easy bots keep their frags here too — this path used to
@@ -4881,6 +5044,16 @@ func _bot_move(delta: float) -> void:
         speed *= 0.55
     if now < _switch_until:
         ads = false
+    # Child AO yield: doorway/body deadlock se peeche hatna asal walk
+    # hai (separation nudge nahi) -- doosra banda guzar jata hai, phir
+    # route/combat movement wapas. Fire control upar ho chuka, yield
+    # mein bhi bot fire karta rehta hai.
+    if now < _bot_yield_until and _bot_yield_dir.length() > 0.1:
+        move_dir = _bot_yield_dir
+        speed = 3.4
+        sprinting = false
+        stance = "stand"
+        _apply_stance()
     # bots vault/climb on routes and advances: running into crouch cover
     # or a step crate mantles over/onto it instead of detouring/sticking.
     # Throttled probe; try_vault itself verifies obstacle + landing.
@@ -4973,16 +5146,83 @@ func _bot_move(delta: float) -> void:
             if _bot_stuck_t > 1.2:
                 _bot_stuck_t = 0.0
                 _bot_stuck_jumped = false
-                var side := Vector3(-move_dir.z, 0, move_dir.x) * _bot_strafe
-                apply_separation(side * 0.55 - move_dir * 0.35)
-                if match_ref:
-                    match_ref.bot_new_route(self, true)
+                _bot_stuck_recover(move_dir, now)
         else:
             _bot_stuck_t = 0.0
             _bot_stuck_jumped = false
     else:
         _bot_stuck_t = 0.0
         _bot_stuck_jumped = false
+    # Child AO anchor progress: seed58 target10 par Falcon+Jawan dono
+    # warehouse west door (-10,1) par 6+ s net-still thay, vel 3-4
+    # ke saath. Per-frame moved-check separation/body pushes ko
+    # "movement" gin kar reset ho jata tha, aur recovery (sidestep +
+    # resume route) dono ko wohi lane/waypoint wapas de deti thi --
+    # deadlock loop. Net displacement anchor se napo: intent hai,
+    # cover-hold/prone-hold nahi, phir bhi 1.6 s mein 0.7 m nahi
+    # hila to asal stuck hai, chahe har frame kuch hil raha ho.
+    # Strafe/advance mein displacement 0.7 m foran cross karke anchor
+    # reset kar deta hai, is liye open fight false-positive nahi.
+    if move_dir.length() > 0.1 and not _bot_at_cover \
+            and stance != "prone" and now >= _bot_yield_until:
+        if _bot_anchor_pos == Vector3.INF:
+            _bot_anchor_pos = global_position
+            _bot_anchor_t = 0.0
+        var net := Vector2(global_position.x - _bot_anchor_pos.x,
+            global_position.z - _bot_anchor_pos.z).length()
+        if net >= 0.7:
+            _bot_anchor_pos = global_position
+            _bot_anchor_t = 0.0
+        else:
+            _bot_anchor_t += delta
+            if _bot_anchor_t > 1.6:
+                _bot_anchor_pos = global_position
+                _bot_anchor_t = 0.0
+                _bot_stuck_recover(move_dir, now)
+    else:
+        _bot_anchor_pos = global_position
+        _bot_anchor_t = 0.0
+
+## Child AO stuck recovery, escalating. Episode 1: blocker se door +
+## peeche yield-walk (doorway khali karo, doosra guzre), strafe/peek
+## side flip. Episode 2+ (12 s cluster ke andar): resume route lekin
+## current lane avoid -- purani recovery dono stuck teammates ko wohi
+## lane/waypoint deti thi aur deadlock dobara ban jata tha. At cover
+## par route reset ghalat tha (combat branch route use hi nahi karta,
+## cover_pos reset hokar wohi point re-pick hota tha): sirf peek side
+## flip + hide khatam, doosri taraf se peek karo.
+func _bot_stuck_recover(move_dir: Vector3, now: float) -> void:
+    if now - _bot_stuck_ep_at > 12.0:
+        _bot_stuck_eps = 0
+    _bot_stuck_ep_at = now
+    _bot_stuck_eps += 1
+    _bot_strafe = -_bot_strafe
+    _bot_peek_side = -_bot_peek_side
+    if _bot_at_cover:
+        _bot_hide_until = 0.0
+        _bot_peek_until = now + 0.8
+        return
+    var away := Vector3.ZERO
+    var nearest := 1.7
+    if match_ref:
+        for p in match_ref.players:
+            if p == self or not p.alive:
+                continue
+            var d := global_position.distance_to(p.global_position)
+            if d < nearest:
+                nearest = d
+                away = global_position - p.global_position
+                away.y = 0.0
+    if away.length() < 0.05:
+        away = Vector3(-move_dir.z, 0, move_dir.x) * _bot_strafe
+    var back := -move_dir.normalized() if move_dir.length() > 0.1 \
+        else Vector3.ZERO
+    _bot_yield_dir = (away.normalized() * 0.85 + back * 0.65).normalized()
+    # stagger: dono stuck bots aik saath wapas na ghusen
+    _bot_yield_until = now + randf_range(0.55, 0.95) \
+        + 0.25 * float(mini(_bot_stuck_eps, 3))
+    if _bot_stuck_eps >= 2 and match_ref:
+        match_ref.bot_new_route(self, true, bot_lane)
 
 func _bot_maybe_grenade(now: float, dist: float, delta: float) -> void:
     if grenades <= 0 or now <= _bot_grenade_cd or bot_difficulty < 0.6:
