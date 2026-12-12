@@ -50,6 +50,10 @@ var _go_hide_at := 0.0
 var _streak_count := 0
 var _streak_last_at := -99.0
 var _first_blood_done := false
+# v4.8: numeric respawn countdown (label used to sit static for 2.5 s)
+var _respawn_deadline := 0.0
+var _respawn_base := ""
+const RESPAWN_TIME := 2.5  # 2.2 s body + 0.3 s (see _kill timers)
 # v2.0 spawn camera sweep during the countdown (human local only)
 var _intro_cam: Camera3D
 var _intro_active := false
@@ -762,7 +766,7 @@ func resolve_shot(shooter: Player, origin: Vector3, dir: Vector3, weapon_id: Str
     right = right.normalized()
     var up := right.cross(dir).normalized()
     for pellet in range(int(data["pellets"])):
-        var spread: float = (data["ads_spread"] if shooter.ads else data["spread"]) * shooter.spread_mult
+        var spread: float = shooter.current_spread_rad()  # v4.8 ADS-blend cone
         var d := dir
         if spread > 0.0:
             d = d.rotated(up, randf_range(-spread, spread))
@@ -1000,7 +1004,9 @@ func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) 
         rpc("net_player_state", victim.name, 0.0, false, victim.global_position)
     if victim == local_player:
         _streak_count = 0  # v2.0: death breaks the streak (sfx mirror)
-        hud.show_respawn("ELIMINATED by " + attacker.pname + " — respawning…")
+        _respawn_base = "ELIMINATED by " + attacker.pname + " — respawn in "
+        _respawn_deadline = Time.get_ticks_msec() / 1000.0 + RESPAWN_TIME
+        hud.show_respawn(_respawn_base + "2.5s")
         Sfx.play("eliminated", -7.0)
         if not suicide:
             _start_killcam(attacker, wname, headshot)
@@ -1644,8 +1650,9 @@ func _start_killcam(killer: Player, wname: String, headshot: bool) -> void:
         _killcam_label.no_depth_test = true
         add_child(_killcam_label)
     _killcam_label.text = "▼ " + killer.pname
-    hud.show_respawn("KILLCAM — " + killer.pname + "  [" + wname
-        + (" ☠HS" if headshot else "") + "]  •  respawning…")
+    _respawn_base = "KILLCAM — " + killer.pname + "  [" + wname \
+        + (" ☠HS" if headshot else "") + "]  •  respawn in "
+    hud.show_respawn(_respawn_base + "2.5s")
     print("[MATCH] killcam on ", killer.pname, " [", wname, "]")
 
 func _end_killcam() -> void:
@@ -2153,6 +2160,13 @@ func net_pickup_grant(kind: String, buzz_ammo: int, grenades: int) -> void:
 
 func _process(delta: float) -> void:
     _update_countdown(delta)
+    if _respawn_deadline > 0.0 and hud:
+        var left := _respawn_deadline - Time.get_ticks_msec() / 1000.0
+        if left <= 0.0 or (local_player and local_player.alive):
+            _respawn_deadline = 0.0
+        else:
+            hud.show_respawn(_respawn_base
+                + String.num(maxf(left, 0.0), 1) + "s")
     _update_emote_test(delta)
     _update_lan_ping(delta)
     _update_grenades(delta)
@@ -3212,7 +3226,9 @@ func net_player_state(node_name: String, hp: float, is_alive: bool, pos: Vector3
                 p.on_death(null)
                 p.set_deferred("collision_layer", 0)
                 if p == local_player:
-                    hud.show_respawn("ELIMINATED — respawning…")
+                    _respawn_base = "ELIMINATED — respawn in "
+                    _respawn_deadline = Time.get_ticks_msec() / 1000.0 + RESPAWN_TIME
+                    hud.show_respawn(_respawn_base + "2.5s")
             if p == local_player:
                 hud.set_health(maxf(0.0, hp))
             return

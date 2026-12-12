@@ -466,7 +466,11 @@ const RECOIL_YAW_HIP := 0.75
 # (2.6/s) outran every gun's add rate, so bloom never accumulated.
 const BLOOM_CAP := 0.75
 const BLOOM_DELAY := 0.18
-const BLOOM_DECAY := 1.6  # per second once the delay has passed
+const BLOOM_DECAY := 2.6  # per second once the delay has passed
+# v4.8 feel audit: was 1.6/s, so a capped bloom (0.75) needed
+# 0.18 + 0.47 = 0.65 s to clear and still sat at +43% spread when the
+# recoil pattern reset at 0.38 s. 2.6/s clears in 0.47 s total and is
+# down to +23% at pattern reset -- burst, pause, re-engage reads PUBG.
 # Scoped sway (4x/8x buckets): slow figure-8, radians at full ADS.
 const SWAY_PITCH := 0.0016
 const SWAY_YAW := 0.0022
@@ -493,6 +497,14 @@ static func spread_mult_for(bloom: float, h_speed: float, ads: bool,
     if not ads:
         m *= hip_mult
     return m
+
+## Base spread cone (radians) at an ADS blend 0..1 (v4.8): hip cone
+## lerps to the ADS cone as the gun raises, so precision arrives with
+## the sight picture instead of on the press frame.
+static func effective_spread(id: String, ads_blend: float) -> float:
+    var d := get_data(id)
+    return lerpf(float(d["spread"]), float(d["ads_spread"]),
+        clampf(ads_blend, 0.0, 1.0))
 
 ## Muzzle-flash size by class (player.gd suppressed puff; the big
 ## additive flash lives in fx_effects.gd).

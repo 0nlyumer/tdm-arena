@@ -529,3 +529,8 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 ## v4.7.0 (12 Dec 2026, ~05:50 PKT)
 - Crown hybrid painted shell+dense cards honest 82-87 gate NOT met. Nameplate small, shirt layering, container markings unique 16/16, armory scope row, bag panel inside. QA34 touch64 sim stuck0.
 - APK 85,233,736 code47 sha256 f6e6742d...
+
+## v4.8.0 (12 Dec 2026, ~06:00 PKT)
+- Char7 fringe band broken, hair tones darkened, ponytail stripes gone, stubble, shoulder shards weights. Honest 83-87 gate NOT met.
+- Gameplay feel: accel/brake+bot parity, ADS blend spread/speed, bloom recovery, hit feedback envelope, respawn numeric countdown. QA34 touch64 sim FINAL.
+- APK 85,270,600 code48 sha256 fc70802b...

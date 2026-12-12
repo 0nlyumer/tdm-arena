@@ -1877,7 +1877,8 @@ func _physics_process(delta: float) -> void:
     _update_flash(now)
 
 func _update_spread(h_speed: float) -> void:
-    spread_mult = Weapons.spread_mult_for(_bloom, h_speed, ads, stance,
+    spread_mult = Weapons.spread_mult_for(_bloom, h_speed,
+        ads and _ads_blend > 0.5, stance,
         not is_on_floor() or is_vaulting(),
         float(attach_fx().get("hip_spread_mult", 1.0)))
     if sliding:
@@ -1885,8 +1886,10 @@ func _update_spread(h_speed: float) -> void:
 
 ## Live spread cone half-angle (radians) — HUD dynamic crosshair gap.
 func current_spread_rad() -> float:
-    var d := Weapons.get_data(weapon_id)
-    return float(d["ads_spread"] if ads else d["spread"]) * spread_mult
+    # v4.8: base cone follows the ADS blend -- a shot on the ADS press
+    # frame used to get full ADS precision (Viper 0.003 vs hip 0.020,
+    # 6.7x tighter) while the gun was still at the hip.
+    return Weapons.effective_spread(weapon_id, _ads_blend) * spread_mult
 
 func ads_blend() -> float:
     return _ads_blend
@@ -2753,6 +2756,27 @@ func _update_camera(delta: float) -> void:
         + (0.055 if sliding else 0.0) \
         + randf_range(-1.0, 1.0) * _shake * 0.02
 
+# v4.8 feel audit: ground accel/brake split. Old single exp rate 14/s
+# both ways: t90 to run speed 164 ms and a 0.44 m slide stopping from
+# sprint (6.2/14) -- PUBG TDM strafe/stop is snappier. Accel 20/s
+# (t90 ~117 ms at 60 fps), brake/reversal 26/s (stop slide ~0.19 m, flip
+# crosses zero in ~55 ms). Air control stays weak (2.2/s, v1.3).
+const GROUND_ACCEL := 20.0
+const GROUND_BRAKE := 26.0
+const AIR_ACCEL := 2.2
+
+## Pure velocity step shared by human + bots (bots used to snap to full
+## speed instantly -- infinite accel vs the player's 164 ms t90, so bot
+## strafe flips were unhittable in a way no human move is).
+static func accel_step(cur: Vector2, target: Vector2, delta: float,
+        grounded: bool) -> Vector2:
+    var rate := AIR_ACCEL
+    if grounded:
+        rate = GROUND_BRAKE if target.length() < cur.length() \
+            or cur.dot(target) < 0.0 else GROUND_ACCEL
+    var f := 1.0 - exp(-rate * delta)  # frame-rate independent
+    return cur.lerp(target, f)
+
 func _human_move(delta: float) -> void:
     var input_vec := Vector2(
         Input.get_axis("move_left", "move_right"),
@@ -2817,12 +2841,16 @@ func _human_move(delta: float) -> void:
     # v1.3 movement table (MOVEMENT.md): PUBG ratios, TDM pace
     var speed := 4.7  # hip run (PUBG standing run)
     if sprinting: speed = 6.2
-    elif ads:
-        speed = 1.6 if String(Weapons.get_data(weapon_id)["scope"]) in ["4x", "8x"] else 2.35
-        if stance == "crouch": speed *= 0.72
-        elif stance == "prone": speed = 0.0
     elif stance == "crouch": speed = 2.6
     elif stance == "prone": speed = 1.2  # PUBG crawl ~1.2 m/s
+    # v4.8: ADS move-speed follows the ADS blend (was an instant
+    # 4.7 -> 2.35 m/s cliff on the press frame, before the gun had
+    # even raised; PUBG slows as the scope comes up).
+    if not sprinting and _ads_blend > 0.001:
+        var ads_speed := 1.6 if String(Weapons.get_data(weapon_id)["scope"]) in ["4x", "8x"] else 2.35
+        if stance == "crouch": ads_speed *= 0.72
+        elif stance == "prone": ads_speed = 0.0
+        speed = lerpf(speed, ads_speed, _ads_blend)
     if peek != 0.0:
         # PUBG peek: lean out + strafe. Strafing TOWARD the peek side
         # (jiggle out) stays quick; strafing away (tucking back) or
@@ -2844,7 +2872,6 @@ func _human_move(delta: float) -> void:
     var dir := (basis_y * Vector3(input_vec.x, 0, input_vec.y))
     if dir.length() > 1.0:
         dir = dir.normalized()
-    var accel := 14.0 if is_on_floor() else 2.2  # v1.3 weaker air control
     var slide_held := _crouch_held or touch_slide \
         or Input.is_action_pressed("crouch")
     var sv := _slide_velocity(delta, dir, slide_held)
@@ -2852,8 +2879,10 @@ func _human_move(delta: float) -> void:
         velocity.x = sv.x
         velocity.z = sv.z
     else:
-        velocity.x = lerpf(velocity.x, dir.x * speed, delta * accel)
-        velocity.z = lerpf(velocity.z, dir.z * speed, delta * accel)
+        var stepped := accel_step(Vector2(velocity.x, velocity.z),
+            Vector2(dir.x, dir.z) * speed, delta, is_on_floor())
+        velocity.x = stepped.x
+        velocity.z = stepped.y
     # v1.5 auto-vault (setting "auto_vault", pause menu): sprinting into
     # crouch cover mantles over it without the jump press. Vault-over
     # only -- auto-climbing crates/roofs while sprinting past would
@@ -4171,8 +4200,16 @@ func _bot_move(delta: float) -> void:
             move_dir = _slide_dir
             speed = bsv.length()
     rotation.y = yaw
-    velocity.x = move_dir.x * speed
-    velocity.z = move_dir.z * speed
+    if sliding:
+        velocity.x = move_dir.x * speed
+        velocity.z = move_dir.z * speed
+    else:
+        # v4.8: bots accelerate/brake like the player (was instant snap)
+        var bstep := accel_step(Vector2(velocity.x, velocity.z),
+            Vector2(move_dir.x, move_dir.z) * speed, delta,
+            is_on_floor())
+        velocity.x = bstep.x
+        velocity.z = bstep.y
     var bot_prev_vy := velocity.y
     var bot_was_floor := is_on_floor()
     if not is_on_floor():

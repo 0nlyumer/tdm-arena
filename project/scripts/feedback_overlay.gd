@@ -26,7 +26,7 @@ func _ready() -> void:
     add_child(_draw)
 
 func show_hit(headshot: bool, kill: bool) -> void:
-    _hit_t = 0.28
+    _hit_t = 0.34  # v4.8: 0.18 s full hold + 0.16 s fade (was 0.28 linear)
     _hit_headshot = headshot
     _hit_kill = kill
     _draw.queue_redraw()
@@ -101,7 +101,7 @@ func _on_draw() -> void:
                 Color(0.85, 0.08, 0.05, a), false, 20.0)
     # damage direction arc around the crosshair
     if _dmg_t > 0.0:
-        var alpha := clampf(_dmg_t / 0.9, 0.0, 1.0) * 0.9
+        var alpha := clampf(_dmg_t / 0.45, 0.0, 1.0) * 0.9  # hold, then fade
         var r := minf(size.x, size.y) * 0.16
         # screen angle: ahead = up, right = right
         var mid := -PI / 2.0 + _dmg_angle
@@ -109,7 +109,7 @@ func _on_draw() -> void:
             Color(0.95, 0.20, 0.12, alpha), 7.0, true)
     # hitmarker: 4 diagonal ticks; headshot gold+bigger, kill red
     if _hit_t > 0.0:
-        var alpha := clampf(_hit_t / 0.28, 0.0, 1.0)
+        var alpha := clampf(_hit_t / 0.16, 0.0, 1.0)  # full until 0.16 left
         var col := Color(1, 1, 1, alpha)
         var gap := 11.0
         var len := 14.0
