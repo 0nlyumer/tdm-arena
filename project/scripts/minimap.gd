@@ -5,6 +5,18 @@ extends Control
 # + own-team dots,
 # local player with facing wedge, north up. Size/opacity from HUD layout.
 
+# Child AC: static geometry/colours were re-allocated on every 20 Hz
+# redraw; constants now (values unchanged, placement exact).
+const BOUNDARY := [Vector2(39, -12.5), Vector2(39, 12.5), Vector2(27, 16),
+	Vector2(10, 23), Vector2(-4, 21), Vector2(-24, 14.5), Vector2(-39, 12.5),
+	Vector2(-39, -12.5), Vector2(-27, -16), Vector2(-10, -23),
+	Vector2(4, -21), Vector2(24, -14.5)]
+const CREAM := Color(0.85, 0.82, 0.72, 0.50)
+const SAGE := Color(0.55, 0.68, 0.55, 0.50)
+const RUST := Color(0.78, 0.52, 0.40, 0.50)
+const SLATE := Color(0.55, 0.65, 0.78, 0.50)
+const WOOD := Color(0.85, 0.68, 0.40, 0.45)
+
 var match_ref: Node = null
 var _shot_seen := {}
 var _shot_dots: Array = []  # {pos: Vector2 (world xz), age: float}
@@ -15,12 +27,8 @@ func _ready() -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.06, 0.09, 0.11, 0.78))
 	# v2.5: hexagon boundary polygon (map_builder BOUNDARY, x/z)
-	var boundary := [Vector2(39, -12.5), Vector2(39, 12.5), Vector2(27, 16),
-		Vector2(10, 23), Vector2(-4, 21), Vector2(-24, 14.5), Vector2(-39, 12.5),
-		Vector2(-39, -12.5), Vector2(-27, -16), Vector2(-10, -23),
-		Vector2(4, -21), Vector2(24, -14.5)]
 	var poly := PackedVector2Array()
-	for v in boundary:
+	for v in BOUNDARY:
 		poly.append(_map(v))
 	draw_colored_polygon(poly, Color(0.16, 0.20, 0.18, 0.55))
 	for i in range(poly.size()):
@@ -59,11 +67,11 @@ func _draw() -> void:
 				Color(1, 1, 1, 0.75), 2.0)
 	# Child M reference-layout icons (map_builder _stage_yards,
 	# pictured positions; dims are (x, z) m, rot sign flipped)
-	var cream := Color(0.85, 0.82, 0.72, 0.50)
-	var sage := Color(0.55, 0.68, 0.55, 0.50)
-	var rust := Color(0.78, 0.52, 0.40, 0.50)
-	var slate := Color(0.55, 0.65, 0.78, 0.50)
-	var wood := Color(0.85, 0.68, 0.40, 0.45)
+	var cream := CREAM
+	var sage := SAGE
+	var rust := RUST
+	var slate := SLATE
+	var wood := WOOD
 	# west: square block, L, angled block, log pile, train, pergola
 	_draw_rot_rect(Vector2(-26.0, -10.5), Vector2(4.6, 4.6), 0.0, cream)
 	_draw_rot_rect(Vector2(-19.0, -3.5), Vector2(2.6, 6.5), 0.0, sage)

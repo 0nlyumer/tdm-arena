@@ -256,30 +256,46 @@ def laser(cx, cz, cy):
     box("laser", cx, cz, 0.055, 0.028, 0.020, M("GunPolymer"), g, cy=cy)
     cyl_x("laser_lens", cx + 0.027, cx + 0.031, 0.006, M("GunLensRed"), g, cz=cz, cy=cy)
 
-# ================= VIPER (M416 proportions, 0.90 m) =================
+# ================= VIPER (HK416 proportions, 0.90 m) =================
+# Child AB exact pass: HK tells -- taller upper receiver, free-float
+# quad rail with round vents, rear DIOPTER DRUM sight (not flip ears),
+# HK slimline stock, more-vertical grip with finger ledge, ambi
+# selector, dust cover, teardrop forward assist, birdcage.
 def build_viper():
     clear(); setup_mats()
     # telescoping stock (slim) + buttpad + buffer tube
-    prism("stock", [(0.012, 0.038), (0.20, 0.030), (0.235, 0.008), (0.205, -0.040),
-                    (0.07, -0.040), (0.012, -0.058)], 0.042, M("GunPolymer"))
-    box("buttpad", 0.007, -0.010, 0.015, 0.100, 0.046, M("GunRubber"))
+    prism("stock", [(0.014, 0.040), (0.205, 0.034), (0.238, 0.010),
+                    (0.215, -0.030), (0.150, -0.038), (0.075, -0.052),
+                    (0.014, -0.060)], 0.042, M("GunPolymer"))
+    box("buttpad", 0.007, -0.010, 0.015, 0.104, 0.046, M("GunRubber"))
+    cyl_y("qd_socket", 0.055, -0.028, 0.008, 0.046, M("GunMetalMid"),
+          verts=12)
     cyl_x("buffer", 0.17, 0.26, 0.016, M("GunMetalMid"), cz=0.012)
     box("stock_lever", 0.13, -0.058, 0.07, 0.012, 0.02, M("GunMetalDark"), rot_y=0.15)
     # receiver
-    box("upper", 0.375, 0.020, 0.265, 0.052, 0.052, M("GunMetalDark"))
+    box("upper", 0.375, 0.023, 0.265, 0.058, 0.052, M("GunMetalDark"))
     box("lower", 0.355, -0.028, 0.225, 0.048, 0.047, M("GunMetalDark"))
+    box("dust_cover", 0.435, 0.020, 0.078, 0.030, 0.003,
+        M("GunMetalMid"), cy=0.0275)
+    box("bolt_catch", 0.398, -0.006, 0.016, 0.032, 0.007,
+        M("GunMetalMid"), cy=-0.027)
     prism("magwell", [(0.385, -0.038), (0.468, -0.038), (0.478, -0.098), (0.402, -0.102)],
           0.040, M("GunMetalDark"))
     box("eject_port", 0.435, 0.022, 0.075, 0.026, 0.004, M("GunRubber"), cy=0.027)
     cyl_y("selector", 0.315, -0.018, 0.009, 0.056, M("GunMetalMid"))
     box("selector_lever", 0.302, -0.018, 0.034, 0.009, 0.006, M("GunMetalMid"), cy=-0.030)
+    box("selector_ambi", 0.326, -0.018, 0.028, 0.008, 0.006,
+        M("GunMetalMid"), cy=0.030)
     box("mag_release", 0.475, -0.020, 0.018, 0.020, 0.008, M("GunMetalMid"), cy=0.027)
     box("charging", 0.238, 0.036, 0.022, 0.014, 0.072, M("GunMetalMid"))
     cyl_y("fwd_assist", 0.475, 0.012, 0.010, 0.020, M("GunMetalMid"), cy=0.030)
     # grip 20 deg rake + trigger
-    prism("grip", [(0.288, -0.038), (0.330, -0.042), (0.308, -0.148), (0.266, -0.136)],
+    prism("grip", [(0.286, -0.038), (0.330, -0.042), (0.320, -0.095),
+                   (0.312, -0.148), (0.272, -0.140), (0.278, -0.090)],
           0.034, M("GunPolymer"))
-    box("grip_cap", 0.287, -0.145, 0.045, 0.010, 0.036, M("GunRubber"), rot_y=-0.28)
+    box("grip_ledge", 0.322, -0.098, 0.012, 0.010, 0.036,
+        M("GunPolymer"), rot_y=-0.2)
+    box("grip_cap", 0.292, -0.147, 0.044, 0.010, 0.036, M("GunRubber"), rot_y=-0.18)
     trigger_group(0.335, 0.392, -0.050, -0.088)
     # quad-rail handguard + continuous top rail
     box("handguard", 0.650, 0.006, 0.295, 0.068, 0.056, M("GunMetalDark"))
@@ -291,14 +307,32 @@ def build_viper():
         box("rail_side", x, 0.002, 0.009, 0.058, 0.007, M("GunMetalMid"), cy=0.031, bevel=0.0008)
         box("rail_side", x, 0.002, 0.009, 0.058, 0.007, M("GunMetalMid"), cy=-0.031, bevel=0.0008)
         box("rail_bot", x, -0.031, 0.009, 0.010, 0.032, M("GunMetalMid"), bevel=0.0008)
+    for sy in (0.029, -0.029):
+        for i in range(7):
+            cyl_y("hg_vent", 0.545 + i * 0.036, 0.006, 0.0075, 0.004,
+                  M("GunRubber"), cy=sy, verts=12)
+    cyl_x("barrel_nut", 0.505, 0.525, 0.030, M("GunMetalMid"), cz=0.006,
+          verts=18)
     # barrel, gas block, flip sights, birdcage
     cyl_x("barrel", 0.79, 0.888, 0.011, M("GunMetalMid"))
     box("gas_block", 0.790, 0.020, 0.032, 0.062, 0.034, M("GunMetalDark"))
-    for sx, nm in [(0.272, "sight_rear"), (0.790, "sight_front")]:
-        box(nm + "_base", sx, 0.068, 0.030, 0.012, 0.034, M("GunMetalDark"))
-        box(nm + "_ear", sx, 0.084, 0.008, 0.026, 0.006, M("GunMetalDark"), cy=0.014)
-        box(nm + "_ear", sx, 0.084, 0.008, 0.026, 0.006, M("GunMetalDark"), cy=-0.014)
-        cyl_z(nm + "_post", sx, 0.072, 0.094, 0.003, M("GunMetalMid"))
+    # HK rear diopter DRUM (rotating aperture drum, the 416 tell)
+    box("sight_rear_base", 0.272, 0.068, 0.034, 0.012, 0.034,
+        M("GunMetalDark"))
+    cyl_x("diopter_drum", 0.260, 0.284, 0.016, M("GunMetalDark"),
+          cz=0.082, verts=18)
+    cyl_x("diopter_hole", 0.258, 0.286, 0.005, M("GunRubber"),
+          cz=0.082, verts=10)
+    cyl_y("diopter_knob", 0.272, 0.082, 0.009, 0.046, M("GunMetalMid"),
+          verts=12)
+    box("sight_front_base", 0.790, 0.068, 0.030, 0.012, 0.034,
+        M("GunMetalDark"))
+    box("sight_front_ear", 0.790, 0.084, 0.008, 0.026, 0.006,
+        M("GunMetalDark"), cy=0.014)
+    box("sight_front_ear", 0.790, 0.084, 0.008, 0.026, 0.006,
+        M("GunMetalDark"), cy=-0.014)
+    cyl_z("sight_front_post", 0.790, 0.072, 0.094, 0.003,
+          M("GunMetalMid"))
     cyl_x("muzzle", 0.884, 0.900, 0.0145, M("GunMetalDark"))
     cyl_x("muzzle_ring", 0.892, 0.896, 0.016, M("GunMetalMid"))
     # body mag: gentle STANAG curve
@@ -309,7 +343,7 @@ def build_viper():
     suppressor(0.872, 0.178, 0.019)
     mag_curve("ext_mag", [(0.432, -0.065), (0.434, -0.115), (0.444, -0.165), (0.462, -0.212)],
               0.0285, 0.030, M("GunMagSteel"), group="attach_ext_mag")
-    prism("foregrip", [(0.632, -0.048), (0.668, -0.048), (0.662, -0.142), (0.630, -0.138)],
+    prism("foregrip", [(0.632, -0.028), (0.668, -0.028), (0.662, -0.142), (0.630, -0.138)],
           0.032, M("GunPolymer"), group="attach_foregrip")
     laser(0.725, 0.002, 0.041)
     return "gun_m4a1_world.glb"

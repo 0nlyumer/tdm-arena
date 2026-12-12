@@ -2051,9 +2051,16 @@ func _process(delta: float) -> void:
 	# v2.3: scope overlay arrives with the ADS blend (was snapping on
 	# at button press, ~0.45 s before the zoom), hip crosshair hides
 	# under the reticle, and the crosshair gap tracks the live cone.
+	# Child AC: was Weapons.scope_bucket(weapon, p.attach_selection())
+	# every frame -- attach_selection allocates a dict + 6 profile
+	# lookups and attachment_effects another dict, 60x/s for a value
+	# that only changes on equip/scope swap. Player caches the same
+	# fx dict (attach_fx); bucket fallback mirrors scope_bucket().
+	var _fx_bucket := String(p.attach_fx().get("scope_bucket", ""))
+	if _fx_bucket == "":
+		_fx_bucket = String(Weapons.get_data(p.weapon_id)["scope"])
 	var scoped_now: bool = p.ads and p.alive and p.ads_blend() > 0.8 \
-		and Weapons.scope_bucket(p.weapon_id,
-			p.attach_selection(p.weapon_id)) in ["4x", "8x"]
+		and _fx_bucket in ["4x", "8x"]
 	_scope.visible = scoped_now
 	if _scope_reticle:
 		_scope_reticle.breath_frac = p.breath_frac

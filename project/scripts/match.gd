@@ -532,10 +532,15 @@ func _add_synchronizer(p: Player, authority: int) -> void:
     var hp_cfg := SceneReplicationConfig.new()
     var hp_path := NodePath(".:health")
     hp_cfg.add_property(hp_path)
-    hp_cfg.property_set_replication_mode(hp_path, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
+    # Child AC: health was ALWAYS (unreliable, 20 Hz x 8 players even
+    # at full HP / dead). ON_CHANGE sends reliably only when the value
+    # actually changes; delta_interval keeps the old 20 Hz cadence
+    # while regen/damage is moving it. The 0.5 s net_player_state RPC
+    # remains as the belt-and-braces correction either way.
+    hp_cfg.property_set_replication_mode(hp_path, SceneReplicationConfig.REPLICATION_MODE_ON_CHANGE)
     hp_cfg.property_set_spawn(hp_path, true)
     hp_sync.replication_config = hp_cfg
-    hp_sync.replication_interval = 0.05
+    hp_sync.delta_interval = 0.05
     p.add_child(hp_sync)
     hp_sync.set_multiplayer_authority(1)  # host owns health, always
 

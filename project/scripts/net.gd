@@ -92,6 +92,15 @@ func _ready() -> void:
         _maybe_reconnect())
 
 func host_game(p_room_name: String) -> int:
+    # Child AC: hosting while a previous session/discovery socket is
+    # still up broke two things -- the old _host_listen/_listen_peer
+    # kept DISCOVERY_PORT bound so the new ping-responder bind failed
+    # (rooms listed with "ping..." forever; verified: second UDP bind
+    # on the same port returns ERR_UNAVAILABLE), and a guest session
+    # was replaced without closing. Full teardown first, always.
+    if is_online:
+        leave()
+    stop_discovery()
     var peer: MultiplayerPeer
     var err: int
     if use_ws:
@@ -128,6 +137,19 @@ func host_game(p_room_name: String) -> int:
     return OK
 
 func join_game(ip: String, is_reconnect := false) -> int:
+    # Child AC: joining while hosting left _host_listen bound to
+    # DISCOVERY_PORT, so start_discovery() could never bind again and
+    # the room list stayed empty until app restart. Tear the old
+    # session down first (auto-reconnect keeps its state: it passes
+    # is_reconnect=true and must not lose _ever_connected/attempts).
+    if is_online and not is_reconnect:
+        # Preserve match-ready across the teardown: leave() clears it,
+        # but the guest match node still exists and the host waits for
+        # net_client_match_ready before sending the roster -- without
+        # this a JOIN retry (main.gd / harness) never gets a roster.
+        var was_match_ready := _match_ready_local
+        leave()
+        _match_ready_local = was_match_ready
     var peer: MultiplayerPeer
     var err: int
     if use_ws:
@@ -440,11 +462,13 @@ func _process(delta: float) -> void:
         while host_budget > 0 and _host_listen.get_available_packet_count() > 0:
             host_budget -= 1
             var pkt := _host_listen.get_packet()
+            if pkt.size() > 512:
+                continue  # discovery packets are tiny; drop junk fast
             var from_ip := _host_listen.get_packet_ip()
             var from_port := _host_listen.get_packet_port()
             var data = JSON.parse_string(pkt.get_string_from_utf8())
             if data is Dictionary and data.get("game") == "depot_yard_tdm" \
-                    and data.has("ping"):
+                    and (data.get("ping") is int or data.get("ping") is float):
                 _host_listen.set_dest_address(from_ip, from_port)
                 _host_listen.put_packet(JSON.stringify(
                     {"game": "depot_yard_tdm", "pong": data["ping"]}).to_utf8_buffer())
@@ -460,6 +484,8 @@ func _process(delta: float) -> void:
         while listen_budget > 0 and _listen_peer.get_available_packet_count() > 0:
             listen_budget -= 1
             var pkt := _listen_peer.get_packet()
+            if pkt.size() > 512:
+                continue
             var ip := _listen_peer.get_packet_ip()
             var data = JSON.parse_string(pkt.get_string_from_utf8())
             if data is Dictionary and data.get("game") == "depot_yard_tdm":
@@ -470,8 +496,16 @@ func _process(delta: float) -> void:
                 elif rooms.has(ip) or rooms.size() < 32:
                     # cap: spoofed source IPs must not grow rooms forever
                     var old_ping := int(rooms.get(ip, {}).get("ping", -1))
-                    rooms[ip] = {"name": data.get("name", "Room"),
-                        "players": data.get("players", 1),
+                    # Unauthenticated LAN JSON: never trust types --
+                    # a dict/array "name" crashed the room-list button
+                    # text build, a huge "players" lied in the UI.
+                    var rname := String(data.get("name", "Room")) \
+                        if data.get("name") is String else "Room"
+                    var rplayers := clampi(int(data.get("players", 1)), 0, 8) \
+                        if (data.get("players") is int \
+                            or data.get("players") is float) else 1
+                    rooms[ip] = {"name": rname.strip_edges().substr(0, 32),
+                        "players": rplayers,
                         "time": Time.get_ticks_msec(), "ping": old_ping}
         var now := Time.get_ticks_msec()
         for ip in rooms.keys():

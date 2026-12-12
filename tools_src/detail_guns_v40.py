@@ -95,7 +95,7 @@ def detail_viper():
                 0.004, DK(), cy=sy + (0.009 if sy > 0 else -0.009),
                 bevel=0.0003)
     # grip texture + beavertail + finger groove
-    grip_ribs(0.300, -0.055, -0.132, 0.018)
+    grip_ribs(0.302, -0.055, -0.132, 0.018)
     prism("beavertail", [(0.262, -0.030), (0.296, -0.038), (0.272, -0.062)],
           0.032, M("GunPolymer"))
     # stock: adjustment holes row + sling slot + cheek texture lines
@@ -114,9 +114,9 @@ def detail_viper():
     cyl_x("gas_tube", 0.760, 0.795, 0.004, MM(), cz=0.034, verts=8)
     muzzle_slots(0.886, 0.898, 0.0145)
     cyl_x("muzzle_bore", 0.898, 0.901, 0.005, DK(), verts=12)
-    # flip-sight aperture ring + detent screws
-    for sx in (0.272, 0.790):
-        screw(sx, 0.068, 0.018, 0.0035); screw(sx, 0.068, -0.018, 0.0035)
+    # diopter drum detent + front flip-sight screws (child AB)
+    screw(0.272, 0.082, 0.024, 0.0035); screw(0.272, 0.082, -0.024, 0.0035)
+    screw(0.790, 0.068, 0.018, 0.0035); screw(0.790, 0.068, -0.018, 0.0035)
     mag_detail([(0.432, -0.065), (0.434, -0.108), (0.442, -0.148),
                 (0.456, -0.184)], 0.026, 0.026)
     mag_detail([(0.432, -0.065), (0.434, -0.115), (0.444, -0.165),
@@ -206,7 +206,7 @@ def detail_falcon():
         for sx in (0.275, 0.380, 0.520, 0.660):
             screw(sx, 0.058, sy, 0.004)
         panel_line(0.255, 0.695, 0.004, sy)
-        vent_holes(0.560, 0.700, 0.042, sy, 6, 0.0035)
+        vent_holes(0.560, 0.700, 0.056, sy, 6, 0.0035)  # above rail cover
     pin(0.285, -0.008, 0.026); pin(0.500, -0.030, 0.026)
     # ambi selector lever (other side) + detent marks
     box("selector_ambi", 0.348, -0.020, 0.036, 0.010, 0.007, MD(), cy=0.031)

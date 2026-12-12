@@ -14,6 +14,10 @@ def setup37():
     tan_tex = make_tex("tex_tan", (0.42, 0.33, 0.20), 0.22)
     walnut_tex = make_tex("tex_walnut", (0.20, 0.10, 0.045), 0.2, wood=True)
     mat("GunTan", None, 0.8, 0.0, tan_tex)
+    tan_light = make_tex("tex_tan_light", (0.50, 0.40, 0.25), 0.20)
+    mat("GunTanLight", None, 0.78, 0.0, tan_light)
+    nickel_tex = make_tex("tex_nickel", (0.42, 0.43, 0.45), 0.16)
+    mat("GunNickel", None, 0.38, 0.85, nickel_tex)
     mat("GunTanDark", (0.15, 0.11, 0.06), 0.82, 0.0)
     mat("GunWalnut", None, 0.62, 0.0, walnut_tex)
     mat("GunBrass", (0.45, 0.32, 0.10), 0.35, 0.85)
@@ -40,6 +44,9 @@ def scope(cx, rail_z, length, r_tube, r_obj, group):
               M("GunMetalMid"), group, cz=cz, verts=18)
 
 # ================= FALCON (SCAR-L proportions, 0.89 m) =================
+# Child AB: real SCAR FDE is famously TWO-TONE (light upper, darker
+# lower/stock) -- that mismatch IS the identity. Plus upper screw row,
+# gas regulator, ambi controls, rail covers.
 def build_falcon():
     clear(); setup37()
     # folding "boot" stock: tall angled butt, concave underside, cheek riser
@@ -53,7 +60,7 @@ def build_falcon():
     cyl_y("hinge_pin", 0.248, 0.030, 0.009, 0.060, M("GunMetalMid"))
     box("stock_latch", 0.228, -0.018, 0.040, 0.013, 0.020, M("GunTanDark"), rot_y=0.2)
     # boxy monolithic upper receiver + lower (tan, dark controls)
-    box("upper", 0.475, 0.038, 0.455, 0.072, 0.056, M("GunTan"))
+    box("upper", 0.475, 0.038, 0.455, 0.072, 0.056, M("GunTanLight"))
     box("lower", 0.405, -0.018, 0.215, 0.062, 0.050, M("GunTan"))
     prism("magwell", [(0.410, -0.038), (0.492, -0.038), (0.500, -0.095),
                       (0.424, -0.098)], 0.042, M("GunTanDark"))
@@ -71,7 +78,7 @@ def build_falcon():
     box("grip_cap", 0.301, -0.145, 0.046, 0.010, 0.037, M("GunRubber"), rot_y=-0.28)
     trigger_group(0.350, 0.408, -0.050, -0.090)
     # short railed handguard (front of monolithic upper) + side/bottom stubs
-    box("handguard", 0.640, 0.018, 0.175, 0.082, 0.062, M("GunTan"))
+    box("handguard", 0.640, 0.018, 0.175, 0.082, 0.062, M("GunTanLight"))
     for i in range(6):
         x = 0.575 + i * 0.027
         box("hg_side_rail", x, 0.012, 0.010, 0.052, 0.008, M("GunTanDark"), cy=0.034, bevel=0.001)
@@ -96,6 +103,26 @@ def build_falcon():
     for i in range(3):
         cyl_x("brake_slot", 0.862 + i * 0.009, 0.866 + i * 0.009, 0.017,
               M("GunMetalMid"), verts=18)
+    # upper receiver screw row + ejection cover + brass deflector
+    for sy in (0.029, -0.029):
+        for sx in (0.300, 0.410, 0.520, 0.630):
+            cyl_y("upper_screw", sx, 0.058, 0.005, 0.004,
+                  M("GunMetalDark"), cy=sy, verts=10)
+    box("eject_cover", 0.455, 0.042, 0.084, 0.032, 0.003,
+        M("GunTanDark"), cy=-0.0295)
+    prism("deflector", [(0.408, 0.028), (0.428, 0.056), (0.410, 0.058)],
+          0.008, M("GunTanDark"), cy=-0.028)
+    # gas regulator knob at gas block + barrel profile steps
+    cyl_z("gas_reg", 0.745, 0.060, 0.076, 0.012, M("GunMetalMid"),
+          verts=12)
+    cyl_x("barrel_step", 0.800, 0.812, 0.014, M("GunMetalDark"))
+    # rail covers on side rails (ribbed polymer panels)
+    for sy in (0.037, -0.037):
+        box("rail_cover", 0.640, 0.012, 0.130, 0.046, 0.005,
+            M("GunTanDark"), cy=sy, bevel=0.002)
+        for i in range(6):
+            box("cover_rib", 0.590 + i * 0.020, 0.012, 0.006, 0.040,
+                0.003, M("GunRubber"), cy=sy * 1.08, bevel=0.0008)
     # curved STANAG mag, correct size (dark against tan)
     mag_curve("mag", [(0.454, -0.065), (0.456, -0.110), (0.465, -0.150),
                       (0.480, -0.186)], 0.027, 0.027, M("GunMagSteel"))
@@ -105,7 +132,7 @@ def build_falcon():
     mag_curve("ext_mag", [(0.454, -0.065), (0.456, -0.118), (0.467, -0.168),
                           (0.487, -0.214)], 0.0295, 0.031, M("GunMagSteel"),
               group="attach_ext_mag")
-    prism("foregrip", [(0.618, -0.032), (0.654, -0.032), (0.648, -0.128),
+    prism("foregrip", [(0.618, -0.020), (0.654, -0.020), (0.648, -0.128),
                        (0.616, -0.124)], 0.033, M("GunPolymer"),
           group="attach_foregrip")
     laser(0.700, 0.012, -0.044)
@@ -186,6 +213,9 @@ def build_marksman():
     return "gun_bolt_rifle_ph.glb"
 
 # ================= TWIN (S686 over/under rebuild, 1.08 m) =================
+# Child AB: 686 Silver Pigeon identity = NICKEL engraved low-profile
+# receiver (was black), schnabel forend, scroll medallion, tang
+# safety/selector, single trigger, blued barrels, walnut checkering.
 def build_twin():
     clear(); setup37()
     # walnut stock with pistol-grip wrist
@@ -198,12 +228,25 @@ def build_twin():
         box("grip_rib", 0.252 + i * 0.011, -0.072, 0.005, 0.070, 0.049,
             M("GunWood"), rot_y=0.45, bevel=0.001)
     # break-action receiver: hinge pin, top lever, safety, fences
-    box("receiver", 0.368, -0.002, 0.150, 0.080, 0.052, M("GunMetalDark"))
-    box("receiver_top", 0.380, 0.048, 0.120, 0.012, 0.044, M("GunMetalMid"))
+    box("receiver", 0.368, -0.002, 0.150, 0.080, 0.052, M("GunNickel"))
+    box("receiver_top", 0.380, 0.048, 0.120, 0.012, 0.044, M("GunNickel"))
+    # engraved side plates: border line + scroll medallion oval
+    for sy in (0.027, -0.027):
+        prism("side_plate", [(0.308, 0.026), (0.428, 0.026),
+                             (0.438, -0.006), (0.428, -0.034),
+                             (0.308, -0.034), (0.298, -0.004)],
+              0.003, M("GunNickel"), cy=sy)
+        cyl_y("medallion", 0.368, -0.004, 0.017, 0.003,
+              M("GunMetalMid"), cy=sy * 1.06, verts=20)
+        cyl_y("medallion_in", 0.368, -0.004, 0.010, 0.004,
+              M("GunNickel"), cy=sy * 1.06, verts=16)
+        for ex in (0.322, 0.414):  # scroll curls (small rings)
+            cyl_y("scroll", ex, -0.004, 0.007, 0.003,
+                  M("GunMetalMid"), cy=sy * 1.06, verts=12)
     cyl_y("hinge_pin", 0.428, -0.018, 0.011, 0.058, M("GunMetalMid"))
     box("top_lever", 0.330, 0.052, 0.055, 0.010, 0.016, M("GunMetalMid"), rot_y=-0.12)
     box("safety", 0.300, 0.040, 0.022, 0.010, 0.014, M("GunMetalMid"))
-    box("fence", 0.438, 0.018, 0.020, 0.075, 0.056, M("GunMetalDark"))
+    box("fence", 0.438, 0.018, 0.020, 0.075, 0.056, M("GunNickel"))
     trigger_group(0.282, 0.340, -0.042, -0.082)
     # TWIN barrels, stacked over/under (figure-8 muzzle) — the identity
     cyl_x("barrel_upper", 0.430, 1.080, 0.0165, M("GunMetalDark"), cz=0.030, verts=22)
@@ -218,9 +261,11 @@ def build_twin():
     box("rib", 0.755, 0.055, 0.630, 0.006, 0.015, M("GunMetalMid"))
     cyl_z("bead", 1.055, 0.056, 0.066, 0.004, M("GunBrass"))
     # walnut forend under the barrels (no pump, no mag tube)
-    prism("forend", [(0.445, -0.008), (0.705, -0.010), (0.722, -0.034),
-                     (0.690, -0.056), (0.470, -0.058), (0.442, -0.038)],
-          0.050, M("GunWalnut"))
+    prism("forend", [(0.445, -0.008), (0.700, -0.010), (0.728, -0.026),
+                     (0.716, -0.048), (0.688, -0.058), (0.470, -0.058),
+                     (0.442, -0.038)], 0.050, M("GunWalnut"))
+    prism("schnabel", [(0.688, -0.040), (0.730, -0.028), (0.728, -0.050),
+                       (0.700, -0.062)], 0.044, M("GunWalnut"))
     for i in range(5):
         box("forend_groove", 0.505 + i * 0.040, -0.038, 0.008, 0.038, 0.053,
             M("GunWood"), rot_y=0.25, bevel=0.001)

@@ -139,14 +139,28 @@ func _start(action: String, code: String) -> int:
 	if not is_available():
 		online_failed.emit(unavailable_reason())
 		return ERR_UNAVAILABLE
+	# Child AC: double-tap CREATE/JOIN used to overwrite the pending
+	# action mid-connect (two lobby_create calls, code label lying).
+	if _pending_action != "" or room_code != "":
+		online_failed.emit("already_in_room")
+		return ERR_ALREADY_IN_USE
 	_hook_plugin_signals()
 	_pending_action = action
 	_pending_code = code
 	_pending_is_host = action == "create"
+	# Child AC: publish code/host NOW -- the lobby reads room_code
+	# immediately after create_room()/join_room() returns OK, but it
+	# was only set in _on_lobby_joined, so the UI showed a blank
+	# "ROOM CODE: ". Cleared again on failure/leave.
+	room_code = code
+	is_host = _pending_is_host
 	# TODO(plugin): if the installed version wants the API key passed
 	# here (vs Project Settings), pass API_KEY; verify in its docs.
 	if not _plugin_call("start_multiplayer"):
 		_pending_action = ""
+		_pending_code = ""
+		room_code = ""
+		is_host = false
 		return ERR_UNAVAILABLE
 	return OK
 
@@ -166,6 +180,7 @@ func leave_room() -> void:
 	room_code = ""
 	is_host = false
 	_pending_action = ""
+	_pending_code = ""
 	room_left.emit()
 
 # --- plugin signal handlers (only reachable with plugin + key) -------
@@ -182,6 +197,9 @@ func _on_plugin_connected() -> void:
 
 func _on_plugin_failed() -> void:
 	_pending_action = ""
+	_pending_code = ""
+	room_code = ""
+	is_host = false
 	online_failed.emit("connection_failed")
 
 func _on_lobby_created() -> void:

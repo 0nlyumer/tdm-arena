@@ -140,8 +140,8 @@ def detail_twin():
         panel(0.300, 0.440, -0.036, sy)
         cyl_y("hinge_cap", 0.428, -0.018, 0.013, 0.004, MM(), cy=sy,
               verts=14)
-        checkering(0.470, 0.680, -0.034, sy * 0.96, n=8, h=0.040)
-        checkering(0.055, 0.165, -0.055, sy * 0.90, n=6, h=0.055)
+        # child AB: X-box checkering hata di (laces jaisi lagti thi);
+        # walnut 512 grain + wrist ribs hi surface read dete hain
     pin(0.360, -0.030, 0.026, 0.0035)              # ejector pin
     # top-lever thumb ribs + safety ribs
     for i in range(4):
@@ -314,74 +314,60 @@ def detail_kite():
     butt_ribs(0.001, -0.085, 0.012, 0.046)
     turret_knurl(0.460, 0.109, "attach_scope_4x")
 
-# ================= HORNET (Vector-type SMG) =================
+# ================= HORNET (P-UMP, child AB rebuild) =================
 def detail_hornet():
-    for sy in (0.028, -0.028):
-        screw(0.160, 0.040, sy); screw(0.440, 0.040, sy)
-        screw(0.160, -0.012, sy); screw(0.440, -0.012, sy)
-        panel(0.140, 0.465, 0.052, sy)             # upper/lower split
-        panel(0.020, 0.130, 0.010, sy * 0.80)      # stock texture
-        vents(0.180, 0.420, 0.068, sy * 0.90, n=6, r=0.0032)
-    pin(0.200, 0.005, 0.027, 0.0032); pin(0.410, 0.005, 0.027, 0.0032)
-    rail_grooves(0.180, 0.465, 0.088, 0.017)
-    # ejection port + charging handle + selector marks
-    box("eject_port", 0.360, 0.038, 0.060, 0.022, 0.003, DK(), cy=-0.028)
-    cyl_y("charging", 0.180, 0.045, 0.007, 0.030, MM(), cy=-0.040)
-    for i in range(3):
-        box("sel_mark", 0.262, -0.016 + i * 0.012, 0.009, 0.002, 0.003,
-            MM(), cy=-0.028, bevel=0.0003)
-    grip_ribs(0.228, -0.048, -0.120, 0.018, rake=0.18, n=6)
-    grip_ribs(0.472, -0.035, -0.100, 0.020, rake=-0.10, n=5, w=0.038)
-    mag_ribs_h(0.385, [-0.070, -0.115, -0.160], 0.044, 0.035)
-    mag_witness([(0.385, -0.092), (0.385, -0.138)], 0.017)
-    mag_ribs_h(0.385, [-0.085, -0.145, -0.205], 0.048, 0.037,
+    for sy in (0.029, -0.029):
+        screw(0.210, 0.045, sy); screw(0.520, 0.045, sy)
+        screw(0.210, -0.010, sy)
+        panel(0.190, 0.540, 0.062, sy)             # receiver/top split
+        panel(0.190, 0.460, -0.020, sy)            # lower seam
+    pin(0.240, 0.005, 0.028, 0.0032); pin(0.500, 0.005, 0.028, 0.0032)
+    rail_grooves(0.285, 0.530, 0.084, 0.017)
+    for i in range(3):  # selector detent marks
+        box("sel_mark", 0.322, -0.026 + i * 0.014, 0.009, 0.002, 0.003,
+            MM(), cy=-0.029, bevel=0.0003)
+    grip_ribs(0.282, -0.048, -0.125, 0.019, rake=0.18, n=6)
+    # straight-mag ribs + witness (body + ext)
+    mag_ribs_h(0.433, [-0.080, -0.130, -0.180], 0.048, 0.036)
+    mag_witness([(0.433, -0.105), (0.433, -0.155)], 0.017)
+    mag_ribs_h(0.435, [-0.090, -0.150, -0.215], 0.052, 0.039,
                "attach_ext_mag")
-    mag_witness([(0.385, -0.115), (0.385, -0.175)], 0.018,
+    mag_witness([(0.435, -0.120), (0.435, -0.185)], 0.018,
                 "attach_ext_mag")
-    muzzle_slots(0.600, 0.632, 0.015)
-    cyl_x("muzzle_bore", 0.638, 0.642, 0.0045, DK(), verts=12)
-    butt_ribs(0.001, -0.038, 0.038, 0.044)
-    pin(0.135, 0.010, 0.024, 0.005)                # stock hinge pin
-
-# ================= PISTOL (P-9) =================
-def detail_pistol():
-    for sy in (0.018, -0.018):
-        panel(0.025, 0.205, 0.018, sy)             # slide/frame split
-        panel(0.025, 0.195, 0.050, sy)             # slide top line
-        checkering(0.045, 0.075, -0.072, sy, n=5, h=0.055, rake=0.45)
-    # front slide serrations (rear already in builder)
-    for i in range(5):
-        box("serration_f", 0.168 + i * 0.011, 0.035, 0.005, 0.036, 0.037,
-            MM(), bevel=0.0008)
-    # ejection port + extractor + barrel hood
-    box("eject_port", 0.128, 0.042, 0.042, 0.020, 0.003, DK(), cy=-0.018)
-    box("extractor", 0.102, 0.048, 0.018, 0.006, 0.003, MM(), cy=-0.018)
-    box("barrel_hood", 0.128, 0.054, 0.040, 0.006, 0.026, MM())
-    # accessory rail grooves under frame + takedown/slide-stop/mag-release
+    # stock strut ribs + buttpad ribs + charging-knob grooves
     for i in range(4):
-        box("rail_groove", 0.140 + i * 0.016, -0.014, 0.004, 0.008, 0.034,
-            DK(), bevel=0.0003)
-    pin(0.145, 0.002, 0.016, 0.004)
-    box("slide_stop", 0.088, 0.010, 0.028, 0.008, 0.004, MD(), cy=-0.018)
-    cyl_y("mag_release", 0.082, -0.018, 0.007, 0.005, MD(), cy=-0.018,
-          verts=12)
-    # sight dots + striker plate + backstrap ribs
-    cyl_x("dot_rear", 0.015, 0.018, 0.003, MM(), cz=0.062, cy=0.009,
-          verts=8)
-    cyl_x("dot_rear", 0.015, 0.018, 0.003, MM(), cz=0.062, cy=-0.009,
-          verts=8)
-    cyl_x("dot_front", 0.203, 0.206, 0.0028, MM(), cz=0.062, verts=8)
-    box("striker_plate", 0.014, 0.035, 0.004, 0.036, 0.030, DK())
-    for i in range(5):
-        box("backstrap_rib", 0.033 + i * 0.002, -0.040 - i * 0.018, 0.004,
-            0.005, 0.036, DK(), rot_y=0.18, bevel=0.0003)
-    # mag base + ext mag ribs/witness, muzzle bore
+        box("strut_rib", 0.055 + i * 0.028, 0.038, 0.006, 0.018, 0.034,
+            DK(), bevel=0.0005)
+    butt_ribs(-0.002, -0.060, 0.045, 0.044)
     for i in range(3):
-        box("magbase_rib", 0.036 + i * 0.016, -0.138, 0.004, 0.016, 0.038,
-            DK(), "mag", bevel=0.0003)
-    mag_ribs_h(0.052, [-0.155, -0.180], 0.048, 0.037, "attach_ext_mag")
-    mag_witness([(0.052, -0.168)], 0.018, "attach_ext_mag")
-    cyl_x("muzzle_bore", 0.223, 0.227, 0.004, DK(), cz=0.035, verts=12)
+        cyl_y("charge_groove", 0.575, 0.040, 0.014, 0.003, DK(),
+              cy=0.056 + i * 0.007, verts=12)
+
+# ================= PISTOL (P-92 Beretta, child AB rebuild) =================
+def detail_pistol():
+    for sy in (0.017, -0.017):
+        panel(0.025, 0.205, 0.018, sy)             # slide/frame split
+        checkering(0.055, 0.075, -0.068, sy * 1.06, n=4, h=0.048,
+                   rake=0.45)                      # grip panel checkering
+    # extractor + slide-stop serrations + sight dots
+    box("extractor", 0.070, 0.050, 0.020, 0.006, 0.003, MM(), cy=-0.019)
+    for i in range(3):
+        box("stop_serr", 0.082 + i * 0.009, 0.012, 0.003, 0.008, 0.004,
+            DK(), cy=-0.021, bevel=0.0003)
+    cyl_x("dot_rear", 0.016, 0.019, 0.003, MM(), cz=0.064, cy=0.009,
+          verts=8)
+    cyl_x("dot_rear", 0.016, 0.019, 0.003, MM(), cz=0.064, cy=-0.009,
+          verts=8)
+    cyl_x("dot_front", 0.200, 0.203, 0.0028, MM(), cz=0.064, verts=8)
+    # front-strap grooves + mag base ribs + ext witness
+    for i in range(4):
+        box("frontstrap", 0.092 - i * 0.003, -0.035 - i * 0.022, 0.005,
+            0.006, 0.034, DK(), rot_y=0.18, bevel=0.0003)
+    for i in range(3):
+        box("magbase_rib", 0.036 + i * 0.016, -0.136, 0.004, 0.016,
+            0.038, DK(), "mag", bevel=0.0003)
+    mag_ribs_h(0.054, [-0.150, -0.178], 0.052, 0.037, "attach_ext_mag")
+    mag_witness([(0.054, -0.164)], 0.018, "attach_ext_mag")
 
 # ================= PUMP (P-1897) =================
 def detail_pump():

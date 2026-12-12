@@ -3,6 +3,12 @@
 
 Usage:
   python3 project/tools_src/make_content_release.py <content_vN.pck> <N> "<notes>" [--write]
+      [--delta <base_version> <content_vN_delta.pck>]
+
+With --delta (delta built by make_delta_pack.py from the base
+version's full pack), the contentDelta* manifest fields are added:
+devices already on the base version download only the delta, every
+other device still gets the full pack. Upload BOTH assets.
 
 Computes size + SHA-256, prints the version.json fields and the exact
 GitHub release commands. With --write it also updates ../version.json
@@ -23,6 +29,19 @@ def main() -> int:
         return 2
     pck_path, version, notes = sys.argv[1], int(sys.argv[2]), sys.argv[3]
     write = "--write" in sys.argv[4:]
+    delta_from, delta_path = None, None
+    if "--delta" in sys.argv[4:]:
+        i = sys.argv.index("--delta")
+        if i + 2 >= len(sys.argv):
+            print("ERROR: --delta needs <base_version> <delta.pck>")
+            return 2
+        delta_from, delta_path = int(sys.argv[i + 1]), sys.argv[i + 2]
+        if not os.path.isfile(delta_path):
+            print(f"ERROR: no such file: {delta_path}")
+            return 1
+        if delta_from >= version:
+            print("ERROR: delta base version must be < new version")
+            return 1
     if not os.path.isfile(pck_path):
         print(f"ERROR: no such file: {pck_path}")
         return 1
@@ -41,10 +60,23 @@ def main() -> int:
         "contentNotes": notes,
         "contentMandatory": False,
     }
+    if delta_path:
+        ddata = open(delta_path, "rb").read()
+        if len(ddata) >= len(data):
+            print("ERROR: delta is not smaller than the full pack; "
+                  "ship full only")
+            return 1
+        fields.update({
+            "contentDeltaFrom": delta_from,
+            "contentDeltaUrl": f"https://github.com/0nlyumer/tdm-arena/releases/download/content-v{version}/{os.path.basename(delta_path)}",
+            "contentDeltaSize": len(ddata),
+            "contentDeltaSha256": hashlib.sha256(ddata).hexdigest(),
+        })
     print("version.json content fields:")
     print(json.dumps(fields, indent=2))
     print("\nCoordinator release steps:")
-    print(f"  1. gh release create content-v{version} {pck_path} --repo 0nlyumer/tdm-arena --title \"Content v{version}\" --notes \"{notes}\"")
+    assets = pck_path + (f" {delta_path}" if delta_path else "")
+    print(f"  1. gh release create content-v{version} {assets} --repo 0nlyumer/tdm-arena --title \"Content v{version}\" --notes \"{notes}\"")
     print(f"     (or upload {expected} as an asset to an existing release and fix contentPckUrl)")
     print("  2. Put the fields above into version.json (keep minApkVersionCode = oldest APK this pack works with).")
     print("  3. Commit + push version.json LAST - the moment it lands on main, phones offer the update.")

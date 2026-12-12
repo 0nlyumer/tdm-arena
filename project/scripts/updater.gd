@@ -36,6 +36,14 @@ var download_fraction := 0.0
 var _http: HTTPRequest
 var _remote := {}
 var _kind := ""  # "content" | "apk"
+# Child AC delta pack: when the manifest carries contentDelta* fields
+# AND this device's effective content version is exactly
+# contentDeltaFrom, only the delta (changed entries) downloads --
+# content v2 would have been 20.5 MB instead of 101 MB. Every other
+# device (older/newer content, no usable base chain) gets the full
+# pack exactly as before. Old APKs ignore the delta fields entirely.
+var _use_delta := false
+var _have_content := 0
 var _overlay: ColorRect
 var _card: PanelContainer
 var _title: Label
@@ -103,6 +111,52 @@ func _url_allowed(url: String) -> bool:
 	return test_mode and url.begins_with("http://127.0.0.1")
 
 
+## Delta is taken only when it is provably applicable: exact base
+## version match, same URL/size/SHA rules as the full pack, smaller
+## than the full pack, and a base to overlay -- either the APK-baked
+## content or a verified active.json chain ending at have_content.
+func _delta_eligible(data: Dictionary, have_content: int,
+		full_size: int) -> bool:
+	if int(data.get("contentDeltaFrom", -1)) != have_content:
+		return false
+	var d_url := String(data.get("contentDeltaUrl", ""))
+	var d_size := int(data.get("contentDeltaSize", 0))
+	var d_sha := String(data.get("contentDeltaSha256", "")).to_lower()
+	if not _url_allowed(d_url) or d_size <= 0 \
+			or d_size > Cfg.MAX_CONTENT_BYTES or d_size >= full_size \
+			or not Cfg.is_hex_sha256(d_sha):
+		return false
+	if have_content == Cfg.BAKED_CONTENT_VERSION:
+		return true  # delta overlays the baked content directly
+	return not _active_chain(have_content).is_empty()
+
+
+## The pack chain recorded in active.json, if it really ends at
+## have_content for this APK; [] otherwise (delta then refused and
+## the full pack is used -- never overlay onto an unknown base).
+func _active_chain(have_content: int) -> Array:
+	var active := Cfg.read_active()
+	if int(active.get("apkVersionCode", -1)) != Cfg.BAKED_VERSION_CODE \
+			or int(active.get("contentVersion", 0)) != have_content:
+		return []
+	var packs = active.get("packs", [])
+	if packs is Array and not packs.is_empty():
+		var out: Array = []
+		for pk in packs:
+			if not pk is Dictionary:
+				return []
+			out.append({"pckFile": String(pk.get("pckFile", "")),
+				"sha256": String(pk.get("sha256", "")).to_lower(),
+				"version": int(pk.get("version", 0))})
+		return out
+	var file_name := String(active.get("pckFile", ""))
+	var sha := String(active.get("sha256", "")).to_lower()
+	if file_name.is_empty() or not Cfg.is_hex_sha256(sha):
+		return []
+	return [{"pckFile": file_name, "sha256": sha,
+		"version": have_content}]
+
+
 func _on_version_response(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		print("[UPDATE] version.json result=", result, " HTTP ", code)
@@ -136,6 +190,13 @@ func _on_version_response(result: int, code: int, _h: PackedStringArray, body: P
 			and pck_size > 0 and pck_size <= Cfg.MAX_CONTENT_BYTES \
 			and Cfg.is_hex_sha256(pck_sha):
 		_kind = "content"
+		_have_content = have_content
+		_use_delta = _delta_eligible(data, have_content, pck_size)
+		if _use_delta:
+			print("[UPDATE] delta pack eligible: v", have_content,
+				" -> v", content_version, " (",
+				int(data.get("contentDeltaSize", 0)), " of ",
+				pck_size, " bytes)")
 		_show_offer()
 		return
 	if content_version > have_content:
@@ -305,7 +366,8 @@ func _show_offer() -> void:
 		var notes := String(_remote.get("contentNotes", _remote.get("notes", "")))
 		_notes.text = "New content v%d  •  %s\n%s\nDownloads inside the game — no reinstall needed." % [
 			int(_remote.get("contentVersion", 0)),
-			_fmt_mb(int(_remote.get("contentSize", 0))), notes]
+			_fmt_mb(int(_remote.get("contentDeltaSize", 0)) if _use_delta
+				else int(_remote.get("contentSize", 0))), notes]
 	else:
 		_title.text = "UPDATE AVAILABLE — v" + String(_remote.get("versionName", ""))
 		_notes.text = "%s\nThis update changes the app itself (system/native), so Android will ask to install it once. Normal updates after this download inside the game." % \
@@ -322,8 +384,9 @@ func _show_download_ui() -> void:
 	var vb := _build_overlay()
 	_title.text = "DOWNLOADING UPDATE"
 	if _kind == "content":
-		_notes.text = "content_v%d.pck  •  Content v%d  •  %s — keep the game open." % [
+		_notes.text = "content_v%d%s.pck  •  Content v%d  •  %s — keep the game open." % [
 			int(_remote.get("contentVersion", 0)),
+			"_delta" if _use_delta else "",
 			int(_remote.get("contentVersion", 0)),
 			_fmt_mb(_dl_expected)]
 	else:
@@ -374,7 +437,12 @@ func _start_download() -> void:
 	if _dl and is_instance_valid(_dl):
 		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(Cfg.UPDATES_DIR))
-	if _kind == "content":
+	if _kind == "content" and _use_delta:
+		_dl_url = String(_remote.get("contentDeltaUrl", ""))
+		_dl_expected = int(_remote.get("contentDeltaSize", 0))
+		_dl_sha = String(_remote.get("contentDeltaSha256", "")).to_lower()
+		_dl_part = "%s/content_v%d_delta.pck.part" % [Cfg.UPDATES_DIR, int(_remote.get("contentVersion", 0))]
+	elif _kind == "content":
 		_dl_url = String(_remote.get("contentPckUrl", ""))
 		_dl_expected = int(_remote.get("contentSize", 0))
 		_dl_sha = String(_remote.get("contentSha256", "")).to_lower()
@@ -534,7 +602,8 @@ func _download_failed(why: String) -> void:
 
 func _finish_content_install(size: int) -> void:
 	var version := int(_remote.get("contentVersion", 0))
-	var file_name := "content_v%d.pck" % version
+	var file_name := ("content_v%d_delta.pck" % version) if _use_delta \
+		else ("content_v%d.pck" % version)
 	var dest := Cfg.UPDATES_DIR + "/" + file_name
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(dest))
 	var err := DirAccess.rename_absolute(ProjectSettings.globalize_path(_dl_part),
@@ -544,11 +613,25 @@ func _finish_content_install(size: int) -> void:
 		return
 	# Switch the active pack only now, after verification. Write via temp +
 	# rename so a crash mid-write cannot leave a half-written active.json.
+	# Pack chain for content_boot: full pack = one link; delta = the
+	# previous chain (or baked content, no link) + this delta. If the
+	# previous chain vanished since the offer, refuse the switch --
+	# the verified delta file stays on disk but active.json keeps
+	# pointing at the playable old content.
+	var chain: Array = []
+	if _use_delta and _have_content > Cfg.BAKED_CONTENT_VERSION:
+		chain = _active_chain(_have_content)
+		if chain.is_empty():
+			_download_failed("base content chain missing — reopen the game and retry")
+			return
+	chain.append({"pckFile": file_name, "sha256": _dl_sha,
+		"version": version})
 	var active := {
 		"contentVersion": version,
 		"pckFile": file_name,
 		"sha256": _dl_sha,
 		"size": size,
+		"packs": chain,
 		"apkVersionCode": Cfg.BAKED_VERSION_CODE,
 		"installedAt": Time.get_datetime_string_from_system(),
 	}
@@ -562,11 +645,16 @@ func _finish_content_install(size: int) -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Cfg.ACTIVE_JSON))
 	DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp),
 		ProjectSettings.globalize_path(Cfg.ACTIVE_JSON))
-	# Drop older packs; the verified new one is the only one kept.
+	# Drop packs that are not part of the active chain (a delta chain
+	# must KEEP its base links -- deleting the base would brick the
+	# overlay back to baked content).
+	var keep := {}
+	for link in chain:
+		keep[String(link["pckFile"])] = true
 	var dir := DirAccess.open(Cfg.UPDATES_DIR)
 	if dir:
 		for name in dir.get_files():
-			if name.begins_with("content_v") and name != file_name:
+			if name.begins_with("content_v") and not keep.has(name):
 				dir.remove(name)
 	print("[UPDATE] content v", version, " verified + saved, awaiting restart")
 	_show_restart_popup()

@@ -107,12 +107,25 @@ har device par reliable nahi — purani hidayat PROGRESS.md mein hai.
 
 ## Honest limits
 
-- **Delta update nahi hai:** Godot PCK poora resource pack hota hai, har
-  content update mein poora pack download hoga (game jitna bara, utna bara
-  download — lekin install phir bhi nahi). Chhote packs ke liye alag export
-  preset se sirf badli hui cheezen pack karna mumkin hai, lekin phir pack
-  mein maujood har path APK wali file ko replace karta hai aur ghayab files
-  purani hi rehti hain — ye coordinator ki marzi par hai, default full pack.
+- **Delta update (child AC, 12 Dec):** Godot 4.3 mein `--export-patch`
+  nahi hai (4.4+ mein aaya), is liye delta khud banaya jata hai:
+  `project/tools_src/make_delta_pack.py <base_full.pck> <new_full.pck>
+  <content_vN_delta.pck>` sirf changed+added entries wala chhota PCK
+  banata hai (v1->v2 measured: 20,450,112 B vs full 101,088,160 B,
+  -80%). Manifest mein full fields ke saath `contentDeltaFrom` +
+  `contentDeltaUrl/Size/Sha256` do (`make_content_release.py --delta
+  <base_version> <delta.pck>`); sirf wohi device delta legi jis ka
+  effective content version bilkul `contentDeltaFrom` ho — baaki sab
+  ko full pack hi milega, purane APK delta fields ignore karte hain.
+  `active.json` mein ordered `packs` chain banti hai (base + delta),
+  `content_boot` poori chain verify karke tartib se mount karta hai.
+  **Hadd:** overlay deletion express nahi kar sakta — removed paths
+  purane pack mein orphan reh jate hain (tool list karta hai;
+  `--strict` script/scene/import removal par refuse karta hai).
+  Delta sirf naye APK (jis mein ye updater/boot code baked ho) par
+  kaam karega; us se pehle manifest mein delta fields mat dalo
+  (purana updater unhein ignore karke full hi lega — safe, lekin
+  faida nahi).
 - **Restart Android par:** `OS.set_restart_on_exit` desktop par proven hai;
   Android par agar process restart na ho to game band ho jayega aur dobara
   kholne par update laga hua milega (popup mein ye likha bhi hai). Phone par

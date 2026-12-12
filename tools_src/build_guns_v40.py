@@ -133,65 +133,205 @@ def build_kite():
     laser(0.800, -0.012, 0.036)
     return "gun_kite_world.glb"
 
-# ---- HORNET: compact SMG (Vector-type proportions, 0.64 m) ----
+# ---- HORNET: P-UMP (UMP45 proportions, 0.69 m, stock extended) ----
+# Child AB identity rebuild: was Vector-type (galat). Real UMP45 =
+# boxy polymer receiver, skeleton folding stock, straight long mag,
+# big trigger guard, front charging handle, rear drum + front ring
+# sight, vented handguard, paddle mag release behind mag.
 def build_hornet():
     clear(); setup_mats()
-    box("stock", 0.07, 0.01, 0.14, 0.075, 0.042, M("GunPolymer"))
-    box("buttpad", 0.006, 0.0, 0.014, 0.095, 0.046, M("GunRubber"))
-    box("receiver", 0.30, 0.015, 0.34, 0.085, 0.054, M("GunPolymer"))
-    box("upper", 0.32, 0.068, 0.30, 0.030, 0.048, M("GunMetalDark"))
-    box("rail", 0.32, 0.088, 0.30, 0.010, 0.032, M("GunMetalMid"))
-    prism("fore", [(0.44, -0.02), (0.52, -0.02), (0.50, -0.115), (0.43, -0.11)], 0.038, M("GunPolymer"))
-    grip_prism(0.24, -0.028, 0.105)
-    trigger_group(0.28, 0.34, -0.03, -0.068)
-    box("mag", 0.385, -0.115, 0.042, 0.17, 0.032, M("GunMagSteel"), group="mag")
-    cyl_x("barrel", 0.47, 0.60, 0.011, M("GunMetalMid"), verts=20)
-    cyl_x("muzzle", 0.59, 0.64, 0.015, M("GunMetalDark"), verts=20)
-    # detail: panel lines, port, selector, mag/fore ribs, rail slots
-    for side in (-1, 1):
-        box("panel", 0.30, 0.02, 0.26, 0.045, 0.004, M("GunMetalDark"), cy=side*0.028)
-        box("port", 0.36, 0.045, 0.07, 0.022, 0.004, M("GunMetalMid"), cy=side*0.029)
-    cyl_y("selector", 0.27, -0.005, 0.009, 0.062, M("GunMetalMid"))
-    cyl_y("pin1", 0.18, 0.03, 0.006, 0.060, M("GunMetalMid"))
-    cyl_y("pin2", 0.44, 0.03, 0.006, 0.060, M("GunMetalMid"))
-    for i in range(5):
-        box("mag_rib", 0.385, -0.06 - i*0.032, 0.046, 0.008, 0.036, M("GunMetalDark"), group="mag")
-        box("rail_slot", 0.20 + i*0.055, 0.094, 0.012, 0.006, 0.034, M("GunMetalDark"))
-    for i in range(3):
-        box("fore_rib", 0.475, -0.05 - i*0.028, 0.055, 0.009, 0.042, M("GunMetalDark"))
-    box("cheek", 0.07, 0.055, 0.12, 0.02, 0.046, M("GunRubber"))
-    red_dot(0.32, 0.092, scale=0.9)
-    suppressor(0.58, 0.15, 0.017)
-    box("ext_mag", 0.385, -0.145, 0.046, 0.23, 0.034, M("GunMagSteel"), group="attach_ext_mag")
-    laser(0.46, 0.03, 0.038)
+    # skeleton folding stock (extended): buttplate + twin struts
+    prism("buttplate", [(0.006, 0.052), (0.030, 0.048), (0.034, -0.058),
+                        (0.010, -0.072)], 0.042, M("GunPolymer"))
+    box("buttpad", 0.004, -0.008, 0.010, 0.128, 0.046, M("GunRubber"))
+    for sz in (0.038, -0.038):
+        box("stock_strut", 0.095, sz, 0.145, 0.016, 0.030,
+            M("GunPolymer"), rot_y=0.03 if sz > 0 else -0.03)
+    box("stock_hinge", 0.175, 0.0, 0.035, 0.095, 0.050,
+        M("GunPolymer"))
+    cyl_y("hinge_pin", 0.175, 0.030, 0.009, 0.056, M("GunMetalMid"),
+          verts=12)
+    # boxy polymer receiver + top rail + rear drum sight
+    box("receiver", 0.360, 0.018, 0.370, 0.092, 0.056, M("GunPolymer"))
+    box("receiver_top", 0.360, 0.070, 0.350, 0.016, 0.044,
+        M("GunPolymer"))
+    box("rail", 0.400, 0.084, 0.260, 0.010, 0.032, M("GunMetalDark"))
+    for i in range(12):
+        box("rail_tooth", 0.285 + i * 0.021, 0.092, 0.010, 0.007,
+            0.034, M("GunMetalDark"), bevel=0.0008)
+    cyl_x("rear_drum", 0.225, 0.255, 0.020, M("GunMetalDark"),
+          cz=0.082, verts=16)
+    cyl_x("drum_hole", 0.222, 0.258, 0.006, M("GunRubber"), cz=0.082,
+          verts=10)
+    # ejection port + bolt + selector both sides
+    box("eject_port", 0.430, 0.038, 0.070, 0.026, 0.004,
+        M("GunRubber"), cy=-0.029)
+    box("bolt_face", 0.432, 0.038, 0.045, 0.017, 0.003,
+        M("GunMetalMid"), cy=-0.030)
+    cyl_y("selector", 0.295, -0.012, 0.010, 0.062, M("GunMetalDark"),
+          verts=12)
+    box("selector_lever", 0.282, -0.012, 0.034, 0.010, 0.007,
+        M("GunMetalDark"), cy=-0.033)
+    box("selector_ambi", 0.306, -0.012, 0.026, 0.009, 0.007,
+        M("GunMetalDark"), cy=0.033)
+    # grip + BIG trigger guard loop (UMP tell)
+    prism("grip", [(0.262, -0.028), (0.306, -0.030), (0.296, -0.142),
+                   (0.256, -0.134)], 0.036, M("GunPolymer"))
+    box("grip_cap", 0.276, -0.142, 0.044, 0.010, 0.038,
+        M("GunRubber"), rot_y=-0.16)
+    box("tg_front", 0.398, -0.062, 0.008, 0.070, 0.009,
+        M("GunPolymer"), rot_y=0.16)
+    box("tg_bot", 0.352, -0.096, 0.098, 0.008, 0.009, M("GunPolymer"))
+    box("trigger", 0.338, -0.066, 0.009, 0.052, 0.008,
+        M("GunMetalMid"), rot_y=0.38)
+    # straight long .45 mag + paddle release behind it
+    prism("mag", [(0.408, -0.040), (0.452, -0.040), (0.458, -0.215),
+                  (0.414, -0.218)], 0.032, M("GunMagSteel"), group="mag")
+    box("mag_base", 0.436, -0.222, 0.052, 0.014, 0.038,
+        M("GunRubber"), group="mag")
+    box("mag_paddle", 0.398, -0.070, 0.010, 0.045, 0.020,
+        M("GunMetalDark"), rot_y=0.25)
+    # vented handguard + bottom rail + front ring sight + charging knob
+    prism("handguard", [(0.470, 0.052), (0.625, 0.048), (0.638, 0.010),
+                        (0.625, -0.038), (0.475, -0.040)], 0.054,
+          M("GunPolymer"))
+    for sy in (0.028, -0.028):
+        for i in range(4):
+            box("hg_vent", 0.500 + i * 0.034, 0.018, 0.018, 0.010,
+                0.004, M("GunRubber"), cy=sy, bevel=0.001)
+            box("hg_vent2", 0.500 + i * 0.034, -0.012, 0.018, 0.010,
+                0.004, M("GunRubber"), cy=sy, bevel=0.001)
+    for i in range(6):
+        box("bot_rail", 0.490 + i * 0.024, -0.046, 0.010, 0.010,
+            0.032, M("GunMetalDark"), bevel=0.0008)
+    cyl_y("charging_stem", 0.575, 0.040, 0.006, 0.035,
+          M("GunMetalDark"), cy=0.040, verts=10)
+    cyl_y("charging_knob", 0.575, 0.040, 0.013, 0.024,
+          M("GunPolymer"), cy=0.062, verts=12)
+    box("fs_base", 0.615, 0.072, 0.028, 0.040, 0.030,
+        M("GunMetalDark"))
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.017,
+        minor_radius=0.0035, major_segments=18, minor_segments=8,
+        location=(0.615, 0, 0.098), rotation=(0, math.radians(90), 0))
+    finish(bpy.context.active_object, M("GunMetalDark"), "body", 0)
+    cyl_z("fs_post", 0.615, 0.078, 0.100, 0.003, M("GunMetalMid"))
+    # barrel + thread protector muzzle
+    cyl_x("barrel", 0.625, 0.688, 0.011, M("GunMetalDark"), cz=0.012,
+          verts=16)
+    cyl_x("muzzle", 0.678, 0.695, 0.0145, M("GunMetalMid"), cz=0.012,
+          verts=16)
+    cyl_x("muzzle_bore", 0.693, 0.697, 0.006, M("GunRubber"), cz=0.012,
+          verts=10)
+    # attachments: red dot / suppressor / longer straight mag / laser
+    red_dot(0.400, 0.089, scale=0.9)
+    suppressor(0.680, 0.145, 0.017)
+    for obj, g in PARTS:  # bore line z=0.012
+        if g == "attach_suppressor":
+            obj.location.z += 0.012
+    prism("ext_mag", [(0.406, -0.040), (0.454, -0.040),
+                      (0.462, -0.262), (0.414, -0.265)], 0.035,
+          M("GunMagSteel"), group="attach_ext_mag")
+    box("ext_mag_base", 0.438, -0.270, 0.056, 0.014, 0.040,
+        M("GunRubber"), group="attach_ext_mag")
+    laser(0.560, 0.005, -0.038)
     return "gun_hornet_world.glb"
 
-# ---- SIDEARM: pistol (0.22 m) ----
+
+# ---- SIDEARM: P-92 (Beretta 92 proportions, 0.217 m) ----
+# Child AB identity rebuild: was generic polymer pistol. Real 92 =
+# OPEN SLIDE with exposed barrel, skeleton hammer, slide-mounted
+# safety/decocker levers, rounded trigger guard, checkered grip
+# panels with screws, lanyard loop, alloy frame dustcover.
 def build_pistol():
     clear(); setup_mats()
-    box("slide", 0.115, 0.035, 0.20, 0.042, 0.034, M("GunMetalDark"))
-    box("frame", 0.105, 0.002, 0.18, 0.028, 0.032, M("GunPolymer"))
-    cyl_x("barrel", 0.20, 0.225, 0.009, M("GunMetalMid"), cz=0.035, verts=16)
+    # alloy frame + dustcover
+    box("frame", 0.108, 0.004, 0.190, 0.030, 0.032, M("GunMetalDark"))
+    box("dustcover", 0.170, -0.002, 0.085, 0.024, 0.030,
+        M("GunMetalDark"))
+    for i in range(3):  # rail grooves under dustcover (flush)
+        box("rail_groove", 0.150 + i * 0.020, -0.013, 0.005, 0.004,
+            0.032, M("GunRubber"), bevel=0.0005)
+    # OPEN SLIDE: two side rails + front/rear bridges, barrel exposed
+    for sy in (0.0145, -0.0145):
+        box("slide_rail", 0.115, 0.033, 0.195, 0.026, 0.007,
+            M("GunMetalDark"), cy=sy)
+    box("slide_front", 0.198, 0.046, 0.032, 0.026, 0.036,
+        M("GunMetalDark"))
+    box("slide_rear", 0.032, 0.046, 0.040, 0.026, 0.036,
+        M("GunMetalDark"))
+    cyl_x("barrel", 0.055, 0.222, 0.0105, M("GunSteelBright"),
+          cz=0.042, verts=16)
+    cyl_x("barrel_muzzle", 0.210, 0.224, 0.0115, M("GunMetalMid"),
+          cz=0.042, verts=16)
+    cyl_x("muzzle_bore", 0.222, 0.226, 0.0045, M("GunRubber"),
+          cz=0.042, verts=10)
+    box("locking_block", 0.075, 0.028, 0.035, 0.016, 0.024,
+        M("GunMetalMid"))
+    # rear slide serrations + safety/decocker levers (92 tell)
     for i in range(5):
-        box("serration", 0.035 + i*0.012, 0.035, 0.005, 0.036, 0.037, M("GunMetalMid"), bevel=0.0008)
-    box("sight_rear", 0.025, 0.062, 0.018, 0.014, 0.030, M("GunMetalDark"))
-    box("sight_front", 0.20, 0.062, 0.008, 0.014, 0.008, M("GunMetalDark"))
-    prism("grip", [(0.045, -0.01), (0.095, -0.01), (0.075, -0.135), (0.030, -0.125)], 0.034, M("GunPolymer"))
-    trigger_group(0.10, 0.15, -0.012, -0.05)
-    box("mag_base", 0.052, -0.138, 0.052, 0.014, 0.036, M("GunRubber"), group="mag")
-    for i in range(4):
-        box("serration_f", 0.165 + i*0.012, 0.035, 0.005, 0.036, 0.037, M("GunMetalMid"), bevel=0.0008)
-        box("grip_rib", 0.055 - i*0.004, -0.045 - i*0.024, 0.048, 0.007, 0.037, M("GunMetalDark"), bevel=0.0008)
-    for side in (-1, 1):
-        box("port", 0.13, 0.04, 0.055, 0.02, 0.003, M("GunMetalMid"), cy=side*0.018)
-    box("beavertail", 0.028, -0.008, 0.03, 0.014, 0.03, M("GunPolymer"))
-    cyl_y("mag_release", 0.085, -0.02, 0.007, 0.04, M("GunMetalMid"))
-    box("takedown", 0.115, -0.002, 0.03, 0.008, 0.036, M("GunMetalMid"))
-    red_dot(0.09, 0.055, scale=0.62)
-    suppressor(0.21, 0.13, 0.015)
-    box("ext_mag", 0.052, -0.165, 0.046, 0.07, 0.034, M("GunMagSteel"), group="attach_ext_mag")
-    laser(0.16, -0.012, 0.0)
+        box("serration", 0.038 + i * 0.010, 0.038, 0.004, 0.030,
+            0.038, M("GunMetalMid"), bevel=0.0008)
+    for sy in (0.021, -0.021):
+        box("safety_lever", 0.045, 0.052, 0.032, 0.010, 0.006,
+            M("GunMetalMid"), cy=sy, rot_y=-0.25)
+        cyl_y("safety_pivot", 0.055, 0.052, 0.006, 0.006,
+              M("GunMetalDark"), cy=sy, verts=10)
+    # skeleton hammer + beavertail
+    prism("hammer", [(0.008, 0.018), (0.028, 0.024), (0.026, 0.052),
+                     (0.010, 0.058), (0.004, 0.040)], 0.012,
+          M("GunMetalDark"))
+    cyl_y("hammer_hole", 0.016, 0.042, 0.005, 0.014, M("GunRubber"),
+          verts=10)
+    box("beavertail", 0.022, 0.002, 0.034, 0.014, 0.030,
+        M("GunMetalDark"), rot_y=0.2)
+    # sights: rear notch block + integral front blade, white dots
+    box("sight_rear", 0.028, 0.064, 0.020, 0.014, 0.030,
+        M("GunMetalDark"))
+    box("sight_front", 0.205, 0.064, 0.008, 0.014, 0.008,
+        M("GunMetalDark"))
+    # controls: slide stop, takedown lever, mag release
+    box("slide_stop", 0.092, 0.012, 0.034, 0.009, 0.005,
+        M("GunMetalMid"), cy=-0.018)
+    box("takedown", 0.125, 0.000, 0.028, 0.010, 0.005,
+        M("GunMetalMid"), cy=0.018)
+    cyl_y("mag_release", 0.088, -0.014, 0.007, 0.038,
+          M("GunMetalDark"), verts=12)
+    # grip: alloy core + checkered panels + screws + lanyard loop
+    prism("grip", [(0.042, -0.008), (0.098, -0.008), (0.080, -0.132),
+                   (0.030, -0.124)], 0.032, M("GunMetalDark"))
+    for sy in (0.0175, -0.0175):
+        prism("grip_panel", [(0.048, -0.020), (0.092, -0.020),
+                             (0.078, -0.118), (0.040, -0.112)], 0.004,
+              M("GunPolymer"), cy=sy)
+        cyl_y("panel_screw", 0.066, -0.045, 0.005, 0.004,
+              M("GunSteelBright"), cy=sy * 1.12, verts=10)
+        cyl_y("panel_screw2", 0.058, -0.100, 0.005, 0.004,
+              M("GunSteelBright"), cy=sy * 1.12, verts=10)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.011,
+        minor_radius=0.0028, major_segments=14, minor_segments=6,
+        location=(0.038, 0, -0.140), rotation=(0, 0, 0))
+    finish(bpy.context.active_object, M("GunMetalMid"), "body", 0)
+    # rounded trigger guard + curved trigger
+    box("tg_front", 0.152, -0.032, 0.009, 0.042, 0.010,
+        M("GunMetalDark"), rot_y=0.30)
+    box("tg_bot", 0.122, -0.052, 0.068, 0.008, 0.010,
+        M("GunMetalDark"), rot_y=-0.08)
+    box("trigger", 0.112, -0.032, 0.008, 0.040, 0.007,
+        M("GunMetalMid"), rot_y=0.42)
+    box("mag_base", 0.054, -0.136, 0.056, 0.014, 0.036,
+        M("GunRubber"), group="mag")
+    red_dot(0.090, 0.058, scale=0.62)
+    suppressor(0.212, 0.128, 0.015)
+    for obj, g in PARTS:  # bore line z=0.042
+        if g == "attach_suppressor":
+            obj.location.z += 0.042
+    box("ext_mag", 0.054, -0.163, 0.050, 0.068, 0.034,
+        M("GunMagSteel"), group="attach_ext_mag")
+    box("ext_mag_base", 0.054, -0.200, 0.056, 0.012, 0.038,
+        M("GunRubber"), group="attach_ext_mag")
+    laser(0.165, -0.020, 0.0)
     return "gun_pistol_world.glb"
+
 
 # ---- PUMP: P-1897 (Winchester 1897 proportions, 1.04 m) ----
 # Child X identity rebuild: EXPOSED HAMMER + corncob forend + walnut
@@ -285,53 +425,101 @@ def build_crossbow():
     scope(0.42, 0.042, 0.20, 0.018, "attach_scope_4x")
     return "gun_crossbow_world.glb"
 
-# ---- PAN melee ----
+# ---- PAN melee (cast iron skillet: sloped wall, riveted handle) ----
+# Child AB detail/texture: cast-iron tex, seasoned inner floor, rim
+# lip, helper handle opposite, 2 rivets, hanging hole.
 def build_pan():
     clear(); setup_mats()
-    cyl_z("pan_base", 0.34, -0.012, 0.0, 0.135, M("GunMetalDark"), verts=36)
-    cyl_z("pan_rim", 0.34, 0.0, 0.035, 0.145, M("GunMetalMid"), verts=36)
-    box("handle", 0.10, 0.005, 0.22, 0.016, 0.034, M("GunRubber"))
-    cyl_z("hole", 0.015, -0.004, 0.016, 0.011, M("GunMetalMid"), verts=16)
+    cast_tex = make_tex("tex_castiron", (0.055, 0.055, 0.06), 0.45)
+    mat("GunCastIron", None, 0.92, 0.35, cast_tex)
+    mat("GunSeasoned", (0.09, 0.085, 0.08), 0.55, 0.2)
+    bpy.ops.mesh.primitive_cone_add(vertices=40, radius1=0.118,
+        radius2=0.148, depth=0.045, location=(0.34, 0, 0.008))
+    finish(bpy.context.active_object, M("GunCastIron"), "body", 0)
+    cyl_z("pan_floor", 0.34, 0.026, 0.032, 0.132, M("GunSeasoned"),
+          verts=40)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.146,
+        minor_radius=0.006, major_segments=40, minor_segments=8,
+        location=(0.34, 0, 0.032))
+    finish(bpy.context.active_object, M("GunCastIron"), "body", 0)
+    cyl_z("pan_base_ring", 0.34, -0.016, -0.010, 0.105,
+          M("GunCastIron"), verts=36)
+    prism("handle", [(0.005, 0.018), (0.215, 0.024), (0.225, 0.002),
+                     (0.020, -0.006)], 0.036, M("GunCastIron"))
+    box("handle_rib", 0.115, 0.016, 0.170, 0.008, 0.014,
+        M("GunCastIron"))
+    cyl_z("hang_hole", 0.028, -0.008, 0.022, 0.010, M("GunRubber"),
+          verts=14)
+    for rx in (0.185, 0.210):  # handle rivets into wall
+        cyl_z("rivet", rx, 0.020, 0.028, 0.007, M("GunSteelBright"),
+              verts=12)
+    prism("helper", [(0.478, 0.020), (0.512, 0.016), (0.512, 0.000),
+                     (0.480, -0.002)], 0.030, M("GunCastIron"))
+    cyl_z("helper_hole", 0.500, -0.004, 0.020, 0.007, M("GunRubber"),
+          verts=12)
     return "gun_pan_world.glb"
 
-# ---- MACHETE melee ----
+# ---- MACHETE melee (clip point, fuller, wood scales + rivets) ----
 def build_machete():
     clear(); setup_mats()
-    prism("blade", [(0.14, -0.028), (0.52, -0.020), (0.60, 0.012),
-                    (0.55, 0.045), (0.16, 0.038)], 0.006, M("GunMetalMid"))
-    prism("edge", [(0.16, -0.034), (0.52, -0.026), (0.60, 0.010),
-                   (0.52, -0.018), (0.16, -0.024)], 0.004, M("GunMagSteel"))
-    box("guard", 0.135, 0.004, 0.014, 0.085, 0.020, M("GunMetalDark"))
-    box("handle", 0.065, 0.004, 0.13, 0.036, 0.028, M("GunWood"))
-    box("pommel", 0.004, 0.004, 0.014, 0.044, 0.032, M("GunMetalDark"))
+    steel_tex = make_tex("tex_blade", (0.34, 0.36, 0.39), 0.30)
+    mat("GunBladeSteel", None, 0.34, 0.9, steel_tex)
+    prism("blade", [(0.145, -0.030), (0.500, -0.024), (0.595, 0.010),
+                    (0.560, 0.040), (0.430, 0.048), (0.150, 0.040)],
+          0.006, M("GunBladeSteel"))
+    prism("edge", [(0.155, -0.036), (0.500, -0.030), (0.595, 0.008),
+                   (0.500, -0.018), (0.155, -0.024)], 0.004,
+          M("GunSteelBright"))
+    for sy in (0.0035, -0.0035):  # fuller groove both faces
+        box("fuller", 0.320, 0.012, 0.300, 0.009, 0.002,
+            M("GunMetalMid"), cy=sy, rot_y=0.02, bevel=0.0008)
+    box("guard", 0.138, 0.004, 0.016, 0.090, 0.022, M("GunMetalDark"))
+    for sy in (0.016, -0.016):  # wood scales
+        prism("scale", [(0.012, 0.024), (0.128, 0.026), (0.130, -0.018),
+                        (0.014, -0.020)], 0.006, M("GunWood"), cy=sy)
+    box("tang", 0.070, 0.004, 0.130, 0.034, 0.026, M("GunMetalDark"))
+    for rx in (0.035, 0.070, 0.105):
+        cyl_y("rivet", rx, 0.004, 0.006, 0.042, M("GunBrass"), verts=12)
+    cyl_y("lanyard_hole", 0.018, 0.004, 0.005, 0.044, M("GunRubber"),
+          verts=10)
+    box("pommel", 0.006, 0.004, 0.014, 0.048, 0.034, M("GunMetalDark"))
     return "gun_machete_world.glb"
 
 
-# ---- CROWBAR melee (0.60 m, red painted hex bar + claw fork) ----
+# ---- CROWBAR melee (0.60 m, worn red hex bar + claw fork) ----
 def build_crowbar():
     clear(); setup_mats()
-    mat("GunCrowbarRed", (0.42, 0.05, 0.04), 0.45, 0.55)
+    red_tex = make_tex("tex_crowbar_red", (0.40, 0.055, 0.04), 0.5)
+    mat("GunCrowbarRed", None, 0.48, 0.55, red_tex)
     cyl_x("shaft", 0.05, 0.50, 0.0135, M("GunCrowbarRed"), verts=6)
     cyl_x("grip", 0.015, 0.155, 0.0165, M("GunRubber"), verts=14)
     for i in range(4):
         cyl_x("grip_rib", 0.035 + i*0.032, 0.043 + i*0.032, 0.0175,
               M("GunMetalDark"), verts=14)
+    for i in range(5):  # paint chips: bare steel flecks on shaft
+        cyl_x("chip", 0.200 + i*0.055, 0.208 + i*0.055, 0.0140,
+              M("GunSteelBright"), verts=6)
     prism("chisel", [(-0.035, -0.004), (0.02, -0.013), (0.02, 0.013),
-                     (-0.035, 0.004)], 0.020, M("GunMetalMid"))
-    # bent claw: three pitched segments + split fork prongs
+                     (-0.035, 0.004)], 0.020, M("GunSteelBright"))
     box("claw1", 0.515, -0.012, 0.055, 0.024, 0.024, M("GunCrowbarRed"), rot_y=0.45)
     box("claw2", 0.548, -0.045, 0.055, 0.022, 0.026, M("GunCrowbarRed"), rot_y=0.95)
     for side in (-1, 1):
-        box("fork", 0.562, -0.082, 0.050, 0.016, 0.010, M("GunMetalMid"),
+        box("fork", 0.562, -0.082, 0.050, 0.016, 0.010, M("GunSteelBright"),
             cy=side*0.011, rot_y=1.35)
     return "gun_crowbar_world.glb"
 
-# ---- SICKLE melee (0.52 m, curved blade + wood handle) ----
+# ---- SICKLE melee (serrated inner edge + wood handle) ----
 def build_sickle():
     clear(); setup_mats()
+    steel_tex = make_tex("tex_blade", (0.36, 0.38, 0.41), 0.28)
+    mat("GunBladeSteel", None, 0.36, 0.9, steel_tex)
     cyl_x("handle", 0.0, 0.155, 0.016, M("GunWood"), verts=14)
+    for i in range(4):  # turned handle grooves
+        cyl_x("handle_groove", 0.025 + i*0.032, 0.030 + i*0.032,
+              0.0168, M("GunWalnut") if "GunWalnut" in MATS else M("GunWood"),
+              verts=14)
     cyl_x("pommel", -0.008, 0.008, 0.019, M("GunMetalDark"), verts=14)
-    cyl_x("ferrule", 0.145, 0.175, 0.018, M("GunMetalMid"), verts=14)
+    cyl_x("ferrule", 0.145, 0.175, 0.018, M("GunBrass"), verts=14)
     cx, cz = 0.32, 0.10
     def arc(r, a0, a1, n=14):
         return [(cx + r*math.cos(math.radians(a0 + (a1-a0)*i/n)),
@@ -339,11 +527,17 @@ def build_sickle():
                 for i in range(n+1)]
     outer = arc(0.212, 218, 18)
     inner = arc(0.164, 18, 218)
-    prism("blade", outer + inner, 0.005, M("GunMetalMid"), bevel=0.001)
+    prism("blade", outer + inner, 0.005, M("GunBladeSteel"), bevel=0.001)
     edge = arc(0.176, 30, 205) + arc(0.164, 205, 30)
-    prism("edge", edge, 0.0035, M("GunMagSteel"), bevel=0.0008)
+    prism("edge", edge, 0.0035, M("GunSteelBright"), bevel=0.0008)
+    for i in range(16):  # serration teeth along inner edge
+        a = math.radians(35 + i * 10.5)
+        tx, tz = cx + 0.162*math.cos(a), cz + 0.162*math.sin(a)
+        box("tooth", tx, tz, 0.009, 0.009, 0.004, M("GunSteelBright"),
+            rot_y=-a, bevel=0.0005)
     box("tang", 0.175, -0.012, 0.045, 0.034, 0.010, M("GunMetalDark"), rot_y=-0.35)
     return "gun_sickle_world.glb"
+
 
 # ---- grenades: frag / smoke / stun / molotov ----
 def build_grenade(kind):

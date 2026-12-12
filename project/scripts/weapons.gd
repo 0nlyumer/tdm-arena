@@ -745,10 +745,13 @@ static func hold_preset(id: String) -> Dictionary:
             p["lobby_hand"] = Vector3(0.25, 1.34, 0.20)
             p["lobby_up"] = Vector3(0.20, 0.35, 1.0)
             p["lobby_along"] = 1.0  # x fore_dist: hand on forestock
-            p["stand_dir"] = Vector3(-0.04, -0.10, 0.99)
-            p["stand_hand"] = Vector3(0.18, 1.29, 0.09)
-            p["run_dir"] = Vector3(-0.38, -0.26, 0.89)
-            p["run_hand"] = Vector3(0.16, 1.19, 0.15)
+            # child AB fore-reach fix: gun qareeb + muzzle centre ki
+            # taraf angled, warna lh_fore 0.05-0.08 m reh jata tha
+            # (support hand forestock tak nahi pohanchta tha)
+            p["stand_dir"] = Vector3(-0.24, -0.12, 0.96)
+            p["stand_hand"] = Vector3(0.10, 1.26, 0.02)
+            p["run_dir"] = Vector3(-0.44, -0.26, 0.86)
+            p["run_hand"] = Vector3(0.10, 1.18, 0.08)
             p["sprint_dir"] = Vector3(-0.50, -0.42, 0.74)
             p["sprint_hand"] = Vector3(0.15, 1.13, 0.13)
         "LMG":
