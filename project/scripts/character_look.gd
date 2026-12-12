@@ -915,16 +915,16 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         # child W: clean pale skin (was brown-mottle chest bib),
         # normal calmed so chest/arms/hands read one skin tone
         "Char5Skin": _mat(Color(0.84, 0.66, 0.54), 0.60, null, 2.2, 0.0, _tex("res://assets/textures/vit_skin5_n.png"), 0.16),  # BY flat garam skin (body UV bib khatam), pore normal
-        "Char5Face": _mat(Color(0.95, 0.89, 0.83), 0.56, _tex("res://assets/textures/vit_face5.png"), 1.0, 0.0, _tex("res://assets/textures/vit_skin5_n.png"), 0.30),  # BY 2048 repaint, blown-out safedi khatam
-        "Char5Mouth": _mat(Color(0.50, 0.24, 0.22), 0.44),  # BY bharay gulabi hont
+        "Char5Face": _mat(Color(0.90, 0.83, 0.77), 0.58, _tex("res://assets/textures/vit_face5.png"), 1.0, 0.0, _tex("res://assets/textures/vit_skin5_n.png"), 0.30),  # BY 2048 repaint, blown-out safedi khatam
+        "Char5Mouth": _mat(Color(0.56, 0.28, 0.26), 0.42),  # BY bharay gulabi hont
         "Char5Shirt": _mat(Color(0.62, 0.58, 0.54), 0.92, _tex("res://assets/textures/vit_tank5.png"), 1.0, 0.0, _tex("res://assets/textures/vit_tank5_n.png"), 0.50),  # BY warm grey 2048
         "Char5Pants": _mat(Color(0.55, 0.51, 0.46), 0.94, _tex("res://assets/textures/vit_pants5.png"), 1.0, 0.0, _tex("res://assets/textures/vit_pants5_n.png"), 0.55),  # BY halki tan sampled, chocolate tint hataya
         "Char5Shoes": _mat(Color(0.52, 0.42, 0.34), 0.68, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
         # child W: bright copper bob (reference) — tint no longer
         # multiplies the copper texture down to dark brown
-        "Char5Hair": _mat(Color(0.84, 0.80, 0.78), 0.58, _tex("res://assets/textures/vit_hair_shell5.png"), 1.0),  # BY gehra copper
-        "Char5Cards": _mat(Color(0.88, 0.84, 0.82), 0.62, _tex("res://assets/textures/vit_hair_cards5.png"), 1.0, 0.0, null, 0.7, true),  # BY bx_haircard atlas 1024
-        "Char5Brow": _mat(Color(0.44, 0.27, 0.17), 0.82),  # BY copper-brown ghani brow
+        "Char5Hair": _mat(Color(0.64, 0.61, 0.59), 0.55, _tex("res://assets/textures/vit_hair_shell5.png"), 1.0),  # BY gehra copper
+        "Char5Cards": _mat(Color(0.66, 0.63, 0.61), 0.55, _tex("res://assets/textures/vit_hair_cards5.png"), 1.0, 0.0, null, 0.7, true),  # BY bx_haircard atlas 1024
+        "Char5Brow": _mat(Color(0.36, 0.21, 0.13), 0.85),  # BY copper-brown ghani brow
         "Char5EyeWhite": _mat(Color(0.54, 0.52, 0.50), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
         "Char5Iris": _mat(Color(1.0, 0.96, 0.90), 0.55, _tex("res://assets/textures/vit_iris5.png"), 1.0),  # BY dark brown/hazel (green ghalti fix)
         "Char5Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),
@@ -971,8 +971,8 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char7Accent": _mat(Color(0.10, 0.10, 0.11), 0.9),
         "Char7EyeWhite": _mat(Color(0.95, 0.93, 0.91), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),  # CD aankhen roshan
         "Char7Iris": _mat(Color(1.05, 0.95, 0.85), 0.60, _tex("res://assets/textures/vit_iris7.png"), 1.0),  # child AI dark brown iris  # v5.3 rougher/darker: pupil survives sun
-        "Char7Lid": _mat(Color(0.98, 0.92, 0.88), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
-        "Char7UpLid": _mat(Color(0.86, 0.84, 0.82), 0.82, _tex("res://assets/textures/vit_lid.png"), 1.0),
+        "Char7Lid": _mat(Color(0.84, 0.74, 0.68), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
+        "Char7UpLid": _mat(Color(0.80, 0.70, 0.64), 0.82, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char7Lash": _mat(Color(0.25, 0.20, 0.17), 0.55),
         "Char7Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.14),
         "Char7Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),  # v5.5 matte, no 2nd dot
@@ -1018,7 +1018,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char7Cards": _mat(Color(0.78, 0.76, 0.74), 0.76, _tex("res://assets/textures/vit_hair_cards7.png"), 1.0, 0.0, null, 0.7, true),
         "Char8Cards": _mat(Color(0.78, 0.76, 0.74), 0.74, _tex("res://assets/textures/vit_hair_cards8.png"), 1.0, 0.0, null, 0.7, true),
         "Char9Cards": _mat(Color(0.80, 0.78, 0.76), 0.74, _tex("res://assets/textures/vit_hair_cards9.png"), 1.0, 0.0, null, 0.7, true),  # BI: BE tint crushed cards to black slabs
-        "Char7BeardCards": _mat(Color(0.60, 0.58, 0.56), 0.88, _tex("res://assets/textures/vit_beard_cards7.png"), 1.0, 0.0, null, 0.7, true),
+        "Char7BeardCards": _mat(Color(0.88, 0.85, 0.83), 0.90, _tex("res://assets/textures/vit_beard_cards7.png"), 1.0, 0.0, null, 0.7, true),
         "Char6Face": _mat(Color(0.80, 0.77, 0.74), 0.56, _tex("res://assets/textures/vit_face6.png"), 1.0, 0.0, skin_n, 0.28),
         "Char7Face": _mat(Color(0.80, 0.77, 0.74), 0.56, _tex("res://assets/textures/vit_face7.png"), 1.0, 0.0, skin_n, 0.28),
         "Char8Face": _mat(Color(0.81, 0.78, 0.75), 0.54, _tex("res://assets/textures/vit_face8.png"), 1.0, 0.0, skin_n, 0.24),
@@ -1138,7 +1138,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         var c5m := mats[c5] as StandardMaterial3D
         c5m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
         # child W: tattoo edge was jagged at 0.30; cards fuller at 0.24
-        c5m.alpha_scissor_threshold = 0.30 if c5 == "Char5Cards" else 0.16  # BY wispy scratch cut
+        c5m.alpha_scissor_threshold = 0.42 if c5 == "Char5Cards" else 0.16  # CJ wide locks, scratch tip cut
     for c5 in ["Char5Shirt", "Char5Corset", "Char5Belt"]:
         (mats[c5] as StandardMaterial3D).cull_mode = \
             BaseMaterial3D.CULL_BACK

@@ -10,14 +10,48 @@ exec(src.split("# ================= VIPER")[0])
 exec(src[src.index("def export(fname):"):src.index("BUILDERS =")])
 
 def scope(cx, rail_z, length=0.26, r=0.021, group="attach_scope_4x"):
-    cyl_x("scope_tube", cx - length/2, cx + length/2, r, M("GunMetalDark"), group, cz=rail_z + 0.045, verts=24)
-    cyl_x("scope_obj", cx + length/2 - 0.05, cx + length/2, r*1.45, M("GunMetalDark"), group, cz=rail_z + 0.045, verts=24)
-    cyl_x("scope_lens", cx + length/2 - 0.004, cx + length/2, r*1.25, M("GunLensDark"), group, cz=rail_z + 0.045, verts=24)
-    cyl_x("scope_eye", cx - length/2, cx - length/2 + 0.045, r*1.25, M("GunRubber"), group, cz=rail_z + 0.045, verts=24)
-    cyl_z("scope_turret", cx, rail_z + 0.062, rail_z + 0.082, 0.013, M("GunMetalMid"), group)
-    cyl_y("scope_wind", cx, rail_z + 0.045, 0.012, 0.062, M("GunMetalMid"), group)
+    # CI attachment detail: objective bell loft, lens depth, knurled
+    # turrets, ring mounts with torx, mag ring — extents exact
+    # (length, objective r*1.45, turret top rail_z+0.082, wind 0.062).
+    cz = rail_z + 0.045
+    cyl_x("scope_tube", cx - length/2, cx + length/2, r, M("GunMetalDark"), group, cz=cz, verts=28)
+    loft_x("scope_obj", [(cx + length/2 - 0.055, cz, r * 1.02, r * 1.02),
+                         (cx + length/2 - 0.028, cz, r * 1.32, r * 1.32),
+                         (cx + length/2 - 0.006, cz, r * 1.45, r * 1.45)],
+           M("GunMetalDark"), group, seg=24, exp=0.98)
+    cyl_x("scope_obj_ring", cx + length/2 - 0.008, cx + length/2, r * 1.45, M("GunMetalMid"), group, cz=cz, verts=28)
+    cyl_x("scope_lens_recess", cx + length/2 - 0.006, cx + length/2 - 0.002, r * 1.28, M("GunDetailDark"), group, cz=cz, verts=28)
+    cyl_x("scope_lens", cx + length/2 - 0.004, cx + length/2 - 0.001, r * 1.12, M("GunLensDark"), group, cz=cz, verts=28)
+    cyl_x("scope_eye", cx - length/2, cx - length/2 + 0.045, r*1.25, M("GunRubber"), group, cz=cz, verts=24)
+    for i in range(3):  # eyecup ribs
+        xx = cx - length/2 + 0.008 + i * 0.013
+        cyl_x("scope_eye_rib", xx, xx + 0.004, r * 1.30, M("GunDetailDark"), group, cz=cz, verts=24)
+    cyl_x("scope_lens_rear", cx - length/2, cx - length/2 + 0.003, r * 0.95, M("GunLensDark"), group, cz=cz, verts=24)
+    # magnification ring (knurled) peechay tube par
+    knurl_ring_x(cx - length/2 + 0.058, r * 1.12, group, cz=cz, n=18, w=0.016)
+    # elevation turret: knurl daant + cap + index tick
+    cyl_z("scope_turret", cx, rail_z + 0.060, rail_z + 0.082, 0.013, M("GunMetalMid"), group, verts=24)
+    for i in range(16):
+        a = i * math.pi / 8
+        box("scope_turret_knurl", cx + math.cos(a) * 0.0135, rail_z + 0.072,
+            0.0028, 0.016, 0.0028, M("GunMetalDark"), group,
+            cy=math.sin(a) * 0.0135, bevel=0.0004)
+    cyl_z("scope_turret_cap", cx, rail_z + 0.079, rail_z + 0.082, 0.010, M("GunMetalDark"), group, verts=20)
+    box("scope_turret_tick", cx, rail_z + 0.0805, 0.003, 0.002, 0.012, M("GunSteelBright"), group, bevel=0.0004)
+    # windage turret dono taraf knurled caps
+    cyl_y("scope_wind", cx, cz, 0.012, 0.062, M("GunMetalMid"), group, verts=20)
+    for sy in (0.028, -0.028):
+        cyl_y("scope_wind_cap", cx, cz, 0.0135, 0.006, M("GunMetalDark"), group, cy=sy, verts=20)
+    # parallax knob far side aagay
+    cyl_y("scope_parallax", cx + 0.045, cz, 0.011, 0.052, M("GunMetalMid"), group, verts=18)
+    # ring mounts: base + band + torx screws dono taraf
     for dx in (-0.07, 0.07):
         box("scope_ring", cx + dx, rail_z + 0.018, 0.018, 0.038, 0.036, M("GunMetalDark"), group)
+        cyl_x("scope_ring_band", cx + dx - 0.009, cx + dx + 0.009, r * 1.14, M("GunMetalMid"), group, cz=cz, verts=24)
+        box("scope_ring_base", cx + dx, rail_z + 0.003, 0.026, 0.007, 0.042, M("GunMetalMid"), group)
+        for sy in (0.019, -0.019):
+            screw_torx(cx + dx, rail_z + 0.016, sy, 0.0032, group)
+    decal("made", cx - 0.035, cz, 0.042, 0.010, -(r + 0.0012), group, atlas="cb")
 
 def stock_prism(x1, x2, ztop, zbot, w, material):
     prism("stock", [(x1, ztop), (x2, ztop - 0.01), (x2 + 0.02, zbot + 0.03),
@@ -694,91 +728,168 @@ def _tube(name, p0, p1, r, material, group="body"):
     return finish(o, material, group, 0)
 
 def build_crossbow():
+    # CI BZ detailing: loft stock/grip/fore, asal picatinny, riser
+    # recess+screws, tapered split limbs, eccentric cam, serving wrap,
+    # broadhead bolt, loft quiver, decals. AABB/grip/fore exact:
+    # bolt tip 0.885, cam width +-0.364, grip 0.32 (frac .36 of .885),
+    # fore ~0.585 (frac .66).
     clear(); setup_mats()
-    limb_tex = make_tex("tex_limb", (0.055, 0.058, 0.062), 0.42)
-    mat("GunLimb", None, 0.7, 0.1, limb_tex)
-    stock_prism(0.0, 0.30, 0.028, -0.068, 0.044, M("GunPolymer"))
-    box("cheek", 0.14, 0.040, 0.16, 0.020, 0.048, M("GunRubber"))
+    limb_tex = make_tex("tex_limb", (0.055, 0.058, 0.062), 0.42, rough_base=0.45)
+    mat("GunLimb", None, 0.45, 0.25, limb_tex)
+    # loft stock (slab prism khatam) + cheek riser + buttpad ribs
+    loft_x("stock", [(0.004, -0.020, 0.048, 0.022),
+                     (0.080, -0.018, 0.047, 0.023),
+                     (0.180, -0.012, 0.042, 0.022),
+                     (0.280, -0.006, 0.034, 0.020),
+                     (0.320, -0.002, 0.026, 0.019)], M("GunPolymer"))
+    loft_x("cheek", [(0.060, 0.036, 0.010, 0.023),
+                     (0.140, 0.040, 0.011, 0.024),
+                     (0.220, 0.034, 0.009, 0.022)], M("GunRubber"))
     box("buttpad", 0.004, -0.020, 0.014, 0.100, 0.047, M("GunRubber"))
-    # rail body + groove + bolt retainer finger
-    box("rail_body", 0.48, 0.016, 0.52, 0.042, 0.040, M("GunMetalDark"))
+    for i in range(5):
+        box("buttpad_rib", 0.004, -0.052 + i * 0.016, 0.014, 0.004,
+            0.048, M("GunDetailDark"), bevel=0.0008)
+    for sy in (0.0225, -0.0225):  # stock recess + decal dono taraf
+        recess_panel(0.160, -0.018, 0.130, 0.036, sy,
+                     inner=M("GunPolymer"), frame=M("GunPolymer"))
+    decal("crossbow_name", 0.160, -0.014, 0.110, 0.016, -0.0240, atlas="cb")
+    decal("made", 0.160, -0.014, 0.070, 0.013, 0.0240, atlas="cb")
+    # rail body loft + groove + retainer + safety + trigger housing
+    loft_x("rail_body", [(0.240, 0.016, 0.021, 0.019),
+                         (0.480, 0.016, 0.022, 0.020),
+                         (0.720, 0.016, 0.021, 0.019)], M("GunMetalDark"))
     box("rail_groove", 0.52, 0.039, 0.46, 0.006, 0.010, M("GunRubber"))
+    picatinny(0.300, 0.560, 0.036, width=0.034)
+    decal("rail_num", 0.430, 0.030, 0.150, 0.010, -0.0205, atlas="cb")
     box("retainer", 0.60, 0.046, 0.055, 0.006, 0.012, M("GunMetalMid"),
         rot_y=-0.12)
+    cyl_y("retainer_pin", 0.578, 0.044, 0.004, 0.030, M("GunMetalMid"), verts=12)
     box("safety", 0.345, 0.030, 0.024, 0.012, 0.010, M("GunMetalMid"),
         cy=-0.022)
-    grip_prism(0.32, -0.025)
+    box("safety_lever", 0.338, 0.036, 0.020, 0.006, 0.006, M("GunShellRed"),
+        cy=-0.024, rot_y=0.3)
+    for sy in (0.0205, -0.0205):
+        recess_panel(0.430, 0.010, 0.200, 0.024, sy)
+    decal("serial", 0.430, 0.010, 0.070, 0.012, 0.0220, atlas="cb")
+    # loft pistol grip (grip_frac point) + recess panels
+    loft_z("grip", [(-0.020, 0.325, 0.023, 0.018),
+                    (-0.070, 0.320, 0.022, 0.019),
+                    (-0.115, 0.312, 0.021, 0.018),
+                    (-0.135, 0.308, 0.022, 0.017)], M("GunPolymer"))
+    for sy in (0.0185, -0.0185):
+        recess_panel(0.317, -0.078, 0.030, 0.070, sy,
+                     inner=M("GunPolymer"), frame=M("GunPolymer"))
     trigger_group(0.36, 0.42, -0.028, -0.065)
-    # angled fore grip (fore_frac point) with finger scallops
-    prism("fore", [(0.545, -0.008), (0.625, -0.008), (0.605, -0.098),
-                   (0.540, -0.092)], 0.036, M("GunPolymer"))
+    # angled fore grip loft (fore_frac) + finger scallops + recess
+    loft_z("fore", [(-0.006, 0.588, 0.038, 0.019),
+                    (-0.050, 0.582, 0.034, 0.018),
+                    (-0.098, 0.572, 0.028, 0.017)], M("GunPolymer"))
     for i in range(3):
         box("fore_scallop", 0.552 + i * 0.004, -0.045 - i * 0.020,
             0.006, 0.009, 0.038, M("GunRubber"), bevel=0.001)
-    # riser block the limbs bolt into
+    for sy in (0.0185, -0.0185):
+        recess_panel(0.582, -0.052, 0.040, 0.060, sy,
+                     inner=M("GunPolymer"), frame=M("GunPolymer"))
+    # riser block: recess dono taraf, limb pockets, torx bolts
     box("riser", 0.755, 0.022, 0.075, 0.062, 0.150, M("GunMetalDark"))
     box("riser_cut", 0.755, 0.022, 0.050, 0.034, 0.154, M("GunRubber"))
+    for sy in (0.076, -0.076):
+        recess_panel(0.755, 0.022, 0.052, 0.038, sy)
+        screw_torx(0.735, 0.038, sy, 0.0045)
+        screw_torx(0.775, 0.006, sy, 0.0045)
     for side in (-1, 1):
-        # split limbs: two tapered arms swept back to the cam
+        # split limbs: tapered profile (root mota, tip patla) swept back
         for dz in (0.018, -0.014):
-            prism("limb", [(0.775, 0.030 + dz), (0.800, 0.038 + dz),
-                           (0.700, 0.052 + dz), (0.672, 0.040 + dz)],
-                  0.255, M("GunLimb"), cy=side * 0.185)
+            prism("limb", [(0.782, 0.020 + dz), (0.800, 0.032 + dz),
+                           (0.792, 0.044 + dz), (0.730, 0.054 + dz),
+                           (0.682, 0.052 + dz), (0.670, 0.040 + dz),
+                           (0.700, 0.028 + dz), (0.760, 0.016 + dz)],
+                  0.255, M("GunLimb"), cy=side * 0.185, bevel=0.002)
+            # limb pocket sleeve root par
+            box("limb_pocket", 0.772, 0.030 + dz, 0.045, 0.030, 0.060,
+                M("GunMetalDark"), cy=side * 0.088, rot_y=0.08)
         cyl_z("limb_bolt", 0.765, -0.002, 0.058, 0.009,
-              M("GunMetalMid"), cy=side * 0.085, verts=12)
-        # eccentric cam: disc + hub + spoke insets + axle
+              M("GunMetalMid"), cy=side * 0.085, verts=16)
+        pin_domed(0.765, 0.052, 0.085, 0.005)
+        # eccentric cam: disc + hub + spoke recess + axle + timing mark
         cyl_z("cam", 0.682, 0.016, 0.052, 0.034, M("GunMetalMid"),
-              cy=side * 0.330, verts=24)
+              cy=side * 0.330, verts=32)
+        cyl_z("cam_groove", 0.682, 0.028, 0.040, 0.034, M("GunDetailDark"),
+              cy=side * 0.330, verts=32)
         cyl_z("cam_hub", 0.682, 0.012, 0.056, 0.012, M("GunMetalDark"),
-              cy=side * 0.330, verts=14)
+              cy=side * 0.330, verts=18)
         for ang in (0.5, 2.6, 4.7):
             cyl_z("cam_spoke", 0.682 + 0.020 * math.cos(ang),
                   0.014, 0.054, 0.0075, M("GunRubber"),
                   cy=side * 0.330 + 0.020 * math.sin(ang) * side,
-                  verts=10)
-        # string silencers on the string, limb dampener disc
+                  verts=12)
+        cyl_z("cam_axle", 0.682, 0.008, 0.060, 0.005, M("GunSteelBright"),
+              cy=side * 0.330, verts=12)
+        box("cam_timing", 0.682, 0.054, 0.004, 0.004, 0.020,
+            M("GunShellRed"), cy=side * 0.330, bevel=0.0005)
         cyl_z("dampener", 0.720, 0.030, 0.046, 0.013, M("GunRubber"),
-              cy=side * 0.255, verts=12)
-    # string (cam to cam) + serving centre + cables to opposite riser
+              cy=side * 0.255, verts=16)
+    # string + serving wrap rings + cables + silencers
     _tube("string", (0.682, -0.330, 0.038), (0.682, 0.330, 0.038),
           0.0032, M("GunRubber"))
     box("serving", 0.682, 0.038, 0.012, 0.011, 0.16, M("GunMetalMid"))
+    for i in range(9):
+        cyl_y("serving_wrap", 0.682, 0.038, 0.0075, 0.004,
+              M("GunDetailDark"), cy=-0.064 + i * 0.016, verts=12)
     for side in (-1, 1):
         _tube("cable", (0.682, side * 0.322, 0.024),
               (0.745, -side * 0.060, 0.010), 0.0024, M("GunRubber"))
         _tube("cable2", (0.682, side * 0.322, 0.050),
               (0.700, side * 0.120, 0.052), 0.0024, M("GunRubber"))
         cyl_y("silencer", 0.682, 0.038, 0.009, 0.030, M("GunRubber"),
-              cy=side * 0.24, verts=10)
-    # carbon bolt on the rail + broadhead + 3 fletching vanes
+              cy=side * 0.24, verts=12)
+        for i in range(3):
+            cyl_y("silencer_rib", 0.682, 0.038, 0.010, 0.004,
+                  M("GunDetailDark"), cy=side * (0.228 + i * 0.012), verts=12)
+    # carbon bolt: shaft rings, nock, broadhead blades, fletching
     cyl_x("bolt", 0.45, 0.845, 0.0038, M("GunMetalDark"), cz=0.045,
-          verts=10)
+          verts=14)
+    for bx in (0.55, 0.68, 0.80):
+        cyl_x("bolt_ring", bx, bx + 0.008, 0.0044, M("GunShellRed"),
+              cz=0.045, verts=14)
+    cyl_x("bolt_nock", 0.442, 0.452, 0.005, M("GunRubber"), cz=0.045, verts=12)
     prism("bolt_tip", [(0.845, 0.037), (0.885, 0.045), (0.845, 0.053)],
           0.003, M("GunSteelBright"))
     prism("bolt_tip2", [(0.845, 0.045), (0.885, 0.045), (0.845, 0.045)],
           0.016, M("GunSteelBright"), bevel=0.0005)
+    cyl_x("bolt_ferrule", 0.838, 0.848, 0.006, M("GunBrass"), cz=0.045, verts=14)
     for ang in (0.0, 2.094, 4.189):
         box("vane", 0.475, 0.045 + math.sin(ang) * 0.007, 0.045,
             0.011, 0.002, M("GunShellRed"), cy=math.cos(ang) * 0.007,
             bevel=0.0003)
-    # slim quiver under rail with 3 spare bolts (tips down-forward)
-    box("quiver", 0.30, -0.088, 0.24, 0.042, 0.052, M("GunPolymer"),
-        group="attach_quiver")
+    # loft quiver + hood + bracket + spare bolts (attach_quiver)
+    loft_x("quiver", [(0.185, -0.088, 0.020, 0.024),
+                      (0.300, -0.088, 0.022, 0.026),
+                      (0.415, -0.088, 0.020, 0.024)],
+           M("GunPolymer"), "attach_quiver")
+    box("quiver_hood", 0.405, -0.088, 0.030, 0.046, 0.054,
+        M("GunRubber"), group="attach_quiver")
+    for qx in (0.230, 0.370):
+        box("quiver_bracket", qx, -0.062, 0.018, 0.030, 0.040,
+            M("GunMetalDark"), group="attach_quiver")
+        screw_torx(qx, -0.088, -0.027, 0.0035, "attach_quiver")
+    decal("made", 0.300, -0.088, 0.080, 0.014, -0.0270,
+          group="attach_quiver", atlas="cb")
     for i, dy in enumerate((-0.016, 0.0, 0.016)):
         cyl_x("quiver_bolt", 0.20, 0.40, 0.0032, M("GunMetalDark"),
-              cz=-0.088, cy=dy, group="attach_quiver", verts=8)
+              cz=-0.088, cy=dy, group="attach_quiver", verts=10)
         box("quiver_vane", 0.215, -0.088, 0.040, 0.016, 0.002,
             M("GunShellRed"), group="attach_quiver", cy=dy,
             bevel=0.0003)
-    for i in range(6):
-        box("rail_slot", 0.34 + i * 0.06, 0.041, 0.014, 0.006, 0.032,
-            M("GunMetalMid"))
-    # folding stirrup at the riser
+    # folding stirrup: arms + bar + grip ribs
     for sy in (0.045, -0.045):
         cyl_x("stirrup_arm", 0.735, 0.805, 0.0055, M("GunMetalDark"),
-              cz=-0.038, cy=sy, verts=10)
+              cz=-0.038, cy=sy, verts=12)
     cyl_y("stirrup_bar", 0.805, -0.038, 0.0055, 0.100,
-          M("GunMetalDark"), verts=10)
+          M("GunMetalDark"), verts=12)
+    for i in range(5):
+        cyl_y("stirrup_rib", 0.805, -0.038, 0.0068, 0.006,
+              M("GunRubber"), cy=-0.032 + i * 0.016, verts=12)
     scope(0.42, 0.042, 0.20, 0.018, "attach_scope_4x")
     return "gun_crossbow_world.glb"
 
@@ -787,113 +898,202 @@ def build_crossbow():
 # Child AB detail/texture: cast-iron tex, seasoned inner floor, rim
 # lip, helper handle opposite, 2 rivets, hanging hole.
 def build_pan():
+    # CI BZ: cast-iron shared PBR, rim roll, seasoned floor rings,
+    # tapered handle + domed rivets, helper handle. AABB exact
+    # (0.005..0.512 x, rim r 0.148+0.006).
     clear(); setup_mats()
-    cast_tex = make_tex("tex_castiron", (0.055, 0.055, 0.06), 0.45)
-    mat("GunCastIron", None, 0.92, 0.35, cast_tex)
-    mat("GunSeasoned", (0.09, 0.085, 0.08), 0.55, 0.2)
-    bpy.ops.mesh.primitive_cone_add(vertices=40, radius1=0.118,
+    cast_tex = make_tex("tex_castiron", (0.055, 0.055, 0.06), 0.45, rough_base=0.80)
+    mat("GunCastIron", None, 0.80, 0.35, cast_tex)
+    mat("GunSeasoned", None, 0.42, 0.25, cast_tex)  # same shared set
+    bpy.ops.mesh.primitive_cone_add(vertices=64, radius1=0.118,
         radius2=0.148, depth=0.045, location=(0.34, 0, 0.008))
     finish(bpy.context.active_object, M("GunCastIron"), "body", 0)
-    cyl_z("pan_floor", 0.34, 0.026, 0.032, 0.132, M("GunSeasoned"),
-          verts=40)
+    cyl_z("pan_floor", 0.34, 0.024, 0.032, 0.132, M("GunSeasoned"),
+          verts=64)
+    for rr in (0.045, 0.080, 0.112):  # seasoned wear rings floor par
+        bpy.ops.mesh.primitive_torus_add(major_radius=rr,
+            minor_radius=0.0018, major_segments=48, minor_segments=6,
+            location=(0.34, 0, 0.0325))
+        finish(bpy.context.active_object, M("GunCastIron"), "body", 0)
     bpy.ops.mesh.primitive_torus_add(major_radius=0.146,
-        minor_radius=0.006, major_segments=40, minor_segments=8,
+        minor_radius=0.006, major_segments=64, minor_segments=10,
         location=(0.34, 0, 0.032))
     finish(bpy.context.active_object, M("GunCastIron"), "body", 0)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.147,
+        minor_radius=0.0022, major_segments=64, minor_segments=6,
+        location=(0.34, 0, 0.037))
+    finish(bpy.context.active_object, M("GunSteelBright"), "body", 0)
     cyl_z("pan_base_ring", 0.34, -0.016, -0.010, 0.105,
-          M("GunCastIron"), verts=36)
-    prism("handle", [(0.005, 0.018), (0.215, 0.024), (0.225, 0.002),
-                     (0.020, -0.006)], 0.036, M("GunCastIron"))
-    box("handle_rib", 0.115, 0.016, 0.170, 0.008, 0.014,
+          M("GunCastIron"), verts=48)
+    cyl_z("pan_base_recess", 0.34, -0.017, -0.014, 0.082,
+          M("GunDetailDark"), verts=48)
+    # tapered handle loft-ish prism + centre rib + hanging hole rim
+    prism("handle", [(0.005, 0.016), (0.060, 0.020), (0.160, 0.023),
+                     (0.218, 0.024), (0.228, 0.002), (0.160, -0.004),
+                     (0.060, -0.006), (0.020, -0.006)], 0.036,
+          M("GunCastIron"), bevel=0.004)
+    box("handle_rib", 0.115, 0.018, 0.170, 0.007, 0.014,
         M("GunCastIron"))
+    for i in range(4):  # handle grip grooves
+        box("handle_groove", 0.055 + i * 0.028, 0.020, 0.006, 0.006,
+            0.030, M("GunDetailDark"), bevel=0.001)
     cyl_z("hang_hole", 0.028, -0.008, 0.022, 0.010, M("GunRubber"),
-          verts=14)
-    for rx in (0.185, 0.210):  # handle rivets into wall
-        cyl_z("rivet", rx, 0.020, 0.028, 0.007, M("GunSteelBright"),
-              verts=12)
+          verts=18)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.011,
+        minor_radius=0.0025, major_segments=20, minor_segments=6,
+        location=(0.028, 0, 0.018))
+    finish(bpy.context.active_object, M("GunSteelBright"), "body", 0)
+    for rx in (0.185, 0.210):  # domed rivets handle->wall
+        cyl_z("rivet", rx, 0.018, 0.026, 0.007, M("GunSteelBright"),
+              verts=16)
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8,
+            radius=0.0075, location=(rx, 0, 0.026))
+        o = bpy.context.active_object
+        o.name = "rivet_dome"
+        o.scale = (1.0, 1.0, 0.55)
+        bpy.ops.object.transform_apply(location=False, rotation=False,
+                                       scale=True)
+        finish(o, M("GunSteelBright"), "body", 0)
     prism("helper", [(0.478, 0.020), (0.512, 0.016), (0.512, 0.000),
-                     (0.480, -0.002)], 0.030, M("GunCastIron"))
+                     (0.480, -0.002)], 0.030, M("GunCastIron"), bevel=0.003)
     cyl_z("helper_hole", 0.500, -0.004, 0.020, 0.007, M("GunRubber"),
-          verts=12)
+          verts=16)
     return "gun_pan_world.glb"
 
 # ---- MACHETE melee (clip point, fuller, wood scales + rivets) ----
 def build_machete():
+    # CI BZ: blade shared PBR, grind bevel, fuller recess dono taraf,
+    # loft guard, scale recess, domed brass rivets, lanyard tube.
     clear(); setup_mats()
-    steel_tex = make_tex("tex_blade", (0.34, 0.36, 0.39), 0.30)
+    steel_tex = make_tex("tex_blade", (0.34, 0.36, 0.39), 0.30, rough_base=0.34)
     mat("GunBladeSteel", None, 0.34, 0.9, steel_tex)
-    prism("blade", [(0.145, -0.030), (0.500, -0.024), (0.595, 0.010),
-                    (0.560, 0.040), (0.430, 0.048), (0.150, 0.040)],
-          0.006, M("GunBladeSteel"))
+    prism("blade", [(0.145, -0.030), (0.340, -0.027), (0.500, -0.024),
+                    (0.565, -0.002), (0.595, 0.010), (0.560, 0.040),
+                    (0.430, 0.048), (0.150, 0.040)], 0.006,
+          M("GunBladeSteel"), bevel=0.0015)
     prism("edge", [(0.155, -0.036), (0.500, -0.030), (0.595, 0.008),
                    (0.500, -0.018), (0.155, -0.024)], 0.004,
-          M("GunSteelBright"))
-    for sy in (0.0035, -0.0035):  # fuller groove both faces
-        box("fuller", 0.320, 0.012, 0.300, 0.009, 0.002,
-            M("GunMetalMid"), cy=sy, rot_y=0.02, bevel=0.0008)
-    box("guard", 0.138, 0.004, 0.016, 0.090, 0.022, M("GunMetalDark"))
-    for sy in (0.016, -0.016):  # wood scales
-        prism("scale", [(0.012, 0.024), (0.128, 0.026), (0.130, -0.018),
-                        (0.014, -0.020)], 0.006, M("GunWood"), cy=sy)
+          M("GunSteelBright"), bevel=0.001)
+    prism("grind", [(0.155, -0.024), (0.500, -0.018), (0.580, 0.006),
+                    (0.500, -0.006), (0.155, -0.012)], 0.0065,
+          M("GunMetalMid"), bevel=0.0008)
+    for sy in (0.0038, -0.0038):  # fuller recess dono faces
+        box("fuller", 0.320, 0.014, 0.300, 0.008, 0.0016,
+            M("GunDetailDark"), cy=sy, rot_y=0.02, bevel=0.0008)
+        box("fuller_lip", 0.320, 0.020, 0.300, 0.002, 0.0016,
+            M("GunSteelBright"), cy=sy, rot_y=0.02, bevel=0.0005)
+    decal("made", 0.240, 0.028, 0.070, 0.013, -0.0042, atlas="cb")
+    box("ricasso", 0.152, 0.004, 0.018, 0.072, 0.009, M("GunMetalMid"))
+    loft_z("guard", [(-0.041, 0.138, 0.009, 0.011),
+                     (0.004, 0.138, 0.010, 0.012),
+                     (0.049, 0.138, 0.009, 0.011)], M("GunMetalDark"))
     box("tang", 0.070, 0.004, 0.130, 0.034, 0.026, M("GunMetalDark"))
+    for sy in (0.016, -0.016):  # wood scales + recess frame
+        prism("scale", [(0.012, 0.024), (0.128, 0.026), (0.130, -0.018),
+                        (0.014, -0.020)], 0.006, M("GunWood"), cy=sy,
+              bevel=0.002)
+        recess_panel(0.070, 0.003, 0.088, 0.030, sy + (0.0035 if sy > 0 else -0.0035),
+                     inner=M("GunWood"), frame=M("GunWood"))
     for rx in (0.035, 0.070, 0.105):
-        cyl_y("rivet", rx, 0.004, 0.006, 0.042, M("GunBrass"), verts=12)
-    cyl_y("lanyard_hole", 0.018, 0.004, 0.005, 0.044, M("GunRubber"),
-          verts=10)
-    box("pommel", 0.006, 0.004, 0.014, 0.048, 0.034, M("GunMetalDark"))
+        pin_domed(rx, 0.004, 0.019, 0.0055)
+        # brass washers rivet ke gird (pin steel, washer brass)
+        for sy in (0.0195, -0.0195):
+            cyl_y("rivet_washer", rx, 0.004, 0.008, 0.002, M("GunBrass"),
+                  cy=sy, verts=16)
+    cyl_y("lanyard_tube", 0.018, 0.004, 0.006, 0.042, M("GunBrass"), verts=14)
+    cyl_y("lanyard_hole", 0.018, 0.004, 0.004, 0.044, M("GunRubber"), verts=12)
+    loft_z("pommel", [(-0.020, 0.006, 0.008, 0.017),
+                      (0.004, 0.006, 0.009, 0.018),
+                      (0.028, 0.006, 0.008, 0.017)], M("GunMetalDark"))
     return "gun_machete_world.glb"
 
 
 # ---- CROWBAR melee (0.60 m, worn red hex bar + claw fork) ----
 def build_crowbar():
+    # CI BZ: red shared PBR, hex shaft, paint chips, rubber grip ribs,
+    # tapered chisel, curved claw arc + tapered fork prongs.
     clear(); setup_mats()
-    red_tex = make_tex("tex_crowbar_red", (0.40, 0.055, 0.04), 0.5)
+    red_tex = make_tex("tex_crowbar_red", (0.40, 0.055, 0.04), 0.5, rough_base=0.48)
     mat("GunCrowbarRed", None, 0.48, 0.55, red_tex)
     cyl_x("shaft", 0.05, 0.50, 0.0135, M("GunCrowbarRed"), verts=6)
-    cyl_x("grip", 0.015, 0.155, 0.0165, M("GunRubber"), verts=14)
-    for i in range(4):
-        cyl_x("grip_rib", 0.035 + i*0.032, 0.043 + i*0.032, 0.0175,
-              M("GunMetalDark"), verts=14)
-    for i in range(5):  # paint chips: bare steel flecks on shaft
-        cyl_x("chip", 0.200 + i*0.055, 0.208 + i*0.055, 0.0140,
+    cyl_x("grip", 0.015, 0.155, 0.0165, M("GunRubber"), verts=20)
+    for i in range(6):
+        cyl_x("grip_rib", 0.028 + i * 0.021, 0.034 + i * 0.021, 0.0178,
+              M("GunDetailDark"), verts=20)
+    cyl_x("grip_cap", 0.008, 0.018, 0.0175, M("GunCrowbarRed"), verts=20)
+    for i in range(8):  # paint chips: bare steel flecks shaft par
+        cyl_x("chip", 0.185 + i * 0.038, 0.191 + i * 0.038, 0.0140,
               M("GunSteelBright"), verts=6)
-    prism("chisel", [(-0.035, -0.004), (0.02, -0.013), (0.02, 0.013),
-                     (-0.035, 0.004)], 0.020, M("GunSteelBright"))
-    box("claw1", 0.515, -0.012, 0.055, 0.024, 0.024, M("GunCrowbarRed"), rot_y=0.45)
-    box("claw2", 0.548, -0.045, 0.055, 0.022, 0.026, M("GunCrowbarRed"), rot_y=0.95)
-    for side in (-1, 1):
-        box("fork", 0.562, -0.082, 0.050, 0.016, 0.010, M("GunSteelBright"),
-            cy=side*0.011, rot_y=1.35)
+    prism("chisel", [(-0.035, -0.004), (-0.010, -0.010), (0.02, -0.013),
+                     (0.02, 0.013), (-0.010, 0.010), (-0.035, 0.004)],
+          0.020, M("GunSteelBright"), bevel=0.0015)
+    box("chisel_edge", -0.034, 0.0, 0.004, 0.009, 0.021,
+        M("GunMetalMid"), bevel=0.0008)
+    # curved claw: arc segments shaft se fork tak
+    claw_pts = [(0.495, 0.000), (0.525, -0.014), (0.545, -0.038),
+                (0.556, -0.066), (0.560, -0.092)]
+    for i in range(len(claw_pts) - 1):
+        (x1, z1), (x2, z2) = claw_pts[i], claw_pts[i + 1]
+        ang = math.atan2(z2 - z1, x2 - x1)
+        seg_len = math.hypot(x2 - x1, z2 - z1) + 0.012
+        box("claw", (x1 + x2) / 2, (z1 + z2) / 2, seg_len,
+            0.025 - i * 0.002, 0.026 - i * 0.002, M("GunCrowbarRed"),
+            rot_y=-ang, bevel=0.003)
+    for side in (-1, 1):  # tapered fork prongs, V notch darmiyan
+        prism("fork", [(0.548, -0.078), (0.560, -0.104), (0.572, -0.112),
+                       (0.566, -0.088), (0.556, -0.072)],
+              0.010, M("GunSteelBright"), cy=side * 0.011, bevel=0.0015)
     return "gun_crowbar_world.glb"
 
 # ---- SICKLE melee (serrated inner edge + wood handle) ----
 def build_sickle():
+    # CI BZ: tapered arc blade (28 stations), edge bevel, arc fuller,
+    # fine teeth, turned loft handle, knurled brass ferrule, domed cap.
     clear(); setup_mats()
-    steel_tex = make_tex("tex_blade", (0.36, 0.38, 0.41), 0.28)
-    mat("GunBladeSteel", None, 0.36, 0.9, steel_tex)
-    cyl_x("handle", 0.0, 0.155, 0.016, M("GunWood"), verts=14)
-    for i in range(4):  # turned handle grooves
-        cyl_x("handle_groove", 0.025 + i*0.032, 0.030 + i*0.032,
-              0.0168, M("GunWalnut") if "GunWalnut" in MATS else M("GunWood"),
-              verts=14)
-    cyl_x("pommel", -0.008, 0.008, 0.019, M("GunMetalDark"), verts=14)
-    cyl_x("ferrule", 0.145, 0.175, 0.018, M("GunBrass"), verts=14)
+    steel_tex = make_tex("tex_blade", (0.34, 0.36, 0.39), 0.30, rough_base=0.34)
+    mat("GunBladeSteel", None, 0.34, 0.9, steel_tex)
+    loft_x("handle", [(0.000, 0.0, 0.017, 0.017),
+                      (0.030, 0.0, 0.015, 0.015),
+                      (0.070, 0.0, 0.0165, 0.0165),
+                      (0.110, 0.0, 0.015, 0.015),
+                      (0.150, 0.0, 0.016, 0.016)], M("GunWood"),
+           seg=20, exp=0.95)
+    for i in range(4):  # turned grooves
+        cyl_x("handle_groove", 0.025 + i * 0.032, 0.030 + i * 0.032,
+              0.0168, M("GunBakelite"), verts=20)
+    cyl_x("pommel", -0.008, 0.008, 0.019, M("GunMetalDark"), verts=20)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=18, ring_count=10,
+        radius=0.017, location=(-0.008, 0, 0))
+    o = bpy.context.active_object
+    o.name = "pommel_dome"
+    o.scale = (0.55, 1.0, 1.0)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    finish(o, M("GunMetalDark"), "body", 0)
+    cyl_x("ferrule", 0.145, 0.175, 0.018, M("GunBrass"), verts=20)
+    knurl_ring_x(0.160, 0.0185, n=16, w=0.014)
+    pin_domed(0.160, 0.0, 0.016, 0.004)
     cx, cz = 0.32, 0.10
-    def arc(r, a0, a1, n=14):
-        return [(cx + r*math.cos(math.radians(a0 + (a1-a0)*i/n)),
-                 cz + r*math.sin(math.radians(a0 + (a1-a0)*i/n)))
-                for i in range(n+1)]
-    outer = arc(0.212, 218, 18)
-    inner = arc(0.164, 18, 218)
-    prism("blade", outer + inner, 0.005, M("GunBladeSteel"), bevel=0.001)
-    edge = arc(0.176, 30, 205) + arc(0.164, 205, 30)
+    def arc_t(r0, r1, a0, a1, n=28):
+        # tapered arc: radius a0 par r0, a1 par r1 (tip patla)
+        return [(cx + (r0 + (r1 - r0) * i / n) *
+                 math.cos(math.radians(a0 + (a1 - a0) * i / n)),
+                 cz + (r0 + (r1 - r0) * i / n) *
+                 math.sin(math.radians(a0 + (a1 - a0) * i / n)))
+                for i in range(n + 1)]
+    outer = arc_t(0.212, 0.208, 218, 18)
+    inner = arc_t(0.160, 0.164, 18, 218)
+    prism("blade", outer + inner, 0.005, M("GunBladeSteel"), bevel=0.0012)
+    edge = arc_t(0.176, 0.172, 30, 205) + arc_t(0.164, 0.162, 205, 30)
     prism("edge", edge, 0.0035, M("GunSteelBright"), bevel=0.0008)
-    for i in range(16):  # serration teeth along inner edge
-        a = math.radians(35 + i * 10.5)
-        tx, tz = cx + 0.162*math.cos(a), cz + 0.162*math.sin(a)
-        box("tooth", tx, tz, 0.009, 0.009, 0.004, M("GunSteelBright"),
+    fuller = arc_t(0.192, 0.182, 40, 200) + arc_t(0.186, 0.176, 200, 40)
+    prism("fuller", fuller, 0.0058, M("GunMetalMid"), bevel=0.0006)
+    for i in range(22):  # serration teeth inner edge par
+        a = math.radians(32 + i * 8.2)
+        tx, tz = cx + 0.161 * math.cos(a), cz + 0.161 * math.sin(a)
+        box("tooth", tx, tz, 0.007, 0.007, 0.004, M("GunSteelBright"),
             rot_y=-a, bevel=0.0005)
     box("tang", 0.175, -0.012, 0.045, 0.034, 0.010, M("GunMetalDark"), rot_y=-0.35)
+    screw_torx(0.182, -0.006, -0.006, 0.0035)
     return "gun_sickle_world.glb"
 
 

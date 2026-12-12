@@ -226,7 +226,8 @@ UV_SCALE = {"GunWood": 2.4, "GunWalnut": 2.4, "GunBakelite": 5.0,
             "GunMagSteel": 5.0, "GunTan": 5.0,
             "GunTanLight": 5.0, "GunTanDark": 5.0, "GunGreen": 3.0, "GunStockGrey": 5.0,
             "GunNickel": 5.0, "GunBeltBox": 5.0, "GunReceiverGrey": 5.0,
-            "GunSteelBright": 5.0}
+            "GunSteelBright": 5.0, "GunLimb": 5.0, "GunCastIron": 5.0,
+            "GunBladeSteel": 5.0, "GunCrowbarRed": 5.0}
 
 def finish(obj, material, group="body", bevel=0.0025, keep_uv=False):
     if material:
@@ -676,26 +677,65 @@ def trigger_group(x1, x2, z_top, z_bot):
         z_top - z_bot - 0.015, 0.008, M("GunMetalMid"), rot_y=0.35)
 
 def red_dot(cx, rail_z, scale=1.0):
+    # CI attachment detail: clamp mount + torx, hood walls, lens recess
+    # rings, knurled turret, battery cap — extents pehle jaisay exact.
     g = "attach_red_dot"
     box("rd_mount", cx, rail_z + 0.007 * scale, 0.045 * scale, 0.014 * scale, 0.034, M("GunMetalDark"), g)
-    box("rd_body", cx, rail_z + 0.032 * scale, 0.055 * scale, 0.038 * scale, 0.040, M("GunPolymer"), g)
-    cyl_x("rd_lens", cx + 0.026 * scale, cx + 0.030 * scale, 0.015 * scale, M("GunLensRed"), g, cz=rail_z + 0.034 * scale)
-    cyl_x("rd_rear", cx - 0.030 * scale, cx - 0.026 * scale, 0.014 * scale, M("GunLensDark"), g, cz=rail_z + 0.034 * scale)
-    cyl_z("rd_turret", cx - 0.005, rail_z + 0.050 * scale, rail_z + 0.060 * scale, 0.011 * scale, M("GunMetalMid"), g)
+    box("rd_clamp", cx, rail_z + 0.003 * scale, 0.038 * scale, 0.006 * scale, 0.040, M("GunMetalMid"), g)
+    for dx in (-0.014, 0.014):
+        screw_torx(cx + dx * scale, rail_z + 0.007 * scale, -0.021, 0.0032, g)
+    loft_x("rd_body", [(cx - 0.027 * scale, rail_z + 0.032 * scale, 0.017 * scale, 0.018),
+                       (cx, rail_z + 0.033 * scale, 0.019 * scale, 0.020),
+                       (cx + 0.027 * scale, rail_z + 0.032 * scale, 0.017 * scale, 0.018)],
+           M("GunPolymer"), g)
+    for sy in (0.019, -0.019):  # hood side walls + recess
+        recess_panel(cx, rail_z + 0.032 * scale, 0.034 * scale, 0.020 * scale,
+                     sy, g, inner=M("GunPolymer"), frame=M("GunPolymer"))
+    cyl_x("rd_lens_ring", cx + 0.024 * scale, cx + 0.030 * scale, 0.017 * scale, M("GunMetalDark"), g, cz=rail_z + 0.034 * scale, verts=24)
+    cyl_x("rd_lens", cx + 0.027 * scale, cx + 0.030 * scale, 0.014 * scale, M("GunLensRed"), g, cz=rail_z + 0.034 * scale, verts=24)
+    cyl_x("rd_rear_ring", cx - 0.030 * scale, cx - 0.024 * scale, 0.016 * scale, M("GunMetalDark"), g, cz=rail_z + 0.034 * scale, verts=24)
+    cyl_x("rd_rear", cx - 0.030 * scale, cx - 0.027 * scale, 0.013 * scale, M("GunLensDark"), g, cz=rail_z + 0.034 * scale, verts=24)
+    cyl_z("rd_turret", cx - 0.005, rail_z + 0.049 * scale, rail_z + 0.060 * scale, 0.011 * scale, M("GunMetalMid"), g, verts=20)
+    for i in range(12):  # turret knurl daant
+        a = i * math.pi / 6
+        box("rd_turret_knurl", cx - 0.005 + math.cos(a) * 0.0115 * scale,
+            rail_z + 0.055 * scale, 0.0025, 0.008 * scale, 0.0025,
+            M("GunMetalDark"), g, cy=math.sin(a) * 0.0115 * scale, bevel=0.0004)
+    cyl_y("rd_battery", cx + 0.016 * scale, rail_z + 0.026 * scale, 0.008 * scale, 0.042, M("GunMetalMid"), g, verts=16)
+    decal("made", cx, rail_z + 0.032 * scale, 0.030 * scale, 0.008 * scale, -0.0205, g, atlas="cb")
 
 def suppressor(x_start, length, r):
+    # CI: weld rings, rear knurl, front cap recess, seam + marking.
+    # Extents exact: x_start..x_start+length, radius r*1.04.
     g = "attach_suppressor"
-    cyl_x("supp", x_start, x_start + length, r, M("GunMetalDark"), g, verts=24)
-    cyl_x("supp_cap", x_start + length - 0.012, x_start + length, r * 0.92, M("GunMetalMid"), g, verts=24)
-    for i in range(3):
-        xx = x_start + 0.02 + i * (length - 0.05) / 2
-        cyl_x("supp_ring", xx, xx + 0.006, r * 1.04, M("GunMetalMid"), g, verts=24)
+    cyl_x("supp", x_start, x_start + length, r, M("GunMetalDark"), g, verts=28)
+    cyl_x("supp_rear", x_start, x_start + 0.016, r * 1.02, M("GunMetalMid"), g, verts=28)
+    knurl_ring_x(x_start + 0.008, r * 1.03, g, n=18, w=0.010)
+    for i in range(3):  # weld rings (asal ubhray hue)
+        xx = x_start + 0.03 + i * (length - 0.06) / 2
+        cyl_x("supp_weld", xx, xx + 0.004, r * 1.035, M("GunMetalMid"), g, verts=28)
+        cyl_x("supp_seam", xx + 0.005, xx + 0.0065, r * 1.01, M("GunDetailDark"), g, verts=28)
+    cyl_x("supp_cap", x_start + length - 0.012, x_start + length, r * 0.92, M("GunMetalMid"), g, verts=28)
+    cyl_x("supp_cap_recess", x_start + length - 0.003, x_start + length, r * 0.55, M("GunDetailDark"), g, verts=24)
     cyl_x("supp_bore", x_start + length - 0.002, x_start + length + 0.001, r * 0.32, M("GunRubber"), g, verts=16)
+    decal("made", x_start + length * 0.52, 0.0, min(0.055, length * 0.4), r * 0.55,
+          -(r + 0.0008), g, atlas="cb")
 
 def laser(cx, cz, cy):
+    # CI: housing recess + screws, lens ring, switch, mount clamp.
     g = "attach_laser"
-    box("laser", cx, cz, 0.055, 0.028, 0.020, M("GunPolymer"), g, cy=cy)
-    cyl_x("laser_lens", cx + 0.027, cx + 0.031, 0.006, M("GunLensRed"), g, cz=cz, cy=cy)
+    loft_x("laser", [(cx - 0.027, cz, 0.012, 0.009, cy),
+                     (cx, cz, 0.014, 0.010, cy),
+                     (cx + 0.027, cz, 0.012, 0.009, cy)], M("GunPolymer"), g)
+    s = 1.0 if cy >= 0 else -1.0
+    recess_panel(cx - 0.004, cz, 0.032, 0.016, cy + s * 0.010, g,
+                 inner=M("GunPolymer"), frame=M("GunPolymer"))
+    screw_torx(cx - 0.018, cz + 0.007, cy + s * 0.011, 0.0028, g)
+    screw_torx(cx + 0.010, cz - 0.007, cy + s * 0.011, 0.0028, g)
+    cyl_x("laser_ring", cx + 0.024, cx + 0.029, 0.009, M("GunMetalDark"), g, cz=cz, cy=cy, verts=18)
+    cyl_x("laser_lens", cx + 0.028, cx + 0.031, 0.006, M("GunLensRed"), g, cz=cz, cy=cy, verts=16)
+    box("laser_switch", cx - 0.020, cz + 0.015, 0.016, 0.005, 0.012, M("GunRubber"), g, cy=cy)
+    box("laser_clamp", cx, cz - 0.015, 0.030, 0.005, 0.016, M("GunMetalMid"), g, cy=cy)
 
 # ================= VIPER (HK416 proportions, 0.90 m) =================
 # Child AB exact pass: HK tells -- taller upper receiver, free-float

@@ -1057,6 +1057,25 @@ static func _aj_cyl_x(r: float, length: float, seg := 18) -> CylinderMesh:
     m.radial_segments = seg
     return m
 
+## CI attachment detail helpers: side torx screw (axis Z) + knurl
+## ticks X-axis ring par. Sab parts attach_aj_* naam (LOD rules same),
+## anchor/extents puranay — fit retain, sirf detailing barhti hai.
+static func _aj_screw(inst: Node3D, pos: Vector3, mat: Material,
+        r := 0.0032) -> void:
+    _aj_part(inst, "attach_aj_screw", _aj_cyl_x(r, 0.003, 12), pos, mat,
+        Vector3(PI / 2.0, 0, 0))
+    _aj_part(inst, "attach_aj_screw_slot",
+        _aj_box(Vector3(r * 1.5, 0.0012, 0.004)), pos, mat)
+
+static func _aj_knurl_x(inst: Node3D, cx: float, cy: float, cz: float,
+        r: float, mat: Material, n := 12, w := 0.006) -> void:
+    for i in range(n):
+        var a := float(i) * TAU / float(n)
+        _aj_part(inst, "attach_aj_knurl",
+            _aj_box(Vector3(w, 0.0028, 0.0028)),
+            Vector3(cx, cy + sin(a) * r, cz + cos(a) * r), mat,
+            Vector3(a, 0, 0))
+
 ## Fitted attach node ka AABB gun-instance local space mein.
 static func _aj_anchor(inst: Node3D, mesh_name: String) -> AABB:
     var node := inst.find_child(mesh_name, true, false) as Node3D
@@ -1125,6 +1144,16 @@ static func _aj_attachment_detail(inst: Node3D, data: Dictionary,
             _aj_part(inst, "attach_aj_comp_bore", _aj_cyl_x(0.006, 0.004),
                 Vector3(tip_x + 0.045 * s, cy, cz), rubber,
                 Vector3(0, 0, PI / 2.0))
+            _aj_knurl_x(inst, tip_x - 0.003, cy, cz, 0.0215 * s, dark, 14, 0.007)
+            for i in range(3):
+                for side in [-1.0, 1.0]:
+                    _aj_part(inst, "attach_aj_comp_sideport",
+                        _aj_box(Vector3(0.008, 0.014 * s, 0.004)),
+                        Vector3(tip_x + 0.005 + i * 0.013 * s, cy,
+                            cz + side * 0.0185 * s), rubber)
+            _aj_part(inst, "attach_aj_comp_frontring",
+                _aj_cyl_x(0.020 * s, 0.005), Vector3(tip_x + 0.042 * s, cy, cz),
+                mid, Vector3(0, 0, PI / 2.0))
         elif muzzle == "muzzle_brake":
             _aj_part(inst, "attach_aj_brake",
                 _aj_box(Vector3(0.060 * s, 0.038 * s, 0.038 * s)),
@@ -1138,6 +1167,14 @@ static func _aj_attachment_detail(inst: Node3D, data: Dictionary,
             _aj_part(inst, "attach_aj_brake_bore", _aj_cyl_x(0.007, 0.004),
                 Vector3(tip_x + 0.054 * s, cy, cz), rubber,
                 Vector3(0, 0, PI / 2.0))
+            for i in range(3):
+                _aj_part(inst, "attach_aj_brake_topport",
+                    _aj_box(Vector3(0.010, 0.005, 0.020 * s)),
+                    Vector3(tip_x + 0.008 + i * 0.018 * s,
+                        cy + 0.019 * s, cz), rubber)
+            _aj_knurl_x(inst, tip_x - 0.002, cy, cz, 0.020 * s, mid, 12, 0.006)
+            _aj_screw(inst, Vector3(tip_x + 0.023 * s, cy - 0.010 * s,
+                cz + 0.0195 * s), mid)
         elif muzzle == "choke":
             # fitted choke mesh ke tip par knurled ring (shotgun pehchan)
             var choke_tip := ab.position.x + ab.size.x if ab.size.x > 0.0 \
@@ -1152,6 +1189,7 @@ static func _aj_attachment_detail(inst: Node3D, data: Dictionary,
                     _aj_box(Vector3(0.012, 0.005, 0.005)),
                     Vector3(choke_tip - 0.008, cy + sin(ang) * 0.020 * s,
                         cz + cos(ang) * 0.020 * s), rubber)
+            _aj_knurl_x(inst, choke_tip - 0.016, cy, cz, 0.0215 * s, dark, 14, 0.005)
         else:  # flash_hider: patla body + 4 prongs
             _aj_part(inst, "attach_aj_flash", _aj_cyl_x(0.014 * s, 0.036 * s),
                 Vector3(tip_x + 0.012 * s, cy, cz), dark,
@@ -1162,6 +1200,11 @@ static func _aj_attachment_detail(inst: Node3D, data: Dictionary,
                     _aj_box(Vector3(0.026 * s, 0.005, 0.005)),
                     Vector3(tip_x + 0.042 * s, cy + sin(ang) * 0.011 * s,
                         cz + cos(ang) * 0.011 * s), dark)
+            _aj_knurl_x(inst, tip_x - 0.002, cy, cz, 0.0155 * s, mid, 12, 0.006)
+            _aj_part(inst, "attach_aj_flash_ring",
+                _aj_cyl_x(0.0135 * s, 0.005),
+                Vector3(tip_x + 0.028 * s, cy, cz), mid,
+                Vector3(0, 0, PI / 2.0))
     # ---- grip types: mount block handguard se jodta hai (float band) --
     var grip := String(sel.get("grip", "none"))
     if grip in ["angled", "thumb", "half", "light"]:
@@ -1172,6 +1215,10 @@ static func _aj_attachment_detail(inst: Node3D, data: Dictionary,
         _aj_part(inst, "attach_aj_grip_mount",
             _aj_box(Vector3(0.068 * s, 0.018, 0.034 * s)),
             Vector3(gx, gtop - 0.005, cz), dark)
+        _aj_screw(inst, Vector3(gx - 0.020 * s, gtop - 0.005,
+            cz + 0.0175 * s), mid)
+        _aj_screw(inst, Vector3(gx + 0.020 * s, gtop - 0.005,
+            cz + 0.0175 * s), mid)
         match grip:
             "angled":
                 # slim wedge + front lip + 2 ribs (chunky boot khatam)
@@ -1183,6 +1230,12 @@ static func _aj_attachment_detail(inst: Node3D, data: Dictionary,
                     _aj_box(Vector3(0.013, 0.038 * s, 0.031 * s)),
                     Vector3(gx + 0.029 * s, gtop - 0.034 * s, cz), rubber,
                     Vector3(0, 0, -0.46))
+                for i in range(4):
+                    _aj_part(inst, "attach_aj_grip_angled_stipple",
+                        _aj_box(Vector3(0.005, 0.004, 0.030 * s)),
+                        Vector3(gx - 0.020 * s + i * 0.013 * s,
+                            gtop - 0.016 - i * 0.006, cz), rubber,
+                        Vector3(0, 0, -0.46))
                 for i in range(2):
                     _aj_part(inst, "attach_aj_grip_angled_rib",
                         _aj_box(Vector3(0.008, 0.026, 0.031 * s)),
@@ -1194,6 +1247,11 @@ static func _aj_attachment_detail(inst: Node3D, data: Dictionary,
                     _aj_box(Vector3(0.029 * s, 0.047 * s, 0.029 * s)),
                     Vector3(gx, gtop - 0.033 * s, cz), poly,
                     Vector3(0, 0, 0.16))
+                for i in range(3):
+                    _aj_part(inst, "attach_aj_grip_thumb_rib",
+                        _aj_box(Vector3(0.031 * s, 0.005, 0.031 * s)),
+                        Vector3(gx - i * 0.002, gtop - 0.024 - i * 0.011 * s,
+                            cz), rubber, Vector3(0, 0, 0.16))
                 for side in [-1.0, 1.0]:
                     _aj_part(inst, "attach_aj_grip_thumb_rest",
                         _aj_box(Vector3(0.058 * s, 0.011, 0.007)),
@@ -1205,6 +1263,10 @@ static func _aj_attachment_detail(inst: Node3D, data: Dictionary,
                     _aj_box(Vector3(0.035 * s, 0.045 * s, 0.031 * s)),
                     Vector3(gx, gtop - 0.031 * s, cz), poly,
                     Vector3(0, 0, 0.10))
+                _aj_part(inst, "attach_aj_grip_half_cap",
+                    _aj_box(Vector3(0.038 * s, 0.007, 0.033 * s)),
+                    Vector3(gx - 0.003, gtop - 0.055 * s, cz), rubber,
+                    Vector3(0, 0, 0.10))
                 for i in range(3):
                     _aj_part(inst, "attach_aj_grip_half_rib",
                         _aj_box(Vector3(0.038 * s, 0.006, 0.033 * s)),
@@ -1215,6 +1277,12 @@ static func _aj_attachment_detail(inst: Node3D, data: Dictionary,
                     _aj_box(Vector3(0.054 * s, 0.019, 0.025 * s)),
                     Vector3(gx, gtop - 0.021 * s, cz), poly,
                     Vector3(0, 0, -0.70))
+                for i in range(3):
+                    _aj_part(inst, "attach_aj_grip_light_rib",
+                        _aj_box(Vector3(0.006, 0.021, 0.027 * s)),
+                        Vector3(gx - 0.014 * s + i * 0.014 * s,
+                            gtop - 0.014 - i * 0.009, cz), rubber,
+                        Vector3(0, 0, -0.70))
                 _aj_part(inst, "attach_aj_grip_light_cap",
                     _aj_box(Vector3(0.013, 0.033 * s, 0.027 * s)),
                     Vector3(gx + 0.021 * s, gtop - 0.033 * s, cz), rubber,
@@ -1252,6 +1320,14 @@ static func _aj_attachment_detail(inst: Node3D, data: Dictionary,
             _aj_part(inst, "attach_aj_mag_plate",
                 _aj_box(Vector3(mwid + 0.004, 0.011, mab.size.z + 0.012)),
                 Vector3(mx, base_y, cz), poly, Vector3(0, 0, mrot))
+            for i in range(4):
+                _aj_part(inst, "attach_aj_mag_tape_seam",
+                    _aj_box(Vector3(0.004, 0.024, mab.size.z + 0.010)),
+                    Vector3(mx - (0.016 if curved else 0.0) - mwid * 0.36
+                        + i * mwid * 0.24, base_y + 0.034, cz), poly,
+                    Vector3(0, 0, mrot))
+            _aj_screw(inst, Vector3(mx, base_y, cz + mab.size.z / 2 + 0.007),
+                mid, 0.0028)
             var loop := TorusMesh.new()
             loop.inner_radius = 0.013
             loop.outer_radius = 0.017
@@ -1297,10 +1373,19 @@ static func _aj_attachment_detail(inst: Node3D, data: Dictionary,
                 _aj_box(Vector3(slen, 0.019, 0.042 * s)),
                 Vector3(sx + slen * 0.5 + 0.010, sy + 0.006, cz), poly,
                 Vector3(0, 0, 0.04))
+            for i in range(5):
+                _aj_part(inst, "attach_aj_stock_riser_rib",
+                    _aj_box(Vector3(0.006, 0.021, 0.044 * s)),
+                    Vector3(sx + 0.025 + i * slen * 0.18, sy + 0.006, cz),
+                    rubber, Vector3(0, 0, 0.04))
             _aj_part(inst, "attach_aj_stock_pad",
                 _aj_box(Vector3(0.016, minf(0.105, gun_ab.size.y * 0.34),
                     0.048 * s)),
                 Vector3(sx + 0.004, sy - 0.036, cz), rubber)
+            for i in range(4):
+                _aj_part(inst, "attach_aj_stock_pad_rib",
+                    _aj_box(Vector3(0.018, 0.006, 0.050 * s)),
+                    Vector3(sx + 0.004, sy - 0.008 - i * 0.020, cz), poly)
             if slen > 0.11:
                 _aj_part(inst, "attach_aj_stock_qd",
                     _aj_cyl_x(0.008, 0.050 * s),
@@ -1311,6 +1396,11 @@ static func _aj_attachment_detail(inst: Node3D, data: Dictionary,
                 _aj_box(Vector3(slen * 1.08, 0.025, 0.052 * s)),
                 Vector3(sx + slen * 0.54 + 0.008, sy + 0.004, cz), rubber,
                 Vector3(0, 0, 0.03))
+            for i in range(6):
+                _aj_part(inst, "attach_aj_stock_cheek_stitch",
+                    _aj_box(Vector3(0.004, 0.004, 0.054 * s)),
+                    Vector3(sx + 0.020 + i * slen * 0.17, sy + 0.014, cz),
+                    mid)
             for i in range(3):
                 _aj_part(inst, "attach_aj_stock_cheek_strap",
                     _aj_box(Vector3(0.014, 0.058, 0.056 * s)),
@@ -1325,6 +1415,12 @@ static func _aj_attachment_detail(inst: Node3D, data: Dictionary,
                     _aj_box(Vector3(lab2.size.x * 0.94, 0.019, 0.008)),
                     Vector3(lab2.get_center().x, lab2.get_center().y,
                         lab2.position.z + lab2.size.z + 0.002), poly)
+                for i in range(6):
+                    _aj_part(inst, "attach_aj_loop_stitch",
+                        _aj_box(Vector3(0.003, 0.021, 0.009)),
+                        Vector3(lab2.position.x + lab2.size.x
+                            * (0.10 + i * 0.16), lab2.get_center().y,
+                            lab2.position.z + lab2.size.z + 0.002), mid)
                 for i in range(4):
                     _aj_part(inst, "attach_aj_loop_divider",
                         _aj_box(Vector3(0.007, 0.030, 0.009)),
@@ -1384,6 +1480,13 @@ static func _aj_attachment_detail(inst: Node3D, data: Dictionary,
         _aj_part(inst, "attach_aj_holo_knob", _aj_cyl_x(0.008, 0.010),
             Vector3(ox - 0.024 * s, rail + 0.018, cz + 0.020 * s), mid,
             Vector3(PI / 2.0, 0, 0))
+        _aj_screw(inst, Vector3(ox - 0.024 * s, rail + 0.006,
+            cz + 0.0185 * s), mid, 0.0028)
+        _aj_screw(inst, Vector3(ox + 0.024 * s, rail + 0.006,
+            cz + 0.0185 * s), mid, 0.0028)
+        _aj_part(inst, "attach_aj_holo_seam",
+            _aj_box(Vector3(0.064 * s, 0.003, 0.036 * s)),
+            Vector3(ox, rail + 0.030, cz), rubber)
         _aj_part(inst, "attach_aj_holo_battery", _aj_cyl_x(0.009, 0.010),
             Vector3(ox + 0.026 * s, rail + 0.020, cz + 0.019 * s), mid,
             Vector3(PI / 2.0, 0, 0))
@@ -1401,6 +1504,8 @@ static func _aj_attachment_detail(inst: Node3D, data: Dictionary,
                 _aj_cyl_x(ring_r, 0.018, 20),
                 Vector3(sab.get_center().x - sab.size.x * 0.18, ring_y, cz),
                 rubber, Vector3(0, 0, PI / 2.0))
+            _aj_knurl_x(inst, sab.get_center().x - sab.size.x * 0.18,
+                ring_y, cz, ring_r + 0.001, dark, 14, 0.014)
             _aj_part(inst, "attach_aj_scope_magring_tick",
                 _aj_box(Vector3(0.010, 0.012, 0.008)),
                 Vector3(sab.get_center().x - sab.size.x * 0.18,
@@ -1428,6 +1533,17 @@ static func _aj_attachment_detail(inst: Node3D, data: Dictionary,
                 _aj_cyl_x(0.006, 0.005, 12),
                 Vector3(lx + 0.025 * s, ly, cz), emit,
                 Vector3(0, 0, PI / 2.0))
+            _aj_part(inst, "attach_aj_laser_ring",
+                _aj_cyl_x(0.009, 0.006, 14),
+                Vector3(lx + 0.021 * s, ly, cz), mid,
+                Vector3(0, 0, PI / 2.0))
+            _aj_part(inst, "attach_aj_laser_switch",
+                _aj_box(Vector3(0.016 * s, 0.006, 0.014 * s)),
+                Vector3(lx - 0.010 * s, ly + 0.015, cz), rubber)
+            _aj_screw(inst, Vector3(lx - 0.014 * s, ly + 0.006,
+                cz + 0.014 * s), mid, 0.0026)
+            _aj_screw(inst, Vector3(lx + 0.012 * s, ly - 0.006,
+                cz + 0.014 * s), mid, 0.0026)
 
 func _equip_model() -> void:
     for c in _gun_kick.get_children():
