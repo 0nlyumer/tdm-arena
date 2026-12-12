@@ -65,7 +65,7 @@ var _shield_pill: PanelContainer  # v1.7 spawn-protection timer
 var _shield_label: Label
 var _shield_bar: ProgressBar
 var _bag_label: Label
-var _bag_scope_row: HBoxContainer
+var _bag_scope_row: HFlowContainer
 var _bag_scope_label: Label
 var _fire_held := false  # right fire button
 var _fire_left_held := false
@@ -1917,10 +1917,12 @@ func _build_bag() -> void:
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_bag_label = UiKit.label(vb, "", 16)
 	_bag_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bag_label.add_theme_constant_override("line_spacing", -4)  # v4.7: 20 lines, CLOSE screen se bahir tha
 	# v3.2: PUBG TDM issues no manual meds (regen/boost only) — med row removed.
 	_bag_scope_label = UiKit.label(vb, "SCOPE", 17, UiKit.TEAL)
-	_bag_scope_row = HBoxContainer.new()
-	_bag_scope_row.add_theme_constant_override("separation", 8)
+	_bag_scope_row = HFlowContainer.new()  # v4.7: 8 scope options wrap, panel se bahir nahi
+	_bag_scope_row.add_theme_constant_override("h_separation", 6)
+	_bag_scope_row.add_theme_constant_override("v_separation", 6)
 	vb.add_child(_bag_scope_row)
 	UiKit.button(vb, "CLOSE", 20, UiKit.ACCENT).pressed.connect(func(): _toggle_bag(false))
 
@@ -1949,7 +1951,14 @@ func _refresh_bag() -> void:
 			var o := String(opt)
 			var bg := UiKit.ACCENT if o == cur else Color(0.10, 0.14, 0.18, 0.95)
 			var btn := UiKit.button(_bag_scope_row,
-				String(Weapons.SCOPE_OPTION_LABEL.get(o, o)), 16, bg)
+				String(Weapons.SCOPE_OPTION_LABEL.get(o, o)), 14, bg)
+			for st_name in ["normal", "hover", "pressed"]:
+				var sbx := btn.get_theme_stylebox(st_name).duplicate() as StyleBoxFlat
+				sbx.content_margin_left = 10
+				sbx.content_margin_right = 10
+				sbx.content_margin_top = 6
+				sbx.content_margin_bottom = 6
+				btn.add_theme_stylebox_override(st_name, sbx)
 			btn.pressed.connect(func():
 				p.set_scope_option(o)
 				_refresh_bag())

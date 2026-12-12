@@ -177,7 +177,8 @@ static func prewarm_resources() -> void:
         _tex("res://assets/textures/" + t + ".png")  # v2.9 hair + v3.3 cards
     for t in ["vit_hair_cards6", "vit_hair_cards7", "vit_hair_cards8",
             "vit_hair_cards9", "vit_beard_cards7", "vit_face6", "vit_face7",
-            "vit_face8", "vit_face9"]:
+            "vit_face8", "vit_face9", "vit_hair_shell6", "vit_hair_shell7",
+            "vit_hair_shell8", "vit_hair_shell9"]:
         _tex("res://assets/textures/" + t + ".png")  # v4.4 strand/face
     for t in ["char_denim", "char_check", "char_quilt", "char_hoodie",
             "char_cargo_olive", "char_navy", "char_khaki", "char_tee_white",
@@ -757,7 +758,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char6Shirt": _mat(Color(0.93, 0.93, 0.91), 0.92, _tex("res://assets/textures/char_tee_white.jpg"), 2.6, 0.0, cloth_n, 0.7),
         "Char6Pants": _mat(Color(0.32, 0.38, 0.52), 0.92, _tex("res://assets/textures/char_denim.jpg"), 2.4, 0.0, cloth_n, 0.8),
         "Char6Shoes": _mat(Color(0.55, 0.44, 0.36), 0.72, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
-        "Char6Hair": _mat(Color(0.50, 0.39, 0.31), 0.90, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char6Hair": _mat(Color(0.96, 0.94, 0.92), 0.90, _tex("res://assets/textures/vit_hair_shell6.png"), 1.0),
         "Char6Stubble": _mat(Color(0.42, 0.33, 0.28), 0.85, _tex("res://assets/textures/hair_strands.jpg"), 3.4),
         "Char6EyeWhite": _mat(Color(0.92, 0.90, 0.86), 0.12),
         "Char6Iris": _mat(Color(0.30, 0.19, 0.11), 0.10),
@@ -767,7 +768,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char7Shirt": _mat(Color(1.0, 1.0, 1.05), 0.96, _tex("res://assets/textures/char_hoodie.jpg"), 2.6, 0.0, cloth_n, 0.9),
         "Char7Pants": _mat(Color(0.36, 0.39, 0.30), 0.94, _tex("res://assets/textures/char_cargo_olive.jpg"), 2.4, 0.0, cloth_n, 0.9),
         "Char7Shoes": _mat(Color(1.05, 1.05, 1.10), 0.82, _tex("res://assets/textures/char_sneaker_dark.jpg"), 2.4, 0.0, cloth_n, 0.4),
-        "Char7Hair": _mat(Color(0.34, 0.29, 0.26), 0.92, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char7Hair": _mat(Color(0.94, 0.92, 0.90), 0.92, _tex("res://assets/textures/vit_hair_shell7.png"), 1.0),
         "Char7Accent": _mat(Color(0.10, 0.10, 0.11), 0.9),
         "Char7EyeWhite": _mat(Color(0.90, 0.88, 0.84), 0.12),
         "Char7Iris": _mat(Color(0.20, 0.13, 0.08), 0.10),
@@ -778,7 +779,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char8Shirt2": _mat(Color(0.93, 0.93, 0.91), 0.92, _tex("res://assets/textures/char_tee_white.jpg"), 2.6, 0.0, cloth_n, 0.7),
         "Char8Pants": _mat(Color(0.19, 0.23, 0.41), 0.94, _tex("res://assets/textures/char_navy.jpg"), 2.4, 0.0, cloth_n, 0.8),
         "Char8Shoes": _mat(Color(0.55, 0.44, 0.36), 0.72, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
-        "Char8Hair": _mat(Color(0.74, 0.58, 0.45), 0.88, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char8Hair": _mat(Color(0.97, 0.95, 0.93), 0.88, _tex("res://assets/textures/vit_hair_shell8.png"), 1.0),
         "Char8Cap": _mat(Color(0.09, 0.09, 0.10), 0.94, null, 2.4, 0.0, cloth_n, 0.6),
         "Char8Accent": _mat(Color(0.16, 0.17, 0.16), 0.7),
         "Char8EyeWhite": _mat(Color(0.93, 0.91, 0.87), 0.12),
@@ -790,7 +791,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char9Shirt2": _mat(Color(1.0, 1.0, 1.0), 0.94, _tex("res://assets/textures/char_tee_black.jpg"), 2.6, 0.0, cloth_n, 0.7),
         "Char9Pants": _mat(Color(0.57, 0.53, 0.44), 0.94, _tex("res://assets/textures/char_khaki.jpg"), 2.4, 0.0, cloth_n, 0.9),
         "Char9Shoes": _mat(Color(1.0, 1.0, 1.0), 0.82, _tex("res://assets/textures/char_sneaker_white.jpg"), 2.4, 0.0, cloth_n, 0.4),
-        "Char9Hair": _mat(Color(0.68, 0.54, 0.42), 0.88, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
+        "Char9Hair": _mat(Color(0.96, 0.94, 0.92), 0.88, _tex("res://assets/textures/vit_hair_shell9.png"), 1.0),
         "Char9Stubble": _mat(Color(0.48, 0.39, 0.33), 0.85, _tex("res://assets/textures/hair_strands.jpg"), 3.4),
         "Char9Legs": _mat(Color(0.62, 0.47, 0.38), 0.58, null, 1.2, 0.0, skin_n, 0.4),
         "Char9Gloves": _mat(Color(0.09, 0.09, 0.10), 0.85, null, 2.0, 0.0, cloth_n, 0.4),
@@ -798,7 +799,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char9EyeWhite": _mat(Color(0.92, 0.90, 0.86), 0.12),
         "Char9Iris": _mat(Color(0.40, 0.27, 0.16), 0.10),
         "Char9Cornea": _mat(Color(1.0, 1.0, 1.0, 0.15), 0.05),
-        # v4.4 strand hair cards + beard clumps (alpha clump texture,
+        # v4.7 painted strand shell (CharNHair) + v4.4 strand cards (
         # scissor below) + cylindrical painted face per sheet4 char
         "Char6Cards": _mat(Color(0.62, 0.56, 0.50), 0.84, _tex("res://assets/textures/vit_hair_cards6.png"), 1.0),
         "Char7Cards": _mat(Color(0.60, 0.55, 0.50), 0.88, _tex("res://assets/textures/vit_hair_cards7.png"), 1.0),
@@ -839,7 +840,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
             "Char7BeardCards"]:
         var hm := mats[hn] as StandardMaterial3D
         hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-        hm.alpha_scissor_threshold = 0.42  # v3.3 strand gaps
+        hm.alpha_scissor_threshold = 0.30 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") or hn.begins_with("Char9") else 0.42  # v4.7 falloff / v3.3 gaps
         hm.cull_mode = BaseMaterial3D.CULL_DISABLED
     # v2.5 clothing slots: equipped shirt/pants/boots colour replaces
     # the painted sheet material (albedo texture dropped so the colour
@@ -848,10 +849,19 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
     # geometry (hoodie stays hoodie-shaped, shorts stay shorts).
     var shirt_col: Color = lk.get("shirt_color", Color(0, 0, 0, 0))
     if shirt_col.a > 0.0:
-        for mn in ["Char_TeeWhite", "Char_TeeBlack", "Char_Hoodie",
-                "Char_Quilt", "Char_Check", "Char5Shirt", "Char6Shirt",
-                "Char7Shirt", "Char8Shirt", "Char9Shirt"]:
-            mats[mn] = _mat(shirt_col, 0.94, null, 2.6, 0.0, cloth_n, 0.7)
+        # v4.7 torn-shirt root cause: recolouring BOTH the outer garment
+        # and the inner tee panel one flat colour erased the layering;
+        # the black zip/detail strips then read as tears in a flat red
+        # slab (lobby crimson shirt). Inner tee (Char_TeeWhite/Black,
+        # Char8/9Shirt2) keeps its sheet colour as the under-layer, and
+        # the outer garment keeps a light cloth weave texture tinted by
+        # the shirt colour instead of flat plastic.
+        for mn in ["Char_Hoodie", "Char_Quilt", "Char_Check",
+                "Char5Shirt", "Char6Shirt", "Char7Shirt", "Char8Shirt",
+                "Char9Shirt"]:
+            mats[mn] = _mat(shirt_col, 0.94,
+                _tex("res://assets/textures/char_tee_white.jpg"),
+                2.6, 0.0, cloth_n, 0.7)
     var pants_col: Color = lk.get("pants_color", Color(0, 0, 0, 0))
     if pants_col.a > 0.0:
         for mn in ["Char_Denim", "Char_DenimDark", "Char_CargoOlive",
@@ -867,6 +877,22 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
                 "Char5Shoes", "Char6Shoes", "Char7Shoes",
                 "Char8Shoes", "Char9Shoes"]:
             mats[mn] = _mat(boots_col, 0.78, null, 2.2, 0.0, cloth_n, 0.35)
+    # v4.7 torn-shirt fix: garment shells are open (open jacket front,
+    # sleeve/hem rims); with backface culling the interior showed as
+    # black jagged slits/shards in the lobby (crimson shirt). Cloth is
+    # double-sided so rims/interior render as cloth, not void. Bucket
+    # key already includes cull_mode, merge stays correct.
+    for gn in ["Character_Main", "Pants", "Soldier_Clothes",
+            "Soldier_Fabric", "Soldier_Jacket", "Char_TeeWhite",
+            "Char_TeeBlack", "Char_Denim", "Char_DenimDark", "Char_Hoodie",
+            "Char_CargoOlive", "Char_Quilt", "Char_Navy", "Char_Check",
+            "Char_Khaki", "Char5Shirt", "Char5Pants", "Char6Shirt",
+            "Char6Pants", "Char7Shirt", "Char7Pants", "Char8Shirt",
+            "Char8Shirt2", "Char8Pants", "Char9Shirt", "Char9Shirt2",
+            "Char9Pants"]:
+        if mats.has(gn):
+            (mats[gn] as StandardMaterial3D).cull_mode = \
+                BaseMaterial3D.CULL_DISABLED
     # equipped helmet tint on the dome (gold/steel read; default olive)
     var helm_col: Color = lk.get("helmet_color", Color(0, 0, 0, 0))
     if helm_col.a > 0.0 and String(lk.get("helmet_style", "dome")) in ["dome", "visor"]:

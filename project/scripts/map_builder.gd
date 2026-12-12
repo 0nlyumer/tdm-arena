@@ -1059,11 +1059,27 @@ static func _container_local(parent: Node3D, pos: Vector3, size: Vector3,
         0, false, 0.3, 0.74, 0.10)
     # v0.6.0: original fleet numbers, rust weep streaks, chamfered top
     # edges and a fake-AO grime strip grounding the box (footprint same).
-    var fleet := "DY %d" % (2100 + int(absf(pos.x * 13.0 + pos.z * 7.0 + pos.y * 31.0)) % 800)
+    # v4.7: hash WORLD pos signed + size (local pos is ZERO for rotated
+    # containers -> every yard box read DY 2100; abs() made the indoor
+    # rotational pair both DY 2122). All 16 map containers unique.
+    var fh := int(round(world_pos.x * 10.0)) * 73 \
+        + int(round(world_pos.z * 10.0)) * 149 \
+        + int(round(world_pos.x * 10.0)) * int(round(world_pos.z * 10.0)) * 7 \
+        + int(round(size.x * 10.0)) * 37
+    var fleet := "DY %d" % (2100 + ((fh % 800) + 800) % 800)
+    var type_code: String = ["22G1", "42G1", "45R1", "22U1"][absi(fh) % 4]
+    var gross := "MAX %d KG" % (24000 + absi(fh / 7) % 7 * 1000)
     for sz in [-1, 1]:
         _label(parent, fleet, Vector3(pos.x - size.x / 2 + 1.15,
             pos.y + size.y - 0.42, pos.z + sz * (size.z / 2 + 0.04)),
             0 if sz > 0 else PI, 0.34, Color(0.95, 0.94, 0.90, 0.88))
+        # v4.7 varied markings: ISO type code + gross weight, far end
+        _label(parent, type_code, Vector3(pos.x + size.x / 2 - 0.62,
+            pos.y + size.y - 0.42, pos.z + sz * (size.z / 2 + 0.04)),
+            0 if sz > 0 else PI, 0.26, Color(0.95, 0.94, 0.90, 0.80))
+        _label(parent, gross, Vector3(pos.x + size.x / 2 - 0.95,
+            pos.y + size.y - 0.78, pos.z + sz * (size.z / 2 + 0.04)),
+            0 if sz > 0 else PI, 0.20, Color(0.95, 0.94, 0.90, 0.72))
         for k in range(3):
             var sx_off := -size.x / 2 + 0.9 + k * (size.x - 1.8) / 2.0 \
                 + sin(pos.x + k * 2.7) * 0.4

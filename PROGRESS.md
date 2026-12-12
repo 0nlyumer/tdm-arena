@@ -525,3 +525,7 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 ## v4.6.0 (12 Dec 2026, ~05:25 PKT)
 - Mustache/beard painted blend crown sculpt honest 81-86 gate NOT met. Polish audit fresh screenshots UI fixes QA34 touch64 sim stuck0.
 - APK 84,267,080 code46 sha256 4828d70b...
+
+## v4.7.0 (12 Dec 2026, ~05:50 PKT)
+- Crown hybrid painted shell+dense cards honest 82-87 gate NOT met. Nameplate small, shirt layering, container markings unique 16/16, armory scope row, bag panel inside. QA34 touch64 sim stuck0.
+- APK 85,233,736 code47 sha256 f6e6742d...

@@ -653,12 +653,15 @@ func _ready() -> void:
 
     _label = Label3D.new()
     _label.text = pname
-    _label.font_size = 56
-    _label.pixel_size = 0.0038
+    # v4.7: PUBG-small teammate marker (was 56x0.0038 two-line, ~55px
+    # tall at spawn distance and wider than the soldier). One line,
+    # ~0.10 m glyph height; team list already carries exact HP bars.
+    _label.font_size = 42
+    _label.pixel_size = 0.0024
     _label.modulate = TEAM_COLORS[team].lightened(0.45)
-    _label.outline_size = 14
+    _label.outline_size = 8
     _label.outline_modulate = Color(0, 0, 0, 0.85)
-    _label.position.y = 2.12
+    _label.position.y = 2.04
     _label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
     _label.no_depth_test = true
     add_child(_label)
@@ -1969,7 +1972,7 @@ func _update_nameplate(delta: float) -> void:
         _label.visible = dist < 70.0
         if _label_t <= 0.0:
             _label_t = 0.25
-            _label.text = pname + "\nHP " + str(int(maxf(0.0, health)))
+            _label.text = pname + "  " + str(int(maxf(0.0, health)))
     else:
         # enemies: only briefly after the local player damages them
         _label.visible = now < _spotted_until and dist < 45.0

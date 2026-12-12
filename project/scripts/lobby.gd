@@ -1971,7 +1971,7 @@ func _build_armory() -> void:
 	# 3D gun preview
 	var container := SubViewportContainer.new()
 	container.stretch = true
-	container.custom_minimum_size = Vector2(0, 132)
+	container.custom_minimum_size = Vector2(0, 104)  # v4.7: scope row scroll-cut tha
 	right.add_child(container)
 	var vp := SubViewport.new()
 	vp.size = Vector2i(640, 240)
@@ -2130,7 +2130,7 @@ func _select_armory(wid: String) -> void:
 		row.add_theme_constant_override("separation", 6)
 		_armory_detail.add_child(row)
 		var slabel := _mk_label(row, slot.capitalize(), 14, Color(1, 1, 1, 0.65))
-		slabel.custom_minimum_size = Vector2(64, 40)
+		slabel.custom_minimum_size = Vector2(56, 40)
 		slabel.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var flow := HFlowContainer.new()
 		flow.add_theme_constant_override("h_separation", 6)
@@ -2147,6 +2147,13 @@ func _select_armory(wid: String) -> void:
 			var ab := _mk_button(flow, ("✓ " if equipped else "") + String(opt["name"]), 13,
 				Color(0.10, 0.35, 0.30, 0.95) if equipped else PANEL)
 			ab.custom_minimum_size = Vector2(0, 40)
+			# v4.7: tight side padding so all 7 scope options fit one
+			# line (8x wrapped and was cut by the scroll viewport)
+			for st_name in ["normal", "hover", "pressed"]:
+				var sbx := ab.get_theme_stylebox(st_name).duplicate() as StyleBoxFlat
+				sbx.content_margin_left = 9
+				sbx.content_margin_right = 9
+				ab.add_theme_stylebox_override(st_name, sbx)
 			ab.set_meta("no_click", true)
 			var sl: String = slot
 			var oi: String = oid
