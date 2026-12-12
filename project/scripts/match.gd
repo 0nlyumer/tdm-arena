@@ -872,6 +872,15 @@ func _apply_damage(victim: Player, dmg: float, attacker: Player, weapon_id: Stri
 var _dmg_numbers: Array = []  # {node, until}
 
 func _spawn_damage_number(pos: Vector3, dmg: float, headshot: bool) -> void:
+    # v4.5 OOM audit: hard cap, steal oldest (remove_child first --
+    # queue_free alone leaves it counted, the killfeed-loop lesson)
+    while _dmg_numbers.size() >= 24:
+        var old: Dictionary = _dmg_numbers.pop_front()
+        var old_node: Node = old["node"]
+        if is_instance_valid(old_node):
+            if old_node.get_parent():
+                old_node.get_parent().remove_child(old_node)
+            old_node.queue_free()
     var label := Label3D.new()
     label.text = str(int(roundf(dmg)))
     label.font_size = 72 if headshot else 56
@@ -2857,8 +2866,12 @@ func _on_peer_left(peer_id: int) -> void:
             rpc("net_remove_player", p.name)
             _free_player_now(p)
             var bot_name := "B_1_" + str(randi() % 10000)
-            while _players_node.has_node(bot_name):
+            var name_tries := 0  # v4.5 hang audit: bounded retry
+            while _players_node.has_node(bot_name) and name_tries < 64:
                 bot_name = "B_1_" + str(randi() % 10000)
+                name_tries += 1
+            if _players_node.has_node(bot_name):
+                bot_name = "B_1_x" + str(Time.get_ticks_msec())
             var bot := _spawn_player(1, BOT_NAMES[1][randi() % 4], "bot", 1, bot_name)
             bot.bot_difficulty = bot_difficulty
             bot_new_route(bot)

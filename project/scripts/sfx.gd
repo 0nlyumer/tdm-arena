@@ -456,6 +456,7 @@ func _process(delta: float) -> void:
         _match_ref = _find_match(get_tree().root)
         _prev.clear()
         _prev_players.clear()
+        _prev_grenades.clear()  # v4.5: instance ids otherwise pile up forever
         _prev_score = [-1, -1]
         if _match_ref == null:
             return

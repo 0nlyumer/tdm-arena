@@ -606,8 +606,12 @@ static func _mute_glb_prop(root: Node, tint: Color, desat: float,
 ## wrapper (unlimited budget) for non-loading paths.
 static func _merge_static(parent: Node3D) -> void:
     var st := {"merge_budget_ms": 1.0e9}
+    var guard := 0  # v4.5 hang audit: no-progress slice must not spin forever
     while not _merge_slice(parent, st):
-        pass
+        guard += 1
+        if guard > 100000:
+            push_error("[MAP] merge slice made no progress, aborting merge")
+            break
 
 static func _merge_slice(parent: Node3D, st: Dictionary) -> bool:
     var budget := float(st.get("merge_budget_ms", 20.0)) * 1000.0
@@ -1510,8 +1514,12 @@ static func build(parent: Node3D) -> Dictionary:
     var st := _build_begin()
     st["merge_budget_ms"] = 1.0e9
     for stage in _stages():
+        var guard := 0  # v4.5 hang audit: bounded, see _merge_static
         while stage.call(parent, st) == false:
-            pass
+            guard += 1
+            if guard > 100000:
+                push_error("[MAP] build stage made no progress, aborting stage")
+                break
     return _build_result(st)
 
 ## Chunked build for the loading screen: one stage slice per frame,

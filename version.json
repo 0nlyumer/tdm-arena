@@ -1,6 +1,6 @@
 {
-  "versionCode": 44,
-  "versionName": "4.4.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v4.4.0/TDM-Arena.apk",
-  "notes": "v4.4.0: strand hair/beard cards face texture honest ~81-86% not 100; bot stuck fixed stuck=0, HUD killfeed OOM infinite loop fixed, LAN 10/10+11/11."
+  "versionCode": 45,
+  "versionName": "4.5.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v4.5.0/TDM-Arena.apk",
+  "notes": "v4.5.0: morning report v4.4 reality, character crown/mustache light pass honest 81-86% not 100, hang/OOM audit caps long sim memory flat."
 }

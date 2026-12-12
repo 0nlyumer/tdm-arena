@@ -334,10 +334,13 @@ func xp_progress() -> Dictionary:
 func add_xp(amount: int) -> int:
 	var gained := 0
 	profile["xp"] = maxi(0, int(profile.get("xp", 0)) + amount)
-	while int(profile["xp"]) >= xp_needed():
+	# v4.5 hang audit: bounded -- a corrupt huge xp must not spin here
+	while int(profile["xp"]) >= xp_needed() and gained < 1000:
 		profile["xp"] = int(profile["xp"]) - xp_needed()
 		profile["level"] = int(profile.get("level", 1)) + 1
 		gained += 1
+	if int(profile["xp"]) >= xp_needed():
+		profile["xp"] = xp_needed() - 1
 	save()
 	return gained
 

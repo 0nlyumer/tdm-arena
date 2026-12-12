@@ -516,3 +516,8 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - Strand hair/beard cards face texture chars6-9 honest ~81-86% gate NOT met.
 - Bot stuck root fixes lane spawn room detour etc stuck=0 sims, HUD killfeed OOM infinite loop FIXED (hang cause candidate), LAN host10/10 client11/11 route105/105.
 - APK 84,172,872 code44 sha256 36dc7e88...
+
+## v4.5.0 (12 Dec 2026, ~05:10 PKT)
+- Morning report refreshed Roman Urdu, character crown/mustache light honest 81-86 gate NOT met.
+- Hang/OOM audit caps discovery/damage numbers/xp/map build guard, long sim memory flat 345MB.
+- APK 84,238,408 code45 sha256 d170ee66...

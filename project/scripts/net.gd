@@ -433,7 +433,12 @@ func _process(delta: float) -> void:
             join_game(last_join_ip, true)
     # host: answer discovery ping probes (room-list RTT)
     if is_host and _host_listen:
-        while _host_listen.get_available_packet_count() > 0:
+        # v4.5 hang audit: cap packets/frame -- a LAN flood otherwise
+        # spins this loop (JSON parse per packet) for the whole frame;
+        # leftovers stay queued for next frame / drop in the UDP buffer.
+        var host_budget := 32
+        while host_budget > 0 and _host_listen.get_available_packet_count() > 0:
+            host_budget -= 1
             var pkt := _host_listen.get_packet()
             var from_ip := _host_listen.get_packet_ip()
             var from_port := _host_listen.get_packet_port()
@@ -451,7 +456,9 @@ func _process(delta: float) -> void:
                 "players": multiplayer.get_peers().size() + 1}
             _broadcast_peer.put_packet(JSON.stringify(info).to_utf8_buffer())
     if _listen_peer:
-        while _listen_peer.get_available_packet_count() > 0:
+        var listen_budget := 32  # v4.5 hang audit: see host loop above
+        while listen_budget > 0 and _listen_peer.get_available_packet_count() > 0:
+            listen_budget -= 1
             var pkt := _listen_peer.get_packet()
             var ip := _listen_peer.get_packet_ip()
             var data = JSON.parse_string(pkt.get_string_from_utf8())
@@ -460,7 +467,8 @@ func _process(delta: float) -> void:
                     if rooms.has(ip) and _ping_sent.has(ip):
                         rooms[ip]["ping"] = Time.get_ticks_msec() - int(_ping_sent[ip])
                         _ping_sent.erase(ip)
-                else:
+                elif rooms.has(ip) or rooms.size() < 32:
+                    # cap: spoofed source IPs must not grow rooms forever
                     var old_ping := int(rooms.get(ip, {}).get("ping", -1))
                     rooms[ip] = {"name": data.get("name", "Room"),
                         "players": data.get("players", 1),
