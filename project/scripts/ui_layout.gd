@@ -20,7 +20,8 @@ const ELEMENTS := {
 	"slide":     {"label": "SLIDE",    "x": 0.955, "y": 0.325, "w": 68.0,  "h": 68.0},
 	"crouch":    {"label": "CROUCH",   "x": 0.955, "y": 0.600, "w": 76.0,  "h": 76.0},
 	"prone":     {"label": "PRONE",    "x": 0.955, "y": 0.740, "w": 76.0,  "h": 76.0},
-	"reload":    {"label": "RELOAD",   "x": 0.685, "y": 0.800, "w": 92.0,  "h": 62.0},
+	"reload":    {"label": "RELOAD",   "x": 0.685, "y": 0.795, "w": 88.0,  "h": 88.0},
+	"killfeed":  {"label": "KILL FEED", "x": 0.500, "y": 0.229, "w": 470.0, "h": 140.0},
 	"grenade":   {"label": "GRENADE",  "x": 0.685, "y": 0.665, "w": 92.0,  "h": 72.0},
 	"health":    {"label": "HEALTH",   "x": 0.500, "y": 0.862, "w": 400.0, "h": 66.0},
 	"weapons":   {"label": "WEAPONS",  "x": 0.501, "y": 0.963, "w": 560.0, "h": 48.0},
@@ -31,7 +32,7 @@ const ELEMENTS := {
 }
 # Draw order in the editor (big/background-ish first).
 const ORDER := ["joystick", "sprint", "fire", "fire_left", "ads", "peek_l", "peek_r",
-	"jump", "slide", "crouch", "prone", "reload", "grenade", "health", "weapons", "minimap", "backpack", "gear", "emote"]
+	"jump", "slide", "crouch", "prone", "reload", "grenade", "health", "weapons", "minimap", "backpack", "gear", "emote", "killfeed"]
 
 const DEFAULT_OPACITY := 0.85
 

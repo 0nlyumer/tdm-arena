@@ -12,14 +12,14 @@ exec(_src.split("BUILDERS =")[0])  # helpers + export(); v36 builders unused
 def setup37():
     setup_mats()
     tan_tex = make_tex("tex_tan", (0.42, 0.33, 0.20), 0.22)
-    walnut_tex = make_tex("tex_walnut", (0.20, 0.10, 0.045), 0.2, wood=True)
+    walnut_tex = make_tex("tex_walnut", (0.235, 0.115, 0.052), 0.2, wood=True)
     mat("GunTan", None, 0.8, 0.0, tan_tex)
     tan_light = make_tex("tex_tan_light", (0.50, 0.40, 0.25), 0.20)
     mat("GunTanLight", None, 0.78, 0.0, tan_light)
     nickel_tex = make_tex("tex_nickel", (0.42, 0.43, 0.45), 0.16)
     mat("GunNickel", None, 0.38, 0.85, nickel_tex)
     mat("GunTanDark", (0.15, 0.11, 0.06), 0.82, 0.0)
-    mat("GunWalnut", None, 0.62, 0.0, walnut_tex)
+    mat("GunWalnut", None, 0.54, 0.0, walnut_tex)  # AV oiled walnut
     mat("GunBrass", (0.45, 0.32, 0.10), 0.35, 0.85)
     mat("GunShellRed", (0.42, 0.05, 0.04), 0.55, 0.0)
 
@@ -149,25 +149,27 @@ def build_marksman():
                     (0.315, -0.096), (0.255, -0.078), (0.105, -0.114),
                     (0.012, -0.128)], 0.044, M("GunWalnut"))
     box("buttplate", 0.006, -0.062, 0.012, 0.140, 0.046, M("GunMetalDark"), rot_y=0.05)
-    box("sling_slot", 0.150, -0.062, 0.055, 0.014, 0.004, M("GunRubber"), cy=0.023)
-    box("sling_slot", 0.150, -0.062, 0.055, 0.014, 0.004, M("GunRubber"), cy=-0.023)
+    for sy in (0.0225, -0.0225):  # AV framed sling slot, dark recess
+        box("sling_frame", 0.150, -0.062, 0.052, 0.016, 0.003, M("GunMetalDark"), cy=sy)
+        box("sling_slot", 0.150, -0.062, 0.042, 0.008, 0.004, M("GunRubber"), cy=sy)
     for i in range(4):  # wrist checkering ribs
         box("wrist_rib", 0.268 + i * 0.012, -0.052, 0.005, 0.055, 0.047,
             M("GunWalnut"), rot_y=0.5, bevel=0.001)
     # receiver + barrel (600 mm) + stepped muzzle
     box("receiver", 0.395, 0.008, 0.190, 0.052, 0.046, M("GunMetalDark"))
     cyl_x("receiver_ring", 0.465, 0.495, 0.026, M("GunMetalDark"), cz=0.012, verts=18)
-    cyl_x("barrel_rear", 0.480, 0.760, 0.0145, M("GunMetalMid"), cz=0.012)
-    cyl_x("barrel_front", 0.755, 1.095, 0.0105, M("GunMetalMid"), cz=0.012)
+    cyl_x("barrel_rear", 0.480, 0.760, 0.0135, M("GunMetalDark"), cz=0.012)
+    cyl_x("barrel_front", 0.755, 1.095, 0.0095, M("GunMetalDark"), cz=0.012)  # AV blued, stepped
     cyl_x("muzzle", 1.088, 1.110, 0.013, M("GunMetalDark"), cz=0.012)
     # wood top handguard over most of the barrel
-    prism("handguard", [(0.505, 0.034), (0.890, 0.030), (0.910, 0.008),
-                        (0.505, -0.002)], 0.038, M("GunWalnut"))
+    prism("handguard", [(0.508, 0.030), (0.720, 0.028), (0.885, 0.024),
+                        (0.905, 0.006), (0.700, -0.002), (0.508, -0.002)],
+          0.036, M("GunWalnut"))  # AV tapered top wood
     # two barrel bands (frame around stock + barrel)
-    for bx, top, bot in [(0.625, 0.036, -0.064), (0.865, 0.032, -0.052)]:
-        box("band_top", bx, top, 0.015, 0.008, 0.050, M("GunMetalDark"))
-        box("band_bot", bx, bot, 0.015, 0.008, 0.050, M("GunMetalDark"))
-        box("band_side", bx, (top + bot) / 2, 0.015, top - bot, 0.006,
+    for bx, top, bot in [(0.625, 0.032, -0.062), (0.865, 0.028, -0.050)]:
+        box("band_top", bx, top, 0.011, 0.006, 0.046, M("GunMetalDark"))
+        box("band_bot", bx, bot, 0.011, 0.006, 0.046, M("GunMetalDark"))
+        box("band_side", bx, (top + bot) / 2, 0.011, top - bot, 0.005,
             M("GunMetalDark"), cy=0.024)
         box("band_side", bx, (top + bot) / 2, 0.015, top - bot, 0.006,
             M("GunMetalDark"), cy=-0.024)
@@ -184,22 +186,24 @@ def build_marksman():
                                          radius=0.0145, location=(0.330, -0.058, -0.042))
     knob = bpy.context.active_object
     knob.name = "bolt_knob"
-    finish(knob, M("GunMetalDark"), "body", 0)
+    finish(knob, M("GunMetalMid"), "body", 0)  # AV worn steel knob
     # tangent rear sight + hooded front sight
     box("rs_base", 0.515, 0.040, 0.055, 0.014, 0.034, M("GunMetalDark"))
     box("rs_leaf", 0.510, 0.050, 0.052, 0.007, 0.020, M("GunMetalMid"), rot_y=-0.16)
     box("fs_base", 1.035, 0.026, 0.034, 0.020, 0.028, M("GunMetalDark"))
     cyl_z("fs_post", 1.035, 0.030, 0.058, 0.003, M("GunMetalMid"))
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.016, minor_radius=0.0035,
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.013, minor_radius=0.0028,
                                      major_segments=18, minor_segments=8,
                                      location=(1.035, 0, 0.048),
                                      rotation=(0, math.radians(90), 0))
     hood = bpy.context.active_object
     hood.name = "fs_hood"
     finish(hood, M("GunMetalDark"), "body", 0)
-    box("nose_cap", 0.918, -0.018, 0.018, 0.052, 0.046, M("GunMetalDark"))
+    prism("nose_cap", [(0.906, 0.006), (0.928, 0.002), (0.928, -0.040),
+                       (0.906, -0.046)], 0.044, M("GunMetalDark"))
     box("bayonet_lug", 0.945, -0.016, 0.045, 0.012, 0.014, M("GunMetalDark"))
-    cyl_y("stock_disc", 0.185, -0.058, 0.013, 0.048, M("GunMetalMid"), verts=16)
+    cyl_y("stock_disc", 0.185, -0.058, 0.011, 0.047, M("GunMetalDark"), verts=16)
+    cyl_y("disc_hole", 0.185, -0.058, 0.004, 0.049, M("GunRubber"), verts=10)
     # scope mounts on receiver (bases stay with body) + long slim 4x scope.
     # Extended mag is INTERNAL: no attach_ext_mag mesh at all.
     for mx in (0.345, 0.455):

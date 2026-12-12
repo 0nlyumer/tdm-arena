@@ -226,5 +226,54 @@ func _run() -> void:
                     spawns_ok = false
     check("spawn points in-bounds + spaced", spawns_ok)
 
+
+    # 13) AW climb: step crate -> indoor container roof. Scripted
+    # vault arc pehle container ke andar se guzarta tha (feet roof
+    # se neeche, xz wall ke paar). Sample har physics frame:
+    # footprint ke andar feet roof se neeche kabhi na hon.
+    _a.mode = "bot"
+    _a.stance = "stand"
+    _a._apply_stance(true)
+    _a.set_physics_process(true)
+    _place(_a, Vector3(-4.0, 1.35, -3.2))  # step crate top (1.3)
+    await _frames(10)
+    var climb_started: bool = _a.try_vault(Vector3.RIGHT)
+    var min_inside_y := 99.0
+    var guard := 0
+    while _a.is_vaulting() and guard < 120:
+        await get_tree().physics_frame
+        guard += 1
+        var pp := _a.global_position
+        if pp.x > -3.03 and pp.x < 3.03 and pp.z > -4.42 and pp.z < -1.98:
+            min_inside_y = minf(min_inside_y, pp.y)
+    check("climb crate->container roof starts", climb_started)
+    check("climb arc never inside container", min_inside_y >= 2.5,
+        "min_inside_y=%.2f" % min_inside_y)
+    check("climb lands on container roof",
+        _a.global_position.y > 2.5 and _a.global_position.y < 2.8,
+        "pos=%s" % str(_a.global_position.round()))
+
+    # 14) AW ramp: west L ramp drive-up -- roof par pahunche, bar
+    # footprint ke andar roof se neeche kabhi na ho
+    _a.set_physics_process(false)
+    _place(_a, Vector3(-24.5, 0.1, -1.2))
+    await _frames(3)
+    var ramp_max_y := 0.0
+    var ramp_min_inside := 99.0
+    for i in range(150):
+        await get_tree().physics_frame
+        _a.velocity = Vector3(5.5, _a.velocity.y - 14.0 / 60.0, 0)
+        if _a.is_on_floor() and _a.velocity.y < 0.0:
+            _a.velocity.y = -0.5
+        _a.move_and_slide()
+        ramp_max_y = maxf(ramp_max_y, _a.global_position.y)
+        var rp := _a.global_position
+        if rp.x > -20.3 and rp.x < -17.7 and rp.z > -6.75 and rp.z < -0.25:
+            ramp_min_inside = minf(ramp_min_inside, rp.y)
+    check("ramp drive reaches container roof", ramp_max_y > 2.4,
+        "max_y=%.2f pos=%s" % [ramp_max_y, str(_a.global_position.round())])
+    check("ramp never inside container bar", ramp_min_inside >= 2.4,
+        "min_inside_y=%.2f" % ramp_min_inside)
+
     print("[TEST] SUMMARY checks=", _checks, " failures=", _failures)
     get_tree().quit(_failures)

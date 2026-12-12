@@ -1138,6 +1138,7 @@ func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) 
             and attacker.team != victim.team:
         bot_stats["grenade_kills"] += 1
     victim.alive = false
+    _died_at_ms[victim.name] = Time.get_ticks_msec()
     victim.health = 0.0
     victim.deaths += 1
     var suicide := attacker == victim or attacker.team == victim.team
@@ -1359,13 +1360,42 @@ func explode_in_hand(thrower: Player) -> void:
     if Net.is_online:
         rpc("net_grenade_visual", thrower.eye_pos(), Vector3.UP, 0.01)
 
+## Child AW host gate shared by both guest grenade RPCs: alive (or
+## died <=1.2 s ago -- dead-man's frag, pin was out during wind-up),
+## host ledger count > 0, 250 ms between throws (cook+release+press
+## cannot legitimately beat that), match live. Spends one grenade.
+func _net_grenade_spend(p: Player, sender: int) -> String:
+    if countdown_active or match_over or p.frozen:
+        return "frozen"
+    if not p.alive and Time.get_ticks_msec() \
+            - int(_died_at_ms.get(p.name, -100000)) > 1200:
+        return "dead"
+    if p.grenades <= 0:
+        return "empty"
+    var now := Time.get_ticks_msec()
+    if now - int(_net_grenade_at.get(sender, -10000)) < 250:
+        return "rate"
+    _net_grenade_at[sender] = now
+    p.grenades -= 1
+    p.invincible_until = 0.0  # attacking ends spawn protection
+    return ""
+
+func _net_grenade_reject(sender: int, reason: String) -> void:
+    net_grenade_rejects += 1
+    print("[NETTEST] GRENADE_REJECT peer=", sender, " reason=", reason,
+        " rejects=", net_grenade_rejects)
+
 @rpc("any_peer", "call_remote", "reliable")
 func net_explode_in_hand() -> void:
     if not Net.is_host:
         return
     var sender := multiplayer.get_remote_sender_id()
     for p in players:
-        if p.peer_id == sender and p.alive:
+        if p.peer_id == sender and p.mode == "remote":
+            var reason := _net_grenade_spend(p, sender)
+            if reason != "":
+                _net_grenade_reject(sender, "hand_" + reason)
+                return
             _explode(p.eye_pos(), p)
             return
 
@@ -1388,6 +1418,8 @@ func _update_grenades(delta: float) -> void:
     # substep at <=1/60 s so a 17 m/s grenade cannot tunnel through a
     # 0.35 m wall on a slow frame; each substep raycasts its segment and
     # bounces off walls/crates/containers/players (never passes through)
+    if _grenades.is_empty():
+        return  # Child AW: duplicate() x substeps har frame tha
     var steps := clampi(int(ceil(delta / (1.0 / 60.0))), 1, 6)
     var sub := delta / float(steps)
     for step_i in range(steps):
@@ -1446,6 +1478,8 @@ func _update_grenades(delta: float) -> void:
                 _grenades.erase(g)
 
 func _update_grenade_zones(delta: float) -> void:
+    if _smoke_clouds.is_empty() and _fire_zones.is_empty():
+        return  # Child AW: do duplicate() har frame, khali list par bhi
     var now := Time.get_ticks_msec() / 1000.0
     for c in _smoke_clouds.duplicate():
         var node: Node3D = c["node"]
@@ -1568,10 +1602,33 @@ func net_grenade(origin: Vector3, dir: Vector3, fuse := Weapons.GRENADE_FUSE) ->
         return
     var sender := multiplayer.get_remote_sender_id()
     for p in players:
-        if p.peer_id == sender:
-            _visual_grenade(origin, dir, p, fuse)
-            rpc("net_grenade_visual", origin, dir, fuse)
+        if p.peer_id != sender or p.mode != "remote":
+            continue
+        # Child AW: legit bounds from player.gd throw paths -- origin
+        # is eye (or eye-0.52 underhand), dir length 0.29..1.18
+        # (speed/17), fuse 0.08..1.94 after wind-up. Origin bound
+        # reuses the shot bound (puppet lag); fuse/dir rejects kill
+        # instant-burst-anywhere and railgun frags.
+        var reason := ""
+        if not (is_finite(origin.x) and is_finite(origin.y)
+                and is_finite(origin.z) and is_finite(dir.x)
+                and is_finite(dir.y) and is_finite(dir.z)
+                and is_finite(fuse)):
+            reason = "bad_vec"
+        elif dir.length() < 0.2 or dir.length() > 1.25:
+            reason = "bad_dir"
+        elif fuse < 0.05 or fuse > Weapons.GRENADE_FUSE:
+            reason = "bad_fuse"
+        elif origin.distance_to(p.eye_pos()) > NET_ORIGIN_MAX_DIST:
+            reason = "origin"
+        if reason == "":
+            reason = _net_grenade_spend(p, sender)
+        if reason != "":
+            _net_grenade_reject(sender, reason)
             return
+        _visual_grenade(origin, dir, p, fuse)
+        rpc("net_grenade_visual", origin, dir, fuse)
+        return
 
 @rpc("authority", "call_remote", "reliable")
 func net_grenade_visual(origin: Vector3, dir: Vector3, fuse := Weapons.GRENADE_FUSE) -> void:
@@ -1585,6 +1642,15 @@ func net_grenade_visual(origin: Vector3, dir: Vector3, fuse := Weapons.GRENADE_F
 # flagged in hud and never re-relayed, so no echo loop.
 const EMOTE_STYLES := ["wave", "dance", "spin", "bow", "jump"]
 var _emote_req_at := {}  # peer_id -> last accepted start msec (anti-spam)
+# Child AW: grenade host ledger. net_grenade/net_explode_in_hand had
+# NO validation -- a guest could RPC an instant-fuse frag at any map
+# point, any velocity, forever (host puppet grenades count existed
+# for pickups/respawn but was never spent). Rate + death stamps:
+var _net_grenade_at := {}  # peer_id -> last accepted throw msec
+var _died_at_ms := {}  # player name -> death msec (dead-man's frag)
+var _profile_req_at := {}  # peer_id -> last net_profile msec
+var net_grenade_rejects := 0  # QA/debug
+var _respawn_tenth := -1  # Child AW respawn label cache
 var _emote_test_stage := 0
 var _emote_test_t := 0.0
 
@@ -2358,9 +2424,14 @@ func _process(delta: float) -> void:
         var left := _respawn_deadline - Time.get_ticks_msec() / 1000.0
         if left <= 0.0 or (local_player and local_player.alive):
             _respawn_deadline = 0.0
+            _respawn_tenth = -1
         else:
-            hud.show_respawn(_respawn_base
-                + String.num(maxf(left, 0.0), 1) + "s")
+            # Child AW: string + label relayout sirf tenth badle par
+            var tenth := int(maxf(left, 0.0) * 10.0)
+            if tenth != _respawn_tenth:
+                _respawn_tenth = tenth
+                hud.show_respawn(_respawn_base
+                    + String.num(maxf(left, 0.0), 1) + "s")
     _update_emote_test(delta)
     _update_lan_ping(delta)
     _update_grenades(delta)
@@ -3196,6 +3267,13 @@ func net_profile(payload: Dictionary) -> void:
     if not Net.is_host:
         return
     var sender := multiplayer.get_remote_sender_id()
+    # Child AW: profile rebuilds look + broadcasts stats; legit send
+    # is once per roster build. 1 s/peer stops RPC spam amplification
+    # (reconnect = new peer id, rematch roster is minutes apart).
+    var now_ms := Time.get_ticks_msec()
+    if now_ms - int(_profile_req_at.get(sender, -10000)) < 1000:
+        return
+    _profile_req_at[sender] = now_ms
     for p in players:
         if p.peer_id != sender or p.mode != "remote":
             continue

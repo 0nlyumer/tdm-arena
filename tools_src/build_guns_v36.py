@@ -75,9 +75,11 @@ def make_tex(name, base, vary, wood=False, camo=False):
                 f = (1.0 - vary * 0.28 + (lo - 0.5) * vary * 0.55
                      + (mid - 0.5) * vary * 0.30 + (hi - 0.5) * 0.07)
                 if (x + 2 * y) % 613 == 0:
-                    f *= 1.5    # sparse bright scratch / edge wear
+                    f *= 1.65   # sparse bright scratch / edge wear
+                if (x - 3 * y) % 1049 == 0:
+                    f *= 1.35   # second scratch family (cross wear)
                 if (3 * x - y) % 887 == 0:
-                    f *= 0.6    # dark scuff
+                    f *= 0.55   # dark scuff
                 if (x % 5 == 0 and (y + (x // 5) % 2 * 2) % 5 == 0):
                     f *= 0.92   # stipple / cast read
                 r, gg, b = base[0] * f, base[1] * f, base[2] * f
@@ -118,13 +120,13 @@ def setup_mats():
     poly_tex = make_tex("tex_poly", (0.10, 0.10, 0.11), 0.30)
     wood_tex = make_tex("tex_wood", (0.27, 0.135, 0.062), 0.2, wood=True)
     bake_tex = make_tex("tex_bakelite", (0.135, 0.052, 0.028), 0.2, wood=True)
-    mat("GunMetalDark", None, 0.42, 0.85, metal_tex)
+    mat("GunMetalDark", None, 0.37, 0.88, metal_tex)  # AV blued sheen
     mat("GunMetalMid", (0.12, 0.13, 0.15), 0.5, 0.8)
     # bright worn steel: bolt carriers, M249 grey receiver, SKS bayonet
     mat("GunSteelBright", (0.40, 0.42, 0.45), 0.34, 0.9)
     mat("GunPolymer", None, 0.82, 0.0, poly_tex)
     mat("GunPolymerGrey", (0.20, 0.21, 0.22), 0.85, 0.0)
-    mat("GunWood", None, 0.62, 0.0, wood_tex)
+    mat("GunWood", None, 0.54, 0.0, wood_tex)  # AV oiled wood
     mat("GunBakelite", None, 0.5, 0.0, bake_tex)
     mat("GunShellRed", (0.42, 0.05, 0.04), 0.55, 0.0)
     mat("GunBrass", (0.45, 0.32, 0.12), 0.35, 0.9)
@@ -220,13 +222,13 @@ def mag_curve(name, centreline, half_thick, width, material, group="mag", ribs=T
             x, z = centreline[i]
             x2, z2 = centreline[i + 1]
             ang = math.atan2(z2 - z, x2 - x)
-            box(name + "_rib", x, z, half_thick * 2 - 0.004, 0.008, width + 0.003,
+            box(name + "_rib", x, z, half_thick * 2 - 0.008, 0.006, width + 0.001,
                 material, group, rot_y=-(ang + math.pi/2), bevel=0.001)
     # baseplate
     (x1, z1), (x2, z2) = centreline[-2], centreline[-1]
     ang = math.atan2(z2 - z1, x2 - x1)
-    box(name + "_base", x2, z2 - 0.004, half_thick * 2 + 0.006, 0.014, width + 0.005,
-        M("GunRubber"), group, rot_y=-(ang + math.pi/2), bevel=0.002)
+    box(name + "_base", x2, z2 - 0.003, half_thick * 2 + 0.002, 0.010, width + 0.002,
+        M("GunMagSteel"), group, rot_y=-(ang + math.pi/2), bevel=0.0015)
 
 def trigger_group(x1, x2, z_top, z_bot):
     box("tg_front", x2, (z_top + z_bot) / 2, 0.007, z_top - z_bot, 0.010, M("GunMetalDark"))
@@ -357,68 +359,76 @@ def build_bear():
                     (0.205, -0.040), (0.155, -0.050), (0.105, -0.066),
                     (0.055, -0.082), (0.010, -0.090)], 0.045, M("GunWood"))
     box("buttplate", 0.005, -0.034, 0.010, 0.116, 0.047, M("GunMetalDark"))
-    box("receiver", 0.390, 0.008, 0.285, 0.056, 0.050, M("GunMetalDark"))
-    box("dust_cover", 0.392, 0.042, 0.260, 0.020, 0.046, M("GunMetalDark"))
+    box("receiver", 0.390, 0.006, 0.285, 0.052, 0.048, M("GunMetalDark"))
+    prism("dust_cover", [(0.262, 0.030), (0.270, 0.048), (0.300, 0.054),
+                         (0.500, 0.054), (0.522, 0.046), (0.522, 0.030)],
+          0.044, M("GunMetalDark"))  # AV rounded cover, not a slab
     box("eject_port", 0.465, 0.020, 0.070, 0.024, 0.004, M("GunRubber"), cy=0.026)
     # long selector lever (right side tell)
     cyl_y("selector_pivot", 0.355, 0.008, 0.011, 0.056, M("GunMetalMid"))
-    box("selector", 0.412, 0.010, 0.125, 0.015, 0.006, M("GunMetalDark"), cy=-0.030, rot_y=-0.22)
+    box("selector", 0.410, 0.012, 0.118, 0.011, 0.004, M("GunMetalDark"), cy=-0.028, rot_y=-0.20)
+    box("selector_tab", 0.462, 0.024, 0.020, 0.016, 0.010, M("GunMetalDark"), cy=-0.028, rot_y=-0.20)
     cyl_y("charging", 0.495, 0.012, 0.008, 0.045, M("GunMetalMid"), cy=0.038)
     box("mag_release", 0.405, -0.045, 0.016, 0.030, 0.012, M("GunMetalMid"))
     # grip + trigger
-    prism("grip", [(0.298, -0.008), (0.340, -0.013), (0.332, -0.070),
-                   (0.324, -0.138), (0.296, -0.132), (0.290, -0.070)],
-          0.036, M("GunBakelite"))
+    prism("grip", [(0.300, -0.008), (0.340, -0.013), (0.336, -0.055),
+                   (0.328, -0.105), (0.320, -0.138), (0.294, -0.130),
+                   (0.290, -0.080), (0.292, -0.040)],
+          0.034, M("GunBakelite"))  # AV palm-swell rake
     prism("magwell", [(0.408, -0.012), (0.472, -0.012), (0.468, -0.058), (0.416, -0.058)],
           0.040, M("GunMetalDark"))
     trigger_group(0.345, 0.400, -0.018, -0.078)
     # wood handguard + gas tube
-    prism("handguard", [(0.525, 0.006), (0.712, 0.006), (0.712, -0.038), (0.525, -0.046)],
-          0.052, M("GunWood"))
-    box("hg_upper", 0.612, 0.027, 0.175, 0.034, 0.040, M("GunWood"))
+    prism("handguard", [(0.528, 0.004), (0.700, 0.004), (0.712, -0.012),
+                        (0.706, -0.036), (0.660, -0.047), (0.565, -0.047),
+                        (0.530, -0.034)], 0.050, M("GunWood"))
+    prism("hg_upper", [(0.532, 0.012), (0.700, 0.012), (0.700, 0.034),
+                       (0.680, 0.042), (0.552, 0.042), (0.532, 0.034)],
+          0.038, M("GunWood"))  # AV upper wood wraps gas tube
     box("hg_band", 0.528, -0.012, 0.012, 0.062, 0.056, M("GunMetalDark"))
     box("hg_band2", 0.708, -0.012, 0.012, 0.062, 0.056, M("GunMetalDark"))
     cyl_x("gas_tube", 0.515, 0.725, 0.013, M("GunMetalMid"), cz=0.030)
     prism("gas_block", [(0.688, -0.012), (0.722, -0.012), (0.712, 0.052), (0.694, 0.052)],
           0.034, M("GunMetalDark"))
-    cyl_x("barrel", 0.70, 0.862, 0.0105, M("GunMetalMid"))
+    cyl_x("barrel", 0.70, 0.862, 0.010, M("GunMetalDark"))  # AV blued barrel
     cyl_x("cleaning_rod", 0.545, 0.848, 0.0035, M("GunMetalMid"), cz=-0.027, verts=8)
     # tall front sight with ears + slant muzzle
-    box("fs_base", 0.840, 0.014, 0.030, 0.030, 0.026, M("GunMetalDark"))
-    box("fs_ear", 0.842, 0.058, 0.008, 0.046, 0.005, M("GunMetalDark"), cy=0.014)
-    box("fs_ear", 0.842, 0.058, 0.008, 0.046, 0.005, M("GunMetalDark"), cy=-0.014)
-    cyl_z("fs_post", 0.842, 0.038, 0.090, 0.0032, M("GunMetalMid"))
+    box("fs_base", 0.840, 0.012, 0.026, 0.026, 0.024, M("GunMetalDark"))
+    box("fs_ear", 0.842, 0.050, 0.006, 0.036, 0.004, M("GunMetalDark"), cy=0.012)
+    box("fs_ear", 0.842, 0.050, 0.006, 0.036, 0.004, M("GunMetalDark"), cy=-0.012)
+    cyl_z("fs_post", 0.842, 0.032, 0.072, 0.0028, M("GunMetalMid"))
     cyl_x("muzzle", 0.855, 0.880, 0.0135, M("GunMetalDark"))
     box("muzzle_slant", 0.878, 0.004, 0.010, 0.026, 0.026, M("GunMetalMid"), rot_y=0.5)
     # rear tangent sight
     box("rs_base", 0.522, 0.058, 0.045, 0.014, 0.034, M("GunMetalDark"))
-    box("rs_leaf", 0.515, 0.072, 0.055, 0.008, 0.022, M("GunMetalMid"), rot_y=-0.28)
+    box("rs_leaf", 0.514, 0.066, 0.050, 0.006, 0.020, M("GunMetalDark"), rot_y=-0.14)
     # silver bolt carrier showing in the ejection port (real AKM tell)
     box("bolt_carrier", 0.468, 0.020, 0.062, 0.018, 0.004,
         M("GunSteelBright"), cy=0.027)
     box("carrier_rail", 0.420, 0.032, 0.150, 0.006, 0.003,
         M("GunSteelBright"), cy=0.026)
     # palm-swell lower handguard + upper wood over gas tube
-    prism("hg_swell", [(0.545, -0.008), (0.695, -0.008), (0.700, -0.040),
-                       (0.550, -0.048)], 0.057, M("GunWood"))
+    prism("hg_swell", [(0.552, -0.010), (0.688, -0.010), (0.694, -0.034),
+                       (0.660, -0.045), (0.578, -0.045), (0.554, -0.032)],
+          0.054, M("GunWood"))
     # banana mag (the AK tell) + long spine ribs down both faces
-    mag_curve("mag", [(0.438, -0.038), (0.444, -0.088), (0.464, -0.138),
-                      (0.498, -0.182), (0.538, -0.208)],
-              0.030, 0.028, M("GunMagSteel"))
+    mag_curve("mag", [(0.438, -0.038), (0.443, -0.086), (0.460, -0.132),
+                      (0.490, -0.174), (0.524, -0.198)],
+              0.028, 0.027, M("GunMagSteel"))  # AV 30rd curve
     for sy in (0.0155, -0.0155):
         for dx in (-0.014, 0.0, 0.014):
-            for (mx, mz, ma) in [(0.445, -0.085, 0.06), (0.462, -0.135, 0.38),
-                                 (0.495, -0.178, 0.68)]:
-                box("mag_spine", mx + dx, mz, 0.005, 0.044, 0.002,
+            for (mx, mz, ma) in [(0.444, -0.084, 0.06), (0.459, -0.130, 0.36),
+                                 (0.487, -0.170, 0.64)]:
+                box("mag_spine", mx + dx, mz, 0.004, 0.040, 0.002,
                     M("GunMetalDark"), group="mag", cy=sy, rot_y=ma,
                     bevel=0.0006)
     # attachments
     box("rail_adapter", 0.420, 0.056, 0.150, 0.009, 0.034, M("GunMetalDark"), group="attach_red_dot")
     red_dot(0.420, 0.060)
     suppressor(0.858, 0.182, 0.020)
-    mag_curve("ext_mag", [(0.438, -0.038), (0.445, -0.095), (0.468, -0.152),
-                          (0.508, -0.202), (0.555, -0.232)],
-              0.0325, 0.032, M("GunMagSteel"), group="attach_ext_mag")
+    mag_curve("ext_mag", [(0.438, -0.038), (0.444, -0.092), (0.464, -0.146),
+                          (0.500, -0.194), (0.540, -0.220)],
+              0.030, 0.030, M("GunMagSteel"), group="attach_ext_mag")
     prism("foregrip", [(0.602, -0.044), (0.638, -0.044), (0.632, -0.132), (0.600, -0.128)],
           0.032, M("GunPolymer"), group="attach_foregrip")
     laser(0.660, -0.018, 0.037)

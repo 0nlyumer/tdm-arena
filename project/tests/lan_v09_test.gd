@@ -13,6 +13,7 @@ extends Node
 #   --v09=host-ammo|client-ammo      v5.3 host shot-counting ammo
 #   --v09=host-rate|client-rate      v5.4 host fire-rate token bucket
 #   --v09=host-raise|client-raise    v5.5 raise gate + origin check
+#   --v09=host-grenade|client-grenade AW grenade host validation
 # Prints [V09] PASS/FAIL; exit code = failures. Save backed up/restored.
 
 const MatchScript := preload("res://scripts/match.gd")
@@ -77,6 +78,8 @@ func _ready() -> void:
 		"client-rate": _client_rate()
 		"host-raise": _host_raise()
 		"client-raise": _client_raise()
+		"host-grenade": _host_grenade()
+		"client-grenade": _client_grenade()
 		"host-crash": _host_crash()
 		"client-crash": _client_crash()
 		_: _finish()
@@ -2379,6 +2382,96 @@ func _client_raise() -> void:
 		"delta=%d ammo=%d" % [delta, int(lp.ammo["viper"])])
 	await _ready_pad()
 	check("returned to lobby after host leave (raise)",
+		await _wait_until(func(): return _lobby_shown, 40.0))
+	_finish()
+
+# ------------------------------------------- AW grenade validation ----
+## net_grenade had NO host validation (teleport origin, 0 fuse,
+## railgun dir, infinite count). Cheat stages raw RPC; legit stage
+## real throw_grenade path; spam stage drains the ledger.
+func _host_grenade() -> void:
+	if not _start_host():
+		_finish()
+		return
+	var prof_t := 0.0
+	var prof_ok := false
+	while prof_t < 120.0 and not prof_ok:
+		for p in m.players:
+			if p.mode == "bot":
+				p.frozen = true
+		var g0 := _guest()
+		prof_ok = g0 != null and g0.pname == "GuestAli"
+		if not prof_ok:
+			await _wait(0.5)
+			prof_t += 0.5
+	check("guest joined for grenade", prof_ok)
+	if not prof_ok:
+		_finish()
+		return
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 20.0))
+	for p in m.players:
+		if p.mode == "bot":
+			p.frozen = true
+		p.invincible_until = Time.get_ticks_msec() / 1000.0 + 300.0
+	await _host_pad("1 cheat grenades")
+	var g := _guest()
+	check("host cheat grenades rejected, ledger full, none spawned",
+		m.net_grenade_rejects >= 3 and g.grenades == 2
+		and m._grenades.is_empty(),
+		"rejects=%d grenades=%d live=%d" % [
+			m.net_grenade_rejects, g.grenades, m._grenades.size()])
+	var rejects_1: int = m.net_grenade_rejects
+	await _host_pad("2 legit throw")
+	g = _guest()
+	check("host legit throw accepted, ledger spent once",
+		m.net_grenade_rejects == rejects_1 and g.grenades == 1,
+		"rejects=%d grenades=%d" % [m.net_grenade_rejects, g.grenades])
+	await _host_pad("3 spam drain")
+	g = _guest()
+	check("host spam bounded by ledger (1 left -> 0, rest rejected)",
+		g.grenades == 0
+		and m.net_grenade_rejects >= rejects_1 + 4,
+		"rejects=%d grenades=%d" % [m.net_grenade_rejects, g.grenades])
+	await _wait(2.0)
+	m.exit_to_lobby()
+	await _wait_until(func(): return _lobby_shown, 10.0)
+	_finish()
+
+func _client_grenade() -> void:
+	if not _start_client():
+		_finish()
+		return
+	check("roster 8", await _wait_roster(), "players=" + str(m.players.size()))
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 20.0))
+	await _wait(1.0)
+	var lp: Player = m.local_player
+	check("spawn grenades 2", lp.grenades == 2, str(lp.grenades))
+	var eye: Vector3 = lp.eye_pos()
+	var dir := Vector3(0, 0.3, -1).normalized()
+	m.rpc_id(1, "net_grenade", eye + Vector3(30, 0, 0), dir, 1.5)
+	await _wait(0.3)
+	m.rpc_id(1, "net_grenade", eye, dir, 0.0)
+	await _wait(0.3)
+	m.rpc_id(1, "net_grenade", eye, Vector3(0, 0, -9), 1.5)
+	await _wait(0.5)
+	await _ready_pad()
+	# legit real throw (skyward pitch, full strength)
+	lp.pitch = 0.9
+	lp.throw_grenade()
+	await _wait(1.0)
+	check("legit throw spent local grenade", lp.grenades == 1,
+		str(lp.grenades))
+	lp.pitch = 0.0
+	await _ready_pad()
+	# spam: 5 raw legit-origin throws in one frame, ledger has 1
+	eye = lp.eye_pos()
+	for i in range(5):
+		m.rpc_id(1, "net_grenade", eye, dir, 1.5)
+	await _wait(0.5)
+	await _ready_pad()
+	check("returned to lobby after host leave (grenade)",
 		await _wait_until(func(): return _lobby_shown, 40.0))
 	_finish()
 

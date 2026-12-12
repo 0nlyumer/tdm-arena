@@ -166,7 +166,10 @@ static func _shared_resources() -> void:
         _unit_box.size = Vector3.ONE
     if _brass_mat == null:
         _brass_mat = StandardMaterial3D.new()
-        _brass_mat.albedo_color = Color(0.85, 0.64, 0.28)
+        _brass_mat.albedo_color = Color(0.95, 0.72, 0.30)
+        _brass_mat.emission_enabled = true  # AY: brass andhere mein bhi chamke
+        _brass_mat.emission = Color(0.55, 0.36, 0.10)
+        _brass_mat.emission_energy_multiplier = 0.55
         _brass_mat.metallic = 0.9
         _brass_mat.roughness = 0.32
     if _casing_mesh == null:
@@ -255,7 +258,7 @@ static func _build_pools(host: Node) -> void:
         var e := _entry(_mi(host, _unit_box, core_mat))
         e["glow"] = _mi(host, _unit_box, glow_mat)
         e["head"] = _mi(host, _unit_quad, soft_add)
-        (e["head"] as MeshInstance3D).scale = Vector3(0.16, 0.16, 1.0)
+        (e["head"] as MeshInstance3D).scale = Vector3(0.30, 0.30, 1.0)  # AY: end-on bhi dikhe
         e["core_mat"] = core_mat
         e["glow_mat"] = glow_mat
         e["from"] = Vector3.ZERO
@@ -554,9 +557,14 @@ static func _basis_looking(dir: Vector3) -> Basis:
 static func weapon_fx(weapon_id: String) -> Dictionary:
     var kind := String(Weapons.get_data(weapon_id)["kind"]) \
         if weapon_id != "" else "AR"
-    var fx := {"flash": 1.0, "tint": Color(1.0, 0.82, 0.45),
-        "sparks": 3, "smoke": 2, "life": 0.07, "tracer_w": 0.022,
-        "tracer_speed": 260.0, "glow_a": 0.16, "shell": "rifle",
+    # AY (Omer 12 Dec point 7): firing effect nazar nahi aa raha tha.
+    # Flash chhota (0.5 m) + life 0.07 s, tracer patla (0.022) aur
+    # TPP mein shooter usay end-on dekhta hai, shell 4.5 cm brass.
+    # Sab pooled entries par hi size/alpha/life barhaya hai -- pool
+    # sizes, per-shot allocation (zero) aur tier gates waisay hi.
+    var fx := {"flash": 1.35, "tint": Color(1.0, 0.82, 0.45),
+        "sparks": 5, "smoke": 3, "life": 0.10, "tracer_w": 0.036,
+        "tracer_speed": 260.0, "glow_a": 0.34, "shell": "rifle",
         "shell_scale": 1.0}
     match kind:
         "Melee":
@@ -568,37 +576,37 @@ static func weapon_fx(weapon_id: String) -> Dictionary:
             fx["tracer_speed"] = 62.0; fx["glow_a"] = 0.0
             fx["tint"] = Color(0.35, 0.30, 0.25)
         "Sniper":
-            fx["flash"] = 1.65; fx["sparks"] = 6; fx["smoke"] = 5
-            fx["life"] = 0.10; fx["tracer_w"] = 0.034
-            fx["tracer_speed"] = 380.0; fx["glow_a"] = 0.22
+            fx["flash"] = 2.1; fx["sparks"] = 8; fx["smoke"] = 6
+            fx["life"] = 0.13; fx["tracer_w"] = 0.052
+            fx["tracer_speed"] = 380.0; fx["glow_a"] = 0.42
             fx["shell"] = "sniper"; fx["shell_scale"] = 1.45
             fx["tint"] = Color(1.0, 0.72, 0.34)
         "Shotgun":
-            fx["flash"] = 1.55; fx["sparks"] = 8; fx["smoke"] = 6
-            fx["life"] = 0.10; fx["tracer_w"] = 0.013
-            fx["tracer_speed"] = 210.0; fx["glow_a"] = 0.10
+            fx["flash"] = 2.0; fx["sparks"] = 10; fx["smoke"] = 7
+            fx["life"] = 0.13; fx["tracer_w"] = 0.022
+            fx["tracer_speed"] = 210.0; fx["glow_a"] = 0.22
             fx["shell"] = "shotgun"; fx["shell_scale"] = 1.7
             fx["tint"] = Color(1.0, 0.62, 0.28)
         "SMG":
-            fx["flash"] = 0.72; fx["sparks"] = 2; fx["smoke"] = 1
-            fx["life"] = 0.055; fx["tracer_w"] = 0.016
+            fx["flash"] = 1.0; fx["sparks"] = 4; fx["smoke"] = 2
+            fx["life"] = 0.085; fx["tracer_w"] = 0.027
             fx["tracer_speed"] = 240.0; fx["shell"] = "pistol"
             fx["shell_scale"] = 0.8; fx["tint"] = Color(1.0, 0.88, 0.55)
         "Pistol":
-            fx["flash"] = 0.85; fx["sparks"] = 3; fx["smoke"] = 2
-            fx["tracer_w"] = 0.017; fx["tracer_speed"] = 230.0
+            fx["flash"] = 1.15; fx["sparks"] = 5; fx["smoke"] = 3
+            fx["tracer_w"] = 0.029; fx["tracer_speed"] = 230.0
             fx["shell"] = "pistol"; fx["shell_scale"] = 0.85
         "LMG":
-            fx["flash"] = 1.25; fx["sparks"] = 5; fx["smoke"] = 4
-            fx["tracer_w"] = 0.027; fx["tracer_speed"] = 300.0
+            fx["flash"] = 1.65; fx["sparks"] = 7; fx["smoke"] = 5
+            fx["tracer_w"] = 0.044; fx["tracer_speed"] = 300.0
             fx["shell_scale"] = 1.15; fx["tint"] = Color(1.0, 0.76, 0.38)
         "DMR":
-            fx["flash"] = 1.3; fx["sparks"] = 5; fx["smoke"] = 4
-            fx["life"] = 0.085; fx["tracer_w"] = 0.030
+            fx["flash"] = 1.7; fx["sparks"] = 7; fx["smoke"] = 5
+            fx["life"] = 0.11; fx["tracer_w"] = 0.048
             fx["tracer_speed"] = 340.0; fx["shell_scale"] = 1.25
     if weapon_id == "bear":  # AK-class: bigger, redder flash
-        fx["flash"] = 1.3; fx["tint"] = Color(1.0, 0.66, 0.30)
-        fx["sparks"] = 5
+        fx["flash"] = 1.7; fx["tint"] = Color(1.0, 0.66, 0.30)
+        fx["sparks"] = 7
     return fx
 
 # ---------------------------------------------------------------- muzzle
@@ -617,7 +625,7 @@ static func muzzle_flash(parent: Node, pos: Vector3, dir: Vector3, scale_f := 1.
     var root := e["node"] as Node3D
     var basis := _basis_looking(dir) if dir.length() > 0.01 else Basis.IDENTITY
     root.global_transform = Transform3D(basis, pos)
-    var s := randf_range(0.42, 0.58) * scale_f * float(prof["flash"]) \
+    var s := randf_range(0.55, 0.72) * scale_f * float(prof["flash"]) \
         * (0.30 if suppressed else 1.0)
     var tint := prof["tint"] as Color
     var flash := e["flash"] as MeshInstance3D
@@ -630,7 +638,7 @@ static func muzzle_flash(parent: Node, pos: Vector3, dir: Vector3, scale_f := 1.
     glow.visible = true
     glow.scale = Vector3(s * 2.4, s * 2.4, 1.0)
     (glow.material_override as StandardMaterial3D).albedo_color = \
-        Color(tint.r, tint.g, tint.b, 0.25 if suppressed else 0.8)
+        Color(tint.r, tint.g, tint.b, 0.30 if suppressed else 1.0)
     var life := float(prof["life"])
     _activate(e, life)
     # Omni light: HD+ only, max 2, nearest-to-camera wins. On
@@ -639,7 +647,7 @@ static func muzzle_flash(parent: Node, pos: Vector3, dir: Vector3, scale_f := 1.
         _muzzle_light(parent, pos, scale_f * float(prof["flash"]))
     if not suppressed and int(prof["sparks"]) > 0:
         _particles(true, pos, dir, int(prof["sparks"]),
-            Color(1.0, 0.75, 0.35), 3.2, 0.16, 0.035, life)
+            Color(1.0, 0.75, 0.35), 3.8, 0.22, 0.055, life)
     # suppressed guns still vent smoke (bigger, slower puff)
     _particles(false, pos, dir * 0.6 + Vector3.UP * 0.5,
         int(prof["smoke"]) + (3 if suppressed else 0),
@@ -704,7 +712,7 @@ static func tracer(parent: Node, from: Vector3, to: Vector3, team := 0, weapon_i
     head.visible = true
     head.global_position = start
     (e["core_mat"] as StandardMaterial3D).albedo_color = \
-        Color(colour.r, colour.g, colour.b, 0.85)
+        Color(colour.r, colour.g, colour.b, 0.98)
     (e["glow_mat"] as StandardMaterial3D).albedo_color = \
         Color(colour.r, colour.g, colour.b, float(prof["glow_a"]))
     e["from"] = start
@@ -712,7 +720,7 @@ static func tracer(parent: Node, from: Vector3, to: Vector3, team := 0, weapon_i
     e["colour"] = colour
     e["travel"] = clampf(length / float(prof["tracer_speed"]), 0.03, 0.45)
     e["glow_a"] = float(prof["glow_a"])
-    _activate(e, float(e["travel"]) + 0.06)
+    _activate(e, float(e["travel"]) + 0.10)
 
 # ------------------------------------------------------------- particles
 ## Borrow a pooled CPUParticles3D. `cap` truncates visible life (muzzle
@@ -753,13 +761,16 @@ static func impact(parent: Node, pos: Vector3, normal := Vector3.UP, kind := "co
     var at := pos + n * 0.03
     match kind:
         "player":  # hit blood: mist + directional spray (v4.0, tasteful)
-            var cnt := int(round(6.0 * strength))
-            _particles(false, at, n, cnt, Color(0.55, 0.10, 0.09, 0.55),
-                1.5, 0.34, 0.14)
+            # AY point 7: hit blood wazeh -- count/alpha/size/life sab
+            # barhaye (phone tier amount 0.65x karta hai, phir bhi
+            # pehle se zyada dikhega); pool wahi, allocation zero.
+            var cnt := int(round(11.0 * strength))
+            _particles(false, at, n, cnt, Color(0.62, 0.08, 0.07, 0.85),
+                1.9, 0.45, 0.22)
             _particles(true, at, n + Vector3.UP * 0.25, cnt,
-                Color(0.68, 0.16, 0.12), 2.3 * strength, 0.30, 0.045)
-            _particles(false, at, n, 3, Color(0.42, 0.07, 0.07, 0.45),
-                0.7, 0.5, 0.18)
+                Color(0.80, 0.14, 0.10), 3.0 * strength, 0.38, 0.075)
+            _particles(false, at, n, 5, Color(0.48, 0.05, 0.05, 0.70),
+                0.9, 0.65, 0.26)
         "metal":
             _particles(true, at, n, 13, Color(1.0, 0.74, 0.32), 4.6, 0.40, 0.022)
             _particles(false, at, n, 4, Color(0.55, 0.53, 0.50, 0.36), 1.1, 0.42, 0.11)
@@ -942,13 +953,13 @@ static func shell_casing(parent: Node, pos: Vector3, dir: Vector3, weapon_id := 
     land.y = 0.035
     e["start"] = start
     e["land"] = land
-    e["apex"] = start.lerp(land, 0.45) + Vector3(0, randf_range(0.22, 0.34), 0)
+    e["apex"] = start.lerp(land, 0.45) + Vector3(0, randf_range(0.34, 0.50), 0)
     e["right"] = right
     e["spin"] = Vector3(randf() * 9.0, randf() * 9.0, 0)
     mi.global_position = start
     mi.rotation = Vector3.ZERO
     var ss := float(prof["shell_scale"])
-    mi.scale = Vector3(ss, ss, ss)
+    mi.scale = Vector3(ss, ss, ss) * 1.9  # AY: shell nazar aaye
     # shotgun hull is red plastic, everything else brass
     (e["mat"] as StandardMaterial3D).albedo_color = \
         Color(0.72, 0.10, 0.08) if String(prof["shell"]) == "shotgun" \
@@ -1039,12 +1050,18 @@ func _process(delta: float) -> void:
             var a := clampf(1.0 - float(e["t"]) / float(e["life"]), 0.0, 1.0)
             var c := e["colour"] as Color
             (e["core_mat"] as StandardMaterial3D).albedo_color = \
-                Color(c.r, c.g, c.b, 0.85 * a)
+                Color(c.r, c.g, c.b, 0.98 * a)
             (e["glow_mat"] as StandardMaterial3D).albedo_color = \
                 Color(c.r, c.g, c.b, float(e.get("glow_a", 0.16)) * a)
-    for pool in [_sparks_pool, _puffs_pool, _holes_pool]:
-        for e in pool:
-            any_active = _tick(e, delta) or any_active
+    # Child AW: pool array literal har frame allocate hota tha;
+    # teeno pools seedhe tick karo (process waisay bhi sirf active
+    # FX par chalta hai, set_process(false) neeche hai)
+    for e in _sparks_pool:
+        any_active = _tick(e, delta) or any_active
+    for e in _puffs_pool:
+        any_active = _tick(e, delta) or any_active
+    for e in _holes_pool:
+        any_active = _tick(e, delta) or any_active
     for e in _casings_pool:
         if _tick(e, delta):
             any_active = true

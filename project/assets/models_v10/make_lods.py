@@ -94,7 +94,11 @@ def make_lod(name, base_ratio, suffix, animations):
 
 
 os.makedirs(OUT, exist_ok=True)
+import sys
+_only = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for suffix, ratio in [("_lod1", 0.50), ("_lod2", 0.25)]:
     for gun in GUNS:
+        if _only and gun not in _only:
+            continue
         make_lod(gun, ratio, suffix, animations=False)
 print("[LOD] DONE")

@@ -67,6 +67,12 @@ func open() -> void:
 		_build_proxy(id)
 	_build_top_bar()
 	_build_panel()
+	# AY point 11: KILL FEED proxy panel ke oopar rakho -- default
+	# jagah (top-centre) par settings panel usay dhaank deta tha aur
+	# drag shuru hi nahi ho pata tha. Select karne par panel neeche
+	# chala jata hai (_position_panel).
+	if _proxies.has("killfeed"):
+		(_proxies["killfeed"] as Control).move_to_front()
 	_select("fire")
 	_refresh_all()
 
@@ -102,7 +108,7 @@ func _ghost(text: String, ax: float, ay: float, font := 16) -> void:
 func _build_ghosts() -> void:
 	_ghost("NW   N   NE   E   (compass — fixed)", 0.5, 0.028)
 	_ghost("0  |  FIRST TO 40  |  0   (score — fixed)", 0.5, 0.085, 20)
-	_ghost("Team list / kill feed (fixed)", 0.14, 0.06)
+	_ghost("Team list (fixed)", 0.14, 0.06)
 	_ghost("+", 0.5, 0.5, 30)
 
 func _build_proxy(id: String) -> void:

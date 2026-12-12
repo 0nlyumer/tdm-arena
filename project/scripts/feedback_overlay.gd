@@ -26,7 +26,7 @@ func _ready() -> void:
     add_child(_draw)
 
 func show_hit(headshot: bool, kill: bool) -> void:
-    _hit_t = 0.34  # v4.8: 0.18 s full hold + 0.16 s fade (was 0.28 linear)
+    _hit_t = 0.42  # AY: hitmarker dair tak (v4.8 0.34 tha)
     _hit_headshot = headshot
     _hit_kill = kill
     _draw.queue_redraw()
@@ -50,7 +50,7 @@ func show_kill(text: String) -> void:
 ## angle: direction of the attacker relative to where the player faces.
 func show_damage(angle: float) -> void:
     _dmg_angle = angle
-    _dmg_t = 0.9
+    _dmg_t = 1.15  # AY point 7: damage indication dair tak
     _draw.queue_redraw()
 
 func set_health_frac(f: float) -> void:
@@ -99,21 +99,29 @@ func _on_draw() -> void:
             var a := minf(0.62, strength * pulse * 1.4 * pow(1.0 - float(i) / 9.0, 1.6))
             _draw.draw_rect(Rect2(inset, inset, size.x - inset * 2, size.y - inset * 2),
                 Color(0.85, 0.08, 0.05, a), false, 20.0)
-    # damage direction arc around the crosshair
+    # damage direction arc around the crosshair + AY edge flash:
+    # har hit par kinaron par surkh jhalak (sirf low-HP par nahi),
+    # taake apna damage foran parha jaye.
     if _dmg_t > 0.0:
-        var alpha := clampf(_dmg_t / 0.45, 0.0, 1.0) * 0.9  # hold, then fade
-        var r := minf(size.x, size.y) * 0.16
+        var alpha := clampf(_dmg_t / 0.55, 0.0, 1.0)  # hold, then fade
+        for i in range(5):
+            var inset := float(i) * 15.0
+            _draw.draw_rect(Rect2(inset, inset,
+                size.x - inset * 2, size.y - inset * 2),
+                Color(0.85, 0.08, 0.05,
+                    alpha * 0.42 * (1.0 - float(i) / 5.0)), false, 22.0)
+        var r := minf(size.x, size.y) * 0.17
         # screen angle: ahead = up, right = right
         var mid := -PI / 2.0 + _dmg_angle
-        _draw.draw_arc(centre, r, mid - 0.55, mid + 0.55, 24,
-            Color(0.95, 0.20, 0.12, alpha), 7.0, true)
+        _draw.draw_arc(centre, r, mid - 0.62, mid + 0.62, 24,
+            Color(0.95, 0.20, 0.12, alpha), 11.0, true)
     # hitmarker: 4 diagonal ticks; headshot gold+bigger, kill red
     if _hit_t > 0.0:
         var alpha := clampf(_hit_t / 0.16, 0.0, 1.0)  # full until 0.16 left
         var col := Color(1, 1, 1, alpha)
-        var gap := 11.0
-        var len := 14.0
-        var width := 3.0
+        var gap := 12.0
+        var len := 18.0
+        var width := 4.0
         if _hit_headshot:
             col = Color(1.0, 0.78, 0.20, alpha)
             gap = 12.0; len = 16.0; width = 3.5

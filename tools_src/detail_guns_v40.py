@@ -150,25 +150,23 @@ def detail_bear():
     # stock sling swivel + buttplate screws + grip checkering
     box("sling_swivel", 0.075, -0.072, 0.030, 0.008, 0.006, MM(), rot_y=0.3)
     screw(0.006, 0.010, 0.020, 0.0035); screw(0.006, -0.075, 0.020, 0.0035)
-    grip_ribs(0.312, -0.034, -0.118, 0.019, rake=0.22, n=5)
+    grip_ribs(0.313, -0.038, -0.112, 0.0175, rake=0.20, n=5)  # AV flush ribs
     # rear-sight graduation ticks + front-sight hood ring + bayonet lug
     for i in range(5):
         box("rs_tick", 0.498 + i * 0.009, 0.066 + i * 0.0025, 0.003, 0.004,
             0.024, DK(), bevel=0.0003)
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.020, minor_radius=0.0035,
-        major_segments=20, minor_segments=8, location=(0.842, 0, 0.070),
-        rotation=(0, math.radians(90), 0))
-    finish(bpy.context.active_object, MD())
+    # AV: AK front sight has OPEN ears — hood ring removed (was a loop tell)
+    cyl_y("fs_drum", 0.842, 0.034, 0.006, 0.028, MM(), verts=12)
     box("bayonet_lug", 0.795, -0.024, 0.030, 0.014, 0.012, MD())
     # muzzle nut knurl + cleaning-rod tip
     for i in range(3):
         cyl_x("muzzle_knurl", 0.856 + i * 0.007, 0.859 + i * 0.007, 0.0145,
               DK(), verts=16)
     cyl_x("rod_tip", 0.845, 0.852, 0.005, MM(), cz=-0.027, verts=8)
-    mag_detail([(0.438, -0.038), (0.444, -0.088), (0.464, -0.138),
-                (0.498, -0.182), (0.538, -0.208)], 0.030, 0.028)
-    mag_detail([(0.438, -0.038), (0.445, -0.095), (0.468, -0.152),
-                (0.508, -0.202), (0.555, -0.232)], 0.0325, 0.032,
+    mag_detail([(0.438, -0.038), (0.443, -0.086), (0.460, -0.132),
+                (0.490, -0.174), (0.524, -0.198)], 0.028, 0.027)
+    mag_detail([(0.438, -0.038), (0.444, -0.092), (0.464, -0.146),
+                (0.500, -0.194), (0.540, -0.220)], 0.030, 0.030,
                "attach_ext_mag")
 
 # ================= WASP (Uzi) detail =================

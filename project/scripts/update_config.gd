@@ -20,6 +20,12 @@ const MAX_CONTENT_BYTES := 314572800  # 300 MB hard cap for a content pack
 const MAX_APK_BYTES := 524288000      # 500 MB hard cap for an APK update
 const UPDATES_DIR := "user://updates"
 const ACTIVE_JSON := "user://updates/active.json"
+# Child AX (background download): descriptor of a consented download that
+# is still in flight. Written when the player taps Download, cleared on
+# verified finish or explicit Cancel. If the app is killed / network
+# drops / phone restarts mid-download, the next launch finds this file
+# and resumes the .part automatically -- no tap, no Retry button.
+const PENDING_JSON := "user://updates/pending.json"
 
 
 static func effective_content_version() -> int:

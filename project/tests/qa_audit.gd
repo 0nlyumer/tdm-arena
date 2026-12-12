@@ -913,6 +913,7 @@ func _run_lan(is_host: bool) -> void:
 	var t := 0.0
 	var saw_peer := false
 	var walked := false
+	var grenade_probe := false  # Child AW host-validation proof
 	while t < 300.0:
 		await _wait(1.0)
 		t += 1.0
@@ -922,6 +923,22 @@ func _run_lan(is_host: bool) -> void:
 			m.local_player.touch_move = Vector2(0, -1)
 			walked = true
 			info("client walking forward")
+		if not is_host and walked and not grenade_probe and t >= 8.0 \
+				and m.local_player and m.local_player.alive:
+			grenade_probe = true
+			var eye: Vector3 = m.local_player.eye_pos()
+			# cheat attempts: teleported origin, instant fuse, railgun dir
+			m.rpc_id(1, "net_grenade", eye + Vector3(30, 0, 0),
+				Vector3(0, 0.3, -1).normalized(), 1.5)
+			m.rpc_id(1, "net_grenade", eye,
+				Vector3(0, 0.3, -1).normalized(), 0.0)
+			m.rpc_id(1, "net_grenade", eye, Vector3(0, 0, -9), 1.5)
+			info("client grenade cheat probe sent")
+		if is_host and grenade_probe == false and t >= 20.0:
+			grenade_probe = true
+			info("host grenade_rejects=%d" % m.net_grenade_rejects)
+			check("host rejected cheat grenades",
+				m.net_grenade_rejects >= 3, str(m.net_grenade_rejects))
 		if int(t) % 10 == 0:
 			info("lan %s t=%d peers=%d players=%d score=%d-%d over=%s ping=%d" % [
 				"host" if is_host else "client", int(t), multiplayer.get_peers().size(),

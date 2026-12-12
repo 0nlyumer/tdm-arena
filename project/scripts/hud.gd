@@ -20,6 +20,8 @@ var _team_bar_bg_sb: StyleBoxFlat
 var _team_refresh_t := 0.0
 var _minimap_t := 0.0  # Child Y minimap redraw throttle
 var _grenade_badge: Label
+var _reload_btn: Button  # AY point 10: wazeh reload button + caption
+var _reload_cap: Label
 var _throw_toggle: Button  # v1.5 AUTO/UNDER/OVER pill on the frag button
 var _last_shot_seen := {}
 var _weapon_label: Label
@@ -117,8 +119,12 @@ class FuseArc:
 		var left := "%.1f" % maxf(0.0, (1.0 - frac) * Weapons.GRENADE_FUSE)
 		draw_string(font, c + Vector2(-14, r + 30), left,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 26, col)
-# v3.1 PUBG-halves touch circles: origin ring stays where the finger
-# landed, knob follows the drag (left = camera cyan, right = aim amber).
+# AY (Omer 12 Dec point 6): movement/aim drag gesture screen par
+# SHOW nahi hoga -- koi touch indicator/circle nahi. State vars
+# sirf is liye rakhe hain ke match.gd ka set_look_circles call aur
+# touch harness (64/64) waisay hi chalein; draw bilkul band hai aur
+# control hidden rehta hai. Joystick apni jagah hai (wo control hai,
+# gesture indicator nahi).
 class LookCircles:
 	extends Control
 	var cam_origin := Vector2.INF
@@ -128,19 +134,9 @@ class LookCircles:
 	func _ready() -> void:
 		mouse_filter = MOUSE_FILTER_IGNORE
 		set_anchors_preset(Control.PRESET_FULL_RECT)
-		resized.connect(queue_redraw)
+		visible = false
 	func _draw() -> void:
-		# positions are absolute viewport coords from match.gd
-		_circle(cam_origin, cam_pos, Color(0.40, 0.85, 1.0))
-		_circle(aim_origin, aim_pos, Color(1.0, 0.65, 0.25))
-	func _circle(origin: Vector2, pos: Vector2, col: Color) -> void:
-		if origin == Vector2.INF:
-			return
-		draw_circle(origin, 62.0, Color(col, 0.08))
-		draw_arc(origin, 62.0, 0, TAU, 48, Color(col, 0.55), 2.5, true)
-		draw_line(origin, pos, Color(col, 0.65), 2.5)
-		draw_circle(pos, 26.0, Color(col, 0.22))
-		draw_arc(pos, 26.0, 0, TAU, 40, Color(col, 0.85), 2.5, true)
+		pass  # AY: drag indicator kabhi draw nahi hota
 
 # v2.0 countdown ring: dark disc + arc that drains 3 -> GO behind the
 # big number (PUBG match-start presentation).
@@ -972,8 +968,9 @@ func _apply_layout() -> void:
 			if c is TouchButton:
 				var pad := clampf((92.0 - d) / 2.0, 0.0, 16.0)
 				(c as TouchButton).hit_pad = Vector2(pad, pad)
-		if id == "health" or id == "weapons":
+		if id == "health" or id == "weapons" or id == "killfeed":
 			# groups keep base size and scale as a whole around their centre
+			# (killfeed AY: editor size = entry scale, drag = position)
 			c.offset_left = -float(def["w"]) / 2
 			c.offset_right = float(def["w"]) / 2
 			c.offset_top = -float(def["h"]) / 2
@@ -1062,7 +1059,9 @@ func build(p_match: Node) -> void:
 	_team_list_ctrl.offset_bottom = 142
 	add_child(_team_list_ctrl)
 	_killfeed = VBoxContainer.new()
-	# PUBG TDM position: top-centre under the score, clear of team list/fire
+	# AY point 11: kill message ki jagah HUD editor se drag-drop set
+	# hoti hai (ui_layout "killfeed" element, position save hoti hai).
+	# Default wahi purani jagah: top-centre under the score.
 	_killfeed.anchor_left = 0.5
 	_killfeed.anchor_right = 0.5
 	_killfeed.anchor_top = 0.132
@@ -1071,6 +1070,7 @@ func build(p_match: Node) -> void:
 	_killfeed.add_theme_constant_override("separation", 3)
 	_killfeed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_killfeed)
+	_elements["killfeed"] = _killfeed
 
 	# minimap (layout element)
 	var mm := Control.new()
@@ -1137,7 +1137,31 @@ func build(p_match: Node) -> void:
 	slide_b.button_down.connect(func(): p.press_slide())
 	slide_b.button_up.connect(func(): p.release_slide())
 	_btn("prone", "PRONE", 14).pressed.connect(func(): p.press_prone())
-	_btn("reload", "RELOAD", 15).button_down.connect(func(): p.press_reload())
+	# AY point 10: reload button wazeh -- 88px round (pehle w92xh62
+	# ka diameter sirf 62px banta tha) + RELOAD caption neeche.
+	# Dabane se reload (press_reload -> start_reload: ammo full ho
+	# to trigger nahi hota, har gun ki apni reload sound wahi se,
+	# empty par auto-reload try_shoot mein pehle se hai).
+	_reload_btn = _btn("reload", "RELOAD", 15)
+	_reload_btn.button_down.connect(func(): p.press_reload())
+	_reload_cap = Label.new()
+	_reload_cap.text = "RELOAD"
+	_reload_cap.add_theme_font_size_override("font_size", 14)
+	_reload_cap.add_theme_color_override("font_color", Color(1, 1, 1, 0.92))
+	_reload_cap.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	_reload_cap.add_theme_constant_override("shadow_offset_x", 1)
+	_reload_cap.add_theme_constant_override("shadow_offset_y", 1)
+	_reload_cap.anchor_left = 0.0
+	_reload_cap.anchor_right = 1.0
+	_reload_cap.anchor_top = 1.0
+	_reload_cap.anchor_bottom = 1.0
+	_reload_cap.offset_left = -14
+	_reload_cap.offset_right = 14
+	_reload_cap.offset_top = -20
+	_reload_cap.offset_bottom = 0
+	_reload_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_reload_cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reload_btn.add_child(_reload_cap)
 	var grenade_b := _btn("grenade", "FRAG x2", 15)
 	# hold = cook (fuse arc + trajectory), release = throw
 	grenade_b.button_down.connect(func(): p.start_cook())
@@ -1832,6 +1856,8 @@ func _apply_emotes() -> void:
 
 
 # v3.1 PUBG-halves helpers (match.gd look input).
+# AY point 6: state store hota hai (harness/match contract), lekin
+# screen par koi circle/indicator draw nahi hota.
 func set_look_circles(cam_origin: Vector2, cam_pos: Vector2,
 		aim_origin: Vector2, aim_pos: Vector2) -> void:
 	if _look_circles == null:
@@ -1840,7 +1866,7 @@ func set_look_circles(cam_origin: Vector2, cam_pos: Vector2,
 	_look_circles.cam_pos = cam_pos
 	_look_circles.aim_origin = aim_origin
 	_look_circles.aim_pos = aim_pos
-	_look_circles.queue_redraw()
+	_look_circles.visible = false
 
 ## True when a touch start belongs to the joystick (it never consumes
 ## the event, so match.gd must not claim that finger for camera/aim).
@@ -2289,6 +2315,18 @@ func set_weapon() -> void:
 	var data := Weapons.get_data(p.weapon_id)
 	_weapon_label.text = String(data["name"]) + ("  (reloading…)" if p.is_reloading() else "")
 	_ammo_label.text = str(int(p.ammo.get(p.weapon_id, 0))) + " / ∞"
+	# AY point 10: reload caption state -- full = halka, kam ammo =
+	# amber, khali = surkh, reloading = cyan. Nazar foran parti hai.
+	if _reload_cap:
+		var ammo_now := int(p.ammo.get(p.weapon_id, 0))
+		var cap_col := Color(1, 1, 1, 0.55)
+		if p.is_reloading():
+			cap_col = Color(0.45, 0.90, 1.0)
+		elif ammo_now <= 0:
+			cap_col = Color(1.0, 0.35, 0.25)
+		elif ammo_now < p.mag_size(p.weapon_id):
+			cap_col = Color(1.0, 0.80, 0.30)
+		_reload_cap.add_theme_color_override("font_color", cap_col)
 	if _grenade_badge:
 		_grenade_badge.text = "x" + str(p.grenades)
 	var slot_ids := [String(p.carried[0]), String(p.carried[1]), p.melee_id]
@@ -2465,9 +2503,11 @@ func add_kill_entry(killer: String, killer_team: int, wname: String,
 	wl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chip_row.add_child(wl)
 	if headshot:
+		# AY point 11: sirf killer + gun + killed -- zyada explain
+		# nahi; headshot par bas chhota sa ☠ nishan.
 		var hs := Label.new()
-		hs.text = "☠ HEADSHOT"
-		hs.add_theme_font_size_override("font_size", 13)
+		hs.text = "☠"
+		hs.add_theme_font_size_override("font_size", 15)
 		hs.add_theme_color_override("font_color", Color(1.0, 0.80, 0.25))
 		hs.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		hs.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2560,7 +2600,18 @@ func _push_feed(panel: PanelContainer, kind := "kill") -> bool:
 	panel.modulate.a = 0.0
 	var tw := create_tween()
 	panel.set_meta("feed_tween", tw)
-	tw.tween_property(panel, "modulate:a", 1.0, 0.15)
+	# AY point 11: halki si animation -- kill entry halka sa pop
+	# (scale 0.90 -> 1.0, back ease) + fade; note sirf fade.
+	if kind == "kill":
+		panel.pivot_offset = panel.get_combined_minimum_size() * 0.5
+		panel.scale = Vector2.ONE * 0.90
+		tw.set_parallel(true)
+		tw.tween_property(panel, "modulate:a", 1.0, 0.16)
+		tw.tween_property(panel, "scale", Vector2.ONE, 0.24) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.set_parallel(false)
+	else:
+		tw.tween_property(panel, "modulate:a", 1.0, 0.15)
 	tw.tween_interval(4.2 if kind == "kill" else 2.8)
 	tw.tween_property(panel, "modulate:a", 0.0,
 		0.8 if kind == "kill" else 0.6)

@@ -431,7 +431,8 @@ func _process(delta: float) -> void:
         return
     _update_zone_audio(delta)
     var now := Time.get_ticks_msec() / 1000.0
-    for ev in _pending.duplicate():
+    # Child AW: khali queue par bhi har frame duplicate() banta tha
+    for ev in (_pending.duplicate() if not _pending.is_empty() else []):
         if now >= float(ev["at"]):
             _pending.erase(ev)
             if ev["pos"] == null:

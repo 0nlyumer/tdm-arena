@@ -110,6 +110,10 @@ func host_game(p_room_name: String) -> int:
         peer = ENetMultiplayerPeer.new()
         err = peer.create_server(PORT, 7)
     if err != OK:
+        # Child AW: stop_discovery() upar chal chuka tha; fail par
+        # offline screen ki room list hamesha ke liye jam jati thi
+        # (refresh dabane tak). Discovery wapas chalao.
+        start_discovery()
         return err
     multiplayer.multiplayer_peer = peer
     is_host = true
@@ -439,7 +443,12 @@ func net_lobby_profile(entry: Dictionary) -> void:
     var sender := multiplayer.get_remote_sender_id()
     if sender <= 1:
         return
-    lobby_roster[str(sender)] = sanitize_lobby_entry(entry)
+    var clean := sanitize_lobby_entry(entry)
+    # Child AW: identical profile dobara bhejne par poora roster
+    # broadcast nahi (spam amplification); asal tabdeeli waisi hi.
+    if lobby_roster.get(str(sender), {}) == clean:
+        return
+    lobby_roster[str(sender)] = clean
     print("[NET] lobby profile peer=", sender, " name=",
         lobby_roster[str(sender)]["name"], " roster=",
         lobby_roster.size())
@@ -475,7 +484,11 @@ func _process(delta: float) -> void:
     if _reconnect_t > 0.0:
         _reconnect_t -= delta
         if _reconnect_t <= 0.0 and not is_host and last_join_ip != "":
-            join_game(last_join_ip, true)
+            # Child AW: create_client fail ho to connection_failed
+            # signal nahi aata tha -- reconnect hamesha ke liye atka
+            # rehta tha. Fail ko bhi retry queue mein dalo.
+            if join_game(last_join_ip, true) != OK:
+                _maybe_reconnect()
     # host: answer discovery ping probes (room-list RTT)
     if is_host and _host_listen:
         # v4.5 hang audit: cap packets/frame -- a LAN flood otherwise

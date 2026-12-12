@@ -42,6 +42,7 @@ var _idle_beh := ""
 var _idle_beh_t := 0.0
 var _idle_beh_dur := 1.0
 var _idle_next := 5.0
+var _sneeze_next := 0.0  # child AU rare sneeze timer (set in _ready)
 var _tissue: MeshInstance3D  # Char5 ships its own GLB; reload on switch
 # v4.2 dost preview: remote entry (Net lobby roster) — exact character/
 # kapray/helmet/bag/weapon/skin, local GS settings is par NAHI lagte.
@@ -54,6 +55,7 @@ var _gun_fore := 0.26  # grip->fore-grip distance, held metres
 func _ready() -> void:
 	process_priority = 110  # gun plants after LifeRig idle-life (100)
 	_idle_timer = randf_range(7.0, 14.0)  # v3.5 lobby variety per visit
+	_sneeze_next = randf_range(1500.0, 2100.0)  # child AU: ~30 min
 	_soldier = Node3D.new()
 	add_child(_soldier)
 	_load_model()
@@ -87,7 +89,7 @@ func _load_model() -> void:
 	var packed = load(CharacterLook.model_path(_loaded_character))
 	if packed:
 		var inst: Node3D = packed.instantiate()
-		inst.scale = Vector3.ONE * 0.92
+		inst.scale = Vector3.ONE * CharacterLook.model_scale(_loaded_character)  # child AU sab 1.80m
 		_soldier.add_child(inst)
 		_anim = _find_anim(inst)
 		if _anim:
@@ -141,17 +143,22 @@ func _process(delta: float) -> void:
 		# pistol-up / melee are one-hand, left hangs natural curl.
 		var two_hand := bool(Weapons.hold_preset(_gun_weapon)["two_hand"]) \
 			and bool(GS.settings.get("show_lobby_weapon", true))
+		# child AU lobby grip: the lobby idle clip keys fingers
+		# STRAIGHT (ready clip is pre-curled), so the LifeRig offset
+		# is the whole wrap -- 1.16 gave bend 42deg, fingers splayed
+		# beside the handle (measured). 1.85/1.95 lands bend ~85deg
+		# with tips on the far side of the grip, covering it.
 		_life_rig.set("grip_left",
-			lerpf(1.0, 1.40 if two_hand else 0.30, _relaxed_w))
+			lerpf(1.0, 1.85 if two_hand else 0.30, _relaxed_w))
 		# child L: gun hidden -> right hand hangs loose too (was
 		# grip-claw 1.25 with no gun: muday hue haath)
 		var gun_on := bool(GS.settings.get("show_lobby_weapon", true))
 		# child Q: pistol/melee single-hand wrap firmer (ungliyan
 		# handle ke gird band, khuli nahi)
-		var r_curl := 1.40
+		var r_curl := 1.95  # child AU lobby wrap (see grip_left)
 		if String(Weapons.get_data(_gun_weapon).get("kind", "")) \
 				in ["Pistol", "Melee"]:
-			r_curl = 1.50
+			r_curl = 2.05  # child AU
 		_life_rig.set("grip_right",
 			lerpf(1.0, r_curl if gun_on else 0.30, _relaxed_w))
 		# child AQ: lobby melee index wraps the handle too
@@ -178,7 +185,10 @@ func _process(delta: float) -> void:
 	var ready_dir := (lh - rh).normalized()
 	if ready_dir.length() < 0.5:
 		return
-	var sway := sin(_pose_t * 1.35) * 0.012 + sin(_pose_t * 0.42) * 0.018
+	# child AU gun/body clipping: sway halved and the low-carry gun
+	# sits 35mm forward of the torso (hands IK targets move with it
+	# in _apply_relaxed_pose) so idle sway never sinks it into the vest
+	var sway := sin(_pose_t * 1.35) * 0.006 + sin(_pose_t * 0.42) * 0.009
 	# v5.7 lobby hold preset per weapon class (child H, Weapons.
 	# hold_preset; char space x=right -> preview local x mirrored):
 	# AR/shotgun horizontal waist, SMG chest ready, sniper on the
@@ -212,8 +222,17 @@ func _process(delta: float) -> void:
 		rstyle0 = "handle"
 	var palm_local := CharacterLook.palm_offset("Right",
 		Basis(x_axis, y_axis, z_axis), rstyle0)
-	var ready_pos := rh + palm_local + ready_dir * 0.015 + Vector3(0, 0.012, 0)
-	var low_pos := rh + palm_local - low_dir * along + Vector3(0, 0.012, 0)
+	# child AU lobby grip root cause: gun origin is at receiver
+	# height, the grip handle hangs ~90mm below it -- palm planted
+	# at the origin sat inside the receiver/trigger guard with
+	# fingers beside the handle (Omer: haath grip ke andar). Plant
+	# the palm mid-handle: origin 45mm above the palm along gun-up.
+	# Torso clearance lives in grip_local (IK targets), NOT here --
+	# adding it both places pushed the gun 35mm off both palms.
+	var ready_pos := rh + palm_local + ready_dir * 0.015 \
+		+ y_axis * 0.045
+	var low_pos := rh + palm_local - low_dir * along \
+		+ y_axis * 0.045
 	_gun.transform = Transform3D(Basis(x_axis, y_axis, z_axis),
 		ready_pos.lerp(low_pos, _relaxed_w))
 	# wrist wrap on the grips (haath muday/latkay na lagen)
@@ -325,14 +344,26 @@ func _apply_relaxed_pose(delta: float) -> void:
 	var two_hand := bool(preset["two_hand"])
 	var lh_hand: Vector3 = preset["lobby_hand"]
 	var grip_local := Vector3(-lh_hand.x,
-		lh_hand.y + (hh - 0.80) + breath * 0.006, lh_hand.z)
+		lh_hand.y + (hh - 0.80) + breath * 0.006,
+		lh_hand.z + 0.035)  # child AU gun torso clearance (see _process)
 	if not bool(GS.settings.get("show_lobby_weapon", true)):
 		grip_local = Vector3(-hw, hh, 0.02)  # simple character, haath latke
 	var r_target := to_global(grip_local)
 	var ld2: Vector3 = preset["lobby_dir"]
-	var gun_dir := Vector3(-ld2.x, ld2.y, ld2.z).normalized()
+	# child AU: same sway the gun plant uses, so the left palm target
+	# tracks the handguard instead of drifting off it (was 58mm)
+	var sway2 := sin(_pose_t * 1.35) * 0.006 + sin(_pose_t * 0.42) * 0.009
+	var gun_dir := Vector3(-ld2.x + sway2, ld2.y, ld2.z).normalized()
+	# child AU left palm: fore point in GUN space (origin is 45mm
+	# above the right palm along gun-up, fore_y_off is measured
+	# from the origin) -- world-up offset left the palm 48mm off
+	# the handguard on the diagonal low carry.
+	var lu0: Vector3 = preset["lobby_up"]
+	var gz0 := -gun_dir
+	var gy0 := Vector3(-lu0.x, lu0.y, lu0.z).normalized()
+	gy0 = (gy0 - gz0 * gy0.dot(gz0)).normalized()
 	var l_target := to_global(grip_local + gun_dir * _gun_fore
-		+ Vector3(0, Weapons.fore_y_off(_gun_weapon), 0))
+		+ gy0 * (0.045 + Weapons.fore_y_off(_gun_weapon)))
 	# child AM palm offset (see _process): wrist back, palm on grip
 	if bool(GS.settings.get("show_lobby_weapon", true)):
 		var lu2: Vector3 = preset["lobby_up"]
@@ -488,6 +519,29 @@ func _aim_toe(side: String, yaw: float, w: float) -> void:
 ## v4.1 idle zinda behaviours, har 6-13 s mein aik: idhar-udhar /
 ## upar-neeche dekhna, haath hilana, chheenk (pocket tissue munh par),
 ## taangon par weight shift thak kar, sar/face micro movement.
+## Child AU: sneeze/wave sirf tab jab left haath khaali ho --
+## gun band, ya ek haath mein pistol. Two-hand weapon = kabhi nahi.
+func sneeze_allowed() -> bool:
+	if _emote_style != "" or _relaxed_w < 0.5:
+		return false
+	if not bool(GS.settings.get("show_lobby_weapon", true)) \
+			and remote_entry.is_empty():
+		return true
+	return _gun_kind == "Pistol"
+
+## QA/debug: sneeze foran chalao (gate phir bhi laagu).
+func debug_sneeze() -> bool:
+	if not sneeze_allowed() or _idle_beh != "":
+		return false
+	_idle_beh = "sneeze"
+	_idle_beh_t = 0.0
+	_idle_beh_dur = 3.6
+	return true
+
+func _ss(a: float, b: float, x: float) -> float:
+	var u := clampf((x - a) / (b - a), 0.0, 1.0)
+	return u * u * (3.0 - 2.0 * u)
+
 func _apply_idle_alive(delta: float) -> void:
 	if _skel == null:
 		return
@@ -496,12 +550,29 @@ func _apply_idle_alive(delta: float) -> void:
 		* Quaternion(Vector3.UP, sin(_pose_t * 0.53) * 0.045)
 		* Quaternion(Vector3.RIGHT, sin(_pose_t * 0.91) * 0.022))
 	if _idle_beh == "":
+		# child AU sneeze (Omer): rare event, taqreeban 30 min baad
+		# kabhi kabhi -- pehle har ~1 min mein 1/5 chance se hoti thi,
+		# two-hand gun par bhi (left haath handguard chhor deta tha).
+		# Ab: sirf jab gun na ho YA ek haath mein pistol + doosra
+		# khaali; two-hand weapon par kabhi trigger nahi. Waqt aa
+		# jaye aur haath busy hon to 1-3 min baad dobara dekho.
+		_sneeze_next -= delta
+		if _sneeze_next <= 0.0:
+			if sneeze_allowed():
+				_idle_beh = "sneeze"
+				_idle_beh_t = 0.0
+				_idle_beh_dur = 3.6
+				_sneeze_next = randf_range(1500.0, 2100.0)
+				return
+			_sneeze_next = randf_range(60.0, 180.0)
 		_idle_next -= delta
 		if _idle_next <= 0.0:
-			var opts := ["look", "wave", "sneeze", "shift", "look"]
+			var opts := ["look", "shift", "look"]
+			if sneeze_allowed():
+				opts.append("wave")  # left haath sirf khaali ho to
 			_idle_beh = opts[randi() % opts.size()]
 			_idle_beh_t = 0.0
-			_idle_beh_dur = {"look": 3.2, "wave": 2.4, "sneeze": 2.6,
+			_idle_beh_dur = {"look": 3.2, "wave": 2.4,
 				"shift": 3.6}[_idle_beh]
 		return
 	_idle_beh_t += delta
@@ -526,34 +597,57 @@ func _apply_idle_alive(delta: float) -> void:
 				Quaternion(Vector3.FORWARD, sin(_idle_beh_t * 9.0 + 0.6) * 0.5 * raise))
 			_pose_bone("mixamorig_Head", _sq("mixamorig_Head")
 				* Quaternion(Vector3.FORWARD, 0.10 * env))
-		"sneeze":  # pocket se tissue, munh par, chheenk jhatka
+		"sneeze":  # child AU poori: pocket -> tissue -> naak -> shake -> wapas
 			if _tissue == null:
 				_tissue = MeshInstance3D.new()
 				var quad := QuadMesh.new()
-				quad.size = Vector2(0.13, 0.15)
-				quad.material = _mat(Color(0.96, 0.96, 0.94))
+				quad.size = Vector2(0.11, 0.12)
+				var tm := _mat(Color(0.96, 0.96, 0.94))
+				tm.cull_mode = BaseMaterial3D.CULL_DISABLED
+				quad.material = tm
 				_tissue.mesh = quad
 				_tissue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				add_child(_tissue)
-			var jerk := 0.0
-			if t > 0.42 and t < 0.62:
-				jerk = sin((t - 0.42) / 0.20 * PI)  # chheenk ka jhatka
+			# phases: 0-.18 pocket tak, .18-.30 tissue bahar,
+			# .30-.48 naak tak, .48-.64 sneeze shake (3 jhatke),
+			# .64-.78 hold, .78-.92 wapas pocket, .92-1 settle
+			var raise := _ss(0.16, 0.48, t) * (1.0 - _ss(0.78, 0.94, t))
+			var shake := 0.0
+			if t > 0.48 and t < 0.64:
+				shake = sin((t - 0.48) / 0.16 * PI * 3.0) \
+					* sin((t - 0.48) / 0.16 * PI)
+			var windup := _ss(0.38, 0.48, t) * (1.0 - _ss(0.48, 0.56, t))
 			_pose_bone("mixamorig_Head", _sq("mixamorig_Head")
-				* Quaternion(Vector3.RIGHT, -0.16 * env + 0.42 * jerk))
+				* Quaternion(Vector3.RIGHT,
+					-0.14 * raise - 0.20 * windup + 0.34 * shake)
+				* Quaternion(Vector3.FORWARD, 0.05 * shake))
 			_pose_bone("mixamorig_Spine2", _sq("mixamorig_Spine2")
-				* Quaternion(Vector3.RIGHT, 0.20 * jerk))
-			# left haath pocket -> munh (IK target munh ke saamne)
-			var face := to_global(Vector3(0.05, 1.52 - 0.10 * jerk, 0.24))
-			var pocket := to_global(Vector3(0.30, 0.92, 0.10))
-			var hand_t := pocket.lerp(face, env)
-			CharacterLook.solve_arm_ik(_skel, "Left", hand_t, 0.9,
+				* Quaternion(Vector3.RIGHT, 0.16 * shake - 0.05 * windup))
+			_pose_bone("mixamorig_Spine", _sq("mixamorig_Spine")
+				* Quaternion(Vector3.RIGHT, 0.08 * shake))
+			# left haath: latka -> pocket -> naak -> pocket -> latka
+			var hang := to_global(Vector3(0.32, 0.84, 0.05))
+			var pocket := to_global(Vector3(0.27, 0.94, 0.13))
+			var nose := to_global(Vector3(0.04, 1.50 + 0.05 * windup
+				- 0.07 * shake, 0.23))
+			var hand_t := hang.lerp(pocket, _ss(0.0, 0.18, t))
+			hand_t = hand_t.lerp(nose, _ss(0.30, 0.48, t))
+			hand_t = hand_t.lerp(pocket, _ss(0.78, 0.92, t))
+			hand_t = hand_t.lerp(hang, _ss(0.92, 1.0, t))
+			CharacterLook.solve_arm_ik(_skel, "Left", hand_t, 0.92,
 				global_transform.basis.z * -0.5 + Vector3.DOWN)
 			if _bone_lh >= 0:
-				_tissue.global_position = (_skel.global_transform
-					* _skel.get_bone_global_pose(_bone_lh)).origin \
-					+ global_transform.basis.z * 0.05
-				_tissue.global_rotation = global_rotation
-			_tissue.visible = env > 0.25
+				var lh_xf := _skel.global_transform \
+					* _skel.get_bone_global_pose(_bone_lh)
+				_tissue.global_position = lh_xf.origin \
+					+ lh_xf.basis.y.normalized() * 0.075 \
+					+ global_transform.basis.z * 0.030
+				_tissue.global_rotation = global_rotation \
+					+ Vector3(-0.5 * raise, 0.15 * shake, 0.25 * raise)
+				var tscale := 0.55 + 0.45 * _ss(0.18, 0.34, t) \
+					* (1.0 - 0.45 * _ss(0.84, 0.92, t))
+				_tissue.scale = Vector3.ONE * tscale
+			_tissue.visible = t > 0.18 and t < 0.92
 		"shift":  # thak kar weight aik taang se doosri par
 			var sway := sin(t * TAU) * env
 			_pose_bone("mixamorig_Hips", _sq("mixamorig_Hips")

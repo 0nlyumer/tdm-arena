@@ -444,6 +444,50 @@ func _run() -> void:
 	GS.settings["look_mode"] = "pubg_halves"
 	await _wait(0.15)
 
+
+	# ---- AW point 8: joystick sprint lock + crouch slide ----
+	local.global_position = Vector3(-32, 0.1, -14)  # open north lane
+	local.velocity = Vector3.ZERO
+	local.stance = "stand"
+	local.yaw = -PI / 2.0  # facing +x
+	await _wait(0.3)
+	local.touch_move = Vector2(0, -0.6)  # normal push: walk/run
+	await _wait(0.8)
+	var hsp := Vector2(local.velocity.x, local.velocity.z).length()
+	check("AW normal push walk/run, no sprint",
+		not local.sprinting and hsp > 1.8 and hsp < 4.2,
+		"speed=%.2f sprint=%s" % [hsp, str(local.sprinting)])
+	local.touch_move = Vector2(0, -1.0)  # full push: sprint lock
+	await _wait(0.8)
+	hsp = Vector2(local.velocity.x, local.velocity.z).length()
+	check("AW full push sprint speed",
+		local.sprinting and hsp > 5.5,
+		"speed=%.2f sprint=%s" % [hsp, str(local.sprinting)])
+	local.touch_move = Vector2(0, -0.7)  # relax: lock holds
+	await _wait(0.6)
+	hsp = Vector2(local.velocity.x, local.velocity.z).length()
+	check("AW sprint lock holds on relax",
+		local.sprinting and hsp > 5.2,
+		"speed=%.2f sprint=%s" % [hsp, str(local.sprinting)])
+	local.touch_move = Vector2(0, -0.3)  # pull back: unlock
+	await _wait(0.5)
+	check("AW sprint unlock on pull-back", not local.sprinting)
+	local.touch_move = Vector2(0, -1.0)
+	await _wait(0.9)
+	var slides_before: int = local.slide_count
+	local.press_crouch()  # max speed + crouch = slide
+	await _wait(0.25)
+	check("AW crouch at sprint triggers slide",
+		local.sliding and local.slide_count == slides_before + 1,
+		"sliding=%s count=%d" % [str(local.sliding), local.slide_count])
+	check("AW slide pose weight rises (legs fwd/lean)",
+		local._slide_pose_w > 0.4, "w=%.2f" % local._slide_pose_w)
+	local.release_crouch()
+	local.touch_move = Vector2.ZERO
+	await _wait(0.9)
+	check("AW slide exits to stand", not local.sliding
+		and local.stance == "stand", "stance=" + local.stance)
+
 	# ---- screenshot proof with hit rects/discs outlined ----
 	if _shot_path != "" and DisplayServer.get_name() != "headless":
 		var layer := CanvasLayer.new()

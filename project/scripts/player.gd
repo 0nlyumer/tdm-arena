@@ -74,6 +74,7 @@ var touch_fire := false
 var touch_ads := false
 var touch_jump := false
 var touch_sprint := false
+var _sprint_lock := false  # AW: joystick full-push sprint lock (PUBG)
 var _crouch_held := false  # HUD crouch button held (slide trigger)
 var grenades := 2
 var grenade_type := "frag"  # frag|smoke|stun|molotov (equipped item)
@@ -467,6 +468,7 @@ var _vault_t := -1.0  # >=0 while vaulting, 0..1 progress
 var _vault_dur := 0.5
 var _vault_from := Vector3.ZERO
 var _vault_to := Vector3.ZERO
+var _vault_edge_t := 0.5  # AW: ledge crossing fraction of arc
 var _vault_top_y := 0.0
 var _vault_kind := ""  # vault | climb
 var vault_count := 0  # QA/debug counters
@@ -523,6 +525,7 @@ var _muzzle_flash: MeshInstance3D
 var _flash_t := 0.0
 var _cam_rig: Node3D
 var _spring: SpringArm3D
+var _cam_offset: Node3D  # AY: shoulder offset holder (spring child)
 var _camera: Camera3D
 var _col_shape: CollisionShape3D
 var _capsule: CapsuleShape3D
@@ -558,6 +561,7 @@ var _bot_stuck_jumped := false  # v4.4 one jump per stuck episode
 # check + yield-backoff + escalation ab asal recovery hai.
 var _bot_anchor_pos := Vector3.INF  # progress anchor (net displacement)
 var _bot_anchor_t := 0.0
+var _bot_anchor_goal_d := -1.0  # AW: goal dist at anchor (progress)
 var _bot_stuck_eps := 0              # episodes in the current cluster
 var _bot_stuck_ep_at := -99.0
 var _bot_yield_until := 0.0          # backing out of a doorway/blocker
@@ -638,7 +642,7 @@ func _ready() -> void:
     if packed:
         var inst: Node3D = packed.instantiate()
         inst.rotation.y = MODEL_YAW
-        inst.scale = Vector3.ONE * 0.92  # 1.95m raw -> 1.8m
+        inst.scale = Vector3.ONE * CharacterLook.model_scale(_char_id)  # child AU sab chars 1.80m barabar
         _model.add_child(inst)
         _prepare_model(inst)
     else:
@@ -739,11 +743,27 @@ func _ready() -> void:
         _spring.margin = 0.38  # v1.1: was 0.25, camera grazed walls/body
         _spring.collision_mask = 1
         _cam_rig.add_child(_spring)
+        # AY (Omer 12 Dec point 5): crosshair apnay character par tha.
+        # Root cause (dev harness se measured, lateral=0.000):
+        # SpringArm3D har physics frame apnay DIRECT child ki poori
+        # local position (0,0,hit_len) se overwrite karta hai, is liye
+        # camera par rakha x=0.62 shoulder offset (aur y bob/shake)
+        # kabhi apply hi nahi hota tha -- character screen centre
+        # par, crosshair usi par. Fix: spring -> anchor (spring sirf
+        # isay move karta hai) -> offset node (x shoulder, spring ki
+        # direct child NAHI is liye mehfooz) -> camera. Character ab
+        # centre se left, crosshair (screen centre) shot ray par --
+        # try_shoot origin/dir camera se hi leta hai, is liye jahan
+        # nishana hai goliyan wahi lagti hain (hip + ADS dono).
+        var cam_anchor := Node3D.new()
+        _spring.add_child(cam_anchor)
+        _cam_offset = Node3D.new()
+        _cam_offset.position.x = 0.62  # right-shoulder offset
+        cam_anchor.add_child(_cam_offset)
         _camera = Camera3D.new()
         _camera.near = 0.10  # v1.1: default 0.05 sliced into the backpack
         _camera.fov = 72.0
-        _camera.position.x = 0.62  # v2.5 right-shoulder offset
-        _spring.add_child(_camera)
+        _cam_offset.add_child(_camera)
         _camera.current = true
 
 func _prepare_model(inst: Node3D) -> void:
@@ -2761,18 +2781,19 @@ func _animate(delta: float, speed: float) -> void:
         and stance == "crouch" and speed > 4.6)
     _slide_pose_w = move_toward(_slide_pose_w,
         1.0 if (slide_pose and alive) else 0.0,
-        delta * (7.0 if slide_pose else 5.0))
+        delta * (6.0 if slide_pose else 4.5))
     if _slide_pose_w > 0.02 and alive:
-        # v3.4 slide pose: hips drop lower, torso leans back and twists
-        # toward the lead leg; legs planted forward by IK in
-        # _apply_hand_ik (lead extended, trail bent under). Targets
-        # scale with the weight so the exit eases out, not pops.
+        # AW slide pose (Omer point 8, PUBG): smoothstep-eased weight
+        # (enter/exit pop nahi), hips gehre, torso peeche lean + halka
+        # twist; legs dono aage IK mein (lead extended, trail bent
+        # aage -- pehle trail peeche tuck tha, PUBG slide aisa nahi).
         var w := _slide_pose_w
+        w = w * w * (3.0 - 2.0 * w)
         _model.position.y = lerpf(_model.position.y,
-            lerpf(ground_y, -0.28, w), delta * 10.0)
-        _model.rotation.x = lerpf(_model.rotation.x, 0.64 * w, delta * 10.0)
-        _model.rotation.z = lerpf(_model.rotation.z, 0.16 * w, delta * 10.0)
-        _model.rotation.y = lerpf(_model.rotation.y, 0.20 * w, delta * 8.0)
+            lerpf(ground_y, -0.36, w), delta * 9.0)
+        _model.rotation.x = lerpf(_model.rotation.x, 0.74 * w, delta * 9.0)
+        _model.rotation.z = lerpf(_model.rotation.z, 0.14 * w, delta * 9.0)
+        _model.rotation.y = lerpf(_model.rotation.y, 0.18 * w, delta * 8.0)
     if is_vaulting():
         # mantle pitch: lean over the obstacle, deepest mid-vault; climb
         # leans less (hands plant, body rises more upright). Sideways
@@ -2896,11 +2917,12 @@ func _apply_hand_ik() -> void:
         var rgt := Vector3(-fwd.z, 0, fwd.x)
         var pole := fwd + Vector3.UP * 0.55
         CharacterLook.solve_leg_ik(_skel, "Left",
-            global_position + fwd * 0.88 - rgt * 0.15 + Vector3.UP * 0.10,
-            _slide_pose_w * 0.88, pole)
+            global_position + fwd * 0.95 - rgt * 0.16 + Vector3.UP * 0.08,
+            _slide_pose_w * 0.9, pole)
+        # AW: trail leg bhi AAGE bent (PUBG slide), peeche tuck nahi
         CharacterLook.solve_leg_ik(_skel, "Right",
-            global_position - fwd * 0.30 + rgt * 0.22 + Vector3.UP * 0.08,
-            _slide_pose_w * 0.88, pole)
+            global_position + fwd * 0.42 + rgt * 0.24 + Vector3.UP * 0.16,
+            _slide_pose_w * 0.9, pole)
     if mode == "human" and bool(GS.settings.get("fpp", false)):
         return
     var facing := -global_transform.basis.z
@@ -3348,8 +3370,16 @@ func _update_camera(delta: float) -> void:
     _camera.fov = lerpf(_camera.fov, lerpf(hip_fov,
         Weapons.zoom_fov(weapon_id, attach_selection(weapon_id)),
         _ads_blend), delta * 22.0)
-    _camera.position.x = lerpf(_camera.position.x,
-        ((0.0 if fpp else 0.62) + _peek_smooth * 0.55) * (0.25 + 0.75 * room),
+    # AY: shoulder offset _cam_offset par hai (spring camera ki
+    # position overwrite karta tha); peek bhi yahi se judta hai.
+    # ADS mein offset kam (0.62 -> 0.34): zoom FOV par poora 0.62
+    # character ko screen kinare par dhakel deta tha (measured
+    # head_x=69/1280); 0.34 par character lower-left wazeh, crosshair
+    # bilkul saaf.
+    var shoulder := lerpf(0.62, 0.34, _ads_blend)
+    _cam_offset.position.x = lerpf(_cam_offset.position.x,
+        ((0.0 if fpp else shoulder) + _peek_smooth * 0.55)
+            * (0.25 + 0.75 * room),
         delta * 14.0)
     # v2.5 aim-feel curve: fast flicks get a small weighted lag on the
     # lens only (body yaw/pitch stay 1:1 with input, fine aim exact);
@@ -3406,8 +3436,16 @@ func _human_move(delta: float) -> void:
     elif _kb_peek_active:
         peek = 0.0
         _kb_peek_active = false
+    # AW (Omer point 8): joystick FULL upar push = sprint LOCK --
+    # thumb thora relax (-0.7) ho jaye to bhi sprint chalta rahe,
+    # aadha se neeche pull / release par unlock. Normal push analog
+    # walk/run hai (dir magnitude), full push sprint 6.2 m/s.
+    if touch_move.y < -0.97:
+        _sprint_lock = true
+    elif touch_move.y > -0.55:
+        _sprint_lock = false
     var sprint_raw := Input.is_action_pressed("sprint") or touch_sprint \
-        or touch_move.y < -0.92
+        or touch_move.y < -0.92 or _sprint_lock
     if not sprint_raw:
         _reload_sprint_hold = false  # re-push = deliberate sprint-cancel
     sprinting = sprint_raw \
@@ -3481,6 +3519,11 @@ func _human_move(delta: float) -> void:
         speed *= 0.72
     elif absf(input_vec.x) > 0.7 and absf(input_vec.y) <= 0.3:
         speed *= 0.88
+    # AW sprint lock: relax par bhi poori sprint speed (analog
+    # magnitude 0.7 speed ko 4.34 kar deta tha, lock ka matlab hi
+    # full speed hai jab tak pull-back na ho)
+    if _sprint_lock and sprinting and input_vec.y < -0.3:
+        input_vec.y = -1.0
     var basis_y := Basis(Vector3.UP, yaw)
     var dir := (basis_y * Vector3(input_vec.x, 0, input_vec.y))
     if dir.length() > 1.0:
@@ -4058,6 +4101,15 @@ func _start_vault(to: Vector3, top_y: float, kind: String, f: Vector3,
     if _vault_sideways:
         sideways_vault_count += 1
     var dist := Vector2(to.x - _vault_from.x, to.z - _vault_from.z).length()
+    # AW (Omer point 9): ledge edge arc ke kis fraction par cross
+    # hota hai -- _update_vault feet ko us se pehle top_y se oopar
+    # le jata hai, warna capsule-off arc container ke andar se
+    # guzarta tha (feet roof se neeche, xz wall ke paar).
+    # ledge probe point edge se aage hota hai (roof par hit) aur
+    # capsule radius bhi hai -- 0.45 m pehle hi clear mano
+    _vault_edge_t = clampf((Vector2(_vault_ledge.x - _vault_from.x,
+        _vault_ledge.z - _vault_from.z).length() - 0.45)
+        / maxf(dist, 0.01), 0.15, 0.8)
     # PUBG mantle pace: vault ~0.45 s, climb slower (hands plant + rise)
     _vault_dur = clampf(0.34 + dist * 0.10 + (top_y - _vault_from.y) * 0.08,
         0.42, 0.72) if kind == "vault" else clampf(
@@ -4091,6 +4143,19 @@ func _update_vault(delta: float) -> void:
     var lift := maxf(0.0, _vault_top_y - 0.10
         - lerpf(_vault_from.y, _vault_to.y, 0.5))
     pos.y = lerpf(_vault_from.y, _vault_to.y, ease) + sin(t * PI) * lift
+    # AW ledge-clearance floor: edge cross karne se pehle feet
+    # top_y+0.04 par, phir landing tak settle. Climb (to.y==top_y)
+    # aur vault-over dono par body solid ke andar nahi jati.
+    var clear_y: float
+    if t < _vault_edge_t:
+        var k := t / _vault_edge_t
+        clear_y = lerpf(_vault_from.y, _vault_top_y + 0.04,
+            k * k * (3.0 - 2.0 * k))
+    else:
+        var k2 := (t - _vault_edge_t) / maxf(1.0 - _vault_edge_t, 0.01)
+        clear_y = lerpf(_vault_top_y + 0.04, _vault_to.y,
+            k2 * k2 * (3.0 - 2.0 * k2))
+    pos.y = maxf(pos.y, clear_y)
     velocity = (pos - global_position) / maxf(delta, 0.001)
     global_position = pos
     rotation.y = yaw
@@ -5193,23 +5258,52 @@ func _bot_move(delta: float) -> void:
     # reset kar deta hai, is liye open fight false-positive nahi.
     if move_dir.length() > 0.1 and not _bot_at_cover \
             and stance != "prone" and now >= _bot_yield_until:
+        # AW seed5: Cobra warehouse east wall (10,-2) par wp (8,0)
+        # ki taraf oscillation mein 6 s+ phansa, vel 2.7, stuck_eps 0
+        # -- oscillation 0.7 m anchor baar baar cross kar ke timer
+        # reset kar deti thi. Route/retreat mein sirf displacement
+        # progress nahi: goal (waypoint/cover) se faasla bhi kam
+        # hona chahiye. Combat (target hai) mein strafe jaiz hai,
+        # wahan purana displacement-only rule.
+        var goal := Vector3.INF
+        if _bot_target == null and _bot_route_idx < _bot_route.size():
+            goal = _bot_route[_bot_route_idx]
+        elif now < _bot_retreat_until and _bot_cover_pos != Vector3.INF:
+            goal = _bot_cover_pos
+        var goal_d := -1.0
+        if goal != Vector3.INF:
+            goal_d = Vector2(global_position.x - goal.x,
+                global_position.z - goal.z).length()
         if _bot_anchor_pos == Vector3.INF:
             _bot_anchor_pos = global_position
             _bot_anchor_t = 0.0
+            _bot_anchor_goal_d = goal_d
         var net := Vector2(global_position.x - _bot_anchor_pos.x,
             global_position.z - _bot_anchor_pos.z).length()
-        if net >= 0.7:
+        var progressed := net >= 0.7 and (goal_d < 0.0
+            or _bot_anchor_goal_d < 0.0
+            or goal_d < _bot_anchor_goal_d - 0.25)
+        if progressed:
             _bot_anchor_pos = global_position
             _bot_anchor_t = 0.0
+            _bot_anchor_goal_d = goal_d
         else:
+            if net >= 0.7:
+                # hil raha hai magar goal ki taraf nahi: anchor aage
+                # barhao, timer chalne do (oscillation pakri jayegi)
+                _bot_anchor_pos = global_position
+                if goal_d >= 0.0 and _bot_anchor_goal_d >= 0.0:
+                    _bot_anchor_goal_d = minf(_bot_anchor_goal_d, goal_d)
             _bot_anchor_t += delta
             if _bot_anchor_t > 1.6:
                 _bot_anchor_pos = global_position
                 _bot_anchor_t = 0.0
+                _bot_anchor_goal_d = goal_d
                 _bot_stuck_recover(move_dir, now)
     else:
         _bot_anchor_pos = global_position
         _bot_anchor_t = 0.0
+        _bot_anchor_goal_d = -1.0
 
 ## Child AO stuck recovery, escalating. Episode 1: blocker se door +
 ## peeche yield-walk (doorway khali karo, doosra guzre), strafe/peek
@@ -5340,6 +5434,8 @@ func _bot_throw_at(target_pos: Vector3) -> bool:
     return true
 
 func _bot_perceive(now: float) -> void:
+    if match_ref == null:
+        return  # AW: match ke baghair bot (test/lobby) crash na kare
     var best: Player = null
     var best_score := 1e9
     var range_max := clampf(55.0 * bot_difficulty, 38.0, 62.0)

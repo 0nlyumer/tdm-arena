@@ -105,6 +105,17 @@ static func model_path(character: int) -> String:
         return "res://assets/models_v03/vitruvian_char%d.glb" % character
     return "res://assets/models_v03/soldier_realistic.glb"
 
+## Child AU equal height (Omer 12 Dec): bind-pose head-top measured
+## from the GLBs -- chars 1-4 (soldier) 2.045-2.052m, chars 5-9
+## (vitruvian) 1.951-1.962m. At the old flat 0.92 instance scale
+## that was 1.89m vs 1.80m standing side by side. Per-character
+## scale now lands every head top at the 1.80m capsule height;
+## posture/stance tables stay per-character. Gun scale is AV's
+## side -- this only sizes the character to the capsule.
+static func model_scale(character: int) -> float:
+    return {1: 0.877, 2: 0.877, 3: 0.880, 4: 0.877, 5: 0.921,
+        6: 0.919, 7: 0.923, 8: 0.922, 9: 0.917}.get(character, 0.92)
+
 ## v4.2 APK trim: char6-9 GLBs ship only idle/ready_idle; their other
 ## 48 clips were byte-identical copies of char5's (same rig + node
 ## names). Inject char5's shared AnimationLibrary so every consumer
@@ -1072,7 +1083,8 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
         # child AQ: char9 threshold 0.10 -> 0.34 so strand-tip
         # alpha cuts fine strands, not a solid block edge
-        hm.alpha_scissor_threshold = 0.34 if hn == "Char9Cards" else (0.18 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") else 0.42)  # child AI: semi-alpha card edges stay solid (char9 teeth)
+        # child AU: char9 finer strand cut 0.34 -> 0.40
+        hm.alpha_scissor_threshold = 0.40 if hn == "Char9Cards" else (0.18 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") else 0.42)
         hm.cull_mode = BaseMaterial3D.CULL_DISABLED
     # child F Char5 reference: hi-res textures stay crisp at lobby
     # distance/grazing angles (aniso+mips), cards/tattoo alpha-scissor,
@@ -1416,6 +1428,23 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         if ch == 9:  # wavy fringe sweep (AM: 4mm shift opened
             # card/shell gaps at the fringe, now 1.5mm)
             v.x += sin(v.y * 30.0) * 0.0015 * front
+            if "Cards" in name:
+                # child AU card-geometry silhouette: authored strips
+                # sat proud of the shell as chunky slabs at the side/
+                # back edges. Pull low side/back card verts 7mm in
+                # toward the head centre so they blend into the shell
+                # (front fringe layer untouched -- it covers the shell
+                # centre opening), and break every straight strip edge
+                # with a fine 1.3mm strand groove displacement.
+                var edge := low * (1.0 - front * 0.85)
+                var rel9 := v - Vector3(0, 1.83, -0.03)
+                if rel9.length() > 0.01:
+                    v -= rel9.normalized() * 0.007 * edge
+                    v += rel9.normalized() * 0.0013 \
+                        * sin(ang * 90.0 + v.y * 40.0)
+                # side/back tips taper in harder (slab bottom edge)
+                v.x *= 1.0 - 0.06 * edge * _gate_ss(1.84, 1.72, v.y) \
+                    * _gate_ss(0.055, 0.10, ax)
         return v
     if ch == 5 and ("Hair" in name or "Scalp" in name \
             or "Cards" in name):
@@ -1478,17 +1507,17 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # child AA sheet identity: 5 soft arch, 6 straight strong,
         # 7 heavy low, 8 high arch, 9 slim slight arch
         # child AM identity pass 3: brow contrast widened
-        var arch: float = {5: 0.0052, 6: 0.0010, 7: 0.0005,
-            8: 0.0076, 9: 0.0030}[ch]  # child AQ pass 4
-        var thick: float = {5: 1.06, 6: 1.36, 7: 1.52,
-            8: 0.90, 9: 1.00}[ch]
-        var drop: float = {5: 0.0, 6: -0.0015, 7: -0.005,
-            8: 0.0025, 9: 0.0}[ch]
+        var arch: float = {5: 0.0060, 6: 0.0006, 7: 0.0002,
+            8: 0.0088, 9: 0.0034}[ch]  # child AU pass 5
+        var thick: float = {5: 1.02, 6: 1.44, 7: 1.62,
+            8: 0.84, 9: 0.94}[ch]
+        var drop: float = {5: 0.0008, 6: -0.0022, 7: -0.0065,
+            8: 0.0035, 9: -0.0005}[ch]
         var u := clampf((ax - 0.040) / 0.030, -1.2, 1.2)
         # child AE: brow set/spacing per sheet (7 close+low,
         # 8 wide+high, 9 slim set, 5 soft, 6 straight)
-        var brow_x: float = {5: 0.037, 6: 0.039, 7: 0.035,
-            8: 0.041, 9: 0.038}[ch]  # child AQ pass 4
+        var brow_x: float = {5: 0.0365, 6: 0.040, 7: 0.0335,
+            8: 0.0425, 9: 0.0375}[ch]  # child AU pass 5
         v.x = signf(v.x) * (brow_x + (ax - 0.040) * 0.92)
         v.y = 1.855 + (v.y - 1.855) * (thick - 0.75 * absf(u)) \
             + (1.0 - u * u) * arch - 0.0015 + drop
@@ -1502,14 +1531,14 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             or "Cornea" in name or "Lid" in name or "Lash" in name
             or "Sock" in name or "Wet" in name) and "Eyelet" not in name:
         # child AM identity pass 3: eye set spread widened
-        var eye_s: float = {5: 1.02, 6: 0.87, 7: 0.82,
-            8: 1.17, 9: 0.91}[ch]  # child AQ pass 4
-        var eye_dx: float = {5: 0.0, 6: -0.0015, 7: -0.004,
-            8: 0.004, 9: 0.0015}[ch]
-        var eye_dy: float = {5: 0.0, 6: -0.0005, 7: -0.004,
-            8: 0.0035, 9: 0.0005}[ch]
-        var eye_dz: float = {5: 0.0, 6: -0.0035, 7: -0.0045,
-            8: 0.0015, 9: -0.0015}[ch]
+        var eye_s: float = {5: 1.04, 6: 0.84, 7: 0.78,
+            8: 1.22, 9: 0.88}[ch]  # child AU pass 5
+        var eye_dx: float = {5: -0.0005, 6: -0.0025, 7: -0.0055,
+            8: 0.0055, 9: 0.001}[ch]
+        var eye_dy: float = {5: 0.0008, 6: -0.0012, 7: -0.0055,
+            8: 0.0048, 9: 0.0}[ch]
+        var eye_dz: float = {5: 0.0008, 6: -0.0045, 7: -0.0058,
+            8: 0.0022, 9: -0.0022}[ch]
         if "LoLid" in name:
             v.y = 1.826 + (v.y - 1.826) * 0.52
             v.z -= 0.0022
@@ -1531,13 +1560,13 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         v.z += eye_dz
         return v
     if "Mouth" in name or "Lip" in name:
-        var mouth_s: float = {5: 0.98, 6: 1.13, 7: 0.87,
-            8: 0.85, 9: 1.17}[ch]  # child AQ pass 4
+        var mouth_s: float = {5: 0.94, 6: 1.18, 7: 0.82,
+            8: 0.81, 9: 1.23}[ch]  # child AU pass 5
         v.x *= mouth_s
-        v.y += {5: 0.001, 6: -0.001, 7: -0.002, 8: 0.002,
-            9: -0.001}[ch]  # child AQ mouth height identity
-        v.z += {5: 0.001, 6: 0.0, 7: -0.001, 8: 0.002,
-            9: -0.001}[ch]
+        v.y += {5: 0.0018, 6: -0.0018, 7: -0.003, 8: 0.003,
+            9: -0.002}[ch]  # child AU mouth height identity
+        v.z += {5: 0.0016, 6: 0.0004, 7: -0.0016, 8: 0.0028,
+            9: -0.0016}[ch]
         return v
     # ---- eye ring: thin the lower lid/lash/wet shells
     if "LoLid" in name:
@@ -1745,7 +1774,8 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         var dome := 1.590 - 0.044 * pow(r2, 1.25) \
             - 0.012 * _gate_ss(0.20, 0.26, v.x) \
             + 0.009 * _gate_ss(pz, pz + 0.052, v.z) * clampf(r2, 0.0, 1.0)  # child AQ: AI +20mm front lift opened the skin sliver under the front point
-        v.y = dome + (v.y - 1.589) * 0.30 - (0.004 if rim else 0.0)  # AI iter2 rim hugs dome
+        v.y = dome + (v.y - 1.589) * 0.30 - (0.004 if rim else 0.0) \
+            - (0.013 * _gate_ss(-0.01, 0.05, v.z) if rim else 0.0)  # child AU rim front drops over the tattoo-top skin sliver
         var wrap := 1.0 - 0.08 * _gate_ss(0.35, 1.2, r2)
         v.x = px + (v.x - px) * (0.88 if rim else 1.06) * wrap
         # child AM: footprint forward (+18mm, z x1.10) so the front
@@ -1794,6 +1824,13 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         v.x = 0.215 + (v.x - 0.215) * 0.86
         v.y = c3.x + (v.y - c3.x) * ts
         v.z = c3.y + (v.z - c3.y) * ts
+        # child AU sliver: tattoo top edge stopped short of the
+        # pauldron underside, leaving a bare skin strip over the
+        # ink. Top rows lift 22mm up under the rim (front rows
+        # most, where the sliver showed) and tuck inboard.
+        var ttop := _gate_ss(1.46, 1.56, v.y)
+        v.y += 0.022 * ttop * (0.55 + 0.45 * _gate_ss(-0.09, -0.03, v.z))
+        v.x -= 0.010 * ttop
         return v
     if ch == 5 and "Glove" in name:
         # child AE: glove sat ~40mm above the palm centre (hand
@@ -1907,14 +1944,14 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # so every face read as the same Vitruvian family member):
         # 5 soft female jaw, 6 square athletic, 7 wide heavy,
         # 8 narrow female chin + cheek, 9 slim long face
-        var jaw_k: float = {5: 0.110, 6: -0.025, 7: -0.075,
-            8: 0.140, 9: 0.100}[ch]  # child AQ pass 4
-        var cheek_k: float = {5: 0.018, 6: 0.034, 7: 0.056,
-            8: 0.040, 9: -0.020}[ch]
+        var jaw_k: float = {5: 0.135, 6: -0.045, 7: -0.105,
+            8: 0.170, 9: 0.125}[ch]  # child AU pass 5
+        var cheek_k: float = {5: 0.026, 6: 0.042, 7: 0.068,
+            8: 0.050, 9: -0.030}[ch]
         # child AQ head-width identity (6/7 broader, 8/9 narrower);
         # fades out at the crown so hair seating is untouched
-        var head_w: float = {5: 0.99, 6: 1.02, 7: 1.045,
-            8: 0.97, 9: 0.985}[ch]
+        var head_w: float = {5: 0.982, 6: 1.032, 7: 1.062,
+            8: 0.955, 9: 0.972}[ch]  # child AU pass 5
         v.x *= lerpf(1.0, head_w, _gate_ss(1.95, 1.82, v.y))
         var chin_k: float = {5: 0.003, 6: 0.006, 7: 0.004,
             8: 0.002, 9: 0.005}[ch]
@@ -1936,22 +1973,22 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             v.z += chin_k
         # char9 longer face: chin drops a touch; char8 shorter
         if ax < 0.06 and v.y < 1.72:
-            v.y += {5: 0.0, 6: 0.0, 7: 0.002, 8: 0.004,
-                9: -0.006}[ch] * _gate_ss(1.72, 1.66, v.y)
+            v.y += {5: 0.001, 6: -0.001, 7: 0.003, 8: 0.006,
+                9: -0.010}[ch] * _gate_ss(1.72, 1.66, v.y)  # AU pass 5
         # child AE sheet identity, front face: per-char nose
         # (5 small straight, 6 strong bridge, 7 broad, 8 small
         # upturned, 9 long slim), brow ridge (7 heavy, 8 soft),
         # lip fullness (5/8 fuller, 7 thin under beard). Centre
         # strip only, so eye/brow seating is untouched.
         if v.z > 0.03 and ax < 0.055:
-            var nose_k: float = {5: 0.002, 6: 0.0095, 7: 0.007,
-                8: 0.0005, 9: 0.008}[ch]  # child AQ pass 4
-            var nose_w: float = {5: 0.015, 6: 0.018, 7: 0.033,
-                8: 0.013, 9: 0.013}[ch]
+            var nose_k: float = {5: 0.0012, 6: 0.0115, 7: 0.0085,
+                8: -0.0002, 9: 0.0098}[ch]  # child AU pass 5
+            var nose_w: float = {5: 0.013, 6: 0.017, 7: 0.038,
+                8: 0.0115, 9: 0.0115}[ch]
             v.z += nose_k * exp(-pow(ax / nose_w, 2.0)) \
                 * exp(-pow((v.y - 1.795) / 0.045, 2.0))
-            var ridge_k: float = {5: 0.0, 6: 0.003, 7: 0.005,
-                8: -0.001, 9: 0.002}[ch]
+            var ridge_k: float = {5: -0.0006, 6: 0.0042, 7: 0.0068,
+                8: -0.0018, 9: 0.0028}[ch]  # child AU pass 5
             v.z += ridge_k * exp(-pow((ax - 0.042) / 0.026, 2.0)) \
                 * exp(-pow((v.y - 1.845) / 0.022, 2.0))
             var lip_k: float = {5: 0.003, 6: 0.001, 7: -0.001,
@@ -1969,19 +2006,46 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # in front of the tank scoop as a mottled bib. Below the
         # neckline curve it now sits behind the tank; the visible
         # upper chest/neck keeps its shape (clean skin texture).
-        if ch == 5 and v.y > 1.28 and v.y < 1.62 and ax < 0.17 \
-                and v.z > -0.01:
-            # child AA: W pushed chest 34mm back under a hard
-            # neckline step = jagged torn edge at the scoop. Now a
-            # gradual 16mm recession starting above the scoop
-            # curve, so skin meets the tank edge cleanly and the
-            # visible chest keeps a natural slope to the pendant.
+        if ch == 5 and v.y > 1.28 and v.y < 1.66 and ax < 0.175 \
+                and v.z > -0.09:
+            # child AU chest bib root cause (GLB audit): the body
+            # has NO front-chest verts between y1.42-1.55 -- big
+            # triangles run from the y1.552 chest ring straight to
+            # the armhole side verts (x0.167), crossing the tank
+            # scoop as a flat skin bib with a torn intersection
+            # edge, and the ring itself is a stepped polygon around
+            # the neck. Fix: remap the ring onto a smooth curve
+            # just above the analytic scoop (y = scoop+10mm, z a
+            # smooth sternum profile), recess below-scoop skin
+            # 30mm behind the tank (AA 16mm still poked through in
+            # patches), and tuck the armhole side verts in/back
+            # behind strap+tank so no skin spike crosses the grey
+            # shoulder panel.
             var neck_y := 1.500 + 0.050 * _gate_ss(0.0, 0.115, ax)
-            var under := _gate_ss(neck_y + 0.035, neck_y - 0.06, v.y)
-            v.z -= 0.016 * under * _gate_ss(-0.01, 0.05, v.z)
+            var ring := _gate_ss(1.60, 1.565, v.y) \
+                * _gate_ss(1.50, 1.545, v.y) \
+                * (1.0 - _gate_ss(0.09, 0.13, ax)) \
+                * _gate_ss(-0.01, 0.02, v.z)
+            v.y = lerpf(v.y, neck_y + 0.010, 0.88 * ring)
+            v.z = lerpf(v.z, 0.030 - 0.55 * ax * ax, 0.65 * ring)
+            var under := _gate_ss(neck_y + 0.02, neck_y - 0.05, v.y)
+            v.z -= 0.030 * under * _gate_ss(-0.01, 0.05, v.z)
+            var armhole := _gate_ss(0.12, 0.16, ax) \
+                * _gate_ss(1.52, 1.47, v.y)
+            v.x *= 1.0 - 0.07 * armhole
+            v.z -= 0.022 * armhole
             # sternum/collarbone softening above the scoop
             v.z -= 0.004 * exp(-pow((v.y - 1.545) / 0.03, 2.0)) \
                 * (1.0 - _gate_ss(0.02, 0.09, ax))
+            # child AU iter2 throat edge: chest triangles met the
+            # neck cylinder in a stepped line across the throat.
+            # Front verts in the throat band blend onto a smooth
+            # sternum-to-neck z profile so the surface is continuous.
+            var throat := _gate_ss(1.545, 1.585, v.y) \
+                * _gate_ss(1.66, 1.625, v.y) \
+                * (1.0 - _gate_ss(0.055, 0.095, ax)) \
+                * _gate_ss(-0.01, 0.02, v.z)
+            v.z = lerpf(v.z, 0.036 - 0.85 * ax * ax, 0.70 * throat)
             return v
         # neck/traps: widen the neck base into the shoulders
         if v.y > 1.52 and v.y < 1.70 and ax > 0.03 and ax < 0.20:
@@ -1989,6 +2053,15 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
                 * _gate_ss(0.03, 0.10, ax)
             v.x *= 1.0 + 0.02 * tr
             v.y -= 0.008 * tr
+            if ch == 5:
+                # child AU neck spike: sparse trap triangles ended
+                # in a skin point behind the jaw. Side neck verts
+                # pull in + slope down into the shoulder line.
+                var spike := _gate_ss(0.065, 0.105, ax) \
+                    * _gate_ss(1.70, 1.60, v.y)
+                v.x *= 1.0 - 0.17 * spike
+                v.y -= 0.020 * spike
+                v.z -= 0.008 * spike * _gate_ss(0.0, -0.05, v.z)
             return v
         if ax > 0.48 and v.y > 1.00 and v.y < 1.34 and absf(v.z) < 0.14:
             # child AA: scale around the real hand centreline
@@ -4217,7 +4290,17 @@ class LifeRig:
                     elif finger == "Thumb":
                         curl = [0.42, 0.36, 0.18][joint - 1]  # child AI thumb closes over fingers
                         if side_name == "Right":
-                            curl *= 1.35  # child AQ: right thumb tip sat 52-66mm off axis, bend 35
+                            # child AU thumb wrap (sweep-measured,
+                            # logs/au-hands-sweep2.log): AQ curl x1.35
+                            # on a pure BACK axis left the tip 43-55mm
+                            # off the grip axis, bend ~40deg -- flexion
+                            # alone never opposes the thumb across the
+                            # grip. Axis tilt (below) + curl x1.92 puts
+                            # the tip 22-30mm from the axis on viper/
+                            # machete/pan/pistol, bend 56-63deg.
+                            curl *= 1.92
+                        else:
+                            curl *= 1.18  # child AU left thumb tip 41mm -> on handguard
                     elif side_name == "Left":
                         curl *= 0.90  # fore-grip is fatter than pistol grip
                     # child AQ melee-wrap root cause: one curl
@@ -4228,7 +4311,12 @@ class LifeRig:
                     # left wrapped (bend 65-89deg). Mirror the axis.
                     var axis := Vector3.RIGHT
                     if finger == "Thumb":
-                        axis = Vector3.FORWARD
+                        # child AU opposition tilt: thumb flexes in a
+                        # plane angled 23deg toward the fingers, not
+                        # straight back; mirrored with the axis below
+                        # so both thumbs oppose across their grip.
+                        axis = (Vector3.FORWARD
+                            + Vector3.RIGHT * 0.42).normalized()
                     if side_name == "Right":
                         axis = -axis
                     _fingers.append([b, curl, axis, side_name, finger])

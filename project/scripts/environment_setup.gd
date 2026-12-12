@@ -39,6 +39,7 @@ var _applied_ti := 1
 var _decor_cache := {}  # Child AO: group arrays cached, size-change par refresh
 var _gs_cache: Node = null  # Child AS: GS autoload node cache
 const DUST_RATIO := [0.0, 0.55, 0.8, 1.0, 1.0]
+const DECOR_GROUPS := ["gfx_tier_light", "gfx_decor"]
 
 const TIERS := ["Smooth", "Balanced", "HD", "HDR", "Ultra HD"]
 
@@ -182,7 +183,7 @@ func _apply_decor_visibility(ti: int) -> void:
     # Child AS: AO cache ke bawajood size check ke liye har poll
     # get_nodes_in_group array allocate karta tha. Count pehle
     # (get_node_count_in_group, alloc nahi), array sirf change par.
-    for grp in ["gfx_tier_light", "gfx_decor"]:
+    for grp in DECOR_GROUPS:  # Child AW: array literal har poll tha
         if int(_decor_cache.get(grp + "_n", -1)) \
                 != get_tree().get_node_count_in_group(grp):
             var nodes: Array = get_tree().get_nodes_in_group(grp)
