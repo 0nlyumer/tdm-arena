@@ -179,13 +179,22 @@ static func material_for(finish: String, role: String) -> StandardMaterial3D:
 static func role_for(mat_name: String, finish: String) -> String:
 	if "Lens" in mat_name or "Brass" in mat_name or "Shell" in mat_name:
 		return ""  # optic glass + ammo stay themselves on every skin
-	if "Rubber" in mat_name:
-		return "dark"  # grip stays dark for contrast/hand read
-	if "MagSteel" in mat_name:
-		return "accent"  # magazine carries the accent colour
+	if "Rubber" in mat_name or "DetailDark" in mat_name \
+			or "Seasoned" in mat_name:
+		# grip + panel-line/screw detail + pan cooking floor stay dark;
+		# child AF: DetailDark used to fall through to "main", so the
+		# v4.1 detail pass lit up in full skin pattern (wear read lost)
+		return "dark"
+	if "MagSteel" in mat_name or "SteelBright" in mat_name \
+			or "Nickel" in mat_name or "BladeSteel" in mat_name:
+		# magazine + bright bolt/bayonet + P-686 nickel receiver +
+		# melee blade carry the accent colour (child AF: these also
+		# fell through to "main" and drowned in the pattern)
+		return "accent"
 	if "Metal" in mat_name:
 		return String(finish_data(finish).get("metal_role", "accent"))
-	return "main"  # wood/polymer/tan/green/bakelite/belt-box furniture
+	return "main"  # wood/polymer/tan/green/bakelite/belt-box/cast-iron/
+	# crowbar-red/walnut/receiver-grey furniture carries the pattern
 
 ## Apply a finish to every mesh surface under root. Factory = no-op
 ## (original materials untouched). Returns surfaces remapped.

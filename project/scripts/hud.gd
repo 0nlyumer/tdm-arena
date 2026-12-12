@@ -618,6 +618,15 @@ class AdvancedBtnArt:
 				Color(1, 1, 1, 0.75), maxf(2.0, r * 0.05), true)
 		draw_circle(c, r * 0.62, Color(1, 1, 1, 0.05))
 
+# Child AG: same detach-now rule as lobby -- queue_free alone left
+# stale scope/loadout buttons in the row for a frame on every refresh.
+func _clear_children(parent: Node) -> void:
+	if parent == null:
+		return
+	for c in parent.get_children():
+		parent.remove_child(c)
+		c.queue_free()
+
 func _make_btn_icon(id: String) -> Control:
 	if id == "emote":
 		var ei := EmoteIcon.new()
@@ -1943,8 +1952,7 @@ func _refresh_bag() -> void:
 	# scope equip buttons for the current gun (PUBG attachment rules
 	# via Weapons.scope_options); current choice highlighted.
 	if _bag_scope_row:
-		for c in _bag_scope_row.get_children():
-			c.queue_free()
+		_clear_children(_bag_scope_row)
 		var cur := p.current_scope_option()
 		_bag_scope_label.text = "SCOPE — " + String(Weapons.get_data(p.weapon_id)["name"]) \
 			+ ": " + String(Weapons.SCOPE_OPTION_LABEL.get(cur, cur))
@@ -1965,11 +1973,25 @@ func _refresh_bag() -> void:
 				_refresh_bag())
 	var lines: Array[String] = []
 	lines.append("Health: %d / 100" % int(ceil(p.health)))
-	lines.append("Current gun: %s — %d in mag (reserve ∞)" % [
-		String(Weapons.get_data(p.weapon_id)["name"]), int(p.ammo.get(p.weapon_id, 0))])
-	for wid in Weapons.LOADOUT:
-		if wid != p.weapon_id:
-			lines.append("  %s — %d" % [String(Weapons.get_data(wid)["name"]), int(p.ammo.get(wid, 0))])
+	var cur_wd := Weapons.get_data(p.weapon_id)
+	lines.append("Current: %s — %s" % [String(cur_wd["name"]),
+		"melee" if String(cur_wd["kind"]) == "Melee"
+		else "%d in mag (reserve ∞)" % int(p.ammo.get(p.weapon_id, 0))])
+	# Child AG: bag listed all 17 LOADOUT guns with full mags the
+	# player never carried (and made the panel overflow). Carried
+	# pair + melee + centre LMG (only once picked up) is the truth.
+	var bag_ids: Array = []
+	for wid in p.carried:
+		if String(wid) != p.weapon_id and String(wid) not in bag_ids:
+			bag_ids.append(String(wid))
+	if p.melee_id != p.weapon_id:
+		bag_ids.append(p.melee_id)
+	if int(p.ammo.get("buzzsaw", 0)) > 0 and p.weapon_id != "buzzsaw":
+		bag_ids.append("buzzsaw")
+	for wid in bag_ids:
+		var wd := Weapons.get_data(wid)
+		lines.append("  %s — %s" % [String(wd["name"]),
+			"melee" if String(wd["kind"]) == "Melee" else str(int(p.ammo.get(wid, 0)))])
 	lines.append("P-Frag grenades: x%d" % p.grenades)
 	lines.append("Boost: %d%%" % int(p.boost_gauge))
 	_bag_label.text = "\n".join(lines)
@@ -2192,8 +2214,7 @@ func _refresh_loadout_picker(p: Player) -> void:
 	if sig == _loadout_sig:
 		return
 	_loadout_sig = sig
-	for c in _loadout_row.get_children():
-		c.queue_free()
+	_clear_children(_loadout_row)
 	for wid in ids:
 		var b := TouchButton.new()
 		b.custom_minimum_size = Vector2(128, 44)

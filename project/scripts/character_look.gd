@@ -453,8 +453,13 @@ static func orient_hand_on_gun(skel: Skeleton3D, side: String,
     var parent := skel.get_bone_parent(hand)
     var parent_global := skel.get_bone_global_pose(parent) \
         if parent >= 0 else Transform3D.IDENTITY
-    var local := (skel.global_transform * parent_global) \
-        .affine_inverse() * new_global
+    # child AF finger-proof root cause: new_global/parent_global are
+    # SKELETON-space (desired already converted above); the extra
+    # skel.global_transform inverse here rotated the hand by the
+    # player's yaw again -- fingers folded back into the forearm
+    # (stub hand in every handgrip/handfore proof shot). Same form
+    # as _rotate_bone_toward.
+    var local := parent_global.affine_inverse() * new_global
     skel.set_bone_pose_rotation(hand,
         local.basis.orthonormalized().get_rotation_quaternion())
 
@@ -840,8 +845,8 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char5Corset": _mat(Color(0.92, 0.82, 0.70), 0.72, _tex("res://assets/textures/vit_corset5.png"), 1.0, 0.0, cloth_n, 0.35),  # child AA tan band
         "Char5Sleeve": _mat(Color(0.74, 0.76, 0.79), 0.92, _tex("res://assets/textures/vit_sleeve5.png"), 1.0, 0.0, cloth_n, 0.55),
         "Char5Wrap": _mat(Color(0.58, 0.64, 0.72), 0.92, _tex("res://assets/textures/vit_sleeve5.png"), 1.0, 0.0, cloth_n, 0.55),
-        "Char5Leather": _mat(Color(0.52, 0.40, 0.32), 0.66, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
-        "Char5Dark": _mat(Color(0.42, 0.32, 0.25), 0.62),  # child AA: pauldron brown leather
+        "Char5Leather": _mat(Color(0.88, 0.74, 0.62), 0.66, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),  # AE: rim/glove leather brown, not black
+        "Char5Dark": _mat(Color(1.14, 0.94, 0.78), 0.66, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),  # child AE: pauldron leather grain (flat tint read as slug)
         "Char5Belt": _mat(Color(0.58, 0.50, 0.41), 0.70, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
         "Char5Metal": _mat(Color(0.62, 0.54, 0.44), 0.38, null, 1.0, 0.55),
         "Char5Cord": _mat(Color(0.52, 0.36, 0.24), 0.85),
@@ -894,15 +899,15 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char8Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),  # v5.5 matte, no 2nd dot
         "Char9Skin": _mat(Color(1.03, 1.05, 1.09), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.5),
         "Char9Mouth": _mat(Color(0.58, 0.33, 0.31), 0.48),
-        "Char9Shirt": _mat(Color(0.97, 0.97, 0.97), 0.94, _tex("res://assets/textures/char_check.jpg"), 4.0, 0.0, cloth_n, 0.6),
+        "Char9Shirt": _mat(Color(0.97, 0.97, 0.97), 0.94, _tex("res://assets/textures/char_check.jpg"), 7.0, 0.0, cloth_n, 0.6),  # AE: sheet checks smaller
         "Char9Shirt2": _mat(Color(1.0, 1.0, 1.0), 0.94, _tex("res://assets/textures/char_tee_black.jpg"), 2.6, 0.0, cloth_n, 0.7),
         "Char9Pants": _mat(Color(0.57, 0.53, 0.44), 0.94, _tex("res://assets/textures/char_khaki.jpg"), 2.4, 0.0, cloth_n, 0.9),
         "Char9Shoes": _mat(Color(1.0, 1.0, 1.0), 0.82, _tex("res://assets/textures/char_sneaker_white.jpg"), 2.4, 0.0, cloth_n, 0.4),
         "Char9Hair": _mat(Color(0.96, 0.94, 0.92), 0.88, _tex("res://assets/textures/vit_hair_shell9.png"), 1.0),
         "Char9Stubble": _mat(Color(0.48, 0.39, 0.33), 0.85, _tex("res://assets/textures/hair_strands.jpg"), 3.4),
         "Char9Legs": _mat(Color(0.80, 0.64, 0.54), 0.58, null, 1.2, 0.0, skin_n, 0.4),  # child AA skin match
-        "Char9Gloves": _mat(Color(0.09, 0.09, 0.10), 0.85, null, 2.0, 0.0, cloth_n, 0.4),
-        "Char9Accent": _mat(Color(0.09, 0.09, 0.10), 0.92, null, 2.4, 0.0, cloth_n, 0.6),
+        "Char9Gloves": _mat(Color(0.16, 0.16, 0.17), 0.78, null, 2.0, 0.0, cloth_n, 0.55),  # child AE: form reads, not black disc
+        "Char9Accent": _mat(Color(0.14, 0.14, 0.15), 0.92, null, 2.4, 0.0, cloth_n, 0.7),  # child AE gaiter cloth
         "Char9EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
         "Char9Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris9.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
         "Char9Lid": _mat(Color(0.93, 0.86, 0.81), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
@@ -1223,14 +1228,23 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # child AA: blunt clump edge -- wide low-frequency variation
         # only, and the lowest fringe band is levelled toward a
         # diagonal sweep line so card tips stop reading as teeth
-        var teeth := 0.96 + 0.04 * sin(v.x * 34.0 + float(ch) * 2.3)
+        var teeth := 0.98 + 0.02 * sin(v.x * 22.0 + float(ch) * 2.3)
         v.y += fringe * front * _gate_ss(1.96, 1.84, v.y) * teeth
         if front > 0.4 and v.y < 1.90:
-            var sweep_y := 1.870 + 0.010 * _gate_ss(-0.09, 0.09, v.x) \
+            # child AE: AA levelling (0.50/0.28) left char9 fringe
+            # teeth. Cards now level hard to a wavy sweep line at
+            # brow height (sheet: wavy fringe, not icicles); shell
+            # follows softer so the edge keeps clump undulation.
+            var sweep_y := 1.868 + 0.010 * _gate_ss(-0.09, 0.09, v.x) \
                 * (1.0 if ch in [6, 9] else 0.3)
-            var lvl := _gate_ss(1.90, 1.855, v.y) * front
+            if ch == 9:
+                sweep_y = 1.866 + 0.006 * sin(v.x * 48.0 + 1.2) \
+                    + 0.006 * _gate_ss(-0.09, 0.09, v.x)
+            var lvl := _gate_ss(1.905, 1.850, v.y) * front
             if v.y < sweep_y:
-                v.y = lerpf(v.y, sweep_y, (0.50 if "Cards" in name else 0.28) * lvl)
+                v.y = lerpf(v.y, sweep_y, (0.92 if "Cards" in name else 0.75) * lvl)
+            elif v.y < sweep_y + 0.018:
+                v.y = lerpf(v.y, sweep_y + 0.018, 0.35 * lvl)
         # sides: edge drops to a tapered sideburn over the temple,
         # strongest at the front-side hairline corner
         var side := _gate_ss(0.050, 0.095, ax) * low
@@ -1257,7 +1271,10 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             + sin(v.x * 92.0 - v.z * 68.0 + float(ch)) * 0.45
         var top := _gate_ss(1.84, 1.95, v.y)
         if rel.length() > 0.01:
-            v += rel.normalized() * clump * amp * (0.35 + 0.65 * top)
+            # child AE: no clump displacement on the low front
+            # fringe band -- it re-cut the levelled edge into teeth
+            var fringe_calm := 1.0 - 0.85 * front * _gate_ss(1.90, 1.84, v.y)
+            v += rel.normalized() * clump * amp * (0.35 + 0.65 * top) * fringe_calm
         if v.y > 1.962:  # crown: less smooth dome
             v.y = 1.962 + (v.y - 1.962) * 0.80
         v.z -= top * 0.007  # sweep back off the forehead
@@ -1283,10 +1300,15 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # part line (sphere-ring steps read as a torn hairline),
         # bottom edge scalloped into clump tips, side panel curves
         # in at the jaw like the reference bob
-        if front5 > 0.35 and v.y > 1.845 and v.y < 1.96:
-            var fringe_y := 1.945 - 0.045 * _gate_ss(-0.085, 0.095, v.x)
-            var band := _gate_ss(0.055, 0.012, absf(v.y - fringe_y))
-            v.y = lerpf(v.y, fringe_y + 0.010, 0.52 * band * front5)
+        if front5 > 0.35 and v.y > 1.83 and v.y < 1.97:
+            # child AE: AA 0.52 band left a torn step where the
+            # band ended. Wider band, harder pull, and the target
+            # carries a gentle scallop so it reads as clump tips
+            # on the diagonal part line, not a cut.
+            var fringe_y := 1.945 - 0.045 * _gate_ss(-0.085, 0.095, v.x) \
+                + 0.002 * sin(v.x * 70.0 + 0.8)
+            var band := _gate_ss(0.085, 0.010, absf(v.y - fringe_y))
+            v.y = lerpf(v.y, fringe_y + 0.008, 0.88 * band * front5)
         var ang_b := atan2(v.z + 0.03, v.x)
         var scallop := 0.5 + 0.5 * sin(ang_b * 26.0 + 1.3)
         v.y -= k * 0.011 * scallop * _gate_ss(1.80, 1.68, v.y) \
@@ -1308,8 +1330,9 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         if rel5.length() > 0.01:
             var ang5 := atan2(v.z + 0.03, v.x)
             # child AA: deeper strand grooves + clump undulation
+            var groove_calm := 1.0 - 0.7 * front5 * _gate_ss(1.93, 1.86, v.y)
             v += rel5.normalized() * (sin(ang5 * 44.0 + v.y * 9.0) * 0.0026
-                + sin(ang5 * 13.0 - v.y * 6.0) * 0.0022) * k
+                + sin(ang5 * 13.0 - v.y * 6.0) * 0.0022) * k * groove_calm
         if v.y > 1.955:
             v.y = 1.955 + (v.y - 1.955) * 0.80
         return v
@@ -1325,7 +1348,11 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         var drop: float = {5: 0.0, 6: -0.001, 7: -0.0035,
             8: 0.002, 9: 0.0}[ch]
         var u := clampf((ax - 0.040) / 0.030, -1.2, 1.2)
-        v.x = signf(v.x) * (0.038 + (ax - 0.040) * 0.92)
+        # child AE: brow set/spacing per sheet (7 close+low,
+        # 8 wide+high, 9 slim set, 5 soft, 6 straight)
+        var brow_x: float = {5: 0.037, 6: 0.039, 7: 0.036,
+            8: 0.040, 9: 0.038}[ch]
+        v.x = signf(v.x) * (brow_x + (ax - 0.040) * 0.92)
         v.y = 1.855 + (v.y - 1.855) * (thick - 0.75 * absf(u)) \
             + (1.0 - u * u) * arch - 0.0015 + drop
         v.z = 0.082 + (v.z - 0.082) * 1.15 - u * u * 0.0045
@@ -1415,18 +1442,27 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             v.y += 0.008 * front * _gate_ss(1.08, 1.04, v.y)
         return v
     if ch == 5 and ("Strap" in name):
-        # child AA: W narrowed straps to floating ribbons detached
-        # from the scoop. Reference straps are wide, sit on the
-        # shoulder line and merge into the tank front/back.
-        var cx := 0.088 * signf(v.x)
-        v.x = cx + (v.x - signf(v.x) * 0.108) * 0.95
-        # pull the ribbon onto the chest/shoulder surface
-        v.z = -0.028 + (v.z + 0.028) * 0.70
-        # front end rises to merge into the scoop edge (was a
-        # detached ribbon hanging in front of the chest)
-        v.y += 0.055 * _gate_ss(0.02, 0.09, v.z)
-        v.y -= 0.006 * _gate_ss(-0.06, -0.14, v.z)
-        v.y -= 0.012 * exp(-pow((v.z + 0.01) / 0.05, 2.0))
+        # child AE: AA moved the ribbon inboard (cx 0.088), squeezed
+        # z x0.70 and lifted the front +55mm -- a vertical fin with
+        # a bare skin gap to the pauldron. The authored ribbon
+        # already follows the shoulder (front 1.493/z0.092, top
+        # 1.618, back 1.528); keep it, widen a touch so its outer
+        # edge meets the pauldron inner edge, seat the top 6mm
+        # down onto the trapezius, front/back ends merge down
+        # into the tank.
+        var cx := 0.108 * signf(v.x)
+        v.x = cx + (v.x - cx) * 1.14
+        # AE iter2: in idle pose the ribbon floated as a handle
+        # above the trapezius (weight split spine/shoulder);
+        # seat it 22mm down into the shoulder line
+        v.y -= 0.034 + 0.010 * _gate_ss(1.56, 1.615, v.y)
+        # AE iter3: front/back legs ended mid-air over the tank;
+        # extend them down into the tank body
+        v.y -= 0.045 * _gate_ss(0.05, 0.092, v.z)  # front merges scoop
+        v.z += 0.006 * _gate_ss(0.05, 0.092, v.z)
+        v.y -= 0.035 * _gate_ss(-0.11, -0.148, v.z)  # back merges tank
+        # outer edge drops slightly over the shoulder point
+        v.y -= 0.010 * _gate_ss(0.115, 0.145, ax) * _gate_ss(1.55, 1.61, v.y)
         return v
     if ch == 5 and name == "Char5Corset":
         # child AA: reference corset is a wide tan band under the
@@ -1466,21 +1502,28 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         v.z = c.y + (v.z - c.y) * s
         return v
     if ch == 5 and "Pauldron" in name:
-        # child AA: W left an elongated black slug on top of the
-        # arm slab. Reference pauldron is a leather shell cupping
-        # the deltoid: top at the shoulder point, outer edge
-        # dropping to mid-upper-arm, front/back edges curving in.
+        # child AE: AA mapped the flat authored cap (x .132-.256,
+        # y 1.553-1.609) onto a diagonal -- still a slug floating
+        # off the deltoid with a see-through gap to the torso.
+        # Now an elliptical dome over the shoulder point: inner
+        # edge overlaps the strap outer edge, crown at the
+        # shoulder, outer/front/back edges wrap down the deltoid
+        # and tuck in, rim as a lower wider band.
         var rim := "Rim" in name
-        var ox := _gate_ss(0.185, 0.265, v.x)
-        var ez := _gate_ss(0.030, 0.062, absf(v.z + 0.086))
-        v.y = 1.562 + (v.y - 1.575) * 0.55 \
-            - (0.105 if rim else 0.088) * ox * ox - 0.038 * ez
-        v.x = 0.218 + (v.x - 0.200) * (0.88 if rim else 0.90)
-        v.z = -0.084 + (v.z + 0.086) * 0.90
-        # lower edge tucks toward the arm (shell, not pancake)
-        var low_e := _gate_ss(1.56, 1.48, v.y)
-        v.x -= 0.018 * low_e * ox
-        v.z = -0.084 + (v.z + 0.084) * (1.0 - 0.16 * low_e)
+        var px := 0.198
+        var pz := -0.086
+        var ex := (v.x - px) / 0.068
+        var ez2 := (v.z - pz) / 0.066
+        var r2 := clampf(ex * ex + ez2 * ez2, 0.0, 1.6)
+        # AE iter2: first dome dropped 150mm at the rim corner
+        # and read as a pointed cone in pose. Flatter crown,
+        # edge-only drop, smaller footprint.
+        var dome := 1.598 - 0.052 * pow(r2, 1.25) \
+            - 0.016 * _gate_ss(0.20, 0.26, v.x)
+        v.y = dome + (v.y - 1.589) * 0.30 - (0.006 if rim else 0.0)
+        var wrap := 1.0 - 0.10 * _gate_ss(0.35, 1.2, r2)
+        v.x = px + (v.x - px) * (0.95 if rim else 0.92) * wrap
+        v.z = pz + (v.z - pz) * (0.93 if rim else 0.90) * wrap
         return v
     if ch == 5 and "Necklace" in name:
         # child W: cord loop -> V down the chest to the pendant
@@ -1524,18 +1567,28 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         v.z = c3.y + (v.z - c3.y) * ts
         return v
     if ch == 5 and "Glove" in name:
-        # child AA: fingerless glove seated on the hand centreline
-        var c4 := _gate_arm_c(ax, ch)
-        var gs := 0.92 if "Cuff" in name else 1.02
-        v.y = c4.x + (v.y - c4.x) * gs
-        v.z = c4.y + (v.z - c4.y) * gs
+        # child AE: glove sat ~40mm above the palm centre (hand
+        # verts cy 1.111 at ax .56-.63, glove cy 1.17) and read
+        # beside the hand in pose. Recentre on the palm, flatten.
+        if "Cuff" in name:
+            v.y -= 0.020
+            v.z += 0.008
+        else:
+            v.y = 1.115 + (v.y - 1.170) * 0.85
+            v.z = -0.012 + (v.z + 0.028) * 0.70
         return v
     if ch == 9 and "Glove" in name:
-        # fingerless glove over the palm, not a side disc
-        var c5 := _gate_arm_c(ax, ch)
-        v.y = c5.x + (v.y - c5.x) * 0.74
-        v.z = c5.y + (v.z - c5.y) * 0.76
-        v.x = signf(v.x) * (0.565 + (ax - 0.565) * 0.88)
+        # child AE: authored glove centre (y1.145, z-0.032) sits
+        # 45mm above / 20mm behind the palm centre (y1.083-1.111,
+        # z-0.01) -- in idle pose it hung as a black disc beside
+        # the hand. Recentre on the palm, flatten thickness,
+        # shorten toward the wrist so fingers stay exposed.
+        # AE iter3: still a disc beside the fingers -- embed it
+        # into the palm (dorsal centre, flatter, shorter) so only
+        # glove edges read around the hand
+        v.y = 1.095 + (v.y - 1.145) * 0.58
+        v.z = 0.028 + (v.z + 0.032) * 0.30  # AE iter4: dorsal palm pad, not disc
+        v.x = signf(v.x) * (0.545 + (ax - 0.548) * 0.62)
         return v
     # ---- sheet4 sleeves / tee panels / mask (child AA chest) ----
     if ch >= 6 and "Sleeve" in name:
@@ -1547,20 +1600,30 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         v.z = c6.y + (v.z - c6.y) * ss6
         return v
     if ch >= 8 and "Tee" in name:
-        # flat white/black rectangle panel -> curved chest panel:
-        # wraps at the sides, tapers top/bottom, bust/pec curve
-        var tw := _gate_profile(v.y, [[1.14, 0.82], [1.30, 0.96],
-            [1.45, 1.0], [1.58, 0.86]])
+        # child AE: panel read as a flat black/white rectangle
+        # card on the chest, detached from the gaiter above.
+        # Wider (fills the open shirt front, sheet), top rises
+        # to merge under the gaiter, sides wrap back, hem drops.
+        var tw := _gate_profile(v.y, [[1.14, 0.98], [1.30, 1.14],
+            [1.45, 1.20], [1.58, 1.10]])
         v.x *= tw
-        v.z += 0.018 - 0.030 * pow(clampf(ax / 0.075, 0.0, 1.0), 2.0)
+        if ch == 9:
+            v.y = 1.365 + (v.y - 1.365) * 1.06
+        v.z += 0.014 - 0.042 * pow(clampf(ax / 0.092, 0.0, 1.0), 2.0)
         v.z += 0.010 * exp(-pow((v.y - 1.44) / 0.09, 2.0)) \
-            * (1.0 - clampf(ax / 0.075, 0.0, 1.0))
+            * (1.0 - clampf(ax / 0.092, 0.0, 1.0))
         return v
     if ch == 9 and "Mask" in name:
-        # hanging mask at the neck (sheet), not a chest blob
-        v.x *= 0.72
-        v.z = 0.062 + (v.z - 0.085) * 0.72
-        v.y = 1.618 + (v.y - 1.565) * 0.74
+        # child AE: sheet mask is a neck gaiter pulled down
+        # around the neck over the black tee -- AA shrank it to
+        # a black oval blob floating on the throat. Wrap the
+        # shell around the neck: front sits on the tee top,
+        # sides sweep back, top edge below the jaw, bottom
+        # edge merges into the tee.
+        var mx := clampf(ax / 0.061, 0.0, 1.0)
+        v.x *= 1.18
+        v.y = 1.588 + (v.y - 1.570) * 0.82 - 0.016 * mx * mx
+        v.z = 0.058 + (v.z - 0.093) * 0.62 - 0.105 * mx * mx
         return v
     if ch == 5 and name == "Char5Pants" and v.y < 0.30:
         var pcx := 0.155 * signf(v.x)
@@ -1641,6 +1704,30 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         if ax < 0.06 and v.y < 1.72:
             v.y += {5: 0.0, 6: 0.0, 7: 0.002, 8: 0.004,
                 9: -0.006}[ch] * _gate_ss(1.72, 1.66, v.y)
+        # child AE sheet identity, front face: per-char nose
+        # (5 small straight, 6 strong bridge, 7 broad, 8 small
+        # upturned, 9 long slim), brow ridge (7 heavy, 8 soft),
+        # lip fullness (5/8 fuller, 7 thin under beard). Centre
+        # strip only, so eye/brow seating is untouched.
+        if v.z > 0.03 and ax < 0.055:
+            var nose_k: float = {5: 0.002, 6: 0.006, 7: 0.004,
+                8: 0.001, 9: 0.005}[ch]
+            var nose_w: float = {5: 0.016, 6: 0.019, 7: 0.026,
+                8: 0.014, 9: 0.015}[ch]
+            v.z += nose_k * exp(-pow(ax / nose_w, 2.0)) \
+                * exp(-pow((v.y - 1.795) / 0.045, 2.0))
+            var ridge_k: float = {5: 0.0, 6: 0.003, 7: 0.005,
+                8: -0.001, 9: 0.002}[ch]
+            v.z += ridge_k * exp(-pow((ax - 0.042) / 0.026, 2.0)) \
+                * exp(-pow((v.y - 1.845) / 0.022, 2.0))
+            var lip_k: float = {5: 0.003, 6: 0.001, 7: -0.001,
+                8: 0.0035, 9: 0.0015}[ch]
+            v.z += lip_k * exp(-pow(ax / 0.024, 2.0)) \
+                * exp(-pow((v.y - 1.748) / 0.016, 2.0))
+            # philtrum/jaw centre definition differs per sheet
+            v.z -= 0.002 * exp(-pow(ax / 0.012, 2.0)) \
+                * exp(-pow((v.y - 1.725) / 0.014, 2.0)) \
+                * (1.0 if ch in [6, 7] else 0.3)
         return v
     # ---- body: chest, hands/fingers, joints, feet + ankle
     if "Body" in name:
@@ -3009,8 +3096,19 @@ static func _add_forearm_tubes(merged: MeshInstance3D, character: int,
 static func _tube_into(acc: Dictionary, points: Array, radii: Array,
         bone_weights: Array, u: Vector3, v: Vector3,
         ellipse: Vector2) -> void:
+    # child AF finger-proof root cause: Packed*Array is copy-on-write;
+    # (acc["verts"] as PackedVector3Array).append(...) appended to a
+    # temporary copy, so HandTube shipped with ZERO surfaces (stub
+    # forearm, no palm/fingers on any grip, chars 1-4). Build in
+    # locals and write back into acc.
+    var verts: PackedVector3Array = acc["verts"]
+    var normals: PackedVector3Array = acc["normals"]
+    var uvs: PackedVector2Array = acc["uvs"]
+    var bones: PackedInt32Array = acc["bones"]
+    var weights: PackedFloat32Array = acc["weights"]
+    var indices: PackedInt32Array = acc["indices"]
     var segs := 10
-    var base: int = (acc["verts"] as PackedVector3Array).size()
+    var base: int = verts.size()
     for pi in range(points.size()):
         var centre: Vector3 = points[pi]
         var r := float(radii[pi])
@@ -3019,36 +3117,38 @@ static func _tube_into(acc: Dictionary, points: Array, radii: Array,
             var ang := TAU * float(si) / float(segs)
             var dir := u * (cos(ang) * ellipse.x) \
                 + v * (sin(ang) * ellipse.y)
-            (acc["verts"] as PackedVector3Array).append(centre + dir * r)
-            (acc["normals"] as PackedVector3Array).append(dir.normalized())
-            (acc["uvs"] as PackedVector2Array).append(
-                Vector2(float(si) / float(segs), float(pi) * 0.35))
+            verts.append(centre + dir * r)
+            normals.append(dir.normalized())
+            uvs.append(Vector2(float(si) / float(segs), float(pi) * 0.35))
             for k in range(4):
                 var pair: Array = bw[k] if k < bw.size() else bw[0]
-                (acc["bones"] as PackedInt32Array).append(int(pair[0]))
-                (acc["weights"] as PackedFloat32Array).append(
-                    float(pair[1]) if k < bw.size() else 0.0)
+                bones.append(int(pair[0]))
+                weights.append(float(pair[1]) if k < bw.size() else 0.0)
     for pi in range(points.size() - 1):
         for si in range(segs):
             var a0: int = base + pi * (segs + 1) + si
             var b0: int = a0 + segs + 1
-            (acc["indices"] as PackedInt32Array).append_array(
-                [a0, a0 + 1, b0, a0 + 1, b0 + 1, b0])
+            indices.append_array([a0, a0 + 1, b0, a0 + 1, b0 + 1, b0])
     # tip cap fan
     var last: int = points.size() - 1
-    var ci: int = (acc["verts"] as PackedVector3Array).size()
-    (acc["verts"] as PackedVector3Array).append(points[last])
-    (acc["normals"] as PackedVector3Array).append(v)
-    (acc["uvs"] as PackedVector2Array).append(Vector2(0.5, 1.0))
+    var ci: int = verts.size()
+    verts.append(points[last])
+    normals.append(v)
+    uvs.append(Vector2(0.5, 1.0))
     var bw2: Array = bone_weights[last]
     for k in range(4):
         var pair2: Array = bw2[k] if k < bw2.size() else bw2[0]
-        (acc["bones"] as PackedInt32Array).append(int(pair2[0]))
-        (acc["weights"] as PackedFloat32Array).append(
-            float(pair2[1]) if k < bw2.size() else 0.0)
+        bones.append(int(pair2[0]))
+        weights.append(float(pair2[1]) if k < bw2.size() else 0.0)
     for si in range(segs):
         var a1: int = base + last * (segs + 1) + si
-        (acc["indices"] as PackedInt32Array).append_array([ci, a1, a1 + 1])
+        indices.append_array([ci, a1, a1 + 1])
+    acc["verts"] = verts
+    acc["normals"] = normals
+    acc["uvs"] = uvs
+    acc["bones"] = bones
+    acc["weights"] = weights
+    acc["indices"] = indices
 
 static func _add_hand_tube(merged: MeshInstance3D, character: int,
         mats: Dictionary, applied: Array, side: String,
@@ -3076,10 +3176,10 @@ static func _add_hand_tube(merged: MeshInstance3D, character: int,
         _tube_into(acc,
             [wrist - palm_dir * 0.025, wrist + palm_dir * 0.01,
                 wrist.lerp(mid1, 0.55), wrist.lerp(mid1, 0.92)],
-            [0.030, 0.037, 0.038, 0.031],
+            [0.027, 0.032, 0.033, 0.027],  # child AF: palm patla
             [[[hand_bi, 1.0]], [[hand_bi, 1.0]], [[hand_bi, 1.0]],
                 [[hand_bi, 1.0]]],
-            u, v, Vector2(1.28, 0.62))
+            u, v, Vector2(1.15, 0.55))
     # fingers + thumb: joint tubes, midpoint rings blend adjacent bones
     for finger in ["Index", "Middle", "Ring", "Pinky", "Thumb"]:
         var pts: Array = []
@@ -3097,7 +3197,7 @@ static func _add_hand_tube(merged: MeshInstance3D, character: int,
         var points: Array = []
         var radii: Array = []
         var bws: Array = []
-        var r0: float = 0.013 if finger == "Thumb" else 0.0105
+        var r0: float = 0.0115 if finger == "Thumb" else 0.0092
         for j in range(3):
             points.append(pts[j])
             radii.append(r0 * (1.0 - 0.13 * float(j)))

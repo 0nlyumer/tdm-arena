@@ -226,10 +226,10 @@ def finish_pass(finish, seed):
     himg = Image.fromarray(height.astype(np.uint8)).convert("L")
     hd = ImageDraw.Draw(himg)
     scratches = []
-    for _ in range(90):
+    for _ in range(135):  # child AF: wear read barhaya
         cx, cy = rng.uniform(0, S, 2)
         ang = rng.uniform(0, np.pi)
-        ln = rng.uniform(18, 130)
+        ln = rng.uniform(22, 165)
         p0 = (cx - np.cos(ang) * ln / 2, cy - np.sin(ang) * ln / 2)
         p1 = (cx + np.cos(ang) * ln / 2, cy + np.sin(ang) * ln / 2)
         scratches.append((p0, p1, rng.uniform(0.25, 1.0)))
@@ -242,8 +242,8 @@ def finish_pass(finish, seed):
     height = np.asarray(himg).astype(np.float64)
     height += (fbm(seed + 1, 6, 18) - 0.5) * 26  # pitting / cast texture
     # normal map from height (Sobel, wrapped)
-    gx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) / 255.0 * 2.2
-    gy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) / 255.0 * 2.2
+    gx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) / 255.0 * 2.7
+    gy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) / 255.0 * 2.7
     nz = np.ones_like(gx)
     norm = np.sqrt(gx * gx + gy * gy + nz * nz)
     nmap = np.stack([(-gx / norm * 0.5 + 0.5), (gy / norm * 0.5 + 0.5),
@@ -259,19 +259,19 @@ def finish_pass(finish, seed):
         os.path.join(OUT, "skin_%s_rough.jpg" % finish), quality=90)
     # albedo wear overlay on main + accent
     grime = np.clip((fbm(seed + 3, 5, 3) - 0.58) * 2.4, 0, 1)
-    chips = (fbm(seed + 4, 6, 26) > 0.86) & (rng.random((S, S)) > 0.45)
+    chips = (fbm(seed + 4, 6, 26) > 0.815) & (rng.random((S, S)) > 0.32)
     for suffix in ("", "_accent"):
         path = os.path.join(OUT, "skin_%s%s.jpg" % (finish, suffix))
         rgb = np.asarray(Image.open(path)).astype(np.float64)
-        rgb *= (1 - grime[..., None] * 0.30)              # oil/grime
+        rgb *= (1 - grime[..., None] * 0.34)              # oil/grime
         rgb = np.where(chips[..., None],
-                       np.array([168, 172, 178], float), rgb)  # bare metal chips
+                       np.array([188, 192, 198], float), rgb)  # bare metal chips
         img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
         d = ImageDraw.Draw(img, "RGBA")
         for p0, p1, a in scratches:  # bright scratch core + dark edge
             _wrap_line(d, (p0[0], p0[1] + 1), (p1[0], p1[1] + 1),
                        (10, 10, 12, int(90 * a)), 1)
-            _wrap_line(d, p0, p1, (205, 210, 216, int(150 * a)), 1)
+            _wrap_line(d, p0, p1, (215, 220, 226, int(190 * a)), 1)
         img.save(path, quality=90)
     print("finish", finish)
 

@@ -1,0 +1,331 @@
+extends Node
+# Child AF: guns finger visual proof rerun (post-AA char), Viper fore
+# reach, melee grip pose, remaining detail (ridge/crossbow) + skins
+# wear. Big 1920 shots: armory (factory + every finish on sample
+# guns), match stand, handgrip/handfore closeups, lobby.
+# Run: xvfb-run -a tools/godot --path project --resolution 1920x1080
+#   res://scenes/dev_v60af_guns.tscn -- --tag=before --only=viper,pan
+#   --mode=stand|armory|skins|lobby|all
+const PreviewScript := preload("res://scripts/character_preview.gd")
+var _tag := "after"
+var _mode := "all"
+var _char := 4
+var _finishes: Array = []
+var _cam: Camera3D
+var IDS := ["viper", "bear", "falcon", "wasp", "hornet", "marksman",
+	"ridge", "longshot", "kite", "twin", "pump", "pistol",
+	"crossbow", "pan", "machete", "crowbar", "sickle", "buzzsaw"]
+const SKIN_GUNS := ["viper", "ridge", "crossbow", "pan", "bear",
+	"machete"]
+const FINISHES := ["desert", "jungle", "violet", "crimson",
+	"midnight_gold", "glacier", "royal_gold", "dragon_flame"]
+
+func _wait(s: float) -> void:
+	for i in range(maxi(2, int(s * 24.0))):
+		await get_tree().process_frame
+
+func _shot(fname: String) -> void:
+	if _cam:
+		_cam.current = true  # human player camera steals current at setup
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	print("[GUNSAF] shot ", fname, " ", img.get_size(), " err=",
+		img.save_png("res://../screenshots".path_join(fname)))
+
+func _aabb(root: Node3D) -> AABB:
+	var result := AABB()
+	var first := true
+	var stack: Array = [[root, Transform3D.IDENTITY]]
+	while not stack.is_empty():
+		var item: Array = stack.pop_back()
+		var n: Node = item[0]
+		var xf: Transform3D = item[1]
+		if n is Node3D and n != root:
+			xf = xf * (n as Node3D).transform
+		if n is MeshInstance3D and (n as MeshInstance3D).visible:
+			var ab: AABB = xf * (n as MeshInstance3D).get_aabb()
+			result = ab if first else result.merge(ab)
+			first = false
+		for c in n.get_children():
+			stack.append([c, xf])
+	return result
+
+func _bone_local(p: Player, bone_name: String) -> Vector3:
+	var b := p._skel.find_bone(bone_name)
+	if b < 0:
+		return Vector3.INF
+	return p._hand_local(b)
+
+func _ready() -> void:
+	seed(60017)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--tag="):
+			_tag = a.trim_prefix("--tag=")
+		if a.begins_with("--only="):
+			IDS = a.trim_prefix("--only=").split(",")
+		if a.begins_with("--mode="):
+			_mode = a.trim_prefix("--mode=")
+		if a.begins_with("--char="):
+			_char = int(a.trim_prefix("--char="))
+		if a.begins_with("--finishes="):
+			_finishes = a.trim_prefix("--finishes=").split(",")
+	get_tree().create_timer(900.0).timeout.connect(func() -> void:
+		print("[GUNSAF] WATCHDOG quit")
+		get_tree().quit(9))
+	var had_save := FileAccess.file_exists(GS.SAVE_PATH)
+	var original := FileAccess.get_file_as_bytes(GS.SAVE_PATH) \
+		if had_save else PackedByteArray()
+	GS.settings["tutorial_seen"] = true
+	GS.settings["fpp"] = false
+	GS.settings["aa"] = "Off"
+	GS.settings["graphics_tier"] = "Balanced"
+	GS.settings["shadows"] = true
+	GS.settings["fps_cap"] = 240
+	GS.settings["show_lobby_weapon"] = true
+	GS.profile["character"] = _char
+	if GS.profile.has("inventory"):
+		GS.profile["inventory"]["equipped"]["gun_skin"] = "skin_factory"
+	GS.apply_graphics()
+	var world := Node3D.new()
+	add_child(world)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-42, -32, 0)
+	sun.light_energy = 1.8
+	sun.shadow_enabled = false
+	world.add_child(sun)
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-18, 125, 0)
+	fill.light_energy = 0.6
+	world.add_child(fill)
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.80, 0.84, 0.90)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.74, 0.78, 0.84)
+	env.ambient_light_energy = 0.9
+	we.environment = env
+	world.add_child(we)
+	var ground := MeshInstance3D.new()
+	var gm := PlaneMesh.new()
+	gm.size = Vector2(60, 60)
+	var gmat := StandardMaterial3D.new()
+	gmat.albedo_color = Color(0.88, 0.88, 0.86)
+	gm.material = gmat
+	ground.mesh = gm
+	world.add_child(ground)
+	_cam = Camera3D.new()
+	_cam.fov = 32.0
+	world.add_child(_cam)
+	_cam.current = true
+
+	# ---------- armory big profile (factory) ----------
+	if _mode in ["all", "armory", "skins"]:
+		for wid in IDS:
+			if _mode == "skins" and wid not in SKIN_GUNS:
+				continue
+			var data := Weapons.get_data(wid)
+			var packed = load(String(data["model"]))
+			var gun: Node3D = packed.instantiate()
+			var holder := Node3D.new()
+			holder.position = Vector3(0, 1.15, 0)
+			holder.add_child(gun)
+			world.add_child(holder)
+			var attach: Dictionary = {}
+			for slot in ["scope", "grip", "mag", "muzzle", "stock",
+					"laser"]:
+				attach[slot] = GS.get_attachment(wid, slot)
+			Player._apply_attachment_meshes(gun, data, wid, attach)
+			await _wait(0.25)
+			var ab := _aabb(gun)
+			print("[GUNSAF] ARMORY ", wid, " ", data["name"],
+				" aabb=", ab.size.snapped(Vector3.ONE * 0.001),
+				" grip_frac=", data["grip_frac"],
+				" fore_frac=", data["fore_frac"])
+			var c := ab.get_center()
+			gun.position = -c
+			var dist := maxf(ab.size.x, ab.size.y * 1.78) * 1.55
+			_cam.position = Vector3(0, 1.15, dist)
+			_cam.look_at(Vector3(0, 1.15, 0))
+			await _wait(0.2)
+			if _mode != "skins":
+				await _shot("v60af-%s-armory-%s.png" % [_tag, wid])
+			# skins wear: every finish on the sample guns, same framing
+			if wid in SKIN_GUNS and _mode in ["all", "skins"]:
+				for fin in (_finishes if not _finishes.is_empty() else FINISHES):
+					var n := WeaponSkins.apply(gun, fin)
+					await _wait(0.15)
+					print("[GUNSAF] SKIN ", wid, " ", fin,
+						" surfaces=", n)
+					await _shot("v60af-%s-skin-%s-%s.png"
+						% [_tag, wid, fin])
+			holder.queue_free()
+			await _wait(0.15)
+
+	# ---------- lobby closeup ----------
+	if _mode in ["all", "lobby"]:
+		var preview := Node3D.new()
+		preview.set_script(PreviewScript)
+		GS.profile["loadout"] = {"primaries": ["bear"],
+			"pistol": "pistol", "melee": "pan"}
+		world.add_child(preview)
+		await _wait(0.7)
+		for wid in IDS:
+			preview._build_gun(wid)
+			preview._idle_alt = true
+			preview._idle_timer = 999.0
+			preview._idle_next = 999.0
+			preview._idle_beh = ""
+			preview._relaxed_w = 1.0
+			await _wait(0.45)
+			_cam.position = Vector3(0.50, 1.36, 3.05)
+			_cam.look_at(Vector3(0, 1.02, 0))
+			await _wait(0.2)
+			await _shot("v60af-%s-lobby-%s.png" % [_tag, wid])
+		preview.queue_free()
+		await _wait(0.25)
+
+	# ---------- preview finger closeups (Vitruvian char via profile) --
+	if _mode == "preview":
+		GS.profile["character"] = _char
+		var preview := Node3D.new()
+		preview.set_script(PreviewScript)
+		GS.profile["loadout"] = {"primaries": ["bear"],
+			"pistol": "pistol", "melee": "pan"}
+		world.add_child(preview)
+		await _wait(0.9)
+		for wid in IDS:
+			preview._build_gun(wid)
+			preview._idle_alt = false
+			preview._idle_timer = 999.0
+			preview._idle_next = 999.0
+			preview._idle_beh = ""
+			preview._relaxed_w = 0.0
+			await _wait(0.8)
+			var gun_node: Node3D = preview._gun
+			var grip_w: Vector3 = gun_node.global_position
+			var fore_w: Vector3 = gun_node.global_transform \
+				* Vector3(0, Weapons.fore_y_off(wid), -preview._gun_fore)
+			print("[GUNSAF] PREVIEW ", wid, " char=",
+				preview._preview_character(), " grip=", grip_w,
+				" fore=", fore_w)
+			for pair in [["handgrip", grip_w], ["handfore", fore_w]]:
+				var target: Vector3 = pair[1]
+				_cam.fov = 30.0
+				_cam.position = target + Vector3(-0.55, 0.22, 0.52)
+				_cam.look_at(target)
+				await _wait(0.25)
+				await _shot("v60af-%s-%s-%s.png" % [_tag, pair[0], wid])
+			_cam.fov = 32.0
+			_cam.position = Vector3(0.50, 1.36, 3.05)
+			_cam.look_at(Vector3(0, 1.02, 0))
+			await _wait(0.2)
+			await _shot("v60af-%s-stand-%s.png" % [_tag, wid])
+		preview.queue_free()
+		await _wait(0.25)
+
+	# ---------- match stand + finger closeups ----------
+	if _mode in ["all", "stand"]:
+		var p := Player.new()
+		p.setup(1, "GunsQ", "human" if _char >= 5 else "remote", 1, null)
+		p.position = Vector3(0, 0.05, 0)
+		p.rotation.y = PI
+		p.yaw = PI
+		p.pitch = 0.0
+		world.add_child(p)
+		await _wait(0.6)
+		p.carried = ["bear", "pistol"]
+		if p._label:
+			p._label.visible = false
+		print("[GUNSAF] CHAR id=", p._char_id)
+		for c in p._skel.get_children():
+			if c is MeshInstance3D:
+				var mi := c as MeshInstance3D
+				print("[GUNSAF] MESH ", mi.name, " vis=", mi.visible,
+					" surf=", mi.mesh.get_surface_count() if mi.mesh else -1,
+					" aabb=", mi.get_aabb().size.snapped(Vector3.ONE * 0.01),
+					" vr=", mi.visibility_range_begin, "/",
+					mi.visibility_range_end)
+		for wid in IDS:
+			p.switch_weapon(wid)
+			await _wait(0.35)
+			p.set_physics_process(false)
+			p.sprinting = false
+			p.velocity = Vector3.ZERO
+			p.stance = "stand"
+			p.ads = false
+			for i in range(38):
+				p._animate(1.0 / 30.0, 0.0)
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			var rh: Vector3 = (p._skel.global_transform
+				* p._skel.get_bone_global_pose(p._bone_rh)).origin
+			var lh: Vector3 = (p._skel.global_transform
+				* p._skel.get_bone_global_pose(p._bone_lh)).origin
+			var grip_w: Vector3 = p._gun_mount.global_position
+			var fore_w: Vector3 = p._gun_mount.global_transform \
+				* Vector3(0, Weapons.fore_y_off(wid), -p._fore_dist)
+			print("[GUNSAF] STAND ", wid,
+				" rh_grip=%.3f lh_fore=%.3f fore_dist=%.3f ik=%.2f carry=%.2f wrist_r=%.2f wrist_l=%.2f" % [
+				rh.distance_to(grip_w), lh.distance_to(fore_w),
+				p._fore_dist, p._ik_amount, p._carry_w,
+				p._wrist_r_w, p._wrist_l_w],
+				" rh_local=", p._hand_local(p._bone_rh).snapped(
+					Vector3.ONE * 0.001),
+				" lh_local=", p._hand_local(p._bone_lh).snapped(
+					Vector3.ONE * 0.001),
+				" grip_local=", p.to_local(grip_w).snapped(
+					Vector3.ONE * 0.001),
+				" fore_local=", p.to_local(fore_w).snapped(
+					Vector3.ONE * 0.001),
+				" r_sh=", _bone_local(p, "mixamorig_RightArm").snapped(
+					Vector3.ONE * 0.001),
+				" r_el=", _bone_local(p,
+					"mixamorig_RightForeArm").snapped(
+					Vector3.ONE * 0.001),
+				" l_sh=", _bone_local(p, "mixamorig_LeftArm").snapped(
+					Vector3.ONE * 0.001),
+				" l_el=", _bone_local(p,
+					"mixamorig_LeftForeArm").snapped(
+					Vector3.ONE * 0.001))
+			var gb := p._gun_mount.global_transform.basis.orthonormalized()
+			var hb_r := (p._skel.global_transform.basis
+				* p._skel.get_bone_global_pose(p._bone_rh).basis).orthonormalized()
+			var hb_l := (p._skel.global_transform.basis
+				* p._skel.get_bone_global_pose(p._bone_lh).basis).orthonormalized()
+			print("[GUNSAF] AXES ", wid, " gun_x=", gb.x.snapped(Vector3.ONE * 0.01),
+				" gun_y=", gb.y.snapped(Vector3.ONE * 0.01),
+				" gun_z=", gb.z.snapped(Vector3.ONE * 0.01),
+				" rh_y=", hb_r.y.snapped(Vector3.ONE * 0.01),
+				" rh_z=", hb_r.z.snapped(Vector3.ONE * 0.01),
+				" lh_y=", hb_l.y.snapped(Vector3.ONE * 0.01),
+				" lh_z=", hb_l.z.snapped(Vector3.ONE * 0.01))
+			_cam.fov = 32.0
+			_cam.position = Vector3(0.62, 1.44, 3.15)
+			_cam.look_at(Vector3(0, 1.05, 0))
+			await _wait(0.2)
+			await _shot("v60af-%s-stand-%s.png" % [_tag, wid])
+			# finger-proof closeups: character faces +z, gun on world
+			# -x side; front-right offset sees the wrap, body peeche.
+			_cam.fov = 30.0
+			_cam.position = grip_w + Vector3(-0.30, 0.10, 0.68)
+			_cam.look_at(grip_w + Vector3(0, -0.03, 0))
+			await _wait(0.2)
+			await _shot("v60af-%s-handgrip-%s.png" % [_tag, wid])
+			_cam.position = fore_w + Vector3(-0.30, 0.10, 0.68)
+			_cam.look_at(fore_w + Vector3(0, -0.03, 0))
+			await _wait(0.2)
+			await _shot("v60af-%s-handfore-%s.png" % [_tag, wid])
+			_cam.fov = 32.0
+		p.queue_free()
+		await _wait(0.25)
+	if had_save:
+		var f := FileAccess.open(GS.SAVE_PATH, FileAccess.WRITE)
+		f.store_buffer(original)
+		f.close()
+	elif FileAccess.file_exists(GS.SAVE_PATH):
+		DirAccess.remove_absolute(
+			ProjectSettings.globalize_path(GS.SAVE_PATH))
+	print("[GUNSAF] DONE tag=", _tag, " mode=", _mode)
+	get_tree().quit(0)

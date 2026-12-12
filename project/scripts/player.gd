@@ -536,6 +536,7 @@ var _bot_route: Array = []
 var _bot_route_idx := 0
 var _bot_target: Player = null
 var _bot_seen_at := -99.0
+var _bot_target_lost_at := -99.0  # Child AG: reaction-grace clock
 var _bot_first_shot_pending := false  # v1.9 reaction-time sample armed
 var _bot_perceive_t := 0.0
 var _bot_strafe := 1.0
@@ -1774,6 +1775,8 @@ func on_respawn() -> void:
     _gauge_assists_seen = assists
     _spotted_until = 0.0
     _bot_target = null
+    _bot_seen_at = -99.0
+    _bot_target_lost_at = -99.0
     _bot_cover_until = 0.0
     _bot_cover_pos = Vector3.INF
     _bot_last_known = Vector3.INF
@@ -2472,14 +2475,17 @@ func _apply_hand_ik() -> void:
         CharacterLook.solve_arm_ik(_skel, "Left",
             _ik_target.global_position, _ik_amount,
             -right_vec * 0.55 + Vector3.DOWN - facing * 0.55)
-    # v5.7 carry pose: right hand planted EXACT on the grip point
-    # (0.98: 0.88 left the hand 5-10 cm latka off the grip), then
-    # wrist wrapped around the grip (orient_hand_on_gun); left wrist
-    # wraps the fore-grip whenever its IK is planted.
+    # v5.7 carry pose: right hand planted EXACT on the grip point,
+    # then wrist wrapped around the grip (orient_hand_on_gun); left
+    # wrist wraps the fore-grip whenever its IK is planted.
+    # Child AF: full weight -- the solver blends from the CLIP hand
+    # every frame (anim re-poses first), so 0.98 permanently left
+    # 2% of the clip-to-grip distance as a gap; the envelope is
+    # _carry_w's own smoothing, no second discount needed.
     if _carry_hand_w > 0.03 and not is_vaulting() \
             and _slide_pose_w <= 0.02:
         CharacterLook.solve_arm_ik(_skel, "Right",
-            to_global(_carry_hand_local), _carry_hand_w * 0.98,
+            to_global(_carry_hand_local), _carry_hand_w,
             right_vec * 0.55 + Vector3.DOWN - facing * 0.55)
     if _gun_mount and not is_vaulting() and _slide_pose_w <= 0.02:
         var gun_basis_w := _gun_mount.global_transform.basis \
@@ -2654,9 +2660,12 @@ func _align_gun_hands(delta: float, speed: float, firing: bool,
     var kind := String(Weapons.get_data(weapon_id).get("kind", "AR"))
     var ik_want := 0.72  # v1.3 firmer fore-grip plant (natural elbow)
     if cw > 0.5:
-        ik_want = maxf(ik_want, 0.96)  # v5.7 carry: support hand exact
+        # child AF: 1.0, not 0.96 -- solver blends from the clip hand
+        # each frame, so 0.96 left a permanent 4% gap (Viper lh_fore
+        # measured 0.044 m). _ik_amount's own lerp is the envelope.
+        ik_want = 1.0  # carry: support hand exact on the fore point
     if kind in ["LMG", "Sniper", "Shotgun", "Crossbow", "DMR"]:
-        ik_want = 0.95
+        ik_want = maxf(ik_want, 0.98)
     elif kind in ["Pistol", "Melee"]:
         ik_want = 0.0
     if reloading and _reload_prop and _reload_prop.visible:
@@ -2666,7 +2675,7 @@ func _align_gun_hands(delta: float, speed: float, firing: bool,
     elif kind in ["Pistol", "Melee"]:
         ik_want = 0.0
     elif ads or firing or stance == "prone":
-        ik_want = 0.92
+        ik_want = maxf(ik_want, 0.97)  # child AF: was 0.92 (8% gap)
     _ik_amount = lerpf(_ik_amount, ik_want, delta * 9.0)
     # v1.6 fix: this was guarded by the legacy _ik (always null since the
     # analytic solver replaced SkeletonIK3D), so the fore-grip target
@@ -4279,8 +4288,13 @@ func _bot_move(delta: float) -> void:
         _bot_strafe_t -= delta
         if _bot_strafe_t <= 0.0:
             _bot_strafe_t = randf_range(0.7, 1.6) / (_bot_tempo * bot_difficulty)
-            # biased flips: bots favour their peek side, not coin-flip
-            _bot_strafe = _bot_peek_side if randf() < 0.62 else -_bot_peek_side
+            # Child AG: was 62% peek-side bias -- the bot kept strafing
+            # the SAME way flip after flip and drifted into walls/cover
+            # edges mid-fight (stuck logic then reset its route). Real
+            # strafing alternates: mostly flip, sometimes hold a beat.
+            # Peek side still rules at cover (peek = _bot_peek_side).
+            if randf() < 0.78:
+                _bot_strafe = -_bot_strafe
             if randf() < _bot_jumpiness * bot_difficulty and is_on_floor() \
                     and not _bot_want_cover(now) and dist > 5.0:
                 velocity.y = randf_range(4.9, 5.5)  # jump-strafe
@@ -4434,7 +4448,20 @@ func _bot_move(delta: float) -> void:
                             _bot_cover_until = now + randf_range(0.9, 1.8)
                             _bot_cover_pos = Vector3.INF
             elif now >= _bot_pause_until:
-                _bot_burst_left = 1 if _bot_is_sniper() else randi_range(3, 7)
+                # Child AG: one burst size for every gun read wrong --
+                # SMG stopped after 3 rounds (0.14 s), shotgun "burst"
+                # outlived its 2-shell mag into the reload. Size the
+                # burst to the gun's interval instead.
+                if _bot_is_sniper():
+                    _bot_burst_left = 1
+                elif weapon_id in ["wasp", "hornet"]:
+                    _bot_burst_left = randi_range(8, 14)
+                elif weapon_id in ["twin", "pump"]:
+                    _bot_burst_left = randi_range(1, 2)
+                elif weapon_id == "buzzsaw":
+                    _bot_burst_left = randi_range(10, 18)
+                else:
+                    _bot_burst_left = randi_range(4, 8)
     else:
         ads = false
         peek = 0.0
@@ -4758,7 +4785,12 @@ func _bot_perceive(now: float) -> void:
         var dist := global_position.distance_to(p.global_position)
         if dist > range_max:
             continue
-        if not match_ref.has_los(eye_pos(), p.global_position + Vector3(0, 1.25, 0), self):
+        # Child AG: LOS point follows the target's real capsule --
+        # fixed 1.25 m meant prone enemies behind low cover were
+        # invisible even with head/shoulders showing, and standing
+        # targets behind 1.3 m cover counted as seen.
+        if not match_ref.has_los(eye_pos(), p.global_position
+                + Vector3(0, clampf(p.stance_top() * 0.72, 0.45, 1.30), 0), self):
             continue
         # focus fire: prefer the enemy a teammate is already engaging,
         # and finish wounded targets — team coordination, not lone rushes
@@ -4777,11 +4809,22 @@ func _bot_perceive(now: float) -> void:
         _bot_last_known = best.global_position
         _bot_last_known_at = now
     if best != _bot_target:
+        # Child AG: reaction grace. Switching between two visible
+        # enemies (focus-fire score flips) or re-acquiring after a
+        # brief peek used to restart the full reaction delay every
+        # perceive tick -- bot stared, never fired. Only a real
+        # contact gap (>0.55 s with nobody seen) pays reaction again;
+        # a switch keeps the clock already paid.
+        var had_contact := _bot_target != null \
+            or now - _bot_target_lost_at < 0.55
         _bot_target = best
         if best:
-            _bot_seen_at = now
-            _bot_first_shot_pending = true
+            if not had_contact:
+                _bot_seen_at = now
+                _bot_first_shot_pending = true
             _bot_cover_pos = Vector3.INF
+        else:
+            _bot_target_lost_at = now
 
 # ---------------- foot IK (v0.7.0, guarded) ----------------
 # Two-bone SkeletonIK3D per leg + a ground raycast under each animated

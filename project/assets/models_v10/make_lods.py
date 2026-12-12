@@ -1,5 +1,6 @@
 # v1.0.0 LOD generation (Blender 4.2.3 headless).
-# Decimated copies of the soldier + 8 held guns:
+# Decimated copies of all 18 held guns (regen 12 Dec 2026, content v3:
+# LOD1/LOD2 were byte-identical copies of stale pre-Q/X/AB/AF LOD0s):
 #   soldier_lod1.glb / soldier_lod2.glb   (~50% / ~25% of visible tris)
 #   gun_<name>_lod1.glb / _lod2.glb       (same, attach_* nodes kept)
 # Node names, materials, UVs and (soldier) skin weights/armature are
@@ -18,9 +19,12 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")
 SRC = os.path.join(ROOT, "project", "assets", "models_v03")
 OUT = os.path.join(ROOT, "project", "assets", "models_v10")
 
-GUNS = ["gun_m4a1_world", "gun_ak47_world", "gun_bolt_rifle_ph",
-        "gun_shotgun_world", "gun_scarl_world", "gun_mp5_world",
-        "gun_awm_world", "gun_lmg"]
+GUNS = ["gun_ak47_world", "gun_awm_world", "gun_bolt_rifle_ph",
+        "gun_crossbow_world", "gun_crowbar_world", "gun_hornet_world",
+        "gun_kite_world", "gun_lmg", "gun_m4a1_world",
+        "gun_machete_world", "gun_mp5_world", "gun_pan_world",
+        "gun_pistol_world", "gun_pump_world", "gun_ridge_world",
+        "gun_scarl_world", "gun_shotgun_world", "gun_sickle_world"]
 SOLDIER = "soldier_realistic"
 
 
@@ -91,7 +95,6 @@ def make_lod(name, base_ratio, suffix, animations):
 
 os.makedirs(OUT, exist_ok=True)
 for suffix, ratio in [("_lod1", 0.50), ("_lod2", 0.25)]:
-    make_lod(SOLDIER, ratio, suffix, animations=False)
     for gun in GUNS:
         make_lod(gun, ratio, suffix, animations=False)
 print("[LOD] DONE")

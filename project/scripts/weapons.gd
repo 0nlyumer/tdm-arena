@@ -713,10 +713,15 @@ static func hold_preset(id: String) -> Dictionary:
         "lobby_dir": Vector3(-0.88, -0.38, 0.28),
         "lobby_hand": Vector3(0.19, 1.24, 0.11),
         "lobby_up": Vector3.UP, "lobby_along": 0.0,
-        "stand_dir": Vector3(-0.14, -0.16, 0.98),
-        "stand_hand": Vector3(0.16, 1.32, 0.04),
-        "run_dir": Vector3(-0.42, -0.28, 0.86),
-        "run_hand": Vector3(0.16, 1.24, 0.12),
+        # child AF fore-reach: measured char4 left shoulder
+        # (-0.19,1.56) + arm ~0.50 m; old stand fore point sat
+        # 0.53 m away (Viper lh_fore 0.032-0.047, reach-clamped,
+        # elbow locked). Gun qareeb/centre + muzzle angled in --
+        # same fix AB gave snipers, now AR/DMR/shotgun default.
+        "stand_dir": Vector3(-0.24, -0.12, 0.96),
+        "stand_hand": Vector3(0.11, 1.31, 0.02),
+        "run_dir": Vector3(-0.50, -0.24, 0.83),
+        "run_hand": Vector3(0.12, 1.27, 0.06),
         "sprint_dir": Vector3(-0.55, -0.48, 0.68),
         "sprint_hand": Vector3(0.15, 1.14, 0.14),
         "carry_up": Vector3.UP}
@@ -724,20 +729,23 @@ static func hold_preset(id: String) -> Dictionary:
         "SMG":
             p["lobby_dir"] = Vector3(-0.84, -0.24, 0.40)
             p["lobby_hand"] = Vector3(0.19, 1.24, 0.13)
-            p["stand_dir"] = Vector3(-0.05, -0.11, 0.99)
-            p["stand_hand"] = Vector3(0.18, 1.33, 0.12)
-            p["run_dir"] = Vector3(-0.32, -0.20, 0.92)
-            p["run_hand"] = Vector3(0.15, 1.24, 0.16)
+            p["stand_dir"] = Vector3(-0.16, -0.12, 0.98)
+            p["stand_hand"] = Vector3(0.14, 1.32, 0.08)
+            p["run_dir"] = Vector3(-0.40, -0.22, 0.89)
+            p["run_hand"] = Vector3(0.13, 1.26, 0.10)
         "Shotgun":
             p["lobby_hand"] = Vector3(0.19, 1.20, 0.11)
-            p["stand_dir"] = Vector3(-0.05, -0.18, 0.98)
+            p["stand_dir"] = Vector3(-0.20, -0.16, 0.97)
         "DMR":
             p["lobby_dir"] = Vector3(-0.88, -0.34, 0.30)
             p["lobby_hand"] = Vector3(0.19, 1.22, 0.11)
         "Crossbow":
             p["lobby_dir"] = Vector3(-0.86, -0.30, 0.34)
             p["lobby_hand"] = Vector3(0.19, 1.18, 0.12)
-            p["stand_hand"] = Vector3(0.18, 1.30, 0.11)
+            # child AF: lh_fore was 0.052 (fore point 0.55 m from
+            # left shoulder, reach-clamped)
+            p["stand_dir"] = Vector3(-0.22, -0.12, 0.97)
+            p["stand_hand"] = Vector3(0.12, 1.30, 0.04)
         "Sniper":
             p["two_hand"] = false
             p["lobby_mode"] = "shoulder"
@@ -761,10 +769,10 @@ static func hold_preset(id: String) -> Dictionary:
             p["lobby_hand"] = Vector3(0.35, 1.06, 0.14)
             p["lobby_up"] = Vector3(0.0, 0.15, 1.0)
             p["lobby_along"] = -0.06  # hand over the top, stock above
-            p["stand_dir"] = Vector3(-0.10, -0.13, 0.985)
-            p["stand_hand"] = Vector3(0.15, 1.29, 0.01)
-            p["run_dir"] = Vector3(-0.34, -0.26, 0.90)
-            p["run_hand"] = Vector3(0.16, 1.20, 0.10)
+            p["stand_dir"] = Vector3(-0.18, -0.12, 0.98)
+            p["stand_hand"] = Vector3(0.12, 1.29, 0.02)
+            p["run_dir"] = Vector3(-0.42, -0.24, 0.87)
+            p["run_hand"] = Vector3(0.13, 1.24, 0.06)
             p["sprint_dir"] = Vector3(-0.30, -0.72, 0.62)
             p["sprint_hand"] = Vector3(0.24, 1.08, 0.18)
         "Pistol":
@@ -785,14 +793,18 @@ static func hold_preset(id: String) -> Dictionary:
             p["two_hand"] = false
             p["lobby_mode"] = "melee"
             p["lobby_dir"] = Vector3(0.12, -0.72, 0.68)
-            p["lobby_hand"] = Vector3(0.30, 0.98, 0.16)
+            # child AF melee grip pose: old stand_hand (0.28,1.02)
+            # sat 0.58 m from the right shoulder (arm ~0.50 m) --
+            # IK reach-clamped, rh_grip 0.073-0.087, haath handle
+            # se latka. Waist-ready haath ab reach ke andar hai.
+            p["lobby_hand"] = Vector3(0.27, 1.08, 0.16)
             p["lobby_up"] = Vector3(0.0, 0.30, 1.0)
             p["stand_dir"] = Vector3(0.10, -0.55, 0.83)
-            p["stand_hand"] = Vector3(0.28, 1.02, 0.18)
+            p["stand_hand"] = Vector3(0.24, 1.16, 0.18)
             p["run_dir"] = Vector3(0.08, -0.38, 0.92)
-            p["run_hand"] = Vector3(0.27, 1.06, 0.20)
+            p["run_hand"] = Vector3(0.24, 1.16, 0.20)
             p["sprint_dir"] = Vector3(0.05, -0.20, 0.98)
-            p["sprint_hand"] = Vector3(0.28, 1.10, 0.16)
+            p["sprint_hand"] = Vector3(0.25, 1.18, 0.18)
             p["carry_up"] = Vector3(0.0, 0.30, 1.0)
     for k in ["lobby_dir", "stand_dir", "run_dir", "sprint_dir"]:
         p[k] = (p[k] as Vector3).normalized()

@@ -121,6 +121,17 @@ func _mk_label(parent: Node, text: String, font := 20, color := Color.WHITE) -> 
 func _place(c: Control, ax: float, ay: float, w: float, h: float) -> void:
 	UiKit.place(c, ax, ay, w, h)
 
+# Child AG: rebuild lists detach old children immediately. queue_free
+# alone leaves them in the container until frame end, so the fresh
+# rows render BELOW the stale ones for a frame (grid doubles, scroll
+# jumps, armory gun preview overlaps) on every tap/refresh.
+func _clear_children(parent: Node) -> void:
+	if parent == null:
+		return
+	for c in parent.get_children():
+		parent.remove_child(c)
+		c.queue_free()
+
 # 15500 -> "15,500" (currency / big stat numbers)
 func _fmt_num(n: int) -> String:
 	var s := str(absi(n))
@@ -811,8 +822,7 @@ func _refresh_swatches() -> void:
 	# profile["character"], preview + match read it via CharacterLook)
 	if _swatch_row == null:
 		return
-	for c in _swatch_row.get_children():
-		c.queue_free()
+	_clear_children(_swatch_row)
 	var chips := {1: Color(0.92, 0.92, 0.90), 2: Color(0.16, 0.16, 0.18),
 		3: Color(0.36, 0.42, 0.26), 4: Color(0.55, 0.55, 0.55),
 		5: Color(0.42, 0.50, 0.34), 6: Color(0.88, 0.88, 0.86),
@@ -1174,12 +1184,9 @@ func _mini_stat(parent: Node, label: String, value: String) -> void:
 func _refresh_profile() -> void:
 	if _profile_rows == null:
 		return
-	for c in _profile_head.get_children():
-		c.queue_free()
-	for c in _profile_rows.get_children():
-		c.queue_free()
-	for c in _history_rows.get_children():
-		c.queue_free()
+	_clear_children(_profile_head)
+	_clear_children(_profile_rows)
+	_clear_children(_history_rows)
 	var p := GS.profile
 	var kills := int(p["kills"])
 	var deaths := int(p["deaths"])
@@ -1629,8 +1636,7 @@ func _refresh_slot_label() -> void:
 func _refresh_crosshair_preview() -> void:
 	if _crosshair_preview == null:
 		return
-	for c in _crosshair_preview.get_children():
-		c.queue_free()
+	_clear_children(_crosshair_preview)
 	var bg := ColorRect.new()
 	bg.color = Color(0.16, 0.24, 0.30)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1759,8 +1765,7 @@ func _refresh_friends() -> void:
 	if _friends_rows == null:
 		return
 	_wire_clicks(self)
-	for c in _friends_rows.get_children():
-		c.queue_free()
+	_clear_children(_friends_rows)
 	if GS.friends.is_empty():
 		# Bare empty state (standing UI rule): icon + label, nothing else.
 		var icon := _mk_label(_friends_rows, "◉", 54, Color(1, 1, 1, 0.25))
@@ -1905,10 +1910,8 @@ func _select_armory(wid: String) -> void:
 		_armory_gun_root.rotation.y = 0.0  # start at side profile
 	if _armory_detail == null:
 		return
-	for c in _armory_detail.get_children():
-		c.queue_free()
-	for c in _armory_gun_root.get_children():
-		c.queue_free()
+	_clear_children(_armory_detail)
+	_clear_children(_armory_gun_root)
 	var d := Weapons.get_data(wid)
 	# gun model, auto-fitted by AABB, gun-skin tint applied
 	var packed = load(String(d["model"]))
@@ -1988,11 +1991,19 @@ func _select_armory(wid: String) -> void:
 	_stat_bar(_armory_detail, "Damage", float(d["damage"]) * int(d["pellets"]) / 120.0, float(fx["damage"]),
 		str(int(d["damage"])) + (("×" + str(d["pellets"])) if int(d["pellets"]) > 1 else ""))
 	_stat_bar(_armory_detail, "Fire rate", (60.0 / float(d["interval"])) / 1250.0, 0.0,
-		str(int(round(60.0 / float(d["interval"])))) + " rpm")
+		("%.2fs/swing" % float(d["interval"])) if String(d["kind"]) == "Melee"
+		else str(int(round(60.0 / float(d["interval"])))) + " rpm")
 	_stat_bar(_armory_detail, "Range", float(d["range"]) / 450.0, float(fx["range"]), str(int(d["range"])) + " m")
 	_stat_bar(_armory_detail, "Control", 1.0 - float(d["recoil"]) / 2.8, float(fx["control"]), "recoil %.2f" % float(d["recoil"]))
-	_stat_bar(_armory_detail, "Magazine", float(int(d["mag"])) / 100.0, float(int(fx["mag"])) / 100.0,
-		str(int(d["mag"]) + int(fx["mag"])) + ((" (+" + str(int(fx["mag"])) + ")") if int(fx["mag"]) != 0 else ""))
+	# Child AG: melee mag is a 999 sentinel -- bar read full + "999",
+	# fire-rate/reload chips and scope rows were pure noise on a pan.
+	var is_melee := String(d["kind"]) == "Melee"
+	if is_melee:
+		_stat_bar(_armory_detail, "Reach", float(d["range"]) / 3.0, 0.0,
+			"%.1f m" % float(d["range"]))
+	else:
+		_stat_bar(_armory_detail, "Magazine", float(int(d["mag"])) / 100.0, float(int(fx["mag"])) / 100.0,
+			str(int(d["mag"]) + int(fx["mag"])) + ((" (+" + str(int(fx["mag"])) + ")") if int(fx["mag"]) != 0 else ""))
 	var chips := HBoxContainer.new()
 	chips.add_theme_constant_override("separation", 8)
 	_armory_detail.add_child(chips)
@@ -2004,12 +2015,16 @@ func _select_armory(wid: String) -> void:
 		_sel[_slot] = GS.get_attachment(wid, _slot)
 	var _std_reload := float(d["reload"])
 	var _eff_reload := Weapons.reload_time(wid, _sel)
-	_mini_stat(chips, "RELOAD", "%.1fs" % _std_reload if absf(_eff_reload - _std_reload) < 0.05 else "%.1f→%.1fs" % [_std_reload, _eff_reload])
-	_mini_stat(chips, "FIRE", "AUTO" if bool(d["auto"]) else "SEMI")
+	if is_melee:
+		_mini_stat(chips, "SWING", "%.2fs" % float(d["interval"]))
+	else:
+		_mini_stat(chips, "RELOAD", "%.1fs" % _std_reload if absf(_eff_reload - _std_reload) < 0.05 else "%.1f→%.1fs" % [_std_reload, _eff_reload])
+		_mini_stat(chips, "FIRE", "AUTO" if bool(d["auto"]) else "SEMI")
 	# --- attachments v4.0 (Omer): option click = tick equipped,
 	# dobara click = utar gaya (simple toggle, cycle khatam) ---
-	_mk_label(_armory_detail, "ATTACHMENTS", 16, TEAL)
-	for slot in InventoryData.ATTACHMENT_SLOTS:
+	if not is_melee:
+		_mk_label(_armory_detail, "ATTACHMENTS", 16, TEAL)
+	for slot in ([] if is_melee else InventoryData.ATTACHMENT_SLOTS):
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
 		_armory_detail.add_child(row)
@@ -2231,8 +2246,7 @@ func _refresh_inventory() -> void:
 	_inv_coins.text = "⬢ " + _fmt_num(int(GS.profile["coins"]))
 	for cid in _inv_tabs:
 		(_inv_tabs[cid] as Button).modulate = Color(1.3, 1.15, 0.8) if cid == _inv_category else Color.WHITE
-	for c in _inv_grid.get_children():
-		c.queue_free()
+	_clear_children(_inv_grid)
 	if _inv_category == "character":
 		_refresh_character_cards()
 		_wire_clicks(self)
@@ -2370,8 +2384,7 @@ func _refresh_character_cards() -> void:
 			_refresh_inventory())
 
 func _refresh_inv_detail() -> void:
-	for c in _inv_detail.get_children():
-		c.queue_free()
+	_clear_children(_inv_detail)
 	if _inv_category == "character":
 		var ch := clampi(int(GS.profile.get("character", 1)), 1, 9)
 		_mk_label(_inv_detail, "%s · %s — EQUIPPED ✓ (lobby + match yehi)"
@@ -2641,8 +2654,7 @@ func _process(delta: float) -> void:
 				sig += ip + ":" + str(info["players"]) + ":" + str(info.get("ping", -1)) + ";"
 			if sig != _room_sig:
 				_room_sig = sig
-				for c in _room_list.get_children():
-					c.queue_free()
+				_clear_children(_room_list)
 				if Net.rooms.is_empty():
 					_mk_label(_room_list, "Searching… (koi room nahi mila abhi)", 17, Color(1, 1, 1, 0.6))
 				for ip in Net.rooms:

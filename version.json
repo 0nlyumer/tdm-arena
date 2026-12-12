@@ -5,12 +5,16 @@
   "apkSize": 126412557,
   "apkSha256": "5752580d42162e61f1d3752cfd87350fe42dd654756fc96e148f9f6d681cabe7",
   "notes": "v5.9.0: characters gate (bazu/sleeve/hands, char5 tank/pauldron/corset, hair), guns asal shakal ke qareeb (P-UMP45, P-92 open slide, P-686 nickel, P-SCAR FDE, P-416 diopter, melee detail, sniper fore grip), LAN room ping/list + online room code fixes, aur delta updater. Updater code APK-baked hota hai is liye is dafa APK install lazmi hai (requiresApkUpdate) - install ke baad content v2 baked milega, dobara download nahi hoga, aur agla content v3 delta-from-2 sirf tabdeeli wala chhota hissa download karega (poora pack nahi), baghair reinstall.",
-  "requiresApkUpdate": true,
-  "contentVersion": 2,
-  "contentPckUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/content-v2/content_v2.pck",
-  "contentSize": 101088160,
-  "contentSha256": "81ac456f4b71290d47cfde47973e0c2b35b906caf8fd5d8a320c6abb96d0eea1",
-  "contentNotes": "Content v2: characters 5-9 side hairline/chest/hands/feet behtar (char5 copper bob + necklace, char9 fringe clumps), kamzor guns asal shakal ke qareeb (P-1897 hammer+corncob, P-249/P-47/P-Uzi/P-AWM/P-98, dono haath finger wrap), texture VRAM -36 MB + lobby phone tier + frame-spike fixes. Baghair reinstall - bare download bar ke baad restart.",
+  "requiresApkUpdate": false,
+  "contentVersion": 3,
+  "contentPckUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/content-v3/content_v3.pck",
+  "contentSize": 96154640,
+  "contentSha256": "ae3a1b45a4400567648f2d527028cb3e46ebc10d1d70bc88943685225c6f8520",
+  "contentNotes": "Content v3: characters 5-9 pauldron/strap/fringe/mask/glove + faces identity behtar, guns ungliyan asal grip par (finger proof fix), P-24 Ridge + Crossbow asal shakal, melee grip, weapon skins wear zyada asal, HUD/inventory/armory/lobby overlap + melee stats fixes, bot strafe/reaction/burst behtar, gun LOD asal decimated, pack trim -7.4MB. v5.9 (content v2) walon ko sirf ~21.9MB delta download hoga, poora 96MB pack nahi - baghair reinstall, bare download bar ke baad restart.",
   "minApkVersionCode": 59,
-  "contentMandatory": false
+  "contentMandatory": false,
+  "contentDeltaFrom": 2,
+  "contentDeltaUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/content-v3/content_v3_delta.pck",
+  "contentDeltaSize": 21896751,
+  "contentDeltaSha256": "b7f01eb74882bc07b60c63a1657b71252a336972c27ce979aeebeb758ac3af24"
 }

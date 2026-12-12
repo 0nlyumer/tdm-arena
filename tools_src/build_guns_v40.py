@@ -29,32 +29,94 @@ def grip_prism(cx, ztop, length=0.11, w=0.034):
                    (cx - 0.002, ztop - length), (cx - 0.042, ztop - length + 0.012)],
           w, M("GunPolymer"))
 
-# ---- RIDGE: mid bolt sniper (M24-type proportions, 1.09 m) ----
+# ---- RIDGE: P-24 mid bolt sniper (M24-type, 1.09 m + suppressor) ----
+# Child AF remaining-detail pass: hinged floorplate (internal mag, no
+# detachable box), round-top long action + ejection port, swept bolt,
+# heavy straight-taper barrel with crown/thread cap (no brake), HS
+# stock with cheek riser + palm swell, folded bipod under beavertail
+# forend. AABB/grip/fore fracs unchanged (grip .36, fore .68).
 def build_ridge():
     clear(); setup_mats()
-    stock_prism(0.0, 0.34, 0.035, -0.075, 0.046, M("GunPolymer"))
-    box("cheek", 0.13, 0.045, 0.20, 0.022, 0.050, M("GunPolymer"))
-    box("receiver", 0.44, 0.018, 0.26, 0.055, 0.050, M("GunMetalDark"))
+    stock_tex = make_tex("tex_stockgrey", (0.085, 0.088, 0.092), 0.38)
+    mat("GunStockGrey", None, 0.85, 0.0, stock_tex)
+    # HS-style stock: high comb, palm swell wrist, beavertail forend
+    prism("stock", [(0.0, 0.038), (0.30, 0.034), (0.36, 0.012),
+                    (0.34, -0.028), (0.28, -0.052), (0.10, -0.072),
+                    (0.0, -0.068)], 0.047, M("GunStockGrey"))
+    box("buttpad", 0.004, -0.015, 0.016, 0.112, 0.050, M("GunRubber"))
+    box("butt_spacer", 0.016, -0.015, 0.008, 0.104, 0.048,
+        M("GunPolymer"))
+    box("cheek", 0.135, 0.047, 0.21, 0.020, 0.052, M("GunStockGrey"))
+    for sy in (0.0245, -0.0245):  # stipple grip panels on wrist
+        box("stipple", 0.290, -0.028, 0.070, 0.032, 0.003,
+            M("GunPolymer"), cy=sy, rot_y=0.30, bevel=0.001)
+    # stock belly under the action (floorplate sits in it, no gap)
+    prism("belly", [(0.33, -0.006), (0.54, -0.006), (0.54, -0.050),
+                    (0.36, -0.055)], 0.044, M("GunStockGrey"))
+    prism("forend", [(0.50, -0.008), (0.80, -0.004), (0.845, -0.038),
+                     (0.82, -0.052), (0.53, -0.055)], 0.050,
+          M("GunStockGrey"))
+    for sy in (0.0255, -0.0255):  # forend side panels, flat bottom
+        box("fore_panel", 0.66, -0.028, 0.24, 0.030, 0.003,
+            M("GunPolymer"), cy=sy, bevel=0.001)
+    # folded bipod: mount block + legs tucked along forend underside
+    box("bipod_mount", 0.76, -0.062, 0.055, 0.022, 0.040,
+        M("GunMetalDark"))
+    for sy in (0.021, -0.021):
+        cyl_x("bipod_leg", 0.58, 0.765, 0.006, M("GunMetalMid"),
+              cz=-0.066, cy=sy, verts=10)
+        cyl_x("bipod_foot", 0.565, 0.585, 0.009, M("GunRubber"),
+              cz=-0.066, cy=sy, verts=10)
+    # round-top long action
+    cyl_x("receiver", 0.315, 0.565, 0.027, M("GunMetalDark"),
+          cz=0.020, verts=24)
+    box("receiver_flat", 0.44, 0.002, 0.25, 0.030, 0.046,
+        M("GunMetalDark"))
+    box("eject_port", 0.455, 0.028, 0.085, 0.022, 0.004,
+        M("GunRubber"), cy=0.025)
+    cyl_x("bolt_shroud", 0.300, 0.330, 0.020, M("GunMetalMid"),
+          cz=0.020, verts=18)
     box("rail", 0.44, 0.052, 0.24, 0.012, 0.034, M("GunMetalMid"))
-    cyl_x("barrel", 0.56, 1.06, 0.0135, M("GunMetalMid"), verts=24)
-    cyl_x("muzzle", 1.04, 1.09, 0.017, M("GunMetalDark"), verts=24)
-    prism("forend", [(0.52, -0.01), (0.82, -0.005), (0.84, -0.045), (0.54, -0.055)], 0.048, M("GunPolymer"))
+    # swept bolt handle + ball (right side, cy+)
+    cyl_y("bolt_stem", 0.355, 0.006, 0.006, 0.045, M("GunMetalMid"),
+          cy=0.038)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=12,
+        radius=0.015, location=(0.348, 0.066, -0.004))
+    knob = bpy.context.active_object; knob.name = "bolt_ball"
+    finish(knob, M("GunMetalDark"), "body", 0)
+    box("safety", 0.322, 0.036, 0.020, 0.010, 0.008, M("GunMetalMid"),
+        cy=0.024)
+    # heavy barrel, crown + thread cap (no muzzle brake on M24-type)
+    cyl_x("barrel", 0.55, 1.065, 0.0145, M("GunMetalMid"), cz=0.020,
+          verts=24)
+    cyl_x("barrel_step", 0.55, 0.62, 0.017, M("GunMetalDark"),
+          cz=0.020, verts=24)
+    cyl_x("thread_cap", 1.055, 1.09, 0.016, M("GunMetalDark"),
+          cz=0.020, verts=24)
+    cyl_x("crown", 1.088, 1.092, 0.006, M("GunRubber"), cz=0.020,
+          verts=14)
     grip_prism(0.36, -0.03)
     trigger_group(0.40, 0.46, -0.035, -0.075)
-    box("mag", 0.50, -0.075, 0.075, 0.075, 0.034, M("GunMagSteel"), group="mag")
-    cyl_y("bolt", 0.40, 0.02, 0.008, 0.075, M("GunMetalMid"))
-    for i in range(3):
-        box("mag_rib", 0.50, -0.055 - i*0.024, 0.079, 0.007, 0.038, M("GunMetalDark"), group="mag")
-        box("fore_slot", 0.62 + i*0.07, -0.03, 0.04, 0.012, 0.052, M("GunMetalDark"))
-        box("brake_slot", 1.055 + i*0.012, 0.0, 0.006, 0.038, 0.02, M("GunMetalMid"))
-    cyl_y("bolt_ball", 0.40, -0.005, 0.016, 0.05, M("GunMetalDark"), cy=0.045)
-    cyl_y("screw1", 0.36, 0.01, 0.006, 0.056, M("GunMetalMid"))
-    cyl_y("screw2", 0.52, 0.01, 0.006, 0.056, M("GunMetalMid"))
-    box("floorplate", 0.50, -0.115, 0.08, 0.008, 0.038, M("GunMetalDark"), group="mag")
+    # hinged floorplate flush with stock (internal 5rd), latch + hinge
+    box("floorplate", 0.495, -0.052, 0.105, 0.014, 0.036,
+        M("GunMetalDark"), group="mag")
+    box("floor_latch", 0.545, -0.058, 0.016, 0.010, 0.020,
+        M("GunMetalMid"), group="mag")
+    cyl_y("floor_hinge", 0.445, -0.052, 0.007, 0.038,
+          M("GunMetalMid"), group="mag")
+    cyl_y("action_screw1", 0.40, -0.020, 0.006, 0.052,
+          M("GunMetalMid"))
+    cyl_y("action_screw2", 0.53, -0.020, 0.006, 0.052,
+          M("GunMetalMid"))
     scope(0.44, 0.055, 0.28, 0.022, "attach_scope_4x")
     suppressor(1.03, 0.19, 0.020)
-    box("ext_mag", 0.50, -0.095, 0.080, 0.115, 0.036, M("GunMagSteel"), group="attach_ext_mag")
+    # extended-mag attachment = deeper detachable conversion mag
+    box("ext_mag", 0.50, -0.085, 0.080, 0.075, 0.036,
+        M("GunMagSteel"), group="attach_ext_mag")
+    box("ext_mag_base", 0.50, -0.125, 0.086, 0.010, 0.040,
+        M("GunRubber"), group="attach_ext_mag")
     return "gun_ridge_world.glb"
+
 
 # ---- KITE: DMR semi (SKS proportions, 1.02 m, laminated wood) ----
 # Real SKS (reference/guns-real/sks.jpeg): ONE-PIECE wood stock with
@@ -396,34 +458,112 @@ def build_pump():
             group="attach_bullet_loops", cy=0.040, bevel=0.001)
     return "gun_pump_world.glb"
 
-# ---- CROSSBOW (0.85 m) ----
+# ---- CROSSBOW: P-Crossbow compound (0.88 m) ----
+# Child AF remaining-detail pass: split limbs + eccentric cams with
+# spokes, string + cables, rail groove + bolt retainer, riser, slim
+# quiver with bolts, carbon bolt + broadhead. AABB/grip/fore fracs
+# unchanged (grip .32, fore .58, cams +-0.36, tip .88).
+def _tube(name, p0, p1, r, material, group="body"):
+    import mathutils
+    d = mathutils.Vector(p1) - mathutils.Vector(p0)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=r,
+        depth=d.length, location=(mathutils.Vector(p0) + d / 2))
+    o = bpy.context.active_object
+    o.name = name
+    o.rotation_mode = 'QUATERNION'
+    o.rotation_quaternion = mathutils.Vector((0, 0, 1)).rotation_difference(
+        d.normalized())
+    return finish(o, material, group, 0)
+
 def build_crossbow():
     clear(); setup_mats()
+    limb_tex = make_tex("tex_limb", (0.055, 0.058, 0.062), 0.42)
+    mat("GunLimb", None, 0.7, 0.1, limb_tex)
     stock_prism(0.0, 0.30, 0.028, -0.068, 0.044, M("GunPolymer"))
-    box("rail_body", 0.48, 0.018, 0.52, 0.045, 0.042, M("GunMetalDark"))
+    box("cheek", 0.14, 0.040, 0.16, 0.020, 0.048, M("GunRubber"))
+    box("buttpad", 0.004, -0.020, 0.014, 0.100, 0.047, M("GunRubber"))
+    # rail body + groove + bolt retainer finger
+    box("rail_body", 0.48, 0.016, 0.52, 0.042, 0.040, M("GunMetalDark"))
+    box("rail_groove", 0.52, 0.039, 0.46, 0.006, 0.010, M("GunRubber"))
+    box("retainer", 0.60, 0.046, 0.055, 0.006, 0.012, M("GunMetalMid"),
+        rot_y=-0.12)
+    box("safety", 0.345, 0.030, 0.024, 0.012, 0.010, M("GunMetalMid"),
+        cy=-0.022)
     grip_prism(0.32, -0.025)
     trigger_group(0.36, 0.42, -0.028, -0.065)
-    prism("fore", [(0.55, -0.01), (0.63, -0.01), (0.61, -0.10), (0.54, -0.095)], 0.038, M("GunPolymer"))
-    # limbs swept back + string
+    # angled fore grip (fore_frac point) with finger scallops
+    prism("fore", [(0.545, -0.008), (0.625, -0.008), (0.605, -0.098),
+                   (0.540, -0.092)], 0.036, M("GunPolymer"))
+    for i in range(3):
+        box("fore_scallop", 0.552 + i * 0.004, -0.045 - i * 0.020,
+            0.006, 0.009, 0.038, M("GunRubber"), bevel=0.001)
+    # riser block the limbs bolt into
+    box("riser", 0.755, 0.022, 0.075, 0.062, 0.150, M("GunMetalDark"))
+    box("riser_cut", 0.755, 0.022, 0.050, 0.034, 0.154, M("GunRubber"))
     for side in (-1, 1):
-        prism("limb", [(0.78, 0.02), (0.84, 0.03), (0.70, 0.045), (0.66, 0.03)],
-              0.30, M("GunPolymer"), cy=side*0.17)
-        box("cam", 0.68, 0.035, 0.05, 0.05, 0.018, M("GunMetalMid"), cy=side*0.33)
-    box("string", 0.68, 0.038, 0.006, 0.006, 0.68, M("GunRubber"))
-    cyl_x("bolt", 0.45, 0.84, 0.004, M("GunMetalMid"), cz=0.045, verts=10)
-    prism("bolt_tip", [(0.84, 0.038), (0.88, 0.045), (0.84, 0.052)], 0.008, M("GunMetalMid"))
-    box("quiver", 0.30, -0.09, 0.26, 0.05, 0.06, M("GunPolymer"), group="attach_quiver")
+        # split limbs: two tapered arms swept back to the cam
+        for dz in (0.018, -0.014):
+            prism("limb", [(0.775, 0.030 + dz), (0.800, 0.038 + dz),
+                           (0.700, 0.052 + dz), (0.672, 0.040 + dz)],
+                  0.255, M("GunLimb"), cy=side * 0.185)
+        cyl_z("limb_bolt", 0.765, -0.002, 0.058, 0.009,
+              M("GunMetalMid"), cy=side * 0.085, verts=12)
+        # eccentric cam: disc + hub + spoke insets + axle
+        cyl_z("cam", 0.682, 0.016, 0.052, 0.034, M("GunMetalMid"),
+              cy=side * 0.330, verts=24)
+        cyl_z("cam_hub", 0.682, 0.012, 0.056, 0.012, M("GunMetalDark"),
+              cy=side * 0.330, verts=14)
+        for ang in (0.5, 2.6, 4.7):
+            cyl_z("cam_spoke", 0.682 + 0.020 * math.cos(ang),
+                  0.014, 0.054, 0.0075, M("GunRubber"),
+                  cy=side * 0.330 + 0.020 * math.sin(ang) * side,
+                  verts=10)
+        # string silencers on the string, limb dampener disc
+        cyl_z("dampener", 0.720, 0.030, 0.046, 0.013, M("GunRubber"),
+              cy=side * 0.255, verts=12)
+    # string (cam to cam) + serving centre + cables to opposite riser
+    _tube("string", (0.682, -0.330, 0.038), (0.682, 0.330, 0.038),
+          0.0032, M("GunRubber"))
+    box("serving", 0.682, 0.038, 0.012, 0.011, 0.16, M("GunMetalMid"))
     for side in (-1, 1):
-        cyl_z("cam_disc", 0.68, 0.012, 0.058, 0.032, M("GunMetalDark"), cy=side*0.33)
-        box("limb_tip", 0.80, 0.032, 0.07, 0.03, 0.05, M("GunMetalDark"), cy=side*0.10)
-        box("fletch", 0.48, 0.045, 0.05, 0.004, 0.03, M("GunRubber"), cy=side*0.016)
+        _tube("cable", (0.682, side * 0.322, 0.024),
+              (0.745, -side * 0.060, 0.010), 0.0024, M("GunRubber"))
+        _tube("cable2", (0.682, side * 0.322, 0.050),
+              (0.700, side * 0.120, 0.052), 0.0024, M("GunRubber"))
+        cyl_y("silencer", 0.682, 0.038, 0.009, 0.030, M("GunRubber"),
+              cy=side * 0.24, verts=10)
+    # carbon bolt on the rail + broadhead + 3 fletching vanes
+    cyl_x("bolt", 0.45, 0.845, 0.0038, M("GunMetalDark"), cz=0.045,
+          verts=10)
+    prism("bolt_tip", [(0.845, 0.037), (0.885, 0.045), (0.845, 0.053)],
+          0.003, M("GunSteelBright"))
+    prism("bolt_tip2", [(0.845, 0.045), (0.885, 0.045), (0.845, 0.045)],
+          0.016, M("GunSteelBright"), bevel=0.0005)
+    for ang in (0.0, 2.094, 4.189):
+        box("vane", 0.475, 0.045 + math.sin(ang) * 0.007, 0.045,
+            0.011, 0.002, M("GunShellRed"), cy=math.cos(ang) * 0.007,
+            bevel=0.0003)
+    # slim quiver under rail with 3 spare bolts (tips down-forward)
+    box("quiver", 0.30, -0.088, 0.24, 0.042, 0.052, M("GunPolymer"),
+        group="attach_quiver")
+    for i, dy in enumerate((-0.016, 0.0, 0.016)):
+        cyl_x("quiver_bolt", 0.20, 0.40, 0.0032, M("GunMetalDark"),
+              cz=-0.088, cy=dy, group="attach_quiver", verts=8)
+        box("quiver_vane", 0.215, -0.088, 0.040, 0.016, 0.002,
+            M("GunShellRed"), group="attach_quiver", cy=dy,
+            bevel=0.0003)
     for i in range(6):
-        box("rail_slot", 0.34 + i*0.06, 0.043, 0.014, 0.006, 0.034, M("GunMetalMid"))
-    box("stirrup", 0.80, -0.045, 0.10, 0.012, 0.16, M("GunMetalDark"))
-    box("cheek", 0.14, 0.04, 0.16, 0.02, 0.048, M("GunRubber"))
-    box("serving", 0.68, 0.038, 0.014, 0.012, 0.20, M("GunMetalMid"))
+        box("rail_slot", 0.34 + i * 0.06, 0.041, 0.014, 0.006, 0.032,
+            M("GunMetalMid"))
+    # folding stirrup at the riser
+    for sy in (0.045, -0.045):
+        cyl_x("stirrup_arm", 0.735, 0.805, 0.0055, M("GunMetalDark"),
+              cz=-0.038, cy=sy, verts=10)
+    cyl_y("stirrup_bar", 0.805, -0.038, 0.0055, 0.100,
+          M("GunMetalDark"), verts=10)
     scope(0.42, 0.042, 0.20, 0.018, "attach_scope_4x")
     return "gun_crossbow_world.glb"
+
 
 # ---- PAN melee (cast iron skillet: sloped wall, riveted handle) ----
 # Child AB detail/texture: cast-iron tex, seasoned inner floor, rim

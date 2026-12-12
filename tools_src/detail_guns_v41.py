@@ -260,35 +260,22 @@ def detail_buzzsaw():
 
 # ================= RIDGE (M24) =================
 def detail_ridge():
+    # child AF: floorplate/bolt/bipod now in builder; detail = screws,
+    # panel lines, rail grooves, grip stipple rows, butt ribs, studs
     for sy in (0.026, -0.026):
         screw(0.335, 0.032, sy); screw(0.545, 0.032, sy)
-        screw(0.335, 0.002, sy)
         panel(0.315, 0.565, -0.008, sy)
-        vents(0.600, 0.780, -0.028, sy * 0.96, n=6)
         panel(0.040, 0.300, -0.030, sy * 0.90)     # stock texture line
+        panel(0.540, 0.820, -0.040, sy * 0.96)     # forend panel line
     pin(0.380, 0.000, 0.025, 0.0032)
     rail_grooves(0.330, 0.555, 0.052, 0.018)
     screw(0.060, 0.045, 0.026, 0.0035); screw(0.200, 0.045, 0.026, 0.0035)
     screw(0.060, 0.045, -0.026, 0.0035); screw(0.200, 0.045, -0.026, 0.0035)
-    # bolt knob (sphere) + safety + extractor
-    cyl_y("bolt_stem", 0.400, 0.012, 0.006, 0.030, MM(), cy=-0.045)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=14, ring_count=10,
-        radius=0.014, location=(0.400, -0.062, -0.002))
-    knob = bpy.context.active_object; knob.name = "bolt_knob"
-    finish(knob, MD(), "body", 0)
-    box("safety", 0.330, 0.038, 0.018, 0.010, 0.008, MM(), cy=-0.022)
-    box("extractor", 0.420, 0.030, 0.045, 0.006, 0.004, MM(), cy=-0.026)
     grip_ribs(0.348, -0.050, -0.125, 0.018, n=6)
-    mag_ribs_h(0.500, [-0.055, -0.095], 0.077, 0.037)
-    mag_witness([(0.500, -0.075)], 0.018)
-    mag_ribs_h(0.500, [-0.065, -0.110], 0.082, 0.039, "attach_ext_mag")
-    mag_witness([(0.500, -0.088), (0.500, -0.132)], 0.019,
-                "attach_ext_mag")
-    muzzle_slots(1.050, 1.082, 0.017)
-    cyl_x("muzzle_bore", 1.088, 1.092, 0.005, DK(), verts=12)
     butt_ribs(0.001, -0.065, 0.025, 0.048)
     sling_stud(0.720, -0.055); sling_stud(0.100, -0.078)
     turret_knurl(0.440, 0.100, "attach_scope_4x")
+
 
 # ================= KITE (SKS-type DMR) =================
 def detail_kite():
@@ -391,43 +378,20 @@ def detail_pump():
 
 # ================= CROSSBOW (XB-1) =================
 def detail_crossbow():
+    # child AF: cams/cables/stirrup/quiver bolts now in builder;
+    # detail = screws, panel lines, rail grooves, grip ribs, butt
     for sy in (0.022, -0.022):
         screw(0.280, 0.028, sy); screw(0.680, 0.028, sy)
         panel(0.240, 0.720, 0.002, sy)
         panel(0.040, 0.280, -0.025, sy)            # stock texture line
     rail_grooves(0.300, 0.700, 0.042, 0.016)
-    # limb bolts + cam screws/axles + limb panel lines
-    for side in (-1, 1):
-        cyl_z("limb_bolt", 0.760, 0.005, 0.055, 0.009, MM(), cy=side * 0.10,
-              verts=12)
-        cyl_z("cam_axle", 0.680, 0.012, 0.058, 0.008, MD(), cy=side * 0.33,
-              verts=12)
-        screw(0.680, 0.035, side * 0.341, 0.004)
-        box("limb_line", 0.745, 0.032, 0.160, 0.003, 0.003, DK(),
-            cy=side * 0.17, rot_y=0.10, bevel=0.0003)
-        # string serving wraps near cams
-        for i in range(4):
-            box("serving", 0.680, 0.038, 0.009, 0.009, 0.006, MM(),
-                cy=side * (0.26 + i * 0.018), bevel=0.0003)
-    # cable slide + safety + stirrup (foot loop) at front
-    box("cable_slide", 0.600, 0.010, 0.030, 0.014, 0.030, MD())
-    box("safety", 0.340, 0.030, 0.022, 0.010, 0.010, MM(), cy=-0.020)
-    for sy in (0.045, -0.045):
-        cyl_x("stirrup_arm", 0.720, 0.800, 0.006, MD(), cz=-0.020, cy=sy,
-              verts=10)
-    cyl_y("stirrup_bar", 0.800, -0.020, 0.006, 0.100, MD(), verts=10)
     grip_ribs(0.308, -0.045, -0.118, 0.018, n=6)
-    grip_ribs(0.578, -0.030, -0.088, 0.020, rake=-0.08, n=5, w=0.040)
-    # bolt fletching vanes + quiver ribs
-    for ang in (0.0, 2.094, 4.189):
-        box("vane", 0.475, 0.045 + math.sin(ang) * 0.010, 0.055, 0.016,
-            0.002, M("GunPolymerGrey"), cy=math.cos(ang) * 0.010,
-            bevel=0.0003)
     for i in range(4):
-        box("quiver_rib", 0.210 + i * 0.060, -0.090, 0.008, 0.054, 0.064,
+        box("quiver_rib", 0.210 + i * 0.060, -0.088, 0.008, 0.046, 0.056,
             DK(), "attach_quiver", bevel=0.0005)
     butt_ribs(0.001, -0.058, 0.018, 0.046)
     turret_knurl(0.420, 0.087, "attach_scope_4x")
+
 
 JOBS_OLD = {"marksman": (build_marksman, detail_marksman),
             "twin": (build_twin, detail_twin),
