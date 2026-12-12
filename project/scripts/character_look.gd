@@ -85,10 +85,10 @@ const CAMO := {
     "dark": "res://assets/textures/camo_dark.jpg",
 }
 const CHARACTERS := {1: "CLASSIC", 2: "HOODIE", 3: "JACKET", 4: "CHECK",
-    5: "OLIVE", 6: "CLASSIC V", 7: "HOODIE V", 8: "JACKET V",
+    5: "COPPER", 6: "CLASSIC V", 7: "HOODIE V", 8: "JACKET V",
     9: "CHECK V"}  # 5-9 = Vitruvian CC0 base (own GLBs, same rig/clips)
 const CHARACTER_SUB := {1: "White tee · jeans", 2: "Beard · cargo",
-    3: "Cap · bomber", 4: "Shorts · gloves", 5: "Vitruvian · olive tee",
+    3: "Cap · bomber", 4: "Shorts · gloves", 5: "Vitruvian · reference outfit",
     6: "Vitruvian · white tee", 7: "Vitruvian · beard hoodie",
     8: "Vitruvian · cap bomber", 9: "Vitruvian · check shorts"}
 static var _tex_cache := {}
@@ -390,6 +390,75 @@ static func _rotate_bone_toward(skel: Skeleton3D, bone: int,
     skel.set_bone_pose_rotation(bone,
         local.basis.orthonormalized().get_rotation_quaternion())
 
+## v5.7 wrist orientation on the gun (child H): position IK alone left
+## hands latkay/muday -- palm flat under the mag, fingers spread beside
+## the grip. Mixamo hand bone: Y = finger direction, Z = palm facing.
+## Desired wrap in gun space (x = gun's right side, y = top, z = stock):
+## right hand palm against the grip's right side, fingers across/down/
+## back around it (index loose on trigger via LifeRig curl); left hand
+## palm up under the handguard/foregrip, fingers across and curling up
+## the far side. gun_basis_world = held gun mount basis (orthonormal).
+static func orient_hand_on_gun(skel: Skeleton3D, side: String,
+        gun_basis_world: Basis, weight: float,
+        style := "grip") -> void:
+    if skel == null or weight <= 0.01:
+        return
+    var hand := skel.find_bone("mixamorig_" + side + "Hand")
+    if hand < 0:
+        return
+    var gx := gun_basis_world.x.normalized()
+    var gy := gun_basis_world.y.normalized()
+    var gz := gun_basis_world.z.normalized()
+    var fy: Vector3  # finger direction
+    var pz: Vector3  # palm facing
+    # bone Z = palm facing (verified 12 Dec crops: palm to camera when
+    # pz pointed at camera); fingers flex toward pz
+    # fingers wrap perpendicular to the grip axis (-gy below the
+    # barrel; gz for the stick top grip): project fy off that axis
+    if side == "Right" and style == "forestock":
+        # sniper kandha: palm up under the forestock, fingers across
+        fy = gx * 0.70 - gz * 0.30
+        fy = (fy - gy * fy.dot(gy)).normalized()
+        pz = (gy * 0.85 - gx * 0.25).normalized()
+    elif side == "Right" and style == "top":
+        # LMG stick: palm down over the top, fingers across/down
+        fy = gx - gy * 0.50
+        fy = (fy - gz * fy.dot(gz)).normalized()
+        pz = (-gz * 0.90 + gy * 0.25).normalized()
+    elif side == "Right" and style == "handle":
+        # melee handle: fingers across the handle, palm back-down
+        fy = -gx * 0.80 + gz * 0.20
+        fy = (fy - gy * fy.dot(gy)).normalized()
+        pz = (-gy * 0.60 - gx * 0.50).normalized()
+    elif side == "Right":
+        fy = -gx * 0.75 - gz * 0.45
+        fy = (fy - gy * fy.dot(gy)).normalized()
+        pz = (-gx * 0.85 + gy * 0.25).normalized()
+    else:
+        fy = -gx * 0.80 - gz * 0.20
+        fy = (fy - gy * fy.dot(gy)).normalized()
+        pz = (gy * 0.90 + gx * 0.20).normalized()
+    pz = (pz - fy * pz.dot(fy)).normalized()
+    var px := fy.cross(pz).normalized()
+    # desired is world; bone global pose is skeleton space
+    var desired := (skel.global_transform.basis.orthonormalized()
+        .inverse() * Basis(px, fy, pz)).orthonormalized()
+    var global_pose := skel.get_bone_global_pose(hand)
+    var cur_q := global_pose.basis.orthonormalized() \
+        .get_rotation_quaternion()
+    var want_q := desired.get_rotation_quaternion()
+    if cur_q.dot(want_q) < 0.0:
+        want_q = -want_q
+    var q := cur_q.slerp(want_q, clampf(weight, 0.0, 1.0))
+    var new_global := Transform3D(Basis(q), global_pose.origin)
+    var parent := skel.get_bone_parent(hand)
+    var parent_global := skel.get_bone_global_pose(parent) \
+        if parent >= 0 else Transform3D.IDENTITY
+    var local := (skel.global_transform * parent_global) \
+        .affine_inverse() * new_global
+    skel.set_bone_pose_rotation(hand,
+        local.basis.orthonormalized().get_rotation_quaternion())
+
 ## World-space palm plants on a vault ledge. Forward vault/climb: both
 ## palms flat on the top edge, shoulder-width apart along the ledge.
 ## Sideways vault: only the obstacle-side palm plants (centre of the
@@ -418,7 +487,7 @@ static func vault_plant_weight(t: float) -> float:
 
 static func _mat(albedo: Color, rough: float, tex: Texture2D = null,
         uv_scale := 2.2, metallic := 0.0, normal_tex: Texture2D = null,
-        normal_scale := 0.7) -> StandardMaterial3D:
+        normal_scale := 0.7, alpha_scissor := false) -> StandardMaterial3D:
     var m := StandardMaterial3D.new()
     m.albedo_color = albedo
     if tex:
@@ -432,6 +501,12 @@ static func _mat(albedo: Color, rough: float, tex: Texture2D = null,
             m.uv1_scale = Vector3(uv_scale, uv_scale, uv_scale)
     m.roughness = rough
     m.metallic = metallic
+    if alpha_scissor:
+        # child L: hair cards / tattoo paint carry alpha; without
+        # scissor they render as solid sticks / opaque arm band
+        m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+        m.alpha_scissor_threshold = 0.42
+        m.cull_mode = BaseMaterial3D.CULL_DISABLED
     return m
 
 static func _default_look() -> Dictionary:
@@ -716,10 +791,10 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char4MhHair": _mat(Color(0.96, 0.86, 0.76), 0.88, _tex("res://assets/textures/mh_hair4.png"), 1.0),
         # v3.3 layered strand cards (own geometry/texture, alpha tips) +
         # dark matte scalp underlay so card gaps read as shadow depth
-        "Char1MhCards": _mat(Color(1.02, 0.98, 0.94), 0.82, _tex("res://assets/textures/hair_cards1.png"), 1.0),
-        "Char2MhCards": _mat(Color(1.05, 1.02, 0.98), 0.86, _tex("res://assets/textures/hair_cards2.png"), 1.0),
-        "Char3MhCards": _mat(Color(1.02, 0.98, 0.94), 0.80, _tex("res://assets/textures/hair_cards3.png"), 1.0),
-        "Char4MhCards": _mat(Color(0.94, 0.90, 0.86), 0.82, _tex("res://assets/textures/hair_cards4.png"), 1.0),
+        "Char1MhCards": _mat(Color(1.02, 0.98, 0.94), 0.82, _tex("res://assets/textures/hair_cards1.png"), 1.0, 0.0, null, 0.7, true),
+        "Char2MhCards": _mat(Color(1.05, 1.02, 0.98), 0.86, _tex("res://assets/textures/hair_cards2.png"), 1.0, 0.0, null, 0.7, true),
+        "Char3MhCards": _mat(Color(1.02, 0.98, 0.94), 0.80, _tex("res://assets/textures/hair_cards3.png"), 1.0, 0.0, null, 0.7, true),
+        "Char4MhCards": _mat(Color(0.94, 0.90, 0.86), 0.82, _tex("res://assets/textures/hair_cards4.png"), 1.0, 0.0, null, 0.7, true),
         "Char1MhScalp": _mat(Color(0.42, 0.32, 0.25), 0.96),
         "Char2MhScalp": _mat(Color(0.16, 0.13, 0.12), 0.96),
         "Char3MhScalp": _mat(Color(0.44, 0.31, 0.22), 0.96),
@@ -740,17 +815,34 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char3Lid": _mat(Color(0.56, 0.41, 0.32), 0.70),
         "Char4Lid": _mat(Color(0.54, 0.39, 0.30), 0.72),
         "CharLash": _mat(Color(0.09, 0.06, 0.05), 0.72),
-        # Char5 Vitruvian (CC0 base; own olive tee + denim, rewearable
-        # separate shirt/pants/shoes/hair objects in its GLB)
-        "Char5Skin": _mat(Color(0.98, 1.02, 1.06), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.5),
-        "Char5Mouth": _mat(Color(0.58, 0.32, 0.30), 0.48),
-        "Char5Shirt": _mat(Color(0.38, 0.47, 0.32), 0.94, _tex("res://assets/textures/char_tee_white.jpg"), 2.6, 0.0, cloth_n, 0.8),
-        "Char5Pants": _mat(Color(0.37, 0.41, 0.51), 0.92, _tex("res://assets/textures/char_denim.jpg"), 2.4, 0.0, cloth_n, 0.8),
-        "Char5Shoes": _mat(Color(0.20, 0.19, 0.20), 0.78, _tex("res://assets/textures/char_sneaker_dark.jpg"), 2.4, 0.0, cloth_n, 0.4),
-        "Char5Hair": _mat(Color(0.66, 0.53, 0.43), 0.90, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
-        "Char5EyeWhite": _mat(Color(0.92, 0.90, 0.86), 0.12),
-        "Char5Iris": _mat(Color(0.32, 0.19, 0.11), 0.10),
-        "Char5Cornea": _mat(Color(1.0, 1.0, 1.0, 0.15), 0.05),
+        # Char5 Vitruvian REFERENCE outfit (child F, 12 Dec: grey rib
+        # tank + lace corset + tan ripped pants + copper bob, own
+        # 2048/1024 painted textures; separate rewearable shells,
+        # shirt/pants/shoes slots still recolour)
+        "Char5Skin": _mat(Color(0.76, 0.70, 0.68), 0.54, _tex("res://assets/textures/vit_skin5.png"), 1.6, 0.0, skin_n, 0.45),
+        "Char5Face": _mat(Color(0.74, 0.69, 0.68), 0.52, _tex("res://assets/textures/vit_face5.png"), 1.0, 0.0, skin_n, 0.26),
+        "Char5Mouth": _mat(Color(0.47, 0.25, 0.23), 0.42),
+        "Char5Shirt": _mat(Color(0.34, 0.37, 0.41), 0.92, _tex("res://assets/textures/vit_tank5.png"), 1.0, 0.0, cloth_n, 0.55),
+        "Char5Pants": _mat(Color(0.52, 0.47, 0.42), 0.94, _tex("res://assets/textures/vit_pants5.png"), 1.0, 0.0, cloth_n, 0.6),
+        "Char5Shoes": _mat(Color(0.34, 0.26, 0.21), 0.68, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
+        "Char5Hair": _mat(Color(0.38, 0.35, 0.33), 0.62, _tex("res://assets/textures/vit_hair_shell5.png"), 1.0),
+        "Char5Cards": _mat(Color(0.38, 0.35, 0.33), 0.66, _tex("res://assets/textures/vit_hair_cards5.png"), 1.0, 0.0, null, 0.7, true),
+        "Char5Brow": _mat(Color(0.30, 0.18, 0.11), 0.80),
+        "Char5EyeWhite": _mat(Color(0.62, 0.60, 0.58), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
+        "Char5Iris": _mat(Color(0.88, 0.84, 0.80), 0.60, _tex("res://assets/textures/vit_iris5.png"), 1.0),
+        "Char5Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),
+        "Char5Lid": _mat(Color(0.80, 0.70, 0.64), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
+        "Char5Lash": _mat(Color(0.07, 0.045, 0.035), 0.50),
+        "Char5Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.65),
+        "Char5Corset": _mat(Color(0.48, 0.44, 0.40), 0.72, _tex("res://assets/textures/vit_corset5.png"), 1.0, 0.0, cloth_n, 0.35),
+        "Char5Sleeve": _mat(Color(0.40, 0.43, 0.48), 0.92, _tex("res://assets/textures/vit_sleeve5.png"), 1.0, 0.0, cloth_n, 0.55),
+        "Char5Wrap": _mat(Color(0.28, 0.33, 0.44), 0.92, _tex("res://assets/textures/vit_sleeve5.png"), 1.0, 0.0, cloth_n, 0.55),
+        "Char5Leather": _mat(Color(0.52, 0.40, 0.32), 0.66, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
+        "Char5Dark": _mat(Color(0.15, 0.12, 0.10), 0.58),
+        "Char5Belt": _mat(Color(0.58, 0.50, 0.41), 0.70, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
+        "Char5Metal": _mat(Color(0.62, 0.54, 0.44), 0.38, null, 1.0, 0.55),
+        "Char5Cord": _mat(Color(0.34, 0.22, 0.15), 0.85),
+        "Char5Tattoo": _mat(Color(0.85, 0.80, 0.78), 0.60, _tex("res://assets/textures/vit_tattoo5.png"), 1.0, 0.0, null, 0.7, true),
         # v4.1 sheet-4 on Vitruvian base (chars 6-9, own GLBs; shirt/
         # pants/boots are separate rewearable shells, slots recolour)
         "Char6Skin": _mat(Color(1.0, 1.03, 1.07), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.5),
@@ -763,7 +855,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char6EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
         "Char6Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris6.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
         "Char6Lid": _mat(Color(0.84, 0.76, 0.70), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.5 darker warm, pale lower arc
-        "Char6UpLid": _mat(Color(0.84, 0.82, 0.80), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.4 shadow gradient, orange crescent fix
+        "Char6UpLid": _mat(Color(0.90, 0.88, 0.86), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.4 shadow gradient, orange crescent fix
         "Char6Lash": _mat(Color(0.05, 0.04, 0.03), 0.50),
         "Char6Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.14),
         "Char6Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),  # v5.5 matte, no 2nd dot
@@ -777,7 +869,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char7EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
         "Char7Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris7.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
         "Char7Lid": _mat(Color(0.80, 0.72, 0.66), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
-        "Char7UpLid": _mat(Color(0.80, 0.78, 0.76), 0.82, _tex("res://assets/textures/vit_lid.png"), 1.0),
+        "Char7UpLid": _mat(Color(0.86, 0.84, 0.82), 0.82, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char7Lash": _mat(Color(0.05, 0.04, 0.03), 0.50),
         "Char7Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.14),
         "Char7Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),  # v5.5 matte, no 2nd dot
@@ -793,7 +885,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char8EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
         "Char8Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris8.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
         "Char8Lid": _mat(Color(0.88, 0.80, 0.74), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
-        "Char8UpLid": _mat(Color(0.88, 0.86, 0.84), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
+        "Char8UpLid": _mat(Color(0.98, 0.95, 0.92), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char8Lash": _mat(Color(0.05, 0.04, 0.03), 0.48),
         "Char8Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.14),
         "Char8Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),  # v5.5 matte, no 2nd dot
@@ -811,17 +903,17 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char9EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
         "Char9Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris9.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
         "Char9Lid": _mat(Color(0.85, 0.77, 0.71), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
-        "Char9UpLid": _mat(Color(0.85, 0.83, 0.81), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.4 gradient: flat lid was the orange crescent
+        "Char9UpLid": _mat(Color(0.91, 0.89, 0.87), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.4 gradient: flat lid was the orange crescent
         "Char9Lash": _mat(Color(0.05, 0.04, 0.03), 0.50),
         "Char9Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.14),
         "Char9Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),  # v5.5 matte, no 2nd dot
         # v4.7 painted strand shell (CharNHair) + v4.4 strand cards (
         # scissor below) + cylindrical painted face per sheet4 char
-        "Char6Cards": _mat(Color(0.62, 0.56, 0.50), 0.84, _tex("res://assets/textures/vit_hair_cards6.png"), 1.0),
-        "Char7Cards": _mat(Color(0.60, 0.55, 0.50), 0.88, _tex("res://assets/textures/vit_hair_cards7.png"), 1.0),
-        "Char8Cards": _mat(Color(0.66, 0.60, 0.54), 0.82, _tex("res://assets/textures/vit_hair_cards8.png"), 1.0),
-        "Char9Cards": _mat(Color(0.64, 0.58, 0.52), 0.84, _tex("res://assets/textures/vit_hair_cards9.png"), 1.0),
-        "Char7BeardCards": _mat(Color(0.55, 0.50, 0.46), 0.92, _tex("res://assets/textures/vit_beard_cards7.png"), 1.0),
+        "Char6Cards": _mat(Color(0.62, 0.56, 0.50), 0.84, _tex("res://assets/textures/vit_hair_cards6.png"), 1.0, 0.0, null, 0.7, true),
+        "Char7Cards": _mat(Color(0.60, 0.55, 0.50), 0.88, _tex("res://assets/textures/vit_hair_cards7.png"), 1.0, 0.0, null, 0.7, true),
+        "Char8Cards": _mat(Color(0.66, 0.60, 0.54), 0.82, _tex("res://assets/textures/vit_hair_cards8.png"), 1.0, 0.0, null, 0.7, true),
+        "Char9Cards": _mat(Color(0.64, 0.58, 0.52), 0.84, _tex("res://assets/textures/vit_hair_cards9.png"), 1.0, 0.0, null, 0.7, true),
+        "Char7BeardCards": _mat(Color(0.55, 0.50, 0.46), 0.92, _tex("res://assets/textures/vit_beard_cards7.png"), 1.0, 0.0, null, 0.7, true),
         "Char6Face": _mat(Color(0.88, 0.90, 0.93), 0.54, _tex("res://assets/textures/vit_face6.png"), 1.0, 0.0, skin_n, 0.28),
         "Char7Face": _mat(Color(0.86, 0.88, 0.91), 0.56, _tex("res://assets/textures/vit_face7.png"), 1.0, 0.0, skin_n, 0.28),
         "Char8Face": _mat(Color(0.90, 0.92, 0.95), 0.52, _tex("res://assets/textures/vit_face8.png"), 1.0, 0.0, skin_n, 0.24),
@@ -900,6 +992,35 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
         hm.alpha_scissor_threshold = 0.24 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") or hn.begins_with("Char9") else 0.42  # v5.5 solid-tip cards, fuller fringe (teeth); v3.3 gaps 0.42
         hm.cull_mode = BaseMaterial3D.CULL_DISABLED
+    # child F Char5 reference: hi-res textures stay crisp at lobby
+    # distance/grazing angles (aniso+mips), cards/tattoo alpha-scissor,
+    # open shells double-sided, eye/face specular calmed like chars 6-9
+    for c5 in ["Char5Skin", "Char5Face", "Char5Shirt", "Char5Pants",
+            "Char5Hair", "Char5Cards", "Char5EyeWhite", "Char5Iris",
+            "Char5Corset", "Char5Sleeve", "Char5Wrap", "Char5Tattoo"]:
+        (mats[c5] as StandardMaterial3D).texture_filter = \
+            BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+    for c5 in ["Char5Cards", "Char5Tattoo", "Char5Lid", "Char5Lash",
+            "Char5Corset", "Char5Belt", "Char5Sleeve", "Char5Wrap",
+            "Char5Shoes", "Char5Leather", "Char5Dark",
+            "Char5EyeWhite", "Char5Iris", "Char5Pupil", "Char5Cornea"]:
+        (mats[c5] as StandardMaterial3D).cull_mode = \
+            BaseMaterial3D.CULL_DISABLED
+    for c5 in ["Char5Cards", "Char5Tattoo"]:
+        var c5m := mats[c5] as StandardMaterial3D
+        c5m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+        c5m.alpha_scissor_threshold = 0.30
+    for c5 in ["Char5Shirt", "Char5Corset", "Char5Belt"]:
+        (mats[c5] as StandardMaterial3D).cull_mode = \
+            BaseMaterial3D.CULL_BACK
+    (mats["Char5Dark"] as StandardMaterial3D).metallic_specular = 0.18
+    (mats["Char5Leather"] as StandardMaterial3D).metallic_specular = 0.22
+    (mats["Char5Cornea"] as StandardMaterial3D).metallic_specular = 0.0
+    (mats["Char5EyeWhite"] as StandardMaterial3D).metallic_specular = 0.0
+    (mats["Char5Iris"] as StandardMaterial3D).metallic_specular = 0.0
+    (mats["Char5Face"] as StandardMaterial3D).metallic_specular = 0.16
+    (mats["Char5Skin"] as StandardMaterial3D).metallic_specular = 0.16
+    (mats["Char5Lid"] as StandardMaterial3D).metallic_specular = 0.18
     # v2.5 clothing slots: equipped shirt/pants/boots colour replaces
     # the painted sheet material (albedo texture dropped so the colour
     # reads clean on every character; cloth normal keeps fabric feel).
@@ -1450,8 +1571,8 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
             # shadow tone, shell tucked up/thinner when open so it
             # only reads during the blink sweep.
             if character >= 5:
-                lid_mat.albedo_color = Color(lid_col.r * 0.47,
-                    lid_col.g * 0.45, lid_col.b * 0.44)  # v5.4k pale band darkened
+                lid_mat.albedo_color = Color(lid_col.r * 0.60,
+                    lid_col.g * 0.58, lid_col.b * 0.56)  # v5.7 blink cap was dark eye lobe (v5.4k .47 too dark)
                 lid = _part(head, _lid_shell_mesh(),
                     Vector3(side * eye_x, eye_y + 0.0155, eye_z + 0.0115),
                     lid_mat, Vector3(0.027, 0.0042, 0.010))

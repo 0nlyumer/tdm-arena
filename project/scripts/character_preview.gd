@@ -24,6 +24,8 @@ var _pose_t := 0.0
 var _roll_timer := 9.0
 var _roll_phase := -1.0
 var _pose_applied := {}
+var _pose_applied_pos := {}
+var _stance_q := {}  # v5.7 lobby stance offsets, idle-alive composes on top
 var _lfingers: Array = []
 var _life_rig: Node = null  # v3.6 grip factors for relaxed fingers
 # v2.5 procedural emotes (bone offsets over the idle clip; gun hidden
@@ -46,6 +48,8 @@ var _tissue: MeshInstance3D  # Char5 ships its own GLB; reload on switch
 var remote_entry := {}
 var _gun_weapon := ""
 var _gun_attach_sig := ""
+var _gun_kind := "AR"  # v5.7 hold pose: two-hand vs single-hand
+var _gun_fore := 0.26  # grip->fore-grip distance, held metres
 
 func _ready() -> void:
 	process_priority = 110  # gun plants after LifeRig idle-life (100)
@@ -103,7 +107,10 @@ func _load_model() -> void:
 				"mixamorig_RightForeArm", "mixamorig_LeftForeArm",
 				"mixamorig_RightShoulder", "mixamorig_LeftShoulder",
 				"mixamorig_RightHand", "mixamorig_LeftHand",
-				"mixamorig_Head", "mixamorig_Spine2", "mixamorig_Hips"]:
+				"mixamorig_Head", "mixamorig_Spine2", "mixamorig_Hips",
+				"mixamorig_Spine", "mixamorig_Neck",
+				"mixamorig_LeftFoot", "mixamorig_RightFoot",
+				"mixamorig_LeftToeBase", "mixamorig_RightToeBase"]:
 			_bones[bn] = _skel.find_bone(bn)
 		for finger in ["Index", "Middle", "Ring", "Pinky", "Thumb"]:
 			for joint in range(1, 4):
@@ -129,10 +136,18 @@ func _process(delta: float) -> void:
 	var relaxed_target := 1.0 if (_idle_alt and _emote_style == "") else 0.0
 	_relaxed_w = move_toward(_relaxed_w, relaxed_target, delta * 1.6)
 	if _life_rig:
-		# v3.6 relaxed: left hand hangs with natural slight curl (not
-		# grip-claw, not forced straight), right low-carry loose grip
-		_life_rig.set("grip_left", lerpf(1.0, 0.30, _relaxed_w))
-		_life_rig.set("grip_right", lerpf(1.0, 0.66, _relaxed_w))
+		# v5.7 PUBG lobby hold (child H presets in Weapons): two-hand
+		# classes wrap both grips; sniper shoulder / LMG stick /
+		# pistol-up / melee are one-hand, left hangs natural curl.
+		var two_hand := bool(Weapons.hold_preset(_gun_weapon)["two_hand"]) \
+			and bool(GS.settings.get("show_lobby_weapon", true))
+		_life_rig.set("grip_left",
+			lerpf(1.0, 1.25 if two_hand else 0.30, _relaxed_w))
+		# child L: gun hidden -> right hand hangs loose too (was
+		# grip-claw 1.25 with no gun: muday hue haath)
+		var gun_on := bool(GS.settings.get("show_lobby_weapon", true))
+		_life_rig.set("grip_right",
+			lerpf(1.0, 1.25 if gun_on else 0.30, _relaxed_w))
 	if _emote_style != "":
 		_process_emote(delta)
 	elif _relaxed_w > 0.01:
@@ -153,16 +168,50 @@ func _process(delta: float) -> void:
 	var ready_dir := (lh - rh).normalized()
 	if ready_dir.length() < 0.5:
 		return
-	var sway := sin(_pose_t * 1.35) * 0.02 + sin(_pose_t * 0.42) * 0.03
-	# v4.0 PUBG lobby stance: gun diagonal across the torso, muzzle
-	# up-left-forward, both hands on it (was one-hand low carry).
-	var low_dir := Vector3(0.72 + sway, 0.38, 0.28).normalized()
+	var sway := sin(_pose_t * 1.35) * 0.012 + sin(_pose_t * 0.42) * 0.018
+	# v5.7 lobby hold preset per weapon class (child H, Weapons.
+	# hold_preset; char space x=right -> preview local x mirrored):
+	# AR/shotgun horizontal waist, SMG chest ready, sniper on the
+	# shoulder muzzle up-back one-hand on forestock, LMG stick-down
+	# hand over the top, pistol muzzle-up by the head, melee down.
+	var preset := Weapons.hold_preset(_gun_weapon)
+	var ld: Vector3 = preset["lobby_dir"]
+	var low_dir := Vector3(-ld.x + sway, ld.y, ld.z).normalized()
+	var lu: Vector3 = preset["lobby_up"]
+	var up_hint := Vector3.UP.lerp(
+		Vector3(-lu.x, lu.y, lu.z).normalized(), _relaxed_w)
 	var dir := ready_dir.lerp(low_dir, _relaxed_w).normalized()
 	var z_axis := -dir
-	var x_axis := Vector3.UP.cross(z_axis).normalized()
-	var y_axis := z_axis.cross(x_axis).normalized()
+	var y_axis := up_hint - z_axis * up_hint.dot(z_axis)
+	if y_axis.length() < 0.05:
+		y_axis = Vector3.UP - z_axis * z_axis.y
+	y_axis = y_axis.normalized()
+	var x_axis := y_axis.cross(z_axis).normalized()
+	# hand sits lobby_along along the gun (forestock/stock-top/grip)
+	var along := float(preset["lobby_along"])
+	if String(preset["lobby_mode"]) == "shoulder":
+		along *= _gun_fore
+	var ready_pos := rh + ready_dir * 0.015 + Vector3(0, 0.012, 0)
+	var low_pos := rh - low_dir * along + Vector3(0, 0.012, 0)
 	_gun.transform = Transform3D(Basis(x_axis, y_axis, z_axis),
-		rh + dir * 0.015 + Vector3(0, 0.012, 0))
+		ready_pos.lerp(low_pos, _relaxed_w))
+	# wrist wrap on the grips (haath muday/latkay na lagen)
+	if _gun.visible and _emote_style == "":
+		var gun_basis_w := (global_transform.basis
+			* Basis(x_axis, y_axis, z_axis)).orthonormalized()
+		var wrist_w := lerpf(0.40, 0.95, _relaxed_w)
+		var rstyle := "grip"
+		if String(preset["lobby_mode"]) == "shoulder":
+			rstyle = "forestock"
+		elif String(preset["lobby_mode"]) == "stick":
+			rstyle = "top"
+		elif String(preset["lobby_mode"]) == "melee":
+			rstyle = "handle"
+		CharacterLook.orient_hand_on_gun(_skel, "Right",
+			gun_basis_w, wrist_w, rstyle)
+		if bool(preset["two_hand"]) and _idle_beh == "":
+			CharacterLook.orient_hand_on_gun(_skel, "Left",
+				gun_basis_w, wrist_w)
 
 ## Non-accumulating bone offset (same contract as LifeRig/emote).
 func _pose_bone(bone_name: String, offset: Quaternion) -> void:
@@ -181,6 +230,33 @@ func _pose_bone(bone_name: String, offset: Quaternion) -> void:
 	_skel.set_bone_pose_rotation(bone, applied)
 	_pose_applied[bone] = [base, applied]
 
+func _sq(bone_name: String) -> Quaternion:
+	return _stance_q.get(bone_name, Quaternion.IDENTITY)
+
+## Non-accumulating bone position offset (hips weight shift, cm units).
+func _pose_bone_pos(bone_name: String, offset: Vector3) -> void:
+	if _skel == null:
+		return
+	var bone: int = int(_bones.get(bone_name, -1))
+	if bone < 0:
+		return
+	var cur := _skel.get_bone_pose_position(bone)
+	var base := cur
+	if _pose_applied_pos.has(bone):
+		var rec: Array = _pose_applied_pos[bone]
+		if cur.distance_to(rec[1]) < 0.0001:
+			base = rec[0]
+	var applied := base + offset
+	_skel.set_bone_pose_position(bone, applied)
+	_pose_applied_pos[bone] = [base, applied]
+
+func _bone_local_pos(bone_name: String) -> Vector3:
+	var bone: int = int(_bones.get(bone_name, -1))
+	if bone < 0 or _skel == null:
+		return Vector3.ZERO
+	return to_local((_skel.global_transform
+		* _skel.get_bone_global_pose(bone)).origin)
+
 ## v3.4 relaxed arms/hands: IK-plant both hands beside the thighs
 ## (per-sheet width/height), shoulders dropped, left fingers uncurl
 ## (free hand), breathing + weight-shift sway, occasional shoulder
@@ -190,7 +266,10 @@ func _apply_relaxed_pose(delta: float) -> void:
 	var ch := _preview_character()
 	# [hand half-width, hand height, left-hand raise, shoulder drop]
 	var prm: Array = {1: [0.33, 0.80, 0.0, 0.05], 2: [0.38, 0.78, 0.0, 0.09],
-		3: [0.31, 0.82, 0.13, 0.06], 4: [0.32, 0.79, 0.04, 0.10]}.get(
+		3: [0.31, 0.82, 0.13, 0.06], 4: [0.32, 0.79, 0.04, 0.10],
+		5: [0.32, 0.84, 0.02, 0.06], 6: [0.31, 0.83, 0.02, 0.06],
+		7: [0.33, 0.82, 0.02, 0.07], 8: [0.31, 0.83, 0.02, 0.06],
+		9: [0.30, 0.84, 0.02, 0.06]}.get(
 		ch, [0.33, 0.80, 0.0, 0.05])
 	var breath := sin(_pose_t * 1.35)
 	var shift := sin(_pose_t * 0.42)
@@ -206,38 +285,163 @@ func _apply_relaxed_pose(delta: float) -> void:
 			_roll_phase = -1.0
 			_roll_timer = randf_range(9.0, 14.0)
 	var drop := float(prm[3]) * w + breath * 0.012 * w
+	# v5.7 stance: right (weight/gun) shoulder sits lower than left
 	_pose_bone("mixamorig_LeftShoulder",
-		Quaternion(Vector3.FORWARD, drop + roll_env * 0.10 * w)
+		Quaternion(Vector3.FORWARD, drop * 0.15 + roll_env * 0.10 * w)
 		* Quaternion(Vector3.RIGHT, roll_env * 0.14 * w))
 	_pose_bone("mixamorig_RightShoulder",
-		Quaternion(Vector3.FORWARD, -drop - roll_env * 0.10 * w)
+		Quaternion(Vector3.FORWARD, -drop * 2.05 - roll_env * 0.10 * w)
 		* Quaternion(Vector3.RIGHT, roll_env * 0.14 * w))
 	var hw := float(prm[0])
 	var hh := float(prm[1]) + breath * 0.008 + shift * 0.006
 	var fwd := global_transform.basis.z.normalized()  # character faces +Z local
 	var right := global_transform.basis.x.normalized()
-	# v4.0 PUBG lobby stance: right hand on grip at hip, left hand
-	# forward on handguard, gun diagonal across torso, hip turn.
-	var grip_local := Vector3(-hw * 0.82, hh + 0.10, 0.16 + breath * 0.01)
+	# v5.7 lobby hold preset (child H): right hand exact on its grip
+	# point (pistol grip / forestock / stick top / pistol / melee
+	# handle), left hand exact on the measured fore-grip point
+	# (fore distance + fore_y_off) for two-hand classes, else hangs.
+	var preset := Weapons.hold_preset(_gun_weapon)
+	var two_hand := bool(preset["two_hand"])
+	var lh_hand: Vector3 = preset["lobby_hand"]
+	var grip_local := Vector3(-lh_hand.x,
+		lh_hand.y + (hh - 0.80) + breath * 0.006, lh_hand.z)
 	if not bool(GS.settings.get("show_lobby_weapon", true)):
 		grip_local = Vector3(-hw, hh, 0.02)  # simple character, haath latke
 	var r_target := to_global(grip_local)
-	var gun_dir := Vector3(0.72, 0.38, 0.28).normalized()
-	var l_target := to_global(grip_local + gun_dir * 0.38 + Vector3(0, float(prm[2]) * 0.3, 0))
-	if not bool(GS.settings.get("show_lobby_weapon", true)):
+	var ld2: Vector3 = preset["lobby_dir"]
+	var gun_dir := Vector3(-ld2.x, ld2.y, ld2.z).normalized()
+	var l_target := to_global(grip_local + gun_dir * _gun_fore
+		+ Vector3(0, Weapons.fore_y_off(_gun_weapon), 0))
+	if not two_hand or not bool(GS.settings.get("show_lobby_weapon", true)):
 		l_target = to_global(Vector3(hw, hh + float(prm[2]) * 0.3, 0.02))
-	_pose_bone("mixamorig_Hips", Quaternion(Vector3.UP, -0.10 * w + shift * 0.02 * w) * Quaternion(Vector3.FORWARD, 0.03 * w))
-	_pose_bone("mixamorig_Head", Quaternion(Vector3.UP, 0.12 * w + sin(_pose_t * 0.31) * 0.05 * w) * Quaternion(Vector3.RIGHT, -0.04 * w))
-	CharacterLook.solve_arm_ik(_skel, "Right", r_target, w * 0.85,
-		-fwd * 0.6 - right * 0.5 + Vector3.DOWN)
-	CharacterLook.solve_arm_ik(_skel, "Left", l_target, w * 0.85,
-		-fwd * 0.6 + right * 0.5 + Vector3.DOWN)
-	# loose wrists + free left hand opens (LifeRig grip curl countered)
-	_pose_bone("mixamorig_LeftHand",
-		Quaternion(Vector3.RIGHT, -0.10 * w + breath * 0.03 * w))
-	_pose_bone("mixamorig_RightHand",
-		Quaternion(Vector3.RIGHT, -0.05 * w))
+	_apply_stance(w, breath, shift, fwd, right)
+	CharacterLook.solve_arm_ik(_skel, "Right", r_target, w * 0.98,
+		-fwd * 0.25 - right * 0.65 + Vector3.DOWN)
+	CharacterLook.solve_arm_ik(_skel, "Left", l_target, w * 0.98,
+		-fwd * 0.25 + right * 0.65 + Vector3.DOWN)
+	# wrist wrap is orient_hand_on_gun in _process (gun-basis exact);
+	# free left hand keeps a loose natural wrist
+	if not two_hand:
+		_pose_bone("mixamorig_LeftHand",
+			Quaternion(Vector3.RIGHT, -0.10 * w + breath * 0.03 * w))
+	if not bool(GS.settings.get("show_lobby_weapon", true)):
+		_pose_bone("mixamorig_RightHand",
+			Quaternion(Vector3.RIGHT, -0.10 * w + breath * 0.03 * w))
 	# v3.6: finger curl handled by LifeRig grip factors (see _process)
+
+## v5.7 lobby hero stance (Omer: seedha stand nahi, PUBG se behtar).
+## Contrapposto: weight right leg (gun/stock side, straight column,
+## foot back toe-out 10deg), left leg free forward, knee soft bent,
+## toe-out 23deg, feet planted by leg IK so weight shift never
+## slides them. Hips yaw -8deg (left hip fwd) + roll (left hip
+## drops ~4.5deg), pelvis shifted 3.5cm over the weight foot and
+## settled 1.8cm; spine/spine2 counter-yaw +9deg total and
+## counter-roll so shoulders tilt against hips, chest open;
+## head counter-turned back to viewer, chin level, slight tilt.
+## Slow sway transfers weight a little side to side (alive, not
+## frozen); breathing rides on spine2. Per-char magnitude table:
+## [hip_yaw, hip_roll, spine_counter, foot_half_width, stagger]
+func _apply_stance(w: float, breath: float, shift: float,
+		fwd: Vector3, right: Vector3) -> void:
+	var ch := _preview_character()
+	var st: Array = {
+		1: [-0.14, 0.065, 0.36, 0.175, 0.115],
+		2: [-0.15, 0.085, 0.33, 0.195, 0.120],
+		3: [-0.18, 0.100, 0.36, 0.170, 0.130],
+		4: [-0.15, 0.075, 0.33, 0.175, 0.120],
+		5: [-0.16, 0.080, 0.34, 0.185, 0.125],
+		6: [-0.16, 0.080, 0.34, 0.185, 0.125],
+		7: [-0.17, 0.085, 0.34, 0.180, 0.130],
+		8: [-0.15, 0.075, 0.33, 0.190, 0.120],
+		9: [-0.16, 0.080, 0.34, 0.185, 0.125],
+	}.get(ch, [-0.16, 0.080, 0.34, 0.185, 0.125])
+	var hip_yaw := float(st[0]) * w + shift * 0.016 * w
+	var hip_roll := float(st[1]) * w + shift * 0.020 * w
+	var counter := float(st[2]) * w
+	var hip_q := Quaternion(Vector3.UP, hip_yaw) \
+		* Quaternion(Vector3.FORWARD, hip_roll) \
+		* Quaternion(Vector3.RIGHT, 0.020 * w)
+	_stance_q["mixamorig_Hips"] = hip_q
+	_pose_bone("mixamorig_Hips", hip_q)
+	# pelvis over weight foot (right = -X local, cm units), settled
+	_pose_bone_pos("mixamorig_Hips",
+		Vector3(-3.4 * w + shift * 1.1 * w, -2.4 * w, 0.8 * w))
+	var spine_q := Quaternion(Vector3.UP, counter * 0.62) \
+		* Quaternion(Vector3.FORWARD, -hip_roll * 0.90) \
+		* Quaternion(Vector3.RIGHT, -0.032 * w)
+	_stance_q["mixamorig_Spine"] = spine_q
+	_pose_bone("mixamorig_Spine", spine_q)
+	var spine2_q := Quaternion(Vector3.UP, counter * 0.38) \
+		* Quaternion(Vector3.FORWARD, -hip_roll * 0.62) \
+		* Quaternion(Vector3.RIGHT, -0.020 * w + breath * 0.011 * w)
+	_stance_q["mixamorig_Spine2"] = spine2_q
+	_pose_bone("mixamorig_Spine2", spine2_q)
+	var head_yaw := 0.055 * w + sin(_pose_t * 0.31) * 0.040 * w
+	_stance_q["mixamorig_Neck"] = Quaternion(Vector3.UP, head_yaw * 0.4)
+	_pose_bone("mixamorig_Neck", _stance_q["mixamorig_Neck"])
+	var head_q := Quaternion(Vector3.UP, head_yaw) \
+		* Quaternion(Vector3.RIGHT, -0.045 * w) \
+		* Quaternion(Vector3.FORWARD, 0.034 * w + shift * 0.010 * w)
+	_stance_q["mixamorig_Head"] = head_q
+	_pose_bone("mixamorig_Head", head_q)
+	# feet planted: weight foot back, free foot forward (stagger),
+	# ankle height kept from clip so soles stay on the disc
+	var hw2 := float(st[3])
+	var stag := float(st[4])
+	var ankle_floor := 0.092 if ch < 5 else 0.054
+	# child L: vitruvian sole sits 3.9cm under ankle; clip ankle
+	# height + toe-down pitch sank toes 1.5cm into the disc.
+	# Plant ankle exact, toe levelled in _aim_toe -> sole ~y=0.01.
+	var rf_y := maxf(_bone_local_pos("mixamorig_RightFoot").y, ankle_floor) \
+		if ch < 5 else ankle_floor
+	var lf_y := maxf(_bone_local_pos("mixamorig_LeftFoot").y, ankle_floor) \
+		if ch < 5 else ankle_floor
+	CharacterLook.solve_leg_ik(_skel, "Right",
+		to_global(Vector3(-hw2, rf_y, -stag * 0.82)), w * 0.96,
+		fwd - right * 0.22)
+	CharacterLook.solve_leg_ik(_skel, "Left",
+		to_global(Vector3(hw2 - 0.008, lf_y, stag * 0.96)), w * 0.96,
+		fwd * 1.25 + right * 0.30)
+	# toe-out aimed in world yaw (bone-local Y is along the shin on
+	# this rig, a local offset barely turns the toe): weight foot
+	# 12deg out, free foot 24deg out
+	_aim_toe("Right", -0.21, w)
+	_aim_toe("Left", 0.42, w)
+
+## Rotate a foot bone so its toe direction takes the given yaw in
+## preview-local space (0 = straight forward +Z), blended by w.
+func _aim_toe(side: String, yaw: float, w: float) -> void:
+	var foot: int = int(_bones.get("mixamorig_" + side + "Foot", -1))
+	var toe: int = int(_bones.get("mixamorig_" + side + "ToeBase", -1))
+	if foot < 0 or toe < 0 or _skel == null:
+		return
+	var inv := _skel.global_transform.affine_inverse()
+	var f_pos := _skel.get_bone_global_pose(foot).origin
+	var t_pos := _skel.get_bone_global_pose(toe).origin
+	var from_dir := (t_pos - f_pos).normalized()
+	# desired toe dir in world: preview-local yaw, current pitch kept
+	var cur_world := (_skel.global_transform.basis * from_dir).normalized()
+	var want_world := global_transform.basis \
+		* Vector3(sin(yaw), 0.0, cos(yaw))
+	# child L: vitruvian foot level (sole flat on disc), soldier
+	# keeps clip pitch
+	want_world.y = cur_world.y if _preview_character() < 5 else -0.16
+	var want := (inv.basis * want_world.normalized()).normalized()
+	if from_dir.length() < 0.01 or want.length() < 0.01:
+		return
+	var q := Quaternion(from_dir, want)
+	var axis := q.get_axis()
+	if axis.length() < 0.01:
+		return
+	q = Quaternion(axis.normalized(), q.get_angle() * clampf(w, 0.0, 1.0))
+	var gp := _skel.get_bone_global_pose(foot)
+	var parent := _skel.get_bone_parent(foot)
+	var parent_global := _skel.get_bone_global_pose(parent) \
+		if parent >= 0 else Transform3D.IDENTITY
+	var local := parent_global.affine_inverse() \
+		* Transform3D(Basis(q) * gp.basis, gp.origin)
+	_skel.set_bone_pose_rotation(foot,
+		local.basis.orthonormalized().get_rotation_quaternion())
 
 ## v4.1 idle zinda behaviours, har 6-13 s mein aik: idhar-udhar /
 ## upar-neeche dekhna, haath hilana, chheenk (pocket tissue munh par),
@@ -246,8 +450,8 @@ func _apply_idle_alive(delta: float) -> void:
 	if _skel == null:
 		return
 	# face/head micro: halki saans ke saath sar hilta rahe
-	_pose_bone("mixamorig_Head",
-		Quaternion(Vector3.UP, sin(_pose_t * 0.53) * 0.045)
+	_pose_bone("mixamorig_Head", _sq("mixamorig_Head")
+		* Quaternion(Vector3.UP, sin(_pose_t * 0.53) * 0.045)
 		* Quaternion(Vector3.RIGHT, sin(_pose_t * 0.91) * 0.022))
 	if _idle_beh == "":
 		_idle_next -= delta
@@ -265,10 +469,11 @@ func _apply_idle_alive(delta: float) -> void:
 		"look":  # left -> right -> upar -> neeche
 			var yaw := sin(t * TAU * 1.5) * 0.55 * env
 			var pitch := sin(t * TAU * 2.0 + 1.2) * 0.20 * env
-			_pose_bone("mixamorig_Head", Quaternion(Vector3.UP, yaw)
+			_pose_bone("mixamorig_Head", _sq("mixamorig_Head")
+				* Quaternion(Vector3.UP, yaw)
 				* Quaternion(Vector3.RIGHT, pitch))
-			_pose_bone("mixamorig_Spine2",
-				Quaternion(Vector3.UP, yaw * 0.35))
+			_pose_bone("mixamorig_Spine2", _sq("mixamorig_Spine2")
+				* Quaternion(Vector3.UP, yaw * 0.35))
 		"wave":  # left haath utha kar hilana
 			var raise := env
 			_pose_bone("mixamorig_LeftArm",
@@ -277,8 +482,8 @@ func _apply_idle_alive(delta: float) -> void:
 				Quaternion(Vector3.FORWARD, sin(_idle_beh_t * 9.0) * 0.45 * raise))
 			_pose_bone("mixamorig_LeftHand",
 				Quaternion(Vector3.FORWARD, sin(_idle_beh_t * 9.0 + 0.6) * 0.5 * raise))
-			_pose_bone("mixamorig_Head",
-				Quaternion(Vector3.FORWARD, 0.10 * env))
+			_pose_bone("mixamorig_Head", _sq("mixamorig_Head")
+				* Quaternion(Vector3.FORWARD, 0.10 * env))
 		"sneeze":  # pocket se tissue, munh par, chheenk jhatka
 			if _tissue == null:
 				_tissue = MeshInstance3D.new()
@@ -291,10 +496,10 @@ func _apply_idle_alive(delta: float) -> void:
 			var jerk := 0.0
 			if t > 0.42 and t < 0.62:
 				jerk = sin((t - 0.42) / 0.20 * PI)  # chheenk ka jhatka
-			_pose_bone("mixamorig_Head",
-				Quaternion(Vector3.RIGHT, -0.16 * env + 0.42 * jerk))
-			_pose_bone("mixamorig_Spine2",
-				Quaternion(Vector3.RIGHT, 0.20 * jerk))
+			_pose_bone("mixamorig_Head", _sq("mixamorig_Head")
+				* Quaternion(Vector3.RIGHT, -0.16 * env + 0.42 * jerk))
+			_pose_bone("mixamorig_Spine2", _sq("mixamorig_Spine2")
+				* Quaternion(Vector3.RIGHT, 0.20 * jerk))
 			# left haath pocket -> munh (IK target munh ke saamne)
 			var face := to_global(Vector3(0.05, 1.52 - 0.10 * jerk, 0.24))
 			var pocket := to_global(Vector3(0.30, 0.92, 0.10))
@@ -309,13 +514,13 @@ func _apply_idle_alive(delta: float) -> void:
 			_tissue.visible = env > 0.25
 		"shift":  # thak kar weight aik taang se doosri par
 			var sway := sin(t * TAU) * env
-			_pose_bone("mixamorig_Hips",
-				Quaternion(Vector3.FORWARD, sway * 0.085)
+			_pose_bone("mixamorig_Hips", _sq("mixamorig_Hips")
+				* Quaternion(Vector3.FORWARD, sway * 0.085)
 				* Quaternion(Vector3.UP, sway * 0.05))
-			_pose_bone("mixamorig_Spine2",
-				Quaternion(Vector3.FORWARD, -sway * 0.05))
-			_pose_bone("mixamorig_Head",
-				Quaternion(Vector3.RIGHT, 0.14 * env))  # thakan, sar jhuka
+			_pose_bone("mixamorig_Spine2", _sq("mixamorig_Spine2")
+				* Quaternion(Vector3.FORWARD, -sway * 0.05))
+			_pose_bone("mixamorig_Head", _sq("mixamorig_Head")
+				* Quaternion(Vector3.RIGHT, 0.14 * env))  # thakan, sar jhuka
 	if t >= 1.0:
 		_idle_beh = ""
 		_idle_next = randf_range(6.0, 13.0)
@@ -380,6 +585,7 @@ func _build_gun(wid: String) -> void:
 		_gun.remove_child(c)
 		c.queue_free()
 	var data := Weapons.get_data(wid)
+	_gun_kind = String(data.get("kind", "AR"))
 	var packed = load(String(data["model"]))
 	if packed == null:
 		return
@@ -387,6 +593,9 @@ func _build_gun(wid: String) -> void:
 	var aabb := _model_aabb(gun)
 	var grip := aabb.position + Vector3(aabb.size.x * float(data["grip_frac"]),
 		aabb.size.y * float(data.get("grip_y_frac", 0.45)), aabb.size.z * 0.5)
+	_gun_fore = clampf(aabb.size.x * float(data["view_scale"])
+		* (float(data.get("fore_frac", 0.58)) - float(data["grip_frac"])),
+		0.12, 0.40)
 	var offset := Node3D.new()
 	offset.position = -grip
 	offset.add_child(gun)

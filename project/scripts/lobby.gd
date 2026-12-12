@@ -100,7 +100,7 @@ const MODES := [
 ]
 const TIPS := [
 	"Peek & Fire on karke corner se bina poora nikle fire karo.",
-	"Map ke centre mein LMG-249 Buzzsaw hai — contest karo, magar cover rakho.",
+	"Map ke centre mein P-249 hai — contest karo, magar cover rakho.",
 	"Settings → Controls → Customize HUD se har button apni jagah rakho.",
 	"Crouch karne se spread kam hota hai, prone se aur bhi kam.",
 	"Headshot par 2.4x damage lagta hai — nishana sar par rakho.",
@@ -1729,7 +1729,7 @@ func _build_settings() -> void:
 
 	# --- Pick-Up ---
 	var pick: VBoxContainer = pages["Pick-Up"]
-	_note(pick, "Centre LMG-249 pickup settings.|Centre LMG-249 uthane ki settings.")
+	_note(pick, "Centre P-249 pickup settings.|Centre P-249 uthane ki settings.")
 	_add_check(pick, "Auto pick-up (walk over)|Auto uthao (upar se guzro)", "auto_pickup")
 	_add_check(pick, "Auto-equip picked weapon|Uthai banduq foran haath mein", "pickup_auto_equip")
 	_add_option(pick, "Pick-up style|Uthane ka tareeqa", "pickup_style",
@@ -2806,7 +2806,7 @@ const TUTORIAL_ROWS := [
 	["JUMP · CROUCH · PRONE", "Pose stack, right side"],
 	["SLIDE · VAULT", "Sprint + crouch = slide · run at low cover\nto vault / climb it"],
 	["RELOAD · GRENADE", "Buttons near fire — hold grenade to cook / aim arc"],
-	["WEAPONS", "Weapon slots bottom-right — pick your gun at the\nspawn rack; centre of the map holds the LMG-249"],
+	["WEAPONS", "Weapon slots bottom-right — pick your gun at the\nspawn rack; centre of the map holds the P-249"],
 	["GOAL", "First team to 40 kills wins. Respawn 2.5 s,\nspawn protection until you leave the hut / fire"],
 	["PC KEYS", "WASD move · mouse look · Shift sprint · Space jump\nC crouch · Z prone · Q/E peek · R reload · G grenade · 1-7 guns"],
 ]

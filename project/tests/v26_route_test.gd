@@ -93,14 +93,18 @@ func _ready() -> void:
 		if _blocked(Vector3(c.x, 1.55, c.z)):
 			cov_bad += " " + str(c)
 	check("cover points clear", cov_bad == "", cov_bad)
-	# measured element centres are occupied at container height
-	# (reference/MEASUREMENTS.md exact spots, both rotational twins)
-	for spec in [[25.3, -1.8], [15.7, -4.3], [13.9, 12.0], [5.6, -12.0],
-			[14.5, -17.2]]:
-		for s in [1.0, -1.0]:
-			var pos := Vector3(s * spec[0], 1.35, s * spec[1])
-			check("element at measured (%.1f,%.1f)" % [pos.x, pos.z],
-				_blocked(pos))
+	# Child M reference element centres are occupied at cover height
+	for spec in [[-19.0, -3.5], [-16.0, -1.2], [-24.5, 6.0],
+			[-14.5, 7.5], [16.0, -7.5], [20.5, 1.5], [23.0, 5.0],
+			[18.5, 10.5], [3.0, -12.5], [-4.5, 12.5], [-26.0, -10.5],
+			[29.5, 6.0], [-12.07, -14.17]]:
+		var pos := Vector3(spec[0], 1.35, spec[1])
+		check("element at reference (%.1f,%.1f)" % [pos.x, pos.z],
+			_blocked(pos))
+	# warehouse rectangle: N/S walls at z=+-5.5, open yard beyond
+	check("warehouse north wall solid", _blocked(Vector3(4, 1.55, -5.5)))
+	check("yard open north of warehouse", not _blocked(Vector3(-1, 1.55, -9.0)))
+	check("warehouse east wall solid", _blocked(Vector3(9.5, 1.55, 3)))
 	# v3.0.0 spawn strip: small + simple wall + exactly 3 exits.
 	# Wall segments solid, centre gap + both end passages clear,
 	# spawns inside the 5.5 m strip, bounds match the strip.
@@ -126,7 +130,7 @@ func _ready() -> void:
 	# open ground in front of the wall: no joined element within
 	# 5 m of the wall on the centre line (container edge is 6.8 m)
 	for sx in [1.0, -1.0]:
-		check("open gap wall->container x=%.0f" % sx,
+		check("open gap in front of spawn wall x=%.0f" % sx,
 			not _blocked(Vector3(sx * 30.0, 1.55, 0.0)))
 	# roof route raised tail sits over the indoor container
 	var roof: Array = m._make_roof_route(0, 2)

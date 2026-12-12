@@ -1969,7 +1969,7 @@ func _refresh_bag() -> void:
 	for wid in Weapons.LOADOUT:
 		if wid != p.weapon_id:
 			lines.append("  %s — %d" % [String(Weapons.get_data(wid)["name"]), int(p.ammo.get(wid, 0))])
-	lines.append("Frag grenades: x%d" % p.grenades)
+	lines.append("P-Frag grenades: x%d" % p.grenades)
 	lines.append("Boost: %d%%" % int(p.boost_gauge))
 	_bag_label.text = "\n".join(lines)
 

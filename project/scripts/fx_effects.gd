@@ -269,6 +269,7 @@ static func _build_pools(host: Node) -> void:
         _puffs_pool.append(_particle_entry(host, false))
     for i in range(CASING_POOL):
         var casing_mi := _mi(host, _casing_mesh, _brass_mat.duplicate())
+        casing_mi.visibility_range_end = 18.0  # v5.7: 2 cm brass is sub-pixel past 18 m
         var e := _entry(casing_mi)
         e["mat"] = casing_mi.material_override
         e["start"] = Vector3.ZERO; e["apex"] = Vector3.ZERO
@@ -278,7 +279,7 @@ static func _build_pools(host: Node) -> void:
     for i in range(HOLE_POOL):
         var mi := _mi(host, _unit_quad, _hole_mat)
         mi.scale = Vector3(0.14, 0.14, 1.0)
-        mi.visibility_range_end = 35.0
+        mi.visibility_range_end = 28.0  # v5.7: 11 cm hole unreadable past 28 m
         _holes_pool.append(_entry(mi))
     for i in range(SCORCH_POOL):
         var m := StandardMaterial3D.new()
@@ -719,6 +720,10 @@ static func tracer(parent: Node, from: Vector3, to: Vector3, team := 0, weapon_i
 static func _particles(spark: bool, pos: Vector3, dir: Vector3, amount: int,
         colour: Color, speed: float, lifetime: float, size: float,
         cap := 999.0) -> void:
+    # v5.7 phone tiers: CPU particle sim + alpha fill scale down on
+    # Smooth/Balanced (tier cache refreshed by muzzle_flash calls).
+    if _tier_cache <= 1:
+        amount = maxi(2, int(round(amount * 0.65)))
     var e := _borrow(_sparks_pool if spark else _puffs_pool)
     var p := e["node"] as CPUParticles3D
     p.global_transform = Transform3D(Basis.IDENTITY, pos)

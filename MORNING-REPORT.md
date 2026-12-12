@@ -1,4 +1,32 @@
-# TDM Arena — Report (12 December 2026, v5.5.0 live)
+# TDM Arena — Report (12 December 2026, v5.7.0 live)
+
+## v5.7.0 update (12 Dec, dopahar)
+
+**v5.7.0 live hai** (versionCode 57, APK 110,037,195 bytes,
+SHA-256 `6660c75746f33e5d969e22d92fbce0c98ace738cdb7fdd61d6f38486e0411b1a`):
+https://github.com/0nlyumer/tdm-arena/releases/download/v5.7.0/TDM-Arena.apk
+
+- **Update system pehle:** game ke andar PUBG jaisa download bar,
+  restart popup, baghair reinstall updated content. **Is dafa APK
+  install lazmi hai** (pehla content-system APK); is ke baad har
+  content update baghair install ke hoga.
+- Map reference photo jaisi exact placement (containers 10,
+  warehouse 19x11, pergola/logs/slides), gun hold/size + P- naam
+  (P-47, P-416), sniper kandha / LMG stick grips, red-shirt AKM
+  posture, char5 COPPER outfit + hands/chest/hair/feet fix, lobby
+  stance, perf + textures APK bug fix (textures pehle APK se
+  gayab thay, ab andar hain — is liye APK bara hua).
+- **Honest gaps:** sheet4 characters 92–93.5% — 100% gate abhi
+  nahi; lobby background selection aap ke faislay par pending
+  (3 options screenshots tayyar, game mein integrated nahi);
+  AKMN/Kamden/Valery/Ellah account download pending; bag confirm
+  pending; **phone retest lazmi** (touch/gyro/FPS + pehla
+  in-game update restart Android par).
+- Verify: import clean, QA UI 34/34, touch 64/64, collision
+  33/33, route 111/111, sim FINAL 1-3 stuck 0.
+
+Neeche purani v5.5 report tafseel ke liye hai.
+
 
 Omer, assalam-o-alaikum. Seedhi baat pehle: **v5.5.0 live hai**
 (versionCode 55). Pichhli report (v4.4.0) ke baad characters

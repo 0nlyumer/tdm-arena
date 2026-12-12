@@ -444,6 +444,16 @@ var _ik: SkeletonIK3D  # legacy, always null (v1.5 analytic IK instead)
 var _ik_target: Node3D
 var _ik_amount := 0.0
 var _fore_dist := 0.25
+# v5.7 PUBG carry pose (stand low-ready / run chest-carry / sprint
+# lowered): mocap hand line alone pointed the muzzle -36 deg down-
+# left standing, -29 deg running (measured dev_v57). Carry dir/grip
+# targets below blend in while standing with a two-hand gun and not
+# ADS/fire/reload/throw; right hand IK-plants on the grip point.
+var _carry_w := 0.0        # smoothed carry-pose weight
+var _carry_hand_w := 0.0   # right-hand IK weight for this frame
+var _carry_hand_local := Vector3(0.20, 1.33, -0.17)
+var _wrist_r_w := 0.0  # v5.7 child H wrist-wrap weights (frame_pre_draw)
+var _wrist_l_w := 0.0
 var _throw_until := 0.0
 var _hit_until := 0.0
 var _land_until := 0.0
@@ -609,8 +619,8 @@ func _ready() -> void:
 
     _model = Node3D.new()
     add_child(_model)
-    var packed = load(CharacterLook.model_path(
-        CharacterLook.spawn_character(self)))
+    _char_id = CharacterLook.spawn_character(self)
+    var packed = load(CharacterLook.model_path(_char_id))
     if packed:
         var inst: Node3D = packed.instantiate()
         inst.rotation.y = MODEL_YAW
@@ -2242,6 +2252,13 @@ func _animate(delta: float, speed: float) -> void:
         ground_y = -0.20 if dir_kind != "" else 0.02
     if not alive:
         ground_y = 0.0
+    # child L: vitruvian clips plant toes 2.5-3.8cm under origin
+    # (measured idle/walk); lift model so soles sit on the floor
+    if alive and _char_id >= 5:
+        if stance == "stand":
+            ground_y += 0.032
+        elif stance == "crouch":
+            ground_y += 0.020
     # v3.4: stance-change dip (crouch/prone entry + stand-up push) and
     # stride bob synced to the bob phase so run weight reads in the body
     if alive:
@@ -2453,6 +2470,26 @@ func _apply_hand_ik() -> void:
         CharacterLook.solve_arm_ik(_skel, "Left",
             _ik_target.global_position, _ik_amount,
             -right_vec * 0.55 + Vector3.DOWN - facing * 0.55)
+    # v5.7 carry pose: right hand planted EXACT on the grip point
+    # (0.98: 0.88 left the hand 5-10 cm latka off the grip), then
+    # wrist wrapped around the grip (orient_hand_on_gun); left wrist
+    # wraps the fore-grip whenever its IK is planted.
+    if _carry_hand_w > 0.03 and not is_vaulting() \
+            and _slide_pose_w <= 0.02:
+        CharacterLook.solve_arm_ik(_skel, "Right",
+            to_global(_carry_hand_local), _carry_hand_w * 0.98,
+            right_vec * 0.55 + Vector3.DOWN - facing * 0.55)
+    if _gun_mount and not is_vaulting() and _slide_pose_w <= 0.02:
+        var gun_basis_w := _gun_mount.global_transform.basis \
+            .orthonormalized()
+        if _wrist_r_w > 0.03:
+            CharacterLook.orient_hand_on_gun(_skel, "Right",
+                gun_basis_w, _wrist_r_w,
+                "handle" if Weapons.get_data(weapon_id).get(
+                    "kind", "") == "Melee" else "grip")
+        if _wrist_l_w > 0.03:
+            CharacterLook.orient_hand_on_gun(_skel, "Left",
+                gun_basis_w, _wrist_l_w)
 
 ## v1.6 mantle leg tuck: the dip that lets the palms reach the ledge
 ## drops the Jump-clip legs through the obstacle. Pull both feet up to
@@ -2508,7 +2545,7 @@ func _align_vault_hands(delta: float) -> void:
     if _ik_target:
         # fore-grip target kept fresh for the non-planting hand
         _ik_target.global_position = _gun_mount.global_transform * \
-            Vector3(0.0, -0.038, -_fore_dist)
+            Vector3(0.0, Weapons.fore_y_off(weapon_id), -_fore_dist)
 
 ## TPP/bot/remote: gun grip sits in the right hand, barrel along the
 ## right->left hand line (both hands on the gun in ready/carry), blending
@@ -2531,34 +2568,89 @@ func _align_gun_hands(delta: float, speed: float, firing: bool,
     if hand_vec.length() > 0.12 and hand_vec.length() < 0.55:
         hand_dir = hand_vec.normalized()
     var blend := clampf(_ads_blend * 0.82 + (0.35 if firing else 0.0), 0.0, 0.92)
-    if String(Weapons.get_data(weapon_id).get("kind", "")) == "Pistol":
-        blend = clampf(blend + 0.30, 0.0, 0.95)  # single-hand point
+    var kind0 := String(Weapons.get_data(weapon_id).get("kind", "AR"))
+    if kind0 == "Pistol":
+        # single-hand point in ADS/fire; idle keeps the carry preset
+        blend = clampf(blend + 0.30 * maxf(_ads_blend,
+            1.0 if firing else 0.0), 0.0, 0.95)
     if stance == "prone" and speed <= 0.35:
         blend = 0.92  # prone hands are side by side; gun points at aim
     elif stance == "prone":
         blend = 1.0
     elif throwing or reloading:
         blend = 0.25
-    var dir := hand_dir.slerp(aim_dir, blend).normalized()
+    # v5.7 PUBG carry preset per weapon class (child H, Weapons.
+    # hold_preset; char space z=forward -> player local z mirrored):
+    # AR stand ready / run chest / sprint lowered (child C), heavy
+    # classes (LMG/sniper) lower, LMG sprint near stick-down, pistol
+    # + melee single-hand grip point at the right side. ADS/fire
+    # blend (above) takes the gun from carry onto the aim line.
+    var preset := Weapons.hold_preset(weapon_id)
+    var carry_on := stance == "stand" and not reloading \
+        and not throwing
+    _carry_w = move_toward(_carry_w, 1.0 if carry_on else 0.0,
+        delta * 6.0)
+    var t_run := smoothstep(0.8, 4.5, speed)
+    var sd: Vector3 = preset["stand_dir"]
+    var rd: Vector3 = preset["run_dir"]
+    var carry_dir := Vector3(sd.x, sd.y, -sd.z).slerp(
+        Vector3(rd.x, rd.y, -rd.z), t_run).normalized()
+    var sh: Vector3 = preset["stand_hand"]
+    var rh2: Vector3 = preset["run_hand"]
+    var carry_grip := Vector3(sh.x, sh.y, -sh.z).lerp(
+        Vector3(rh2.x, rh2.y, -rh2.z), t_run)
+    if sprinting and speed > 5.0:
+        var t_spr := clampf((speed - 5.0) / 1.2, 0.0, 1.0)
+        var spd: Vector3 = preset["sprint_dir"]
+        var sph: Vector3 = preset["sprint_hand"]
+        carry_dir = carry_dir.slerp(
+            Vector3(spd.x, spd.y, -spd.z).normalized(), t_spr)
+        carry_grip = carry_grip.lerp(
+            Vector3(sph.x, sph.y, -sph.z), t_spr)
+    carry_grip.y += absf(cos(_bob_phase)) * 0.020 * t_run
+    carry_dir.y += sin(_bob_phase) * 0.020 * t_run
+    carry_dir = carry_dir.normalized()
+    var cw := _carry_w * (1.0 - blend)
+    var base_dir := hand_dir.slerp(carry_dir, cw)
+    var dir := base_dir.slerp(aim_dir, blend).normalized()
     if dir.length() < 0.5:
         dir = aim_dir
     var z_axis := -dir
-    var x_axis := Vector3.UP.cross(z_axis)
-    if x_axis.length() < 0.05:
-        x_axis = Vector3.RIGHT
-    x_axis = x_axis.normalized()
-    var y_axis := z_axis.cross(x_axis).normalized()
+    var cu: Vector3 = preset["carry_up"]
+    var up_hint := Vector3.UP.lerp(
+        Vector3(cu.x, cu.y, -cu.z).normalized(), cw)
+    var y_axis := up_hint - z_axis * up_hint.dot(z_axis)
+    if y_axis.length() < 0.05:
+        y_axis = Vector3.UP - z_axis * z_axis.y
+    y_axis = y_axis.normalized()
+    var x_axis := y_axis.cross(z_axis).normalized()
     var basis := Basis(x_axis, y_axis, z_axis)
     if absf(_peek_smooth) > 0.01:
         basis = Basis(dir, -_peek_smooth * 0.20) * basis  # gun rolls with peek lean
+    if _life_rig and is_instance_valid(_life_rig):
+        # v5.7 carry grip wrap: firmer finger curl on grip hands
+        # (right index stays loose on trigger per LifeRig spec);
+        # single-hand classes: left hangs with natural curl
+        _life_rig.set("grip_right", lerpf(1.0, 1.20, cw))
+        _life_rig.set("grip_left", lerpf(1.0,
+            1.20 if bool(preset["two_hand"]) else 0.30, cw))
+    _wrist_r_w = 0.0 if throwing else maxf(cw, 0.55) \
+        if alive and stance != "prone" else 0.0
+    _wrist_l_w = _ik_amount if bool(preset["two_hand"]) \
+        and not reloading and not throwing else 0.0
+    var grip_pos := grip.lerp(carry_grip, cw)
+    _carry_hand_local = grip_pos
+    _carry_hand_w = cw
     _gun_mount.transform = Transform3D(basis,
-        grip - dir * 0.018 + Vector3(0.0, 0.004, 0.0))  # palm into grip
+        grip_pos - dir * 0.018 + Vector3(0.0, 0.004, 0.0))  # palm into grip
     # support-hand IK onto the fore-grip. v4.1 hold rules: heavy guns
     # (LMG/sniper/shotgun/crossbow/DMR) always two-hand firm; pistol
     # and melee are single-hand (left arm free, right index on trigger
     # via the LifeRig grip pose in character_look.gd).
     var kind := String(Weapons.get_data(weapon_id).get("kind", "AR"))
     var ik_want := 0.72  # v1.3 firmer fore-grip plant (natural elbow)
+    if cw > 0.5:
+        ik_want = maxf(ik_want, 0.96)  # v5.7 carry: support hand exact
     if kind in ["LMG", "Sniper", "Shotgun", "Crossbow", "DMR"]:
         ik_want = 0.95
     elif kind in ["Pistol", "Melee"]:
@@ -2581,7 +2673,7 @@ func _align_gun_hands(delta: float, speed: float, firing: bool,
             _ik_target.global_position = _reload_prop.global_position
         else:
             _ik_target.global_position = _gun_mount.global_transform * \
-                Vector3(0.0, -0.038, -_fore_dist)
+                Vector3(0.0, Weapons.fore_y_off(weapon_id), -_fore_dist)
 
 ## v3.1 reload prop travel on the reload phase curve. Mag guns:
 ## old mag gun->pouch (0.08-0.30), grab (hidden at pouch), new mag
@@ -3005,6 +3097,7 @@ func _human_move(delta: float) -> void:
         try_shoot()
     _trigger_was_down = firing
 
+var _char_id := 1
 var _capsule_stance := "stand"  # stance the capsule is gliding toward
 var _capsule_h := 1.80          # current capsule height (mid-glide too)
 var _capsule_target_h := 1.80

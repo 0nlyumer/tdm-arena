@@ -3,3 +3,5 @@ builds/
 logs/
 project/.godot/
 *.apk
+project/assets/sky_hdri/
+project/assets/pbr2k/

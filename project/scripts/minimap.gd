@@ -34,17 +34,17 @@ func _draw() -> void:
 	for z in [-14.0, 14.0]:
 		draw_line(_map(Vector2(-22, z)), _map(Vector2(22, z)),
 			Color(1, 1, 1, 0.10), 5.0)
-	# warehouse block (v2.7 measured 17.3 square) + spawn strips
-	draw_rect(Rect2(_map(Vector2(-8.65, -8.65)),
-		_map(Vector2(8.65, 8.65)) - _map(Vector2(-8.65, -8.65))),
+	# warehouse block (Child M reference rectangle 19x11) + spawn strips
+	draw_rect(Rect2(_map(Vector2(-9.5, -5.5)),
+		_map(Vector2(9.5, 5.5)) - _map(Vector2(-9.5, -5.5))),
 		Color(1, 1, 1, 0.18))
 	# indoor containers + centre LMG dot + 4 door gaps
 	for cz in [-3.2, 3.2]:
 		_draw_rot_rect(Vector2(0, cz), Vector2(6.06, 2.44), 0.0,
 			Color(1, 1, 1, 0.30))
 	draw_circle(_map(Vector2.ZERO), 2.6, Color(0.98, 0.80, 0.25, 0.9))
-	for d in [Vector2(8.65, 0), Vector2(-8.65, 0), Vector2(0, 8.65),
-			Vector2(0, -8.65)]:
+	for d in [Vector2(9.5, 0), Vector2(-9.5, 0), Vector2(0, 5.5),
+			Vector2(0, -5.5)]:
 		var dp := _map(d)
 		draw_rect(Rect2(dp - Vector2(2.2, 2.2), Vector2(4.4, 4.4)),
 			Color(0.06, 0.09, 0.11, 0.9))
@@ -57,38 +57,32 @@ func _draw() -> void:
 		for seg in [[-11.0, -1.5], [1.5, 11.0]]:
 			draw_line(_map(Vector2(wx, seg[0])), _map(Vector2(wx, seg[1])),
 				Color(1, 1, 1, 0.75), 2.0)
-	# exact-spot yard elements (map_builder _stage_yards/_stage_sheds;
-	# each entry drawn for both rotational twins). Dims are (x, z) m.
+	# Child M reference-layout icons (map_builder _stage_yards,
+	# pictured positions; dims are (x, z) m, rot sign flipped)
 	var cream := Color(0.85, 0.82, 0.72, 0.50)
 	var sage := Color(0.55, 0.68, 0.55, 0.50)
 	var rust := Color(0.78, 0.52, 0.40, 0.50)
 	var slate := Color(0.55, 0.65, 0.78, 0.50)
-	for sgn in [1.0, -1.0]:
-		# spawn-exit container (25.3,-1.8) 8.1 across the lane
-		_draw_rot_rect(Vector2(sgn * 25.3, -sgn * 1.8),
-			Vector2(2.8, 8.1), 0.0, cream)
-		# diagonal train at the exact measured spot (15.7,-4.3),
-		# 10.8x2.6, yaw 0.24 off the z axis (sign flipped, see header)
-		_draw_rot_rect(Vector2(sgn * 15.7, -sgn * 4.3),
-			Vector2(2.6, 10.8), -0.24, Color(0.80, 0.83, 0.88, 0.55))
-		# L-wall bar (19.5,7.5) + leg (16.5,4.8)
-		_draw_rot_rect(Vector2(sgn * 19.5, sgn * 7.5),
-			Vector2(2.6, 6.4), 0.0, sage)
-		_draw_rot_rect(Vector2(sgn * 16.5, sgn * 4.8),
-			Vector2(5.4, 2.6), 0.0, rust)
-		# flank container (13.9,12) + diagonal container (5.6,-12)
-		_draw_rot_rect(Vector2(sgn * 13.9, sgn * 12.0),
-			Vector2(2.6, 6.6), 0.0, cream)
-		_draw_rot_rect(Vector2(sgn * 5.6, -sgn * 12.0),
-			Vector2(5.4, 2.4), -0.61, sage)
-		# spawn-side small block (26,11) + warehouse corner block
-		_draw_rot_rect(Vector2(sgn * 26.0, sgn * 11.0),
-			Vector2(3.2, 2.4), 0.0, slate)
-		_draw_rot_rect(Vector2(sgn * 10.4, -sgn * 7.2),
-			Vector2(2.8, 3.6), 0.0, cream)
-		# lumber shed (6.5,19.5) 7x5, world yaw -0.49 -> map +0.49
-		_draw_rot_rect(Vector2(sgn * 6.5, sgn * 19.5),
-			Vector2(7.0, 5.0), 0.49, Color(0.85, 0.68, 0.40, 0.45))
+	var wood := Color(0.85, 0.68, 0.40, 0.45)
+	# west: square block, L, angled block, log pile, train, pergola
+	_draw_rot_rect(Vector2(-26.0, -10.5), Vector2(4.6, 4.6), 0.0, cream)
+	_draw_rot_rect(Vector2(-19.0, -3.5), Vector2(2.6, 6.5), 0.0, sage)
+	_draw_rot_rect(Vector2(-16.0, -1.2), Vector2(5.5, 2.6), 0.0, rust)
+	_draw_rot_rect(Vector2(-15.5, -10.0), Vector2(2.6, 5.0), -0.44, slate)
+	_draw_rot_rect(Vector2(-24.5, 6.0), Vector2(3.5, 7.0), 0.0, wood)
+	_draw_rot_rect(Vector2(-14.5, 7.5), Vector2(2.6, 9.5), -0.31, slate)
+	_draw_rot_rect(Vector2(-10.5, -17.5), Vector2(6.5, 5.0), -0.49, wood)
+	_draw_rot_rect(Vector2(-4.5, 12.5), Vector2(6.0, 2.6), -0.56, sage)
+	# east: train, shed, L, single, pergola, logs, open frame, diag
+	_draw_rot_rect(Vector2(16.0, -7.5), Vector2(2.6, 10.0), 0.49, rust)
+	_draw_rot_rect(Vector2(25.0, -6.8), Vector2(5.0, 4.2), 0.0, wood)
+	_draw_rot_rect(Vector2(20.5, 1.5), Vector2(6.0, 2.6), 0.0, slate)
+	_draw_rot_rect(Vector2(23.0, 5.0), Vector2(2.6, 6.5), 0.0, sage)
+	_draw_rot_rect(Vector2(18.5, 10.5), Vector2(2.6, 6.0), 0.0, rust)
+	_draw_rot_rect(Vector2(13.5, 16.5), Vector2(7.0, 5.0), 0.38, wood)
+	_draw_rot_rect(Vector2(7.0, 19.0), Vector2(4.4, 6.5), 0.0, wood)
+	_draw_rot_rect(Vector2(29.5, 8.5), Vector2(5.0, 5.0), 0.0, cream)
+	_draw_rot_rect(Vector2(3.0, -12.5), Vector2(6.0, 2.6), -0.56, slate)
 	# enemy gunfire dots (recent shots, fading) — like the compass markers
 	if match_ref != null and match_ref.local_player != null:
 		var now := Time.get_ticks_msec() / 1000.0

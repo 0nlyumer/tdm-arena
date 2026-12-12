@@ -607,51 +607,29 @@ func _physics_process(_delta: float) -> void:
                 p.global_position = _pick_spawn(p.team)
                 p.velocity = Vector3.ZERO
 
-## v3.0.0 bot routes for the small spawn strip + simple front wall
-## (Omer spawn fix). Spawn wall at |x|=33.5 with THREE exits: centre
-## gap z=0 and the passages around the wall ends z=+-11.8. Each lane
-## uses its own exit (lane 0 -> z=-11.8, lane 1 -> centre, lane 2 ->
-## z=+11.8) and finishes at the matching enemy exit. The map is
-## 180-degree ROTATIONAL, so routes are authored in the team-0 frame
-## (spawn -x) and rotated (-x,-z) for team 1; lane 0/2 swap flanks
-## per team, both flanks covered. The rotational spawn-side small
-## block sits by ONE side exit per end ((-26,-11) / (26,11)), so
-## that exit's route detours around its outer side (z=+-14.5); the
-## centre route rounds the spawn-exit container end. Mid-yard
-## waypoints keep the v2.6 weave around the measured elements
-## (trains, flank/diagonal containers, L-walls). Jitter +-0.3
-## mid-route only. Validated by tests/v26_route_test.gd.
+## Child M bot routes for the reference-picture layout (12 Dec):
+## spawn wall |x|=33.5, THREE exits (centre gap + around the wall
+## ends z=+-11.8), canopies behind the wall. Lane 0 = north flank
+## (square block / angled block / pergola NW / diagonal N / train
+## NE), lane 1 = centre (north of the west log pile, south of the
+## west L leg, through the warehouse, north of the east L bar),
+## lane 2 = south flank (train W / diagonal S / log pile S /
+## pergola SE / open frame). Authored team-0 frame, rotated
+## (-x,-z) for team 1; the pictured layout is near-rotational and
+## every segment was swept both ways (tests/v26_route_test.gd).
 const ROUTE_LANES := [
-    # lane 0: z=-11.8 exit -> outer detour around the (-26,-11)
-    # (v4.3: (-29,-14.5) jitter clipped that block's corner, pulled in)
-    # spawn-side block -> z=-14 flank (outer detour around the
-    # (-13.9,-12) flank container, inner around the (5.6,-12)
-    # diagonal) -> enemy z=-11.8 exit.
-    # v4.4: the v4.1 spawn room (x -37.15..-33.6, z -9.9..-5.3) sits
-    # across the old straight strip run to this exit -- lane-0 bots
-    # pushed its side wall at z=-5.3 for whole matches. Detour
-    # behind the room at x=-38 (back wall -37.15, boundary -39).
-    [[-38.0, -3.0], [-38.0, -11.8], [-32.0, -11.8], [-28.6, -13.8],
-     [-23.0, -14.5],
-     [-19.6, -13.8], [-17.5, -16.8], [-11.0, -16.8], [-8.5, -14.0],
-     [0.0, -14.0], [1.5, -15.4], [10.0, -15.4], [12.5, -14.0],
-     [18.6, -12.6], [24.0, -12.5], [32.0, -11.8]],
-    # lane 1: centre exit -> round the spawn-exit container end
-    # (z=-3.8) -> corridor between train end and L-wall leg ->
-    # warehouse door -> between the indoor containers -> round the
-    # enemy container end -> enemy centre exit.
-    [[-36.6, 0.0], [-32.0, 0.0], [-28.0, -4.6], [-20.5, -2.2],
-     [-13.5, -2.4], [-10.5, 0.0], [-5.0, 0.0], [0.0, 0.0], [5.0, 0.0],
-     [10.5, 0.0], [13.5, 2.4], [20.5, 1.7], [23.0, 4.4], [28.0, 4.2],
-     [32.0, 0.0]],
-    # lane 2: z=+11.8 exit -> z=+14 flank (outer detour around the
-    # (-5.6,12) diagonal and (13.9,12) flank containers, shed mouth
-    # clear) -> outer detour around the (26,11) spawn-side block ->
-    # enemy z=+11.8 exit.
-    [[-36.6, 11.8], [-32.0, 11.8], [-26.0, 12.3], [-20.0, 13.8],
-     [-15.0, 13.5], [-10.5, 15.4], [-0.5, 15.4], [3.0, 14.0],
-     [9.0, 14.0], [11.0, 16.9], [17.0, 16.9], [20.0, 14.0],
-     [23.0, 14.5], [29.0, 14.5], [32.0, 11.8]],
+    [[-38.0, -11.8], [-32.0, -11.8], [-29.0, -14.2], [-23.0, -14.8],
+     [-18.0, -14.6], [-13.0, -12.6], [-7.0, -11.2], [-1.0, -9.0],
+     [6.0, -9.4], [9.0, -11.5], [13.0, -13.8], [19.0, -13.5],
+     [24.0, -12.0], [29.0, -12.2], [32.0, -11.8]],
+    [[-36.6, 0.0], [-32.0, 0.0], [-27.0, 1.6], [-22.0, 2.0],
+     [-17.0, 1.4], [-12.0, 0.6], [-6.0, 0.0], [0.0, 0.0], [6.0, 0.0],
+     [11.0, -0.6], [16.0, -1.4], [21.0, -1.7], [26.0, -1.4],
+     [29.0, -0.7], [32.0, 0.0]],
+    [[-38.0, 11.8], [-32.0, 11.8], [-28.0, 12.3], [-23.0, 13.8],
+     [-16.0, 15.2], [-10.0, 15.6], [-5.0, 16.6], [1.0, 15.4],
+     [7.0, 14.2], [12.0, 11.9], [17.0, 14.6], [22.0, 13.8],
+     [23.0, 14.2], [30.0, 13.6], [32.0, 11.8]],
 ]
 
 func _route_pts(team: int, xz: Array, jitter := true) -> Array:
@@ -691,7 +669,8 @@ func _make_roof_route(team: int, lane: int) -> Array:
     # stuck-jumped forever. v3.0: approach via the centre spawn exit,
     # rounding the spawn-exit container end like lane 1.
     var pts := _route_pts(team, [[-36.6, 0.0], [-32.0, 0.0],
-        [-28.0, -4.6], [-20.5, -2.2], [-13.5, -2.4], [-10.5, 0.0]], false)
+        [-27.0, 1.6], [-22.0, 2.0], [-17.0, 1.4], [-12.0, 0.6],
+        [-10.5, 0.0]], false)
     var tail := [Vector3(-6.4, 0, 0), Vector3(-6.4, 0, sz * 3.2),
         Vector3(-4.0, 1.3, sz * 3.2), Vector3(-1.8, 2.6, sz * 3.2),
         Vector3(0.8, 2.62, sz * 3.2)]
@@ -744,30 +723,23 @@ func bot_new_route(bot: Player, resume := false) -> void:
 ## doors/pillars, flank sheds, crouch crates). Returns the nearest point
 ## within 14 m that actually blocks the target's line of sight, else INF.
 const COVER_POINTS := [
-    # spawn-exit container ends (measured spot) + free-exit corners
-    Vector3(21.9, 0, 3.6), Vector3(-21.9, 0, -3.6),
-    Vector3(22.6, 0, -7.4), Vector3(-22.6, 0, 7.4),
-    # train ends / sides
-    Vector3(18.8, 0, 1.8), Vector3(-18.8, 0, -1.8),
-    Vector3(18.8, 0, -4.3), Vector3(-18.8, 0, 4.3),
-    Vector3(12.6, 0, -9.8), Vector3(-12.6, 0, 9.8),
-    # flank + diagonal containers
-    Vector3(11.8, 0, 16.0), Vector3(-11.8, 0, -16.0),
-    Vector3(16.4, 0, 12.0), Vector3(-16.4, 0, -12.0),
-    Vector3(5.6, 0, -15.8), Vector3(-5.6, 0, 15.8),
-    Vector3(9.4, 0, -10.2), Vector3(-9.4, 0, 10.2),
-    # L-walls
-    Vector3(17.4, 0, 7.5), Vector3(-17.4, 0, -7.5),
-    Vector3(16.5, 0, 2.8), Vector3(-16.5, 0, -2.8),
-    # warehouse doors / indoor containers
-    Vector3(-10.2, 0, -3.2), Vector3(-10.2, 0, 3.2), Vector3(10.2, 0, -3.2),
-    Vector3(10.2, 0, 3.2), Vector3(-4.5, 0, -5.1), Vector3(4.5, 0, 5.1),
-    Vector3(-4.5, 0, 5.1), Vector3(4.5, 0, -5.1),
-    # shed mouths, boundary stacks, flank detour lines
-    Vector3(8.2, 0, 15.0), Vector3(-8.2, 0, -15.0),
-    Vector3(14.5, 0, -15.2), Vector3(-14.5, 0, 15.2),
-    Vector3(-14.0, 0, -16.8), Vector3(14.0, 0, 16.9),
-    # spawn-wall exit corners (v3.0 three exits, both ends)
+    # Child M reference layout cover (clear of geometry, swept in
+    # tests/v26_route_test.gd)
+    Vector3(-22.5, 0, -10.5), Vector3(-21.5, 0, -5.0),
+    Vector3(-16.0, 0, -4.5), Vector3(-13.0, 0, -10.0),
+    Vector3(-21.0, 0, 6.0), Vector3(-17.5, 0, 9.0),
+    Vector3(-10.5, 0, -13.5), Vector3(-4.5, 0, 9.5),
+    Vector3(-11.2, 0, 2.2), Vector3(26.0, 0, 8.5),
+    Vector3(28.0, 0, 3.0), Vector3(16.5, 0, 10.5),
+    Vector3(13.5, 0, 12.8), Vector3(7.0, 0, 14.0),
+    Vector3(-1.0, 0, -9.0), Vector3(12.5, 0, -7.0),
+    Vector3(25.0, 0, -1.8), Vector3(20.5, 0, -1.8),
+    # warehouse doors (19x11 rectangle, doors x=+-9.5 z=+-5.5)
+    Vector3(-11.0, 0, -2.5), Vector3(-11.0, 0, 2.5),
+    Vector3(11.0, 0, -2.5), Vector3(11.0, 0, 2.5),
+    Vector3(-2.5, 0, -7.5), Vector3(2.5, 0, -7.5),
+    Vector3(-2.5, 0, 7.5), Vector3(2.5, 0, 7.5),
+    # spawn-wall exit corners (three exits, both ends)
     Vector3(-32.6, 0, -9.6), Vector3(32.6, 0, 9.6),
     Vector3(-32.6, 0, 9.6), Vector3(32.6, 0, -9.6),
     Vector3(-32.6, 0, 2.4), Vector3(32.6, 0, -2.4),
@@ -1113,7 +1085,7 @@ func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) 
     victim.on_death(attacker)  # Death clip plays; body hidden just before respawn
     _drop_enemy_weapon(victim)  # v4.1: enemy weapon equip ke liye gira
     victim.set_deferred("collision_layer", 0)
-    var wname: String = "Frag Grenade" if weapon_id == "grenade" \
+    var wname: String = "P-Frag Grenade" if weapon_id == "grenade" \
         else String(Weapons.get_data(weapon_id)["name"])
     var feed := attacker.pname + "  [" + wname + (" ☠HS" if headshot else "") + "]  " + victim.pname
     if hud.has_method("add_kill_entry"):
@@ -1908,15 +1880,15 @@ func _announce(text: String) -> void:
 # at 2 m. LAN: host grants + syncs availability; a client detects
 # walk-over/prompt locally (its own settings) and requests the grant.
 const PICKUP_DEFS := [
-    {"kind": "lmg", "pos": Vector3.ZERO, "label": "LMG-249 Buzzsaw",
+    {"kind": "lmg", "pos": Vector3.ZERO, "label": "P-249",
         "respawn": 30.0},  # pos filled from map_info lmg_pos
     {"kind": "ammo", "pos": Vector3(-12, 0.35, -14), "label": "Ammo",
         "respawn": 20.0},
     {"kind": "ammo", "pos": Vector3(12, 0.35, 14), "label": "Ammo",
         "respawn": 20.0},
-    {"kind": "grenade", "pos": Vector3(-12, 0.35, 14), "label": "Frag Grenade +1",
+    {"kind": "grenade", "pos": Vector3(-12, 0.35, 14), "label": "P-Frag Grenade +1",
         "respawn": 20.0},
-    {"kind": "grenade", "pos": Vector3(12, 0.35, -14), "label": "Frag Grenade +1",
+    {"kind": "grenade", "pos": Vector3(12, 0.35, -14), "label": "P-Frag Grenade +1",
         "respawn": 20.0},
 ]
 const GRENADE_CAP := 4
@@ -2109,7 +2081,7 @@ func _grant_pickup(p: Player, pk: Dictionary) -> bool:
             if p.mode == "bot" or (is_local_human and bool(
                     GS.settings.get("pickup_auto_equip", true))):
                 p.switch_weapon("buzzsaw")
-            _announce(p.pname + " picked up LMG-249 Buzzsaw!")
+            _announce(p.pname + " picked up P-249!")
         "ammo":
             p.refill_current_mag()
         "grenade":
@@ -2265,7 +2237,7 @@ func net_pickup_state(idx: int, available: bool, who: String) -> void:
     var pk: Dictionary = _pickups[idx]
     _set_pickup_available(pk, available)
     if not available and who != "" and String(pk["kind"]) == "lmg":
-        _announce(who + " picked up LMG-249 Buzzsaw!")
+        _announce(who + " picked up P-249!")
 
 @rpc("authority", "call_remote", "reliable")
 func net_pickup_grant(kind: String, buzz_ammo: int, grenades: int) -> void:

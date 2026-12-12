@@ -177,6 +177,10 @@ func _apply_decor_visibility(ti: int) -> void:
     # Cloud billboards are decoration: hide on Smooth.
     for n in get_tree().get_nodes_in_group("gfx_cloud"):
         (n as Node3D).visible = ti > 0
+        # v5.7: ambient dust (260 GPU quads, alpha 0.16) thins out on
+        # phone tiers; at that opacity the density step is unreadable.
+        if n is GPUParticles3D:
+            (n as GPUParticles3D).amount_ratio = [0.0, 0.55, 0.8, 1.0, 1.0][ti]
 
 ## Sustained-slow-frame tier drop. Conservative on purpose: 12 s
 ## grace after install (loading/countdown/shader-compile hitches),
@@ -240,9 +244,9 @@ func apply_settings() -> void:
     var cfg: Array = [
         [0.65, 1024, 40.0, false, 0.0024, Sky.RADIANCE_SIZE_64, 0.23, 1.16, 1.0, 0.25],
         [0.85, 2048, 45.0, false, 0.00135, Sky.RADIANCE_SIZE_128, 0.25, 1.26, 1.4, 0.22],  # v1.8 fog down: hills were fog-white cones
-        [1.00, 4096, 80.0, true, 0.0011, Sky.RADIANCE_SIZE_256, 0.26, 1.34, 1.7, 0.15],
-        [1.00, 4096, 100.0, true, 0.0011, Sky.RADIANCE_SIZE_512, 0.27, 1.40, 2.0, 0.12],
-        [1.00, 8192, 120.0, true, 0.00095, Sky.RADIANCE_SIZE_512, 0.28, 1.45, 2.2, 0.12],  # v1.5 blur down: soft blur was washing contact shadows
+        [1.00, 4096, 64.0, true, 0.0011, Sky.RADIANCE_SIZE_256, 0.26, 1.34, 1.7, 0.15],  # v5.7 shadow dist 80->64: arena is 72 m, far casters were redrawn for unreadable shadows
+        [1.00, 4096, 80.0, true, 0.0011, Sky.RADIANCE_SIZE_512, 0.27, 1.40, 2.0, 0.12],  # v5.7 shadow dist 100->80
+        [1.00, 4096, 90.0, true, 0.00095, Sky.RADIANCE_SIZE_512, 0.28, 1.45, 2.2, 0.12],  # v5.7 atlas 8192->4096 (4x shadow VRAM/bandwidth, blur 2.2 hides texel step) + dist 120->90
     ][ti]
 
     if vp:

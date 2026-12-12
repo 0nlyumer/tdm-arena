@@ -19,13 +19,14 @@ extends RefCounted
 const GUNS := ["viper", "bear", "falcon", "wasp", "hornet", "marksman",
 	"ridge", "longshot", "kite", "twin", "pump", "pistol", "crossbow",
 	"pan", "machete", "crowbar", "sickle", "buzzsaw"]
-const GUN_SHORT := {"viper": "Viper", "bear": "Bear", "falcon": "Falcon",
-	"wasp": "Wasp", "hornet": "Hornet", "marksman": "Marksman",
-	"ridge": "Ridge", "longshot": "Longshot", "kite": "Kite",
-	"twin": "Twin", "pump": "Pump", "pistol": "Sidearm",
-	"crossbow": "Crossbow", "pan": "Pan", "machete": "Machete",
-	"crowbar": "Crowbar", "sickle": "Sickle",
-	"buzzsaw": "Buzzsaw"}
+# v5.7 P- display names (same as Weapons.DATA name; ids unchanged)
+const GUN_SHORT := {"viper": "P-416", "bear": "P-47", "falcon": "P-SCAR",
+	"wasp": "P-Uzi", "hornet": "P-UMP", "marksman": "P-98",
+	"ridge": "P-24", "longshot": "P-AWM", "kite": "P-SKS",
+	"twin": "P-686", "pump": "P-1897", "pistol": "P-92",
+	"crossbow": "P-Crossbow", "pan": "P-Pan", "machete": "P-Machete",
+	"crowbar": "P-Crowbar", "sickle": "P-Sickle",
+	"buzzsaw": "P-249"}
 
 # finish fields: name/rarity/price/display/desc (catalog), color (legacy
 # preview tint), metallic/roughness (main), accent_metallic/

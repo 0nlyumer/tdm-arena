@@ -43,6 +43,14 @@ def build_ridge():
     trigger_group(0.40, 0.46, -0.035, -0.075)
     box("mag", 0.50, -0.075, 0.075, 0.075, 0.034, M("GunMagSteel"), group="mag")
     cyl_y("bolt", 0.40, 0.02, 0.008, 0.075, M("GunMetalMid"))
+    for i in range(3):
+        box("mag_rib", 0.50, -0.055 - i*0.024, 0.079, 0.007, 0.038, M("GunMetalDark"), group="mag")
+        box("fore_slot", 0.62 + i*0.07, -0.03, 0.04, 0.012, 0.052, M("GunMetalDark"))
+        box("brake_slot", 1.055 + i*0.012, 0.0, 0.006, 0.038, 0.02, M("GunMetalMid"))
+    cyl_y("bolt_ball", 0.40, -0.005, 0.016, 0.05, M("GunMetalDark"), cy=0.045)
+    cyl_y("screw1", 0.36, 0.01, 0.006, 0.056, M("GunMetalMid"))
+    cyl_y("screw2", 0.52, 0.01, 0.006, 0.056, M("GunMetalMid"))
+    box("floorplate", 0.50, -0.115, 0.08, 0.008, 0.038, M("GunMetalDark"), group="mag")
     scope(0.44, 0.055, 0.28, 0.022, "attach_scope_4x")
     suppressor(1.03, 0.19, 0.020)
     box("ext_mag", 0.50, -0.095, 0.080, 0.115, 0.036, M("GunMagSteel"), group="attach_ext_mag")
@@ -81,6 +89,19 @@ def build_hornet():
     box("mag", 0.385, -0.115, 0.042, 0.17, 0.032, M("GunMagSteel"), group="mag")
     cyl_x("barrel", 0.47, 0.60, 0.011, M("GunMetalMid"), verts=20)
     cyl_x("muzzle", 0.59, 0.64, 0.015, M("GunMetalDark"), verts=20)
+    # detail: panel lines, port, selector, mag/fore ribs, rail slots
+    for side in (-1, 1):
+        box("panel", 0.30, 0.02, 0.26, 0.045, 0.004, M("GunMetalDark"), cy=side*0.028)
+        box("port", 0.36, 0.045, 0.07, 0.022, 0.004, M("GunMetalMid"), cy=side*0.029)
+    cyl_y("selector", 0.27, -0.005, 0.009, 0.062, M("GunMetalMid"))
+    cyl_y("pin1", 0.18, 0.03, 0.006, 0.060, M("GunMetalMid"))
+    cyl_y("pin2", 0.44, 0.03, 0.006, 0.060, M("GunMetalMid"))
+    for i in range(5):
+        box("mag_rib", 0.385, -0.06 - i*0.032, 0.046, 0.008, 0.036, M("GunMetalDark"), group="mag")
+        box("rail_slot", 0.20 + i*0.055, 0.094, 0.012, 0.006, 0.034, M("GunMetalDark"))
+    for i in range(3):
+        box("fore_rib", 0.475, -0.05 - i*0.028, 0.055, 0.009, 0.042, M("GunMetalDark"))
+    box("cheek", 0.07, 0.055, 0.12, 0.02, 0.046, M("GunRubber"))
     red_dot(0.32, 0.092, scale=0.9)
     suppressor(0.58, 0.15, 0.017)
     box("ext_mag", 0.385, -0.145, 0.046, 0.23, 0.034, M("GunMagSteel"), group="attach_ext_mag")
@@ -100,6 +121,14 @@ def build_pistol():
     prism("grip", [(0.045, -0.01), (0.095, -0.01), (0.075, -0.135), (0.030, -0.125)], 0.034, M("GunPolymer"))
     trigger_group(0.10, 0.15, -0.012, -0.05)
     box("mag_base", 0.052, -0.138, 0.052, 0.014, 0.036, M("GunRubber"), group="mag")
+    for i in range(4):
+        box("serration_f", 0.165 + i*0.012, 0.035, 0.005, 0.036, 0.037, M("GunMetalMid"), bevel=0.0008)
+        box("grip_rib", 0.055 - i*0.004, -0.045 - i*0.024, 0.048, 0.007, 0.037, M("GunMetalDark"), bevel=0.0008)
+    for side in (-1, 1):
+        box("port", 0.13, 0.04, 0.055, 0.02, 0.003, M("GunMetalMid"), cy=side*0.018)
+    box("beavertail", 0.028, -0.008, 0.03, 0.014, 0.03, M("GunPolymer"))
+    cyl_y("mag_release", 0.085, -0.02, 0.007, 0.04, M("GunMetalMid"))
+    box("takedown", 0.115, -0.002, 0.03, 0.008, 0.036, M("GunMetalMid"))
     red_dot(0.09, 0.055, scale=0.62)
     suppressor(0.21, 0.13, 0.015)
     box("ext_mag", 0.052, -0.165, 0.046, 0.07, 0.034, M("GunMagSteel"), group="attach_ext_mag")
@@ -141,6 +170,15 @@ def build_crossbow():
     cyl_x("bolt", 0.45, 0.84, 0.004, M("GunMetalMid"), cz=0.045, verts=10)
     prism("bolt_tip", [(0.84, 0.038), (0.88, 0.045), (0.84, 0.052)], 0.008, M("GunMetalMid"))
     box("quiver", 0.30, -0.09, 0.26, 0.05, 0.06, M("GunPolymer"), group="attach_quiver")
+    for side in (-1, 1):
+        cyl_z("cam_disc", 0.68, 0.012, 0.058, 0.032, M("GunMetalDark"), cy=side*0.33)
+        box("limb_tip", 0.80, 0.032, 0.07, 0.03, 0.05, M("GunMetalDark"), cy=side*0.10)
+        box("fletch", 0.48, 0.045, 0.05, 0.004, 0.03, M("GunRubber"), cy=side*0.016)
+    for i in range(6):
+        box("rail_slot", 0.34 + i*0.06, 0.043, 0.014, 0.006, 0.034, M("GunMetalMid"))
+    box("stirrup", 0.80, -0.045, 0.10, 0.012, 0.16, M("GunMetalDark"))
+    box("cheek", 0.14, 0.04, 0.16, 0.02, 0.048, M("GunRubber"))
+    box("serving", 0.68, 0.038, 0.014, 0.012, 0.20, M("GunMetalMid"))
     scope(0.42, 0.042, 0.20, 0.018, "attach_scope_4x")
     return "gun_crossbow_world.glb"
 

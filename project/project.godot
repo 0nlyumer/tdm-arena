@@ -16,6 +16,7 @@ boot_splash/use_filter=true
 
 [autoload]
 
+ContentBoot="*res://scripts/content_boot.gd"
 GS="*res://scripts/game_state.gd"
 Net="*res://scripts/net.gd"
 Account="*res://scripts/account.gd"

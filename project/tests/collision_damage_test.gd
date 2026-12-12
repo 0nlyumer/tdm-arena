@@ -97,13 +97,13 @@ func _run() -> void:
     check("overlap separation >=0.70m", sep >= 0.70, "dist=%.3f" % sep)
 
     # 2) separation cannot push a body through a wall
-    _place(_a, Vector3(-8.9, 0.1, 4))   # just outside warehouse west wall
-    _place(_b, Vector3(-9.1, 0.1, 4))
+    _place(_a, Vector3(-9.9, 0.1, 4))   # just outside warehouse west wall (x=-9.5)
+    _place(_b, Vector3(-10.1, 0.1, 4))
     await _frames(3)
     for i in range(30):
         Player.separate_pair(_a, _b)
         await get_tree().physics_frame
-    check("separation respects wall", _a.global_position.x < -8.4,
+    check("separation respects wall", _a.global_position.x < -9.6,
         "a.x=%.3f" % _a.global_position.x)
 
     # 3) sprint into warehouse wall: solid, no clipping
@@ -111,11 +111,10 @@ func _run() -> void:
     _place(_b, Vector3(30, 0.1, 20))
     await _frames(3)
     await _drive(_a, Vector3(6.6, 0, 0), 2.0)
-    # v3.0 yard (78 m, opened gaps): the v2.6 sandbag stop is gone,
-    # sprint reaches the warehouse west wall itself (face x=-8.65,
-    # 17.3 m square) and stops outside it, capsule radius ~0.36.
+    # Child M warehouse rectangle: west wall face x=-9.5, sprint
+    # stops outside it, capsule radius ~0.36.
     check("warehouse wall solid at sprint",
-        _a.global_position.x < -8.9 and _a.global_position.x > -9.6,
+        _a.global_position.x < -9.7 and _a.global_position.x > -10.4,
         "x=%.3f" % _a.global_position.x)
 
     # 4) sprint + jump into indoor container side
@@ -126,12 +125,13 @@ func _run() -> void:
     check("container solid (no enter)", _a.global_position.x < -3.2,
         "pos=%s" % str(_a.global_position.round()))
 
-    # 5) barrel prop is solid (spawn-exit container barrel, v2.6 spot)
-    _place(_a, Vector3(23.0, 0.1, -6.7))
+    # 5) log pile is solid (Child M west log pile, east face x=-22.7
+    # approached from the open centre lane)
+    _place(_a, Vector3(-20.0, 0.1, 6.0))
     await _frames(3)
-    await _drive(_a, Vector3(4.3, 0, 0), 1.5)
-    check("PBR barrel prop solid",
-        _a.global_position.x > 24.2 and _a.global_position.x < 25.1,
+    await _drive(_a, Vector3(-4.3, 0, 0), 1.5)
+    check("log pile solid",
+        _a.global_position.x < -21.8 and _a.global_position.x > -22.8,
         "x=%.3f" % _a.global_position.x)
 
     # 6) boundary: sprint at the hexagon perimeter on the ground
@@ -158,7 +158,7 @@ func _run() -> void:
     # 8) floor: drop from height lands on slab, never falls through
     # v4.3: (-20,-14) now has a ~0.9 m crate (landed y=0.899, solid);
     # drop on the clear centre lane instead.
-    _place(_a, Vector3(-20, 6, 0))
+    _place(_a, Vector3(-21, 6, 4))
     await _frames(3)
     await _drive(_a, Vector3.ZERO, 2.0)
     check("floor landing", _a.global_position.y > -0.05 and _a.global_position.y < 0.2,
@@ -181,7 +181,7 @@ func _run() -> void:
     _a._apply_stance()
     check("stand blocked without headroom", _a.stance == "crouch",
         "stance=" + _a.stance)
-    _place(_a, Vector3(-19, 0.1, 0))
+    _place(_a, Vector3(-21, 0.1, 4))
     await _frames(3)
     _a.stance = "stand"
     _a._apply_stance()
@@ -194,7 +194,7 @@ func _run() -> void:
     _place(_a, Vector3(-12, 0.1, 4))
     await _frames(3)
     await _drive(_a, Vector3(1.3, 0, 0), 3.0)
-    check("prone wall solid", _a.global_position.x < -8.4,
+    check("prone wall solid", _a.global_position.x < -9.6,
         "x=%.3f y=%.3f" % [_a.global_position.x, _a.global_position.y])
     _a.stance = "stand"
     _a._apply_stance()
