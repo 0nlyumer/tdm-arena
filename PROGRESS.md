@@ -539,3 +539,8 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - Char7 fringe/beard finer, char8 tan band gone, identity spread wider. Honest 84-88 gate NOT met.
 - Stance capsule glide eye-matched headroom safe, killfeed notes cap2 never evict kills. QA34 touch64 sim stuck0.
 - APK 85,364,808 code49 sha256 c360196e...
+
+## v5.0.0 (12 Dec 2026, ~06:40 PKT)
+- Painted face identity 1024 per-sheet, char7 fringe patches gone beard round, char8 brows visible. Honest 86-89 gate NOT met.
+- LAN remote stance sync host-validated slide policing, stance anim blend glide-matched. LAN host23/23 client27/27 QA34 touch64 sim stuck0.
+- APK 85,409,864 code50 sha256 6e46077f...

@@ -1,6 +1,6 @@
 {
-  "versionCode": 49,
-  "versionName": "4.9.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v4.9.0/TDM-Arena.apk",
-  "notes": "v4.9.0: char7 fringe/beard finer char8 tan band gone identity spread honest 84-88% not 100, stance capsule glide, killfeed radio cap. QA34 touch64 sim stuck0."
+  "versionCode": 50,
+  "versionName": "5.0.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v5.0.0/TDM-Arena.apk",
+  "notes": "v5.0.0: painted face identity 1024 honest 86-89% not 100, LAN remote stance sync host-validated, stance anim blend glide-matched. LAN 23/23+27/27 QA34 touch64 sim stuck0."
 }

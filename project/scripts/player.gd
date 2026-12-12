@@ -428,6 +428,7 @@ var _cam_lag := Vector2.ZERO  # v2.5 flick-weight lens lag (rad)
 var cam_orbit := Vector2.ZERO  # (yaw, pitch) rad, lens-only offset
 var cam_orbit_held := false
 var _prev_stance_anim := "stand"
+var _prev_sliding_anim := false  # v5.0 slide-entry/exit anim blend
 var _prev_yaw_lag := 0.0
 var _prev_pitch_lag := 0.0
 var _prev_pitch := 0.0
@@ -2110,50 +2111,53 @@ func _animate(delta: float, speed: float) -> void:
     elif sliding:
         # low crouch clip slowed right down; lean-back pose below
         # sells the slide (no dedicated slide mocap in the set)
-        _play_clip("CrouchAimWalk" if firing else "CrouchWalk", 0.10)
+        _play_clip("CrouchAimWalk" if firing else "CrouchWalk",
+            _stance_blend(0.10))
     elif stance == "prone":
-        _play_clip("ProneCrawl" if speed > 0.35 else "ProneIdle", 0.30)
+        _play_clip("ProneCrawl" if speed > 0.35 else "ProneIdle",
+            _stance_blend(0.30))
     elif stance == "crouch":
         if speed > 0.6:
             if ads or firing:
-                _play_clip("CrouchAimWalk", 0.14)
+                _play_clip("CrouchAimWalk", _stance_blend(0.14))
             elif dir_kind == "strafe_r":
-                _play_clip("CrouchStrafeR", 0.13)
+                _play_clip("CrouchStrafeR", _stance_blend(0.13))
             elif dir_kind == "strafe_l":
-                _play_clip("CrouchStrafeL", 0.13)
+                _play_clip("CrouchStrafeL", _stance_blend(0.13))
             elif dir_kind == "back":
-                _play_clip("CrouchBack", 0.13)
+                _play_clip("CrouchBack", _stance_blend(0.13))
             else:
-                _play_clip("CrouchWalk", 0.15)
+                _play_clip("CrouchWalk", _stance_blend(0.15))
         else:
             # PUBG crouch drop is quick (~0.25 s), not a slow sink
             _play_clip("CrouchAimIdle" if (ads or firing) else "CrouchIdle",
-                0.20 if _prev_stance_anim != "crouch" else 0.24)
+                _stance_blend(0.24))
     elif now < _hit_until and speed < 3.4:
         _play_clip("HitReact", 0.05)
     elif firing or ads:
         if _loco == "sprint":
-            _play_clip("AimSprint", 0.14)
+            _play_clip("AimSprint", _stance_blend(0.14))
         elif _loco == "run":
-            _play_clip("Run_Shoot", 0.16)
+            _play_clip("Run_Shoot", _stance_blend(0.16))
         elif _loco == "walk":
-            _play_clip("Walk_Shoot", 0.16)
+            _play_clip("Walk_Shoot", _stance_blend(0.16))
         else:
-            _play_clip("Idle_Shoot", 0.14)
+            _play_clip("Idle_Shoot", _stance_blend(0.14))
     elif dir_kind == "strafe_r":
-        _play_clip("StrafeR", 0.13)
+        _play_clip("StrafeR", _stance_blend(0.13))
     elif dir_kind == "strafe_l":
-        _play_clip("StrafeL", 0.13)
+        _play_clip("StrafeL", _stance_blend(0.13))
     elif dir_kind == "back":
-        _play_clip("BackJog" if speed > 2.6 else "BackWalk", 0.14)
+        _play_clip("BackJog" if speed > 2.6 else "BackWalk",
+            _stance_blend(0.14))
     elif _loco == "sprint":
-        _play_clip("Sprint", 0.15)
+        _play_clip("Sprint", _stance_blend(0.15))
     elif _loco == "run":
-        _play_clip("Run_Gun", 0.17)
+        _play_clip("Run_Gun", _stance_blend(0.17))
     elif _loco == "walk":
-        _play_clip("Walk", 0.16)
+        _play_clip("Walk", _stance_blend(0.16))
     else:
-        _play_clip("Idle", 0.18 if _prev_stance_anim != "stand" else 0.20)
+        _play_clip("Idle", _stance_blend(0.20))
     if _anim:
         # speed_scale keyed on the REAL clip names (aliases never match here)
         var clip := _anim.current_animation
@@ -2188,10 +2192,11 @@ func _animate(delta: float, speed: float) -> void:
         _speed_scale_smooth = lerpf(_speed_scale_smooth, want_scale, delta * 7.0)
         _anim.speed_scale = _speed_scale_smooth
     # idle life + cloth sway state (breathing/head/blink/springs in LifeRig)
-    if stance != _prev_stance_anim:
+    if stance != _prev_stance_anim or sliding != _prev_sliding_anim:
         _stance_trans_t = 0.0
     _stance_trans_t += delta
     _prev_stance_anim = stance
+    _prev_sliding_anim = sliding
     if _life_rig and is_instance_valid(_life_rig):
         _life_rig.set_state(speed, stance, alive, ads or firing)
         _life_rig.set_move_state(Vector2(local_vel.x, local_vel.z),
@@ -2262,9 +2267,9 @@ func _animate(delta: float, speed: float) -> void:
             pitch_lean = 0.145  # PUBG sprint: clear forward drive lean
         _model.rotation.x = lerpf(_model.rotation.x,
             -_flinch * 0.08 - pitch_lean, delta * 6.0)
-    # v3.5: remote puppets do not sync `sliding`; a crouched remote
-    # moving at slide speed IS sliding, so infer the pose (LAN bots
-    # and humans read the same as local ones).
+    # v5.0: sliding syncs over LAN (apply_remote_stance); the speed
+    # inference stays as a fallback for a crouched remote whose slide
+    # packet has not landed yet.
     var slide_pose := sliding or (mode == "remote" \
         and stance == "crouch" and speed > 4.6)
     _slide_pose_w = move_toward(_slide_pose_w,
@@ -3103,6 +3108,73 @@ func _update_capsule_glide(delta: float) -> void:
         return
     _capsule_hold_t = 0.0
     _set_capsule_h(cand)
+
+## v5.0 stance animation blend time = eye/capsule glide duration.
+## Before, the clip crossfade was a fixed 0.13-0.30 s on the press
+## frame while capsule+eye glided 0.19-0.54 s (v4.9), so the body
+## visually arrived (prone drop, prone->stand rise) before/after the
+## hitbox did. Now the crossfade lasts exactly the eye travel:
+## stand->crouch 0.192, stand->prone 0.429, prone->stand 0.542,
+## slide entry 0.275 (eye dip 0.92), slide exit->stand 0.347.
+## Pure/static for the QA harness.
+static func stance_anim_blend_time(from_s: String, to_s: String,
+        from_slide := false, to_slide := false) -> float:
+    var fe := 0.92 if from_slide else stance_eye_height(from_s)
+    var te := 0.92 if to_slide else stance_eye_height(to_s)
+    if absf(te - fe) < 0.001:
+        return 0.10
+    var rate := EYE_RATE_DOWN if te < fe else EYE_RATE_UP
+    return absf(te - fe) / rate
+
+## Blend for the clip chosen this frame: the full glide duration on
+## the stance/slide change frame, the caller's default otherwise
+## (locomotion clip swaps inside one stance keep their old blends).
+func _stance_blend(default_blend: float) -> float:
+    if stance != _prev_stance_anim or sliding != _prev_sliding_anim:
+        return stance_anim_blend_time(_prev_stance_anim, stance,
+            _prev_sliding_anim, sliding)
+    return default_blend
+
+## Replicated speed of a remote puppet (host slide validation).
+func remote_speed() -> float:
+    return _remote_speed
+
+## v5.0 LAN stance sync entry point (host puppet + client remotes +
+## host correction on the guest's own body). Sets stance/sliding and
+## retargets the capsule+virtual-eye glide with the SAME timing the
+## owner used: slide entry glides over the 0.92 eye dip, slide
+## exit->stand over the rise back to 1.58, plain stance changes over
+## the stance eye travel. The virtual eye target stays stance-based
+## (crouch 1.12 even mid-slide) exactly like the owner's eye_pos(),
+## so host hit/LOS math matches the guest's own shot origin check.
+## Headroom refusal inside _apply_stance may revert stance; callers
+## read the actual stance/sliding back. Returns true if changed.
+func apply_remote_stance(new_stance: String, new_sliding: bool) -> bool:
+    if new_stance not in ["stand", "crouch", "prone"]:
+        return false
+    if new_sliding:
+        new_stance = "crouch"  # slide is a crouch-height state
+    if new_stance == stance and new_sliding == sliding:
+        return false
+    var was_sliding := sliding
+    if sliding and not new_sliding:
+        _end_slide(false)  # dust off; stance/glide set below
+    sliding = new_sliding
+    if new_sliding:
+        _slide_t = 0.0
+        _slide_held = false
+        ads = false
+        sprinting = false
+        if _slide_dust:
+            _slide_dust.emitting = true
+    stance = new_stance
+    var glide := -1.0
+    if new_sliding and not was_sliding:
+        glide = absf(0.92 - _eye_virtual_h) / EYE_RATE_DOWN
+    elif was_sliding and not new_sliding and new_stance == "stand":
+        glide = absf(1.58 - 0.92) / EYE_RATE_UP
+    _apply_stance(false, glide if glide > 0.01 else -1.0)
+    return true
 
 # ---------------- player-player separation (no mixing/overlap) ----------------
 const BODY_RADIUS := 0.35

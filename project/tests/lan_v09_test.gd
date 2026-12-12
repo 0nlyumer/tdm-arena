@@ -7,6 +7,7 @@ extends Node
 #   --v09=host-crash|client-crash      host killed -> retries -> lobby
 #   --v09=host-rematch|client-rematch  v2.1 host LAN rematch re-sync
 #   --v09=host-lobby|client-lobby    v4.2 dost lobby roster + drop + loadout
+#   --v09=host-stance|client-stance  v5.0 stance/slide sync host-validated
 # Prints [V09] PASS/FAIL; exit code = failures. Save backed up/restored.
 
 const MatchScript := preload("res://scripts/match.gd")
@@ -59,6 +60,8 @@ func _ready() -> void:
 		"client-lobby": _client_lobby()
 		"host-rematch": _host_rematch()
 		"client-rematch": _client_rematch()
+		"host-stance": _host_stance()
+		"client-stance": _client_stance()
 		"host-crash": _host_crash()
 		"client-crash": _client_crash()
 		_: _finish()
@@ -709,6 +712,277 @@ func _client_lobby() -> void:
 		# host exit match free kar de to node bhi gaya (lobby-return alag check)
 		return not is_instance_valid(m) or not m._pickups.any(func(pk):
 			return String(pk["kind"]) == "enemy_weapon"), 15.0))
+	check("returned to lobby after host leave", await _wait_until(
+		func(): return _lobby_shown, 40.0))
+	_finish()
+
+# ------------------------------------------------- v5.0 stance sync ----
+func _wait_fine(cond: Callable, timeout: float) -> bool:
+	var t := 0.0
+	while t < timeout:
+		if cond.call():
+			return true
+		await _wait(0.05)
+		t += 0.05
+	return cond.call()
+
+func _eye_h(p: Player) -> float:
+	return p.eye_pos().y - p.global_position.y
+
+func _host_stance() -> void:
+	if not _start_host():
+		_finish()
+		return
+	var prof_t := 0.0
+	var prof_ok := false
+	while prof_t < 120.0 and not prof_ok:
+		for p in m.players:
+			if p.mode == "bot":
+				p.frozen = true
+		var g0 := _guest()
+		prof_ok = g0 != null and g0.pname == "GuestAli"
+		if not prof_ok:
+			await _wait(0.5)
+			prof_t += 0.5
+	check("guest joined for stance", prof_ok)
+	if not prof_ok:
+		_finish()
+		return
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 20.0))
+	for p in m.players:
+		if p.mode == "bot":
+			p.frozen = true
+	var g := _guest()
+	g.invincible_until = Time.get_ticks_msec() / 1000.0 + 300.0
+	# guest crouch -> host puppet crouch capsule+eye
+	check("guest crouch on host", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.stance == "crouch" and not gg.sliding, 30.0))
+	g = _guest()
+	await _wait(0.6)
+	check("host puppet crouch capsule/eye",
+		absf(g.capsule_height() - 1.15) < 0.02
+		and absf(_eye_h(g) - 1.12) < 0.03
+		and absf(g.stance_top() - 1.15) < 0.02,
+		"capsule=%.2f eye=%.2f" % [g.capsule_height(), _eye_h(g)])
+	# guest prone
+	check("guest prone on host", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.stance == "prone", 30.0))
+	await _wait(0.8)
+	g = _guest()
+	check("host puppet prone capsule/eye/head",
+		absf(g.capsule_height() - 0.70) < 0.02
+		and absf(_eye_h(g) - 0.55) < 0.03
+		and absf(g.head_height() - 0.45) < 0.02,
+		"capsule=%.2f eye=%.2f head=%.2f" % [g.capsule_height(),
+			_eye_h(g), g.head_height()])
+	# rapid stand->crouch toggle settles crouch (stale echo guard)
+	check("guest rapid toggle settles crouch", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.stance == "crouch", 30.0))
+	await _wait(1.0)
+	check("guest still crouch after echoes", _guest().stance == "crouch")
+	# guest stands; invalid prone+slide request must not move puppet
+	check("guest stand on host", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.stance == "stand" and not gg.sliding, 30.0))
+	await _wait(2.0)  # invalid request arrives inside this window
+	g = _guest()
+	check("invalid prone+slide rejected on host",
+		g.stance == "stand" and not g.sliding
+		and absf(g.capsule_height() - 1.80) < 0.02,
+		"stance=%s slide=%s" % [g.stance, g.sliding])
+	# fake stationary slide: accepted provisionally, host force-ends it
+	check("fake slide seen on host", await _wait_fine(func():
+		var gg := _guest()
+		return gg != null and gg.sliding, 30.0))
+	check("fake slide force-ended by host", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and not gg.sliding and gg.stance == "crouch", 15.0))
+	# guest stands again, then a real sprint slide
+	check("guest stand after fake slide", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.stance == "stand", 30.0))
+	check("real slide on host", await _wait_fine(func():
+		var gg := _guest()
+		return gg != null and gg.sliding and gg.stance == "crouch", 60.0))
+	g = _guest()
+	check("host puppet slide capsule target",
+		absf(g.capsule_target_height() - 1.15) < 0.02,
+		"target=%.2f capsule=%.2f" % [g.capsule_target_height(),
+			g.capsule_height()])
+	check("slide exit stand on host", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and not gg.sliding and gg.stance == "stand", 30.0))
+	await _wait(0.8)
+	check("host puppet stand capsule/eye after slide",
+		absf(_guest().capsule_height() - 1.80) < 0.02
+		and absf(_eye_h(_guest()) - 1.58) < 0.03)
+	# host human stance -> guest screen
+	m.local_player.press_crouch()
+	await _wait(2.5)
+	m.local_player.press_prone()
+	await _wait(2.5)
+	m.local_player.press_prone()
+	await _wait(2.5)
+	check("host back to stand", m.local_player.stance == "stand")
+	# bot-node stance broadcast (frozen pose would override a live bot,
+	# so stage the node as remote: same poll+broadcast path as bots)
+	var bot: Player = null
+	for p in m.players:
+		if p.team == 0 and p.mode == "bot":
+			bot = p
+			break
+	bot.mode = "remote"
+	bot.apply_remote_stance("prone", false)
+	await _wait(2.5)
+	bot.apply_remote_stance("stand", false)
+	bot.mode = "bot"
+	bot.frozen = true
+	await _wait(1.5)
+	# death while crouched -> respawn stance reset syncs
+	check("guest crouch before death", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.stance == "crouch" and gg.alive, 30.0))
+	g = _guest()
+	g.invincible_until = 0.0
+	g.health = 100.0
+	m._apply_damage(g, 200.0, m.local_player, "viper", false)
+	check("guest died crouched", not g.alive)
+	check("respawn stand synced to host", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.alive and gg.stance == "stand" \
+			and not gg.sliding, 30.0))
+	await _wait(0.8)
+	check("host puppet respawn capsule stand",
+		absf(_guest().capsule_height() - 1.80) < 0.02)
+	await _wait(1.0)
+	m.exit_to_lobby()
+	await _wait_until(func(): return _lobby_shown, 10.0)
+	_finish()
+
+func _client_stance() -> void:
+	if not _start_client():
+		_finish()
+		return
+	check("roster 8", await _wait_roster(), "players=" + str(m.players.size()))
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 20.0))
+	await _wait(1.0)
+	var lp: Player = m.local_player
+	lp.press_crouch()
+	check("local crouch capsule", await _wait_until(
+		func(): return absf(lp.capsule_height() - 1.15) < 0.02, 10.0))
+	await _wait(2.0)  # host applies + echoes; local must stay crouch
+	check("crouch survives host echo", lp.stance == "crouch"
+		and absf(_eye_h(lp) - 1.12) < 0.03, "eye=%.2f" % _eye_h(lp))
+	lp.press_prone()
+	check("local prone capsule", await _wait_until(
+		func(): return absf(lp.capsule_height() - 0.70) < 0.02, 10.0))
+	await _wait(2.0)
+	check("prone survives host echo", lp.stance == "prone"
+		and absf(_eye_h(lp) - 0.55) < 0.03, "eye=%.2f" % _eye_h(lp))
+	# rapid stand -> crouch: a stale stand echo must not revert us
+	lp.press_prone()
+	await _wait(0.05)
+	lp.press_crouch()
+	await _wait(2.0)
+	check("rapid toggle settles crouch locally", lp.stance == "crouch"
+		and absf(lp.capsule_height() - 1.15) < 0.02,
+		"stance=%s capsule=%.2f" % [lp.stance, lp.capsule_height()])
+	lp.press_crouch()  # stand
+	await _wait(1.5)
+	check("local stand", lp.stance == "stand"
+		and absf(lp.capsule_height() - 1.80) < 0.02)
+	# invalid: prone+slide in one request -> host correction (stand)
+	m.rpc_id(1, "net_stance_request", "prone", true, m._local_stance_seq)
+	await _wait(1.5)
+	check("invalid request corrected to stand", lp.stance == "stand"
+		and not lp.sliding, "stance=%s slide=%s" % [lp.stance, lp.sliding])
+	# fake stationary slide -> host force-ends, correction crouch
+	m.rpc_id(1, "net_stance_request", "crouch", true, m._local_stance_seq)
+	check("fake slide corrected to crouch", await _wait_until(
+		func(): return lp.stance == "crouch" and not lp.sliding, 15.0),
+		"stance=%s slide=%s" % [lp.stance, lp.sliding])
+	await _wait(1.5)  # host slide cooldown (0.90 s) clears
+	lp.press_crouch()  # stand
+	await _wait(1.5)
+	check("stand after fake slide", lp.stance == "stand")
+	# real sprint slide
+	lp.touch_move = Vector2(0, -1)
+	lp.touch_sprint = true
+	var guard := 0
+	while Vector2(lp.velocity.x, lp.velocity.z).length() < 5.5 \
+			and guard < 300:
+		await _wait(0.05)
+		guard += 1
+	lp.press_crouch()
+	lp.release_crouch()
+	check("real slide started locally", lp.sliding,
+		"speed=%.1f guard=%d" % [Vector2(lp.velocity.x,
+			lp.velocity.z).length(), guard])
+	lp.touch_move = Vector2.ZERO
+	lp.touch_sprint = false
+	check("slide exit stands locally", await _wait_until(
+		func(): return not lp.sliding and lp.stance == "stand", 15.0))
+	await _wait(1.0)
+	# host human stance on our screen: crouch -> prone -> stand
+	var host_p: Player = null
+	for p in m.players:
+		if p.team == 0 and p.pname == "HostOmer":
+			host_p = p
+	check("host crouch on client", await _wait_until(func():
+		return host_p != null and host_p.stance == "crouch", 60.0))
+	await _wait(0.6)
+	check("host puppet crouch capsule/eye on client",
+		absf(host_p.capsule_height() - 1.15) < 0.02
+		and absf(_eye_h(host_p) - 1.12) < 0.03,
+		"capsule=%.2f eye=%.2f" % [host_p.capsule_height(),
+			_eye_h(host_p)])
+	check("host prone on client", await _wait_until(func():
+		return host_p.stance == "prone", 30.0))
+	await _wait(0.8)
+	check("host puppet prone capsule/eye on client",
+		absf(host_p.capsule_height() - 0.70) < 0.02
+		and absf(_eye_h(host_p) - 0.55) < 0.03,
+		"capsule=%.2f eye=%.2f" % [host_p.capsule_height(),
+			_eye_h(host_p)])
+	check("host stand on client", await _wait_until(func():
+		return host_p.stance == "stand", 30.0))
+	# bot-node prone broadcast
+	check("bot prone on client", await _wait_until(func():
+		for p in m.players:
+			if p.team == 0 and p.mode == "remote" \
+					and p.pname != "HostOmer" and p.stance == "prone":
+				return true
+		return false, 60.0))
+	await _wait(0.8)
+	var prone_bot: Player = null
+	for p in m.players:
+		if p.team == 0 and p.pname != "HostOmer" and p.stance == "prone":
+			prone_bot = p
+	check("bot prone capsule on client", prone_bot != null
+		and absf(prone_bot.capsule_height() - 0.70) < 0.02,
+		"capsule=%.2f" % (prone_bot.capsule_height() if prone_bot else -1.0))
+	check("bot stand again on client", await _wait_until(func():
+		for p in m.players:
+			if p.team == 0 and p.pname != "HostOmer" \
+					and p.stance == "prone":
+				return false
+		return true, 30.0))
+	# death while crouched -> respawn stand
+	lp.press_crouch()
+	await _wait(1.5)
+	check("crouch before death", lp.stance == "crouch")
+	check("died (host staged)", await _wait_until(
+		func(): return not lp.alive, 60.0))
+	check("respawned standing", await _wait_until(
+		func(): return lp.alive and lp.stance == "stand" \
+			and not lp.sliding, 30.0))
+	await _wait(0.8)
+	check("respawn capsule stand", absf(lp.capsule_height() - 1.80) < 0.02)
 	check("returned to lobby after host leave", await _wait_until(
 		func(): return _lobby_shown, 40.0))
 	_finish()

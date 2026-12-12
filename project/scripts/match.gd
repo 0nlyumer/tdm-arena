@@ -83,6 +83,18 @@ var _exiting := false
 var _net_msg: CanvasLayer = null
 var _net_weapon_sent := {}  # node name -> weapon last broadcast (host)
 var _local_weapon_sent := ""
+# v5.0 LAN stance sync: guest requests, host validates + broadcasts;
+# host human + bots broadcast on change (poll in _sync_stance).
+var _net_stance_sent := {}   # node name -> "stance|slide" last broadcast
+var _local_stance_sent := ""  # guest: own sig last sent to host
+var _local_stance_seq := 0    # guest: request sequence (stale-echo guard)
+var _net_stance_seq := {}     # host: node name -> last accepted guest seq
+var _net_slide_since := {}   # node name -> msec host accepted the slide
+var _net_slide_max_speed := {}  # node name -> fastest replicated speed
+var _net_slide_cd_until := {}   # node name -> msec slide re-entry allowed
+const NET_SLIDE_MAX_TIME := 1.25  # 0.85 slide + latency grace
+const NET_SLIDE_SPEED_GRACE := 0.45  # s to prove real slide speed
+const NET_SLIDE_MIN_SPEED := 2.0  # replicated m/s a real slide exceeds
 var _next_drop_id := 1  # v4.2 enemy-weapon drop stable id (LAN sync)
 # v3.2 med-stock decision (researched, DAMAGE-MATH.md v3.1 note closed):
 # PUBG TDM (Mobile Warehouse 4v4-to-40 and PC Arcade 8v8) issues NO
@@ -2196,6 +2208,7 @@ func _process(delta: float) -> void:
             and local_player.weapon_id != _local_weapon_sent:
         _local_weapon_sent = local_player.weapon_id
         rpc_id(1, "net_weapon_request", _local_weapon_sent)
+    _sync_stance()
     _team_list_t -= delta
     if _team_list_t <= 0.0 and hud:
         _team_list_t = 0.5
@@ -2432,6 +2445,11 @@ func _lan_rematch() -> void:
     _departed.clear()
     _med_state.clear()
     _net_weapon_sent.clear()
+    _net_stance_sent.clear()
+    _net_slide_since.clear()
+    _net_slide_max_speed.clear()
+    _net_slide_cd_until.clear()
+    _net_stance_seq.clear()
     for g in _grenades:
         if is_instance_valid(g["node"]):
             (g["node"] as Node).queue_free()
@@ -2920,6 +2938,7 @@ func net_roster(roster: Array, s0: int, s1: int, target: int,
         players.erase(p)
         _free_player_now(p)
     local_player = null
+    _local_stance_sent = ""
     for entry in roster:
         var is_me: bool = int(entry["peer"]) == multiplayer.get_unique_id()
         var p := _spawn_player(int(entry["team"]), String(entry["pname"]),
@@ -3131,6 +3150,127 @@ func net_player_weapon(node_name: String, weapon_id: String) -> void:
                 p.switch_weapon(weapon_id)
             return
 
+## v5.0 LAN stance sync. Guest stance/slide changes go to the host
+## (net_stance_request, sender-owned puppet only); the host validates
+## and the change is broadcast to everyone (net_player_stance) from
+## the _sync_stance poll, which also covers the host human and bots
+## and any host-side correction (headroom-cancelled rise, death,
+## respawn, countdown pose). Remote capsule+eye then glide with the
+## owner's timing (Player.apply_remote_stance), so a crouched/prone/
+## sliding guest finally reads -- and hit-tests -- that way on every
+## screen instead of standing tall with a 1.80 m capsule.
+func _stance_sig(p: Player) -> String:
+    return p.stance + "|" + ("1" if p.sliding else "0")
+
+func _sync_stance() -> void:
+    if not Net.is_online:
+        return
+    if not Net.is_host:
+        if local_player and is_instance_valid(local_player):
+            var sig := _stance_sig(local_player)
+            if sig != _local_stance_sent:
+                _local_stance_sent = sig
+                _local_stance_seq += 1
+                rpc_id(1, "net_stance_request", local_player.stance,
+                    local_player.sliding, _local_stance_seq)
+        return
+    var now := Time.get_ticks_msec()
+    for p in players:
+        if p.mode == "remote" and p.sliding:
+            # host slide policing: a slide is 0.42-0.85 s at speed.
+            # Past the grace it must have shown real replicated speed
+            # (stationary fake slide) and it may not run forever
+            # (permanent low capsule + slide pose). Force-end stays
+            # crouched; the broadcast below corrects the owner too.
+            var since := int(_net_slide_since.get(p.name, now))
+            var fastest := maxf(float(_net_slide_max_speed.get(
+                p.name, 0.0)), p.remote_speed())
+            _net_slide_max_speed[p.name] = fastest
+            var age := (now - since) / 1000.0
+            if age > NET_SLIDE_MAX_TIME or (age > NET_SLIDE_SPEED_GRACE
+                    and fastest < NET_SLIDE_MIN_SPEED):
+                print("[NETTEST] STANCE_SLIDE_END ", p.pname,
+                    " age=", snappedf(age, 0.01), " max_speed=",
+                    snappedf(fastest, 0.1))
+                p.apply_remote_stance("crouch", false)
+                _net_slide_since.erase(p.name)
+                _net_slide_max_speed.erase(p.name)
+                _net_slide_cd_until[p.name] = now + 900
+        var sig2 := _stance_sig(p)
+        if String(_net_stance_sent.get(p.name, "")) != sig2:
+            _net_stance_sent[p.name] = sig2
+            if not p.sliding:
+                _net_slide_since.erase(p.name)
+                _net_slide_max_speed.erase(p.name)
+            rpc("net_player_stance", p.name, p.stance, p.sliding,
+                int(_net_stance_seq.get(p.name, 0)))
+
+@rpc("any_peer", "call_remote", "reliable")
+func net_stance_request(new_stance: String, new_sliding: bool,
+        seq := 0) -> void:
+    if not Net.is_host:
+        return
+    var sender := multiplayer.get_remote_sender_id()
+    for p in players:
+        if p.peer_id != sender or p.mode != "remote":
+            continue
+        var ok := new_stance in ["stand", "crouch", "prone"]
+        if ok and new_sliding and new_stance != "crouch":
+            ok = false  # slide is crouch-height only
+        if ok and not p.alive and (new_stance != "stand" or new_sliding):
+            ok = false  # dead bodies do not crouch/prone/slide
+        if ok and new_sliding and (countdown_active or match_over):
+            ok = false  # frozen countdown / finished match: no slide
+        if ok and new_sliding and not p.sliding and Time.get_ticks_msec() \
+                < int(_net_slide_cd_until.get(p.name, 0)):
+            ok = false  # slide cooldown (mirrors the local 0.90 s)
+        if not ok:
+            print("[NETTEST] STANCE_REJECT ", p.pname, " -> ",
+                new_stance, " slide=", new_sliding, " alive=", p.alive)
+            rpc_id(sender, "net_player_stance", p.name, p.stance,
+                p.sliding, seq)
+            return
+        _net_stance_seq[p.name] = seq
+        var was_sliding: bool = p.sliding
+        p.apply_remote_stance(new_stance, new_sliding)
+        if p.sliding and not was_sliding:
+            _net_slide_since[p.name] = Time.get_ticks_msec()
+            _net_slide_max_speed[p.name] = p.remote_speed()
+        elif was_sliding and not p.sliding:
+            _net_slide_since.erase(p.name)
+            _net_slide_max_speed.erase(p.name)
+            _net_slide_cd_until[p.name] = \
+                Time.get_ticks_msec() + 900
+        print("[NETTEST] STANCE ", p.pname, " -> ", p.stance,
+            " slide=", p.sliding, " capsule=",
+            snappedf(p.capsule_target_height(), 0.01))
+        return
+
+@rpc("authority", "call_remote", "reliable")
+func net_player_stance(node_name: String, new_stance: String,
+        new_sliding: bool, seq := 0) -> void:
+    if new_stance not in ["stand", "crouch", "prone"]:
+        return
+    for p in players:
+        if p.name == node_name:
+            if p == local_player and seq > 0 \
+                    and seq < _local_stance_seq:
+                return  # stale echo: we already sent a newer stance;
+                # applying it would revert a rapid crouch->prone toggle
+            var changed: bool = p.apply_remote_stance(new_stance,
+                new_sliding and new_stance == "crouch")
+            if p == local_player:
+                # host correction on our own body: remember what the
+                # host believes; if local headroom reverted us, the
+                # poll re-sends our actual stance and it converges
+                _local_stance_sent = new_stance + "|" + \
+                    ("1" if new_sliding else "0")
+            if changed and (p.mode == "remote" or p == local_player):
+                print("[NETTEST] STANCE_APPLY ", p.pname, " -> ",
+                    p.stance, " slide=", p.sliding, " capsule=",
+                    snappedf(p.capsule_target_height(), 0.01))
+            return
+
 ## v2.1 sync gating acks: guest built its roster / a spawned player,
 ## so the host can show that peer the synchronizers (see
 ## _set_sync_visibility). Sender-validated against live peers.
@@ -3142,6 +3282,10 @@ func net_roster_ready() -> void:
     if sender in multiplayer.get_peers():
         for p in players:
             _set_sync_visibility(p, sender, true)
+            # v5.0 late joiner/reconnect: current stance of everyone
+            # (a prone bot / crouched host must not read as standing)
+            rpc_id(sender, "net_player_stance", p.name, p.stance,
+                p.sliding, int(_net_stance_seq.get(p.name, 0)))
         print("[NETTEST] SYNC_ON peer=", sender, " (roster)")
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -3153,6 +3297,8 @@ func net_spawn_ready(node_name: String) -> void:
         for p in players:
             if p.name == node_name:
                 _set_sync_visibility(p, sender, true)
+                rpc_id(sender, "net_player_stance", p.name, p.stance,
+                    p.sliding, int(_net_stance_seq.get(p.name, 0)))
                 print("[NETTEST] SYNC_ON peer=", sender, " node=", node_name)
 
 @rpc("authority", "call_remote", "reliable")
