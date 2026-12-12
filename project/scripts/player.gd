@@ -434,6 +434,7 @@ var _prev_pitch_lag := 0.0
 var _prev_pitch := 0.0
 var _label_t := 0.0
 var _remote_prev_pos := Vector3.ZERO
+var _remote_prev_valid := false  # v5.1: spawn/respawn teleport != speed
 var _remote_speed := 0.0
 var _skel: Skeleton3D
 var _bone_rh := -1
@@ -1603,15 +1604,15 @@ func aim_dir() -> Vector3:
     return (Basis(Vector3.UP, yaw)
         * Vector3(0.0, sin(pitch), -cos(pitch))).normalized()
 
-## v0.7.0 scope-glint eligibility: 4x/8x optic held in ADS. Remote
-## puppets do not sync ADS, so a near-stationary scoped remote counts.
+## v0.7.0 scope-glint eligibility: 4x/8x optic held in ADS. v5.1:
+## ADS syncs over LAN (host-validated, scope bucket derived from the
+## host-validated weapon+attachments), so a remote glints only while
+## really aiming -- the old near-stationary heuristic is gone.
 func is_scoped() -> bool:
     if not alive or frozen:
         return false
     if not Weapons.scope_bucket(weapon_id, attach_selection(weapon_id)) in ["4x", "8x"]:
         return false
-    if mode == "remote":
-        return _remote_speed < 1.2
     return ads
 
 ## Lens position for the scope glint FX (just ahead of the eye).
@@ -1730,6 +1731,8 @@ func _update_death(delta: float) -> void:
                 (n as GeometryInstance3D).transparency = fade
 
 func on_respawn() -> void:
+    _remote_prev_valid = false
+    _remote_speed = 0.0
     reset_loadout_carry()
     clear_input_buffer()
     stance = "stand"
@@ -1822,8 +1825,13 @@ func _physics_process(delta: float) -> void:
             match_ref.on_hud_weapon()
     if mode == "remote":
         _update_regen(now, delta)  # host-side TDM regen for puppets
-        var delta_pos := global_position - _remote_prev_pos
+        # first frame after spawn/respawn teleport: no speed sample
+        # (a spawn-position delta read as ~100 m/s and could trip
+        # the host slide/ADS speed policing on a legal state)
+        var delta_pos := global_position - _remote_prev_pos \
+            if _remote_prev_valid else Vector3.ZERO
         _remote_prev_pos = global_position
+        _remote_prev_valid = true
         _remote_speed = lerpf(_remote_speed,
             Vector2(delta_pos.x, delta_pos.z).length() / maxf(delta, 0.001), delta * 8.0)
         _update_capsule_glide(delta)
@@ -3175,6 +3183,27 @@ func apply_remote_stance(new_stance: String, new_sliding: bool) -> bool:
         glide = absf(1.58 - 0.92) / EYE_RATE_UP
     _apply_stance(false, glide if glide > 0.01 else -1.0)
     return true
+
+## v5.1 LAN ADS/peek sync entry point (host puppet + client remotes
+## + host correction on the guest's own body). Sets ads/peek; the
+## existing _animate path does the rest for every mode: aim clips +
+## life-rig state, _ads_blend gun raise at the weapon's ads_time,
+## _peek_smooth body lean (0.28 rad stand/crouch, 0.10 prone) and
+## gun roll. Peek is visual-only by design (owner eye_pos/capsule
+## stay centred), so no hitbox change. Returns true if changed.
+func apply_remote_aim(new_ads: bool, new_peek: float) -> bool:
+    if new_peek != new_peek:  # NaN never applies
+        return false
+    new_peek = clampf(new_peek, -1.0, 1.0)
+    if new_ads == ads and absf(new_peek - peek) < 0.001:
+        return false
+    ads = new_ads
+    peek = new_peek
+    return true
+
+## Smoothed peek lean weight (QA harness + debug).
+func peek_smooth() -> float:
+    return _peek_smooth
 
 # ---------------- player-player separation (no mixing/overlap) ----------------
 const BODY_RADIUS := 0.35

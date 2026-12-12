@@ -8,6 +8,7 @@ extends Node
 #   --v09=host-rematch|client-rematch  v2.1 host LAN rematch re-sync
 #   --v09=host-lobby|client-lobby    v4.2 dost lobby roster + drop + loadout
 #   --v09=host-stance|client-stance  v5.0 stance/slide sync host-validated
+#   --v09=host-aim|client-aim        v5.1 ADS/peek sync host-validated
 # Prints [V09] PASS/FAIL; exit code = failures. Save backed up/restored.
 
 const MatchScript := preload("res://scripts/match.gd")
@@ -62,6 +63,8 @@ func _ready() -> void:
 		"client-rematch": _client_rematch()
 		"host-stance": _host_stance()
 		"client-stance": _client_stance()
+		"host-aim": _host_aim()
+		"client-aim": _client_aim()
 		"host-crash": _host_crash()
 		"client-crash": _client_crash()
 		_: _finish()
@@ -985,6 +988,336 @@ func _client_stance() -> void:
 	check("respawn capsule stand", absf(lp.capsule_height() - 1.80) < 0.02)
 	check("returned to lobby after host leave", await _wait_until(
 		func(): return _lobby_shown, 40.0))
+	_finish()
+
+
+# ------------------------------------------------------------- aim ----
+func _host_aim() -> void:
+	if not _start_host():
+		_finish()
+		return
+	var prof_t := 0.0
+	var prof_ok := false
+	while prof_t < 120.0 and not prof_ok:
+		for p in m.players:
+			if p.mode == "bot":
+				p.frozen = true
+		var g0 := _guest()
+		prof_ok = g0 != null and g0.pname == "GuestAli"
+		if not prof_ok:
+			await _wait(0.5)
+			prof_t += 0.5
+	check("guest joined for aim", prof_ok)
+	if not prof_ok:
+		_finish()
+		return
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 20.0))
+	for p in m.players:
+		if p.mode == "bot":
+			p.frozen = true
+	var g := _guest()
+	g.invincible_until = Time.get_ticks_msec() / 1000.0 + 300.0
+	# guest ADS (viper + scope4 attach) -> host puppet gun raise + scoped
+	check("guest ads on host", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.ads, 30.0))
+	await _wait(0.6)
+	g = _guest()
+	check("host puppet ads blend raised + scoped (scope4)",
+		g.ads_blend() > 0.8 and g.is_scoped(),
+		"blend=%.2f scoped=%s weapon=%s" % [g.ads_blend(),
+			g.is_scoped(), g.weapon_id])
+	# guest peek right then left -> lean on host puppet
+	check("guest peek right on host", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.peek > 0.9, 30.0))
+	await _wait(0.6)
+	g = _guest()
+	check("host puppet peek lean right",
+		g.peek_smooth() > 0.7 and g._model.rotation.z < -0.15,
+		"smooth=%.2f lean=%.2f" % [g.peek_smooth(),
+			g._model.rotation.z])
+	check("guest peek left on host", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.peek < -0.9, 30.0))
+	await _wait(0.6)
+	g = _guest()
+	check("host puppet peek lean left",
+		g.peek_smooth() < -0.7 and g._model.rotation.z > 0.15,
+		"smooth=%.2f lean=%.2f" % [g.peek_smooth(),
+			g._model.rotation.z])
+	# rapid ads/peek toggle settles ads+peek-right (stale echo guard)
+	check("guest rapid toggle settles ads+peekR", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.ads and gg.peek > 0.9, 30.0))
+	await _wait(1.0)
+	g = _guest()
+	check("guest still ads+peekR after echoes", g.ads and g.peek > 0.9)
+	# guest clears aim; invalid peek=2.5 must not move puppet
+	check("guest aim cleared on host", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and not gg.ads and absf(gg.peek) < 0.01, 30.0))
+	await _wait(2.0)  # invalid request arrives inside this window
+	g = _guest()
+	check("invalid peek 2.5 rejected on host",
+		not g.ads and absf(g.peek) < 0.01,
+		"ads=%s peek=%.2f" % [g.ads, g.peek])
+	check("not scoped after ads off", not g.is_scoped())
+	# ADS while sliding rejected (fake slide staged by guest)
+	check("fake slide seen on host (aim)", await _wait_fine(func():
+		var gg := _guest()
+		return gg != null and gg.sliding, 30.0))
+	await _wait(1.5)
+	g = _guest()
+	# stance may read crouch (host force-end) or stand (owner slide
+	# exit at 0.42 s beat the 0.45 s grace): either way ADS rejected
+	check("ads while sliding rejected + slide ended",
+		not g.ads and not g.sliding and g.stance in ["crouch", "stand"],
+		"ads=%s slide=%s stance=%s" % [g.ads, g.sliding, g.stance])
+	check("guest stand after slide (aim)", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.stance == "stand", 30.0))
+	# ADS-at-sprint-speed fake: accepted provisionally, host force-ends
+	check("ads at speed seen on host", await _wait_fine(func():
+		var gg := _guest()
+		return gg != null and gg.ads and gg.remote_speed() > 3.4, 60.0))
+	check("ads at speed force-ended by host", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and not gg.ads \
+			and m.ads_speed_end_count > 0, 15.0),
+		"force_ends=%d" % m.ads_speed_end_count)
+	await _wait(0.8)  # cooldown rejects the guest's repeated raw ADS
+	g = _guest()
+	check("ads stays off during cooldown", not g.ads,
+		"speed=%.1f" % g.remote_speed())
+	# guest stops, cooldown clears, legit ADS re-entry works
+	check("guest ads re-entry after cooldown", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.ads, 30.0))
+	check("guest ads off again", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and not gg.ads, 30.0))
+	# request flood (rate limit): puppet peek settles back to 0
+	check("flood settles peek 0 on host", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and absf(gg.peek) < 0.01 and not gg.ads, 20.0),
+		"peek=%.2f ads=%s" % [_guest().peek, _guest().ads])
+	# sync pad: guest peekR->0 signals it reached the host-aim section
+	# (event-driven host checks otherwise race ~13 s ahead of the
+	# guest's fixed stage holds and the staging windows are missed)
+	# ready = ADS+peekR (flood raw requests are ads=false, so this
+	# cannot false-trigger inside the flood section)
+	check("guest ready signal ads+peekR", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.ads and gg.peek > 0.9, 30.0))
+	check("guest ready signal clear", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and not gg.ads and absf(gg.peek) < 0.01, 30.0))
+	# host human aim -> guest screen
+	m.local_player.touch_ads = true
+	m.local_player.peek = 1.0
+	await _wait(4.0)
+	m.local_player.touch_ads = false
+	m.local_player.peek = -1.0
+	await _wait(4.0)
+	m.local_player.peek = 0.0
+	await _wait(2.0)
+	check("host aim cleared locally", not m.local_player.ads
+		and m.local_player.peek == 0.0)
+	# bot-node aim broadcast (staged remote: same poll path as bots)
+	var bot: Player = null
+	for p in m.players:
+		if p.team == 0 and p.mode == "bot":
+			bot = p
+			break
+	bot.mode = "remote"
+	bot.apply_remote_aim(true, 0.6)
+	await _wait(4.0)
+	bot.apply_remote_aim(false, 0.0)
+	bot.mode = "bot"
+	bot.frozen = true
+	await _wait(1.5)
+	# death while ADS+peek -> aim cleared, respawn aim reset syncs
+	check("guest ads+peek before death", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.ads and gg.peek > 0.9 and gg.alive, 30.0))
+	g = _guest()
+	g.invincible_until = 0.0
+	g.health = 100.0
+	m._apply_damage(g, 200.0, m.local_player, "viper", false)
+	check("guest died aiming", not g.alive)
+	check("death clears aim on host puppet", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and not gg.ads and absf(gg.peek) < 0.01, 15.0))
+	check("respawn aim reset synced to host", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.alive and not gg.ads \
+			and absf(gg.peek) < 0.01, 30.0))
+	await _wait(1.0)
+	m.exit_to_lobby()
+	await _wait_until(func(): return _lobby_shown, 10.0)
+	_finish()
+
+func _client_aim() -> void:
+	if not _start_client():
+		_finish()
+		return
+	check("roster 8", await _wait_roster(), "players=" + str(m.players.size()))
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 20.0))
+	await _wait(1.0)
+	var lp: Player = m.local_player
+	lp.touch_ads = true
+	check("local ads blend raised", await _wait_until(
+		func(): return lp.ads and lp.ads_blend() > 0.8, 10.0),
+		"blend=%.2f" % lp.ads_blend())
+	await _wait(2.0)  # host applies + echoes; local must stay ADS
+	check("ads survives host echo", lp.ads)
+	lp.peek = 1.0
+	await _wait(2.0)
+	check("local peek right lean", lp.peek == 1.0
+		and lp.peek_smooth() > 0.7 and lp._model.rotation.z < -0.15,
+		"smooth=%.2f lean=%.2f" % [lp.peek_smooth(),
+			lp._model.rotation.z])
+	lp.peek = -1.0
+	await _wait(2.0)
+	check("local peek left lean", lp.peek == -1.0
+		and lp.peek_smooth() < -0.7 and lp._model.rotation.z > 0.15,
+		"smooth=%.2f lean=%.2f" % [lp.peek_smooth(),
+			lp._model.rotation.z])
+	# rapid toggle: ads off/on + peek right; stale echo must not revert
+	lp.touch_ads = false
+	await _wait(0.05)
+	lp.touch_ads = true
+	lp.peek = 1.0
+	await _wait(2.0)
+	check("rapid toggle settles ads+peekR locally", lp.ads
+		and lp.peek == 1.0, "ads=%s peek=%.2f" % [lp.ads, lp.peek])
+	lp.touch_ads = false
+	lp.peek = 0.0
+	await _wait(1.5)
+	check("local aim cleared", not lp.ads and lp.peek == 0.0)
+	# invalid: peek 2.5 in one request -> host correction (0)
+	m.rpc_id(1, "net_aim_request", false, 2.5, m._local_aim_seq)
+	await _wait(1.5)
+	check("invalid peek corrected to 0", absf(lp.peek) < 0.01
+		and not lp.ads, "peek=%.2f ads=%s" % [lp.peek, lp.ads])
+	# ADS while sliding: fake slide + immediate ADS request
+	m.rpc_id(1, "net_stance_request", "crouch", true,
+		m._local_stance_seq)
+	m.rpc_id(1, "net_aim_request", true, 0.0, m._local_aim_seq)
+	await _wait(1.5)
+	check("ads while sliding corrected off", not lp.ads
+		and lp.stance in ["crouch", "stand"] and not lp.sliding,
+		"ads=%s stance=%s slide=%s" % [lp.ads, lp.stance, lp.sliding])
+	await _wait(1.5)  # host slide cooldown clears
+	if lp.stance == "crouch":
+		lp.press_crouch()  # stand
+	await _wait(1.5)
+	check("stand after fake slide (aim)", lp.stance == "stand")
+	# ADS-at-speed fake: sprint + repeated raw ADS requests
+	lp.touch_move = Vector2(0, -1)
+	lp.touch_sprint = true
+	var guard := 0
+	while Vector2(lp.velocity.x, lp.velocity.z).length() < 5.5 \
+			and guard < 300:
+		await _wait(0.05)
+		guard += 1
+	check("sprint speed for ads fake",
+		Vector2(lp.velocity.x, lp.velocity.z).length() > 5.0,
+		"speed=%.1f" % Vector2(lp.velocity.x, lp.velocity.z).length())
+	# cheat-client simulation: raw ADS requests while sprinting, with
+	# the honest guest poll suppressed (it would immediately send
+	# ads=false, since local ADS cannot engage while sprinting)
+	for i in range(15):
+		if i % 3 == 0:
+			m.rpc_id(1, "net_aim_request", true, 0.0, m._local_aim_seq)
+		m._local_aim_sent_at = Time.get_ticks_msec() + 10000
+		# sustained replicated speed (sprint alone dies on cover):
+		# cheat-style position feed at ~5.5 m/s
+		lp.global_position.x += 0.55
+		await _wait(0.1)
+	m._local_aim_sent_at = 0
+	lp.touch_move = Vector2.ZERO
+	lp.touch_sprint = false
+	await _wait(1.5)  # cooldown (0.9 s) clears after force-end
+	lp.touch_ads = true
+	check("ads re-entry after cooldown locally", await _wait_until(
+		func(): return lp.ads and lp.ads_blend() > 0.8, 10.0))
+	await _wait(1.5)
+	lp.touch_ads = false
+	await _wait(1.5)
+	# request flood: 30 raw alternating peek, no delay (rate limit)
+	m._local_aim_sent_at = Time.get_ticks_msec() + 10000
+	for i in range(30):
+		m.rpc_id(1, "net_aim_request", false,
+			1.0 if i % 2 == 0 else -1.0, m._local_aim_seq)
+	await _wait(1.0)
+	m._local_aim_sent_at = 0
+	lp.peek = 0.0
+	await _wait(2.0)
+	check("flood settles peek 0 locally", absf(lp.peek) < 0.01
+		and not lp.ads, "peek=%.2f ads=%s" % [lp.peek, lp.ads])
+	# ready signal for the host staging section (ADS+peekR -> clear)
+	lp.touch_ads = true
+	lp.peek = 1.0
+	await _wait(1.5)
+	lp.touch_ads = false
+	lp.peek = 0.0
+	await _wait(1.0)
+	# host human aim on our screen: ads+peekR -> peekL -> clear
+	var host_p: Player = null
+	for p in m.players:
+		if p.team == 0 and p.pname == "HostOmer":
+			host_p = p
+	check("host ads+peekR on client", await _wait_until(func():
+		return host_p != null and host_p.ads and host_p.peek > 0.9, 60.0))
+	await _wait(0.6)
+	check("host puppet blend+lean on client",
+		host_p.ads_blend() > 0.8 and host_p.peek_smooth() > 0.7
+		and host_p._model.rotation.z < -0.15,
+		"blend=%.2f smooth=%.2f lean=%.2f" % [host_p.ads_blend(),
+			host_p.peek_smooth(), host_p._model.rotation.z])
+	check("host peekL ads-off on client", await _wait_until(func():
+		return is_instance_valid(host_p) and host_p.peek < -0.9 \
+			and not host_p.ads, 30.0))
+	check("host aim cleared on client", await _wait_until(func():
+		return is_instance_valid(host_p) \
+			and absf(host_p.peek) < 0.01 and not host_p.ads, 30.0))
+	# bot-node aim broadcast
+	check("bot ads+peek on client", await _wait_until(func():
+		for p in m.players:
+			if p.team == 0 and p.mode == "remote" \
+					and p.pname != "HostOmer" and p.ads \
+					and absf(p.peek - 0.6) < 0.01:
+				return true
+		return false, 60.0))
+	check("bot aim cleared on client", await _wait_until(func():
+		for p in m.players:
+			if p.team == 0 and p.pname != "HostOmer" and p.ads:
+				return false
+		return true, 30.0))
+	# death while ADS+peek -> host clears aim, respawn reset
+	lp.touch_ads = true
+	lp.peek = 1.0
+	await _wait(1.5)
+	# host may already have staged the kill inside this window
+	check("ads+peek before death",
+		(lp.ads and lp.peek == 1.0) or not lp.alive,
+		"ads=%s peek=%.2f alive=%s" % [lp.ads, lp.peek, lp.alive])
+	check("died (host staged, aim)", await _wait_until(
+		func(): return not lp.alive, 60.0))
+	check("death clears aim locally", await _wait_until(
+		func(): return not lp.ads and absf(lp.peek) < 0.01, 15.0),
+		"ads=%s peek=%.2f" % [lp.ads, lp.peek])
+	lp.touch_ads = false
+	lp.peek = 0.0
+	check("respawned aim reset", await _wait_until(
+		func(): return lp.alive and not lp.ads \
+			and absf(lp.peek) < 0.01, 30.0))
+	check("returned to lobby after host leave (aim)",
+		await _wait_until(func(): return _lobby_shown, 40.0))
 	_finish()
 
 # ------------------------------------------------------------ crash ----

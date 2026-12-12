@@ -544,3 +544,8 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - Painted face identity 1024 per-sheet, char7 fringe patches gone beard round, char8 brows visible. Honest 86-89 gate NOT met.
 - LAN remote stance sync host-validated slide policing, stance anim blend glide-matched. LAN host23/23 client27/27 QA34 touch64 sim stuck0.
 - APK 85,409,864 code50 sha256 6e46077f...
+
+## v5.1.0 (12 Dec 2026, ~07:15 PKT)
+- Distinct head/eye geometry per char, fringe silhouettes split. Honest 87-90 gate NOT met.
+- LAN ADS/peek sync host-validated speed policing, scope glint real ADS. LAN 30/30+26/26 stance regression, QA34 touch64 sim stuck0.
+- APK 85,413,960 code51 sha256 0768ad0a...

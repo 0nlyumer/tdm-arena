@@ -95,6 +95,26 @@ var _net_slide_cd_until := {}   # node name -> msec slide re-entry allowed
 const NET_SLIDE_MAX_TIME := 1.25  # 0.85 slide + latency grace
 const NET_SLIDE_SPEED_GRACE := 0.45  # s to prove real slide speed
 const NET_SLIDE_MIN_SPEED := 2.0  # replicated m/s a real slide exceeds
+# v5.1 LAN ADS/peek sync: same shape as stance. Guest requests, host
+# validates (alive/stance/weapon/scope, rate limit) + broadcasts;
+# host human + bots broadcast on change (poll in _sync_aim).
+var _net_aim_sent := {}      # node name -> "ads|peek" last broadcast
+var _net_aim_sent_at := {}   # node name -> msec of last broadcast
+var _local_aim_sent := ""    # guest: own sig last sent to host
+var _local_aim_seq := 0      # guest: request sequence (stale-echo guard)
+var _local_aim_sent_at := 0  # guest: msec of last request (throttle)
+var _net_aim_seq := {}       # host: node name -> last accepted guest seq
+var _net_aim_req_at := {}    # host: peer id -> msec last processed request
+var _net_aim_corr_at := {}   # host: peer id -> msec last correction sent
+var _net_ads_fast_accum := {}  # node name -> s spent ADS-at-speed
+var _aim_poll_last_ms := 0     # host _sync_aim poll timestamp
+var _net_ads_cd_until := {}  # node name -> msec ADS re-entry allowed
+var ads_speed_end_count := 0  # QA/debug: ADS-at-speed force-ends
+const NET_AIM_GUEST_MS := 40   # guest send throttle (coalesced)
+const NET_AIM_HOST_MS := 25    # host min interval between requests/peer
+const NET_AIM_BCAST_MS := 33   # host min interval between broadcasts/player
+const NET_ADS_MAX_SPEED := 3.4  # ADS move cap is 2.35 (scoped 1.6)
+const NET_ADS_SPEED_GRACE := 0.60  # s over cap before force-end
 var _next_drop_id := 1  # v4.2 enemy-weapon drop stable id (LAN sync)
 # v3.2 med-stock decision (researched, DAMAGE-MATH.md v3.1 note closed):
 # PUBG TDM (Mobile Warehouse 4v4-to-40 and PC Arcade 8v8) issues NO
@@ -2209,6 +2229,7 @@ func _process(delta: float) -> void:
         _local_weapon_sent = local_player.weapon_id
         rpc_id(1, "net_weapon_request", _local_weapon_sent)
     _sync_stance()
+    _sync_aim()
     _team_list_t -= delta
     if _team_list_t <= 0.0 and hud:
         _team_list_t = 0.5
@@ -2450,6 +2471,13 @@ func _lan_rematch() -> void:
     _net_slide_max_speed.clear()
     _net_slide_cd_until.clear()
     _net_stance_seq.clear()
+    _net_aim_sent.clear()
+    _net_aim_sent_at.clear()
+    _net_aim_seq.clear()
+    _net_aim_req_at.clear()
+    _net_aim_corr_at.clear()
+    _net_ads_fast_accum.clear()
+    _net_ads_cd_until.clear()
     for g in _grenades:
         if is_instance_valid(g["node"]):
             (g["node"] as Node).queue_free()
@@ -2939,6 +2967,7 @@ func net_roster(roster: Array, s0: int, s1: int, target: int,
         _free_player_now(p)
     local_player = null
     _local_stance_sent = ""
+    _local_aim_sent = ""
     for entry in roster:
         var is_me: bool = int(entry["peer"]) == multiplayer.get_unique_id()
         var p := _spawn_player(int(entry["team"]), String(entry["pname"]),
@@ -3257,6 +3286,13 @@ func net_player_stance(node_name: String, new_stance: String,
                     and seq < _local_stance_seq:
                 return  # stale echo: we already sent a newer stance;
                 # applying it would revert a rapid crouch->prone toggle
+            if p == local_player:
+                var incoming2 := new_stance + "|" \
+                    + ("1" if new_sliding else "0")
+                if incoming2 != _stance_sig(p) \
+                        and _stance_sig(p) != _local_stance_sent:
+                    return  # echo vs unsent newer local stance (v5.1
+                    # aim-sync find; same clobber, same guard)
             var changed: bool = p.apply_remote_stance(new_stance,
                 new_sliding and new_stance == "crouch")
             if p == local_player:
@@ -3269,6 +3305,172 @@ func net_player_stance(node_name: String, new_stance: String,
                 print("[NETTEST] STANCE_APPLY ", p.pname, " -> ",
                     p.stance, " slide=", p.sliding, " capsule=",
                     snappedf(p.capsule_target_height(), 0.01))
+            return
+
+## v5.1 LAN ADS/peek sync. Guest ADS/peek changes go to the host
+## (net_aim_request, sender-owned puppet only); the host validates
+## and the change is broadcast to everyone (net_player_aim) from the
+## _sync_aim poll, which also covers the host human and bots and any
+## host-side correction (death clear, ADS-at-speed force-end,
+## respawn/countdown pose). Remote gun raise + peek lean then run
+## through the normal _animate path (Player.apply_remote_aim), and
+## scope glint reads the real ADS state with the scope bucket derived
+## host-side from the validated weapon+attachments -- a guest cannot
+## claim a scope it does not carry. Peek quantizes to 0.05 (human
+## peek is exactly -1/0/1; bot lean values are coarser than that).
+func _aim_peek_q(peek_val: float) -> float:
+    return snappedf(clampf(peek_val, -1.0, 1.0), 0.05)
+
+func _aim_sig(p: Player) -> String:
+    return ("1" if p.ads else "0") + "|" \
+        + String.num(_aim_peek_q(p.peek), 2)
+
+func _sync_aim() -> void:
+    if not Net.is_online:
+        return
+    if not Net.is_host:
+        if local_player and is_instance_valid(local_player):
+            var sig := _aim_sig(local_player)
+            var now_g := Time.get_ticks_msec()
+            if sig != _local_aim_sent \
+                    and now_g - _local_aim_sent_at >= NET_AIM_GUEST_MS:
+                _local_aim_sent = sig
+                _local_aim_sent_at = now_g
+                _local_aim_seq += 1
+                rpc_id(1, "net_aim_request", local_player.ads,
+                    _aim_peek_q(local_player.peek), _local_aim_seq)
+        return
+    var now := Time.get_ticks_msec()
+    var poll_dt := clampf((now - _aim_poll_last_ms) / 1000.0, 0.0, 0.1) \
+        if _aim_poll_last_ms > 0 else 0.0
+    _aim_poll_last_ms = now
+    for p in players:
+        if not p.alive and (p.ads or p.peek != 0.0):
+            # corpses do not aim or lean; the broadcast below also
+            # corrects the owner (respawn resets aim anyway)
+            p.apply_remote_aim(false, 0.0)
+        if p.mode == "remote" and p.ads and p.alive:
+            # ADS-at-speed policing: local ADS caps move speed at
+            # 2.35 m/s (scoped 1.6, crouch less, prone 0) once the
+            # blend lands, so sustained replicated speed over 3.4
+            # with ADS up is not a legal state. Grace covers the
+            # enter-ADS deceleration + replication lag.
+            # accumulate, decay slowly: replicated speed jitters
+            # around the cap between synchronizer updates, so a
+            # strict continuous timer would reset on every dip
+            var accum := float(_net_ads_fast_accum.get(p.name, 0.0))
+            if p.remote_speed() > NET_ADS_MAX_SPEED:
+                accum += poll_dt
+            else:
+                accum = maxf(0.0, accum - poll_dt * 0.5)
+            _net_ads_fast_accum[p.name] = accum
+            if accum > NET_ADS_SPEED_GRACE:
+                print("[NETTEST] AIM_ADS_SPEED_END ", p.pname,
+                    " speed=", snappedf(p.remote_speed(), 0.1))
+                p.apply_remote_aim(false, p.peek)
+                ads_speed_end_count += 1
+                _net_ads_fast_accum.erase(p.name)
+                _net_ads_cd_until[p.name] = now + 900
+        elif not p.ads:
+            _net_ads_fast_accum.erase(p.name)
+        var sig2 := _aim_sig(p)
+        if String(_net_aim_sent.get(p.name, "")) != sig2 \
+                and now - int(_net_aim_sent_at.get(p.name, -1000)) \
+                    >= NET_AIM_BCAST_MS:
+            _net_aim_sent[p.name] = sig2
+            _net_aim_sent_at[p.name] = now
+            rpc("net_player_aim", p.name, p.ads, _aim_peek_q(p.peek),
+                int(_net_aim_seq.get(p.name, 0)))
+
+@rpc("any_peer", "call_remote", "reliable")
+func net_aim_request(new_ads: bool, new_peek: float, seq := 0) -> void:
+    if not Net.is_host:
+        return
+    var sender := multiplayer.get_remote_sender_id()
+    for p in players:
+        if p.peer_id != sender or p.mode != "remote":
+            continue
+        var now := Time.get_ticks_msec()
+        if now - int(_net_aim_req_at.get(sender, -1000)) \
+                < NET_AIM_HOST_MS:
+            # rate limit: drop, and (throttled) correct the sender so
+            # its poll re-sends the latest state once the window opens
+            if now - int(_net_aim_corr_at.get(sender, -1000)) >= 150:
+                _net_aim_corr_at[sender] = now
+                print("[NETTEST] AIM_RATE_DROP ", p.pname)
+                rpc_id(sender, "net_player_aim", p.name, p.ads,
+                    _aim_peek_q(p.peek), seq)
+            return
+        _net_aim_req_at[sender] = now
+        var ok := is_finite(new_peek) and absf(new_peek) <= 1.0
+        if ok and not p.alive and (new_ads or new_peek != 0.0):
+            ok = false  # dead bodies do not aim or lean
+        if ok and new_ads and p.sliding:
+            ok = false  # slide drops ADS locally; same rule here
+        if ok and new_ads and (countdown_active or match_over):
+            ok = false  # frozen countdown / finished match: no ADS
+        if ok and new_ads and now \
+                < int(_net_ads_cd_until.get(p.name, 0)):
+            ok = false  # ADS cooldown after a speed force-end
+        # weapon/scope: ADS is legal with every held weapon (melee
+        # ADS zooms locally too, so rejecting it would fight the
+        # owner's input), but the scope state is never guest-claimed:
+        # glint derives the bucket from this host-validated weapon +
+        # sanitized attachments. An unknown weapon id never aims.
+        if ok and new_ads and not Weapons.DATA.has(p.weapon_id):
+            ok = false
+        if not ok:
+            print("[NETTEST] AIM_REJECT ", p.pname, " ads=", new_ads,
+                " peek=", snappedf(new_peek, 0.01), " alive=", p.alive,
+                " sliding=", p.sliding, " weapon=", p.weapon_id)
+            _net_aim_corr_at[sender] = now
+            rpc_id(sender, "net_player_aim", p.name, p.ads,
+                _aim_peek_q(p.peek), seq)
+            return
+        _net_aim_seq[p.name] = seq
+        p.apply_remote_aim(new_ads, _aim_peek_q(new_peek))
+        print("[NETTEST] AIM ", p.pname, " ads=", p.ads,
+            " peek=", snappedf(p.peek, 0.01), " scope=",
+            Weapons.scope_bucket(p.weapon_id,
+                p.attach_selection(p.weapon_id)))
+        return
+
+@rpc("authority", "call_remote", "reliable")
+func net_player_aim(node_name: String, new_ads: bool,
+        new_peek: float, seq := 0) -> void:
+    if not is_finite(new_peek) or absf(new_peek) > 1.0:
+        return
+    for p in players:
+        if p.name == node_name:
+            if p == local_player and seq > 0 \
+                    and seq < _local_aim_seq:
+                return  # stale echo: we already sent a newer aim
+            if p == local_player:
+                var incoming := ("1" if new_ads else "0") + "|" \
+                    + String.num(_aim_peek_q(new_peek), 2)
+                if incoming != _aim_sig(p) \
+                        and _aim_sig(p) != _local_aim_sent:
+                    return  # echo of the last sent aim, but a newer
+                    # local change is still unsent (throttle window):
+                    # applying it would clobber that change (peek is
+                    # a plain var, nothing would restore it). The
+                    # poll sends the newer aim; a real correction
+                    # for it then applies with sig == sent.
+            var changed: bool = p.apply_remote_aim(new_ads, new_peek)
+            if p == local_player:
+                # host correction on our own body: remember what the
+                # host believes; if input still holds a different
+                # aim, the poll re-sends it and it converges (or the
+                # host keeps rejecting an illegal state, rate-limited)
+                _local_aim_sent = _aim_sig(p)
+                if changed:
+                    # a real correction (not our own echo): back off
+                    # before re-sending so a held-but-illegal aim
+                    # (ADS cooldown) cannot reject-loop at full rate
+                    _local_aim_sent_at = Time.get_ticks_msec() + 160
+            if changed and (p.mode == "remote" or p == local_player):
+                print("[NETTEST] AIM_APPLY ", p.pname, " ads=", p.ads,
+                    " peek=", snappedf(p.peek, 0.01))
             return
 
 ## v2.1 sync gating acks: guest built its roster / a spawned player,
@@ -3286,6 +3488,9 @@ func net_roster_ready() -> void:
             # (a prone bot / crouched host must not read as standing)
             rpc_id(sender, "net_player_stance", p.name, p.stance,
                 p.sliding, int(_net_stance_seq.get(p.name, 0)))
+            # v5.1 late joiner/reconnect: current ADS/peek of everyone
+            rpc_id(sender, "net_player_aim", p.name, p.ads,
+                _aim_peek_q(p.peek), int(_net_aim_seq.get(p.name, 0)))
         print("[NETTEST] SYNC_ON peer=", sender, " (roster)")
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -3299,6 +3504,9 @@ func net_spawn_ready(node_name: String) -> void:
                 _set_sync_visibility(p, sender, true)
                 rpc_id(sender, "net_player_stance", p.name, p.stance,
                     p.sliding, int(_net_stance_seq.get(p.name, 0)))
+                rpc_id(sender, "net_player_aim", p.name, p.ads,
+                    _aim_peek_q(p.peek),
+                    int(_net_aim_seq.get(p.name, 0)))
                 print("[NETTEST] SYNC_ON peer=", sender, " node=", node_name)
 
 @rpc("authority", "call_remote", "reliable")
