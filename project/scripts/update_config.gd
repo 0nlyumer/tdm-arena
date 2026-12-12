@@ -8,9 +8,9 @@ extends RefCounted
 # the boot/updater code must stay APK-baked so a bad pack can never brick
 # the update path itself.
 
-const BAKED_VERSION_CODE := 57
-const BAKED_VERSION_NAME := "5.7.0"
-const BAKED_CONTENT_VERSION := 0
+const BAKED_VERSION_CODE := 58
+const BAKED_VERSION_NAME := "5.8.0"
+const BAKED_CONTENT_VERSION := 1  # v5.8 APK mein content v1 + lobby/bag sab baked hai; content v1 dobara download NA ho
 
 const VERSION_URL := "https://raw.githubusercontent.com/0nlyumer/tdm-arena/main/version.json"
 # Downloads are accepted ONLY from our own GitHub releases over HTTPS,

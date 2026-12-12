@@ -42,3 +42,9 @@
   tools/free_chars/src/). Body/head/hair decimated, own olive-tee/denim
   clothing colours, brows original; animation is this project's own
   50-clip set retargeted (no Mixamo clips shipped from the source GLB).
+- Lobby warehouse backdrop (assets/lobby1/): CC0 Poly Haven — Industrial
+  Sunset 02 Pure Sky HDRI (2K shipping copy) + PBR sets (worn asphalt,
+  container side, rusty metal, brick, roof, dirt, concrete); derived
+  neutral/roller-door/facade/stripe textures procedural in-repo.
+- Cyber-Carbon Rig backpack: original geometry; carbon weave + SYS
+  ONLINE panel textures procedural in-repo.

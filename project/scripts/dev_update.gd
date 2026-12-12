@@ -6,6 +6,8 @@ extends Node
 #   --phase=boot      fresh process: content_boot must auto-mount the pack,
 #                     marker text must read UPDATED (shot)
 #   --phase=badsha    manifest with wrong SHA-256 must be rejected
+#   --phase=progress  drip download; screenshots + label checks at
+#                     ~10/50/90% (values must visibly change)
 #   --server=http://127.0.0.1:PORT  --outdir=/abs/path
 
 const UpdaterScript := preload("res://scripts/updater.gd")
@@ -66,6 +68,8 @@ func _ready() -> void:
 			_run_download(true)
 		"boot":
 			_run_boot()
+		"progress":
+			_run_progress()
 
 
 func _refresh_marker() -> void:
@@ -139,6 +143,47 @@ func _run_download(bad_sha: bool) -> void:
 	_check("pack file saved", FileAccess.file_exists("user://updates/content_v1.pck"))
 	_check("still BASE until restart", _marker().begins_with("BASE"))
 	_check("press Later", _press("BtnSecondary"))
+	_finish()
+
+
+func _run_progress() -> void:
+	_updater = CanvasLayer.new()
+	_updater.set_script(UpdaterScript)
+	_updater.layer = 50
+	_updater.test_mode = true
+	_updater.version_url = _server + "/version.json"
+	add_child(_updater)
+	_check("update offered", await _wait_state("offered", 10.0))
+	_check("updater layer forced to 100", _updater.layer == 100)
+	_check("press Download", _press("BtnPrimary"))
+	var seen_pct: Array[String] = []
+	for target in [0.10, 0.50, 0.90]:
+		var t := 0.0
+		while _updater.download_fraction < target and t < 60.0:
+			await get_tree().create_timer(0.05).timeout
+			t += 0.05
+		_check("reached %d%% (frac=%.3f)" % [int(target * 100), _updater.download_fraction],
+			_updater.download_fraction >= target)
+		var pct: String = _updater._bar_pct.text
+		var status: String = _updater._status.text
+		var speed: String = _updater._speed_label.text
+		print("[UPDTEST] at ", int(target * 100), "%: pct='", pct,
+			"' status='", status, "' speed='", speed,
+			"' fill_w=", _updater._bar_fill.size.x,
+			" track_w=", _updater._bar_bg.size.x)
+		_check("pct label 1-decimal at %d%% ('%s')" % [int(target * 100), pct],
+			pct.ends_with("%") and pct.contains("."))
+		_check("status shows MB/total at %d%% ('%s')" % [int(target * 100), status],
+			status.contains("MB /"))
+		_check("speed+ETA shown at %d%% ('%s')" % [int(target * 100), speed],
+			speed.contains("/s") and speed.contains("left"))
+		_check("bar fill >0 at %d%%" % int(target * 100),
+			_updater._bar_fill.size.x > 10.0)
+		seen_pct.append(pct)
+		await _shot("update-progress-%d.png" % int(target * 100))
+	_check("pct values changed across shots %s" % str(seen_pct),
+		seen_pct[0] != seen_pct[1] and seen_pct[1] != seen_pct[2])
+	_check("restart popup after verify", await _wait_state("restart", 60.0))
 	_finish()
 
 

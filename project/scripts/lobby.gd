@@ -84,6 +84,7 @@ const UiKit := preload("res://scripts/ui_kit.gd")
 const HudEditorScript := preload("res://scripts/hud_editor.gd")
 const CharacterPreviewScript := preload("res://scripts/character_preview.gd")
 const InventoryData := preload("res://scripts/inventory_data.gd")
+const LobbyWarehouse := preload("res://scripts/lobby_warehouse.gd")
 
 const ACCENT := UiKit.ACCENT
 const TEAL := UiKit.TEAL
@@ -595,12 +596,39 @@ func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float, ba
 	container.add_child(vp)
 	var cam := Camera3D.new()
 	if backdrop:
-		cam.position = Vector3(0.0, 1.30, 2.78)  # v3.0 measured: char 85%H, feet 92%H
-		cam.fov = 42.0
+		# FINAL warehouse yard (option 1): hero centre, yard depth behind
+		cam.position = Vector3(0.42, 1.34, 3.30)
+		cam.fov = 40.0
+		cam.far = 600.0
 	else:
 		cam.position = Vector3(0.10, 1.30, 2.05)
 	vp.add_child(cam)
-	cam.look_at(Vector3(0.14 if backdrop else 0.0, 0.90 if backdrop else 0.94, 0))  # char centre ~47%W
+	cam.look_at(Vector3(0.0, 0.92 if backdrop else 0.94, -4.0 if backdrop else 0.0))
+	if backdrop:
+		vp.transparent_bg = false  # panorama sky must fill the frame
+		LobbyWarehouse.build(vp)  # sky/sun/hero key/ACES/fog + yard
+		var preview := Node3D.new()
+		preview.set_script(CharacterPreviewScript)
+		vp.add_child(preview)
+		var drag := Control.new()
+		_place(drag, ax, ay, w, h)
+		drag.mouse_filter = Control.MOUSE_FILTER_STOP
+		parent.add_child(drag)
+		drag.gui_input.connect(func(event):
+			if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+				preview.rotation.y += event.relative.x * 0.012
+				_last_drag_msec = Time.get_ticks_msec())
+		# vignette over 3D, under every button (added after this)
+		var vig := ColorRect.new()
+		vig.set_anchors_preset(Control.PRESET_FULL_RECT)
+		vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var vsh := Shader.new()
+		vsh.code = "shader_type canvas_item;\nvoid fragment() {\n\tvec2 d = UV - vec2(0.5, 0.46);\n\tfloat v = smoothstep(0.95, 0.42, length(d * vec2(1.15, 1.35)));\n\tCOLOR = vec4(0.02, 0.015, 0.01, (1.0 - v) * 0.34);\n}\n"
+		var vsm := ShaderMaterial.new()
+		vsm.shader = vsh
+		vig.material = vsm
+		parent.add_child(vig)
+		return preview
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-40, -30, 0)
 	light.light_energy = 1.55
@@ -642,8 +670,6 @@ func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float, ba
 		env.fog_sky_affect = 0.0
 	we.environment = env
 	vp.add_child(we)
-	if backdrop:
-		_build_lobby_backdrop(vp)
 	var preview := Node3D.new()
 	preview.set_script(CharacterPreviewScript)
 	vp.add_child(preview)
@@ -657,164 +683,6 @@ func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float, ba
 			preview.rotation.y += event.relative.x * 0.012
 			_last_drag_msec = Time.get_ticks_msec())
 	return preview
-
-# Realistic depot backdrop for the lobby scene: asphalt yard, corrugated
-# warehouse + stacked containers, crates/barrels, light poles, warm sun.
-func _build_lobby_backdrop(vp: SubViewport) -> void:
-	var root := Node3D.new()
-	vp.add_child(root)
-	var ground := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(90, 45)
-	ground.mesh = plane
-	ground.position = Vector3(0, -0.10, -10)
-	ground.material_override = _pbr_mat("asphalt", Color(0.35, 0.37, 0.40), Vector3(16, 8, 1))  # Child R: blue-grey counters warm asphalt albedo (read as sand)
-	root.add_child(ground)
-	# warehouse block + roof, left-rear
-	_tex_box(root, Vector3(-13, 2.6, -21), Vector3(22, 5.2, 5), "corrugated", Color(0.22, 0.25, 0.27))
-	var roof := _tex_box(root, Vector3(-13, 5.45, -21), Vector3(22.6, 0.35, 5.8), "metal_roof", Color(0.32, 0.35, 0.38))
-	roof.rotation.z = 0.045
-	_tex_box(root, Vector3(14, 2.1, -22), Vector3(17, 4.2, 5), "brick", Color(0.34, 0.31, 0.29))
-	# stacked shipping containers right + left
-	_tex_box(root, Vector3(9.4, 1.30, -16.5), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.30, 0.23, 0.19), 0.10)  # v1.5 pushed back for depth
-	_tex_box(root, Vector3(9.1, 3.92, -16.8), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.19, 0.25, 0.27), 0.06)
-	_tex_box(root, Vector3(-9.8, 1.30, -15.5), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.22, 0.27, 0.21), -0.14)
-	_tex_box(root, Vector3(-4.2, 1.05, -15.5), Vector3(6.0, 2.1, 2.4), "corrugated", Color(0.21, 0.24, 0.29), 0.35)
-	# v4.0 (Omer): drums/crates/props khatam — saaf PUBG lobby,
-	# sirf door ki buildings/containers + ring + light poles.
-
-	# Child R BUGFIX: crane/far stacks/ring/puddle/light poles were
-	# stranded inside the unused _mute_prop() below (never called in
-	# this file), so the lobby backdrop silently lost them. Restored
-	# here -- same current backdrop, no bg option locked in.
-	# distant crane silhouette + far container stacks (depth layers)
-	var crane_mat := _pbr_mat("painted_metal", Color(0.16, 0.18, 0.20), Vector3(1, 4, 1))
-	for spec in [[Vector3(-19, 6.5, -30), Vector3(0.5, 13, 0.5)],
-			[Vector3(-14.5, 12.8, -30), Vector3(10, 0.45, 0.45)],
-			[Vector3(-10.5, 10.6, -30), Vector3(0.08, 4.2, 0.08)],
-			[Vector3(-10.5, 8.2, -30), Vector3(2.4, 1.4, 1.4)]]:
-		var part := MeshInstance3D.new()
-		var bx := BoxMesh.new()
-		bx.size = spec[1]
-		part.mesh = bx
-		part.position = spec[0]
-		part.material_override = crane_mat
-		root.add_child(part)
-	_tex_box(root, Vector3(19, 1.3, -26), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.30, 0.36, 0.44), -0.08)
-	_tex_box(root, Vector3(18.6, 3.92, -26.4), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.44, 0.34, 0.24), -0.05)
-	_tex_box(root, Vector3(-20, 1.3, -24), Vector3(7.2, 2.6, 2.6), "corrugated", Color(0.34, 0.40, 0.30), 0.12)
-	# painted ring + glossy puddle on the yard floor
-	# v3.2: ring alpha had no transparency flag, so it rendered as an
-	# opaque yellow hose loop across the yard/nameplate. Now a small
-	# flat transparent painted ring at the hero's feet.
-	var ring := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.82
-	torus.outer_radius = 0.90
-	ring.mesh = torus
-	ring.position = Vector3(0.1, -0.088, 0)
-	ring.scale = Vector3(1.0, 0.18, 1.0)
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var ring_mat := StandardMaterial3D.new()
-	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ring_mat.albedo_color = Color(0.78, 0.62, 0.28, 0.38)
-	ring_mat.roughness = 0.85
-	ring.material_override = ring_mat
-	root.add_child(ring)
-	var puddle := MeshInstance3D.new()
-	var disc := CylinderMesh.new()
-	disc.top_radius = 1.5
-	disc.bottom_radius = 1.5
-	disc.height = 0.015
-	puddle.mesh = disc
-	puddle.position = Vector3(3.0, -0.09, 1.1)
-	puddle.scale = Vector3(1.4, 1.0, 0.7)
-	var pud_mat := StandardMaterial3D.new()
-	pud_mat.albedo_color = Color(0.10, 0.14, 0.18)
-	pud_mat.metallic = 0.85
-	pud_mat.roughness = 0.12
-	puddle.material_override = pud_mat
-	root.add_child(puddle)
-	# light poles with warm lamps
-	for x in [-6.5, 6.5]:
-		var pole := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.05
-		cyl.bottom_radius = 0.07
-		cyl.height = 5.4
-		pole.mesh = cyl
-		pole.position = Vector3(x, 2.7, -6.0)
-		pole.material_override = _pbr_mat("painted_metal", Color(0.30, 0.32, 0.34), Vector3(1, 3, 1))
-		root.add_child(pole)
-		var lamp := MeshInstance3D.new()
-		var sph := SphereMesh.new()
-		sph.radius = 0.16
-		sph.height = 0.32
-		lamp.mesh = sph
-		lamp.position = Vector3(x, 5.45, -6.0)
-		var lm := StandardMaterial3D.new()
-		lm.albedo_color = Color(1.0, 0.82, 0.55)
-		lm.emission_enabled = true
-		lm.emission = Color(1.0, 0.75, 0.42)
-		lm.emission_energy_multiplier = 2.2
-		lamp.material_override = lm
-		root.add_child(lamp)
-
-## v1.6.0: desaturate/darken a GLB prop's materials in place.
-## Textured surfaces take the warm-grey tint as an albedo multiplier;
-## flat-colour surfaces (forklift yellow/orange) also lerp toward
-## their luminance grey by `desat` — tint alone cannot desaturate.
-func _mute_prop(root: Node, tint: Color, desat: float) -> void:
-	for node in root.find_children("*", "MeshInstance3D", true, false):
-		var mi := node as MeshInstance3D
-		if mi.mesh == null:
-			continue
-		for s in range(mi.mesh.get_surface_count()):
-			var mat := mi.get_surface_override_material(s)
-			if mat == null:
-				mat = mi.mesh.surface_get_material(s)
-			if not (mat is StandardMaterial3D):
-				continue
-			var dup := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
-			var base := dup.albedo_color
-			if desat > 0.0 and dup.albedo_texture == null:
-				var lum := base.r * 0.299 + base.g * 0.587 + base.b * 0.114
-				base = base.lerp(Color(lum, lum, lum, base.a), desat)
-			dup.albedo_color = Color(base.r * tint.r, base.g * tint.g,
-				base.b * tint.b, base.a)
-			dup.roughness = maxf(dup.roughness, 0.68)
-			dup.metallic = minf(dup.metallic, 0.25)
-			mi.set_surface_override_material(s, dup)
-func _pbr_mat(tex: String, tint: Color, uv: Vector3) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	# v3.2 mint fix: raw corrugated/painted/roof/asphalt albedos carry
-	# a fixed green/teal/rust/brown hue every tint multiplied through
-	# (backdrop containers read mint). Use the v1.8 neutral variants
-	# like map_builder; normal/rough stay on the base set, tints now
-	# decide the colour.
-	const NEUTRAL := {"corrugated": "container_neutral",
-		"painted_metal": "painted_neutral",
-		"metal_roof": "roof_neutral", "asphalt": "asphalt_neutral"}
-	m.albedo_texture = load("res://assets/pbr/"
-		+ String(NEUTRAL.get(tex, tex)) + "_albedo.jpg")
-	m.albedo_color = tint
-	m.normal_enabled = true
-	m.normal_texture = load("res://assets/pbr/" + tex + "_normal.jpg")
-	m.roughness_texture = load("res://assets/pbr/" + tex + "_rough.jpg")
-	m.roughness = 0.92
-	m.uv1_scale = uv
-	return m
-
-func _tex_box(parent: Node3D, pos: Vector3, size: Vector3, tex: String, tint: Color, rot_y := 0.0) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	mi.mesh = box
-	mi.position = pos
-	mi.rotation.y = rot_y
-	mi.material_override = _pbr_mat(tex, tint, Vector3(maxf(size.x, size.z) / 1.6, size.y / 1.6, 1))  # Child R: corrugation/brick pitch was oversized
-	parent.add_child(mi)
-	return mi
 
 func _refresh_lobby_header() -> void:
 	if _profile_btn == null:

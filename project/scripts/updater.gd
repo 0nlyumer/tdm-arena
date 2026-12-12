@@ -43,7 +43,10 @@ var _notes: Label
 var _status: Label
 var _bar_bg: Panel
 var _bar_fill: ColorRect
+var _bar_shine: ColorRect
+var _bar_tip: ColorRect
 var _bar_pct: Label
+var _speed_label: Label
 var _btn_primary: Button
 var _btn_secondary: Button
 
@@ -58,9 +61,28 @@ var _dl_speed := 0.0
 var _dl_last_bytes := 0
 var _dl_last_time := 0.0
 var _cancel_requested := false
+# Progress display state (Omer feedback 12 Dec: download chalti thi lekin
+# kitni ho gayi nazar nahi aata tha). Fixes: percent 1-decimal + huge,
+# MB 2-decimal, speed KB/s jab slow ho, ETA mm:ss, animated shine taake
+# slow link par bhi movement nazar aye, aur file-size fallback polling
+# (HTTPRequest counter kabhi stall ho to disk par likhe bytes ground truth).
+var _dl_got := 0               # best-known downloaded bytes (incl. resumed)
+var _dl_total := 0             # best-known total bytes, 0 = unknown yet
+var _dl_started_at := 0.0
+var _dl_file_check_at := 0.0
+var _dl_text_at := 0.0
+var _display_fraction := 0.0   # smoothed bar fill, har frame lerp
+var _shine_t := 0.0
+var _logged_pct_step := -1
 
 
 func _ready() -> void:
+	# Hamesha sab se oopar (lobby/bag/HUD kuch bhi ho, download UI kabhi
+	# neeche na chhupe) aur pause se azad, taake polling/animation kabhi
+	# freeze na ho.
+	layer = 100
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_process(true)
 	if DisplayServer.get_name() == "headless" and not test_mode:
 		return
 	_http = HTTPRequest.new()
@@ -165,60 +187,87 @@ func _build_overlay() -> VBoxContainer:
 	_close_overlay()
 	_overlay = ColorRect.new()
 	_overlay.color = Color(0.015, 0.025, 0.045, 0.93)
+	_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_overlay)
 	_card = PanelContainer.new()
+	# Phone aspect (expand) par bhi card bara aur centered rahe.
+	var vp := get_viewport().get_visible_rect().size
+	var card_w := clampf(vp.x - 96.0, 760.0, 1120.0)
+	var card_h := clampf(vp.y - 72.0, 470.0, 580.0)
 	_card.anchor_left = 0.5
 	_card.anchor_top = 0.5
 	_card.anchor_right = 0.5
 	_card.anchor_bottom = 0.5
-	_card.offset_left = -430
-	_card.offset_right = 430
-	_card.offset_top = -215
-	_card.offset_bottom = 215
+	_card.offset_left = -card_w * 0.5
+	_card.offset_right = card_w * 0.5
+	_card.offset_top = -card_h * 0.5
+	_card.offset_bottom = card_h * 0.5
 	_card.add_theme_stylebox_override("panel", _style(PANEL_BG, ORANGE, 16, 2))
 	_overlay.add_child(_card)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 16)
 	_card.add_child(vb)
 	_title = Label.new()
-	_title.add_theme_font_size_override("font_size", 32)
+	_title.add_theme_font_size_override("font_size", 38)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(_title)
 	_notes = Label.new()
 	_notes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_notes.add_theme_font_size_override("font_size", 19)
+	_notes.add_theme_font_size_override("font_size", 22)
 	_notes.add_theme_color_override("font_color", TEXT_DIM)
 	vb.add_child(_notes)
 	return vb
 
 
 func _add_bar(vb: VBoxContainer) -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 18)
-	vb.add_child(row)
+	# PUBG-style: bara percent oopar-right, mota animated bar full width,
+	# neeche MB/total bara, phir speed + ETA alag line. Slow link par bhi
+	# 0.1% aur 0.01 MB ki tabdeeli + shine sweep se movement wazeh nazar aye.
+	var pct_row := HBoxContainer.new()
+	vb.add_child(pct_row)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pct_row.add_child(spacer)
+	_bar_pct = Label.new()
+	_bar_pct.text = "0.0%"
+	_bar_pct.add_theme_font_size_override("font_size", 76)
+	_bar_pct.add_theme_color_override("font_color", ORANGE)
+	pct_row.add_child(_bar_pct)
 	_bar_bg = Panel.new()
-	_bar_bg.custom_minimum_size = Vector2(0, 30)
+	_bar_bg.custom_minimum_size = Vector2(0, 48)
 	_bar_bg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_bar_bg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_bar_bg.clip_contents = true
 	_bar_bg.add_theme_stylebox_override("panel",
-		_style(Color(0.10, 0.13, 0.18), Color(0.35, 0.40, 0.48), 6, 1))
-	row.add_child(_bar_bg)
+		_style(Color(0.10, 0.13, 0.18), Color(0.45, 0.52, 0.62), 8, 2))
+	vb.add_child(_bar_bg)
 	_bar_fill = ColorRect.new()
 	_bar_fill.color = ORANGE
-	_bar_fill.position = Vector2(2, 2)
-	_bar_fill.size = Vector2(0, 26)
+	_bar_fill.position = Vector2(3, 3)
+	_bar_fill.size = Vector2(0, 42)
 	_bar_bg.add_child(_bar_fill)
-	_bar_pct = Label.new()
-	_bar_pct.text = "0%"
-	_bar_pct.custom_minimum_size = Vector2(96, 0)
-	_bar_pct.add_theme_font_size_override("font_size", 34)
-	_bar_pct.add_theme_color_override("font_color", ORANGE)
-	row.add_child(_bar_pct)
+	# Sweeping shine: download zinda hai, ye har frame move karta hai —
+	# bytes slow hon tab bhi bar frozen nahi lagta.
+	_bar_shine = ColorRect.new()
+	_bar_shine.color = Color(1, 1, 1, 0.35)
+	_bar_shine.position = Vector2(-90, 3)
+	_bar_shine.size = Vector2(80, 42)
+	_bar_bg.add_child(_bar_shine)
+	_bar_tip = ColorRect.new()
+	_bar_tip.color = Color(1.0, 0.85, 0.55)
+	_bar_tip.position = Vector2(3, 3)
+	_bar_tip.size = Vector2(0, 42)
+	_bar_bg.add_child(_bar_tip)
 	_status = Label.new()
-	_status.add_theme_font_size_override("font_size", 19)
-	_status.add_theme_color_override("font_color", TEXT_DIM)
+	_status.text = "Connecting…"
+	_status.add_theme_font_size_override("font_size", 30)
+	_status.add_theme_color_override("font_color", Color(0.95, 0.97, 1.0))
 	vb.add_child(_status)
+	_speed_label = Label.new()
+	_speed_label.text = ""
+	_speed_label.add_theme_font_size_override("font_size", 25)
+	_speed_label.add_theme_color_override("font_color", TEXT_DIM)
+	vb.add_child(_speed_label)
 
 
 func _add_buttons(vb: VBoxContainer, primary_text: String, secondary_text: String) -> void:
@@ -239,6 +288,13 @@ func _close_overlay() -> void:
 		_overlay.queue_free()
 	_overlay = null
 	_card = null
+	_bar_bg = null
+	_bar_fill = null
+	_bar_shine = null
+	_bar_tip = null
+	_bar_pct = null
+	_status = null
+	_speed_label = null
 
 
 func _show_offer() -> void:
@@ -265,8 +321,14 @@ func _show_offer() -> void:
 func _show_download_ui() -> void:
 	var vb := _build_overlay()
 	_title.text = "DOWNLOADING UPDATE"
-	_notes.text = ("Content v%d — keep the game open." % int(_remote.get("contentVersion", 0))) \
-		if _kind == "content" else "Downloading the new app version — keep the game open."
+	if _kind == "content":
+		_notes.text = "content_v%d.pck  •  Content v%d  •  %s — keep the game open." % [
+			int(_remote.get("contentVersion", 0)),
+			int(_remote.get("contentVersion", 0)),
+			_fmt_mb(_dl_expected)]
+	else:
+		_notes.text = "TDM-Arena.apk  •  v%s  •  %s — keep the game open." % [
+			String(_remote.get("versionName", "")), _fmt_mb(_dl_expected)]
 	_add_bar(vb)
 	_add_buttons(vb, "Retry", "Cancel")
 	_btn_primary.visible = false
@@ -331,10 +393,22 @@ func _start_download() -> void:
 	_dl_speed = 0.0
 	_dl_last_bytes = _dl_existing
 	_dl_last_time = Time.get_ticks_msec() / 1000.0
+	_dl_got = _dl_existing
+	_dl_total = _dl_expected
+	_dl_started_at = _dl_last_time
+	_dl_file_check_at = 0.0
+	_dl_text_at = 0.0
+	_display_fraction = clampf(float(_dl_existing) / float(_dl_expected), 0.0, 1.0) \
+		if _dl_expected > 0 else 0.0
+	_logged_pct_step = -1
 	_show_download_ui()
 	state = "downloading"
 	_dl = HTTPRequest.new()
 	_dl.timeout = 30.0
+	_dl.use_threads = true
+	# Chhota chunk: slow link par bhi downloaded-bytes counter aur disk
+	# file jaldi jaldi badlein, progress har 0.1s mein fresh mile.
+	_dl.download_chunk_size = 16384
 	_dl.download_file = _dl_seg if _dl_existing > 0 else _dl_part
 	add_child(_dl)
 	_dl.request_completed.connect(_on_download_done)
@@ -427,7 +501,9 @@ func _on_download_done(result: int, code: int, _h: PackedStringArray, _b: Packed
 		_download_failed("size mismatch: got %d, expected %d" % [got, _dl_expected])
 		return
 	if _kind == "content" or Cfg.is_hex_sha256(_dl_sha):
-		_status.text = "Verifying download…"
+		state = "verifying"
+		_set_progress(got, got)
+		_status.text = "Download complete — verifying…"
 		if Cfg.sha256_of_file(_dl_part) != _dl_sha:
 			# Corrupt or tampered: throw the partial away, never mount it.
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(_dl_part))
@@ -447,6 +523,8 @@ func _download_failed(why: String) -> void:
 	_dl = null
 	if _status:
 		_status.text = "Download failed — %s. Check connection and tap Retry." % why
+	if _speed_label:
+		_speed_label.text = ""
 	if _btn_primary:
 		_btn_primary.visible = true
 	if _btn_secondary:
@@ -500,40 +578,126 @@ func _finish_apk_install(size: int) -> void:
 	DirAccess.rename_absolute(ProjectSettings.globalize_path(_dl_part),
 		ProjectSettings.globalize_path(dest))
 	state = "apk_done"
+	_set_progress(size, size)
 	_status.text = "Download complete — opening installer…"
 	_btn_secondary.visible = false
 	print("[UPDATE] opening installer, bytes=", size)
 	OS.shell_open(ProjectSettings.globalize_path(dest))
 
 
+func _fmt_mb2(bytes: int) -> String:
+	return "%.2f MB" % (bytes / 1048576.0)
+
+
+func _fmt_speed(bytes_per_sec: float) -> String:
+	if bytes_per_sec >= 1048576.0:
+		return "%.2f MB/s" % (bytes_per_sec / 1048576.0)
+	if bytes_per_sec >= 1024.0:
+		return "%.0f KB/s" % (bytes_per_sec / 1024.0)
+	return "0 KB/s"
+
+
+func _fmt_eta(seconds: float) -> String:
+	var s := int(ceil(seconds))
+	if s >= 3600:
+		return "%d:%02d:%02d left" % [s / 3600, (s % 3600) / 60, s % 60]
+	return "%d:%02d left" % [s / 60, s % 60]
+
+
 func _set_progress(got: int, total: int) -> void:
+	_dl_got = got
+	_dl_total = total
 	download_fraction = clampf(float(got) / float(total), 0.0, 1.0) if total > 0 else 0.0
-	if _bar_bg and is_instance_valid(_bar_bg):
-		var w := _bar_bg.size.x - 4.0
-		_bar_fill.size = Vector2(maxf(w * download_fraction, 0.0), 26)
-	if _bar_pct:
-		_bar_pct.text = "%d%%" % int(round(download_fraction * 100.0))
+	# Cancel/fail jaisi static halat mein bar foran sahi jagah par ho.
+	_display_fraction = download_fraction
+	_refresh_bar_visual(0.0)
+	_refresh_progress_text()
 
 
-func _process(_delta: float) -> void:
+func _refresh_bar_visual(delta: float) -> void:
+	if _bar_bg == null or not is_instance_valid(_bar_bg):
+		return
+	# Fill target ki taraf smooth lerp (har frame) — jumpy nahi, zinda lage.
+	if delta > 0.0:
+		_display_fraction = lerpf(_display_fraction, download_fraction,
+			clampf(delta * 7.0, 0.0, 1.0))
+		if absf(_display_fraction - download_fraction) < 0.0005:
+			_display_fraction = download_fraction
+	var w := maxf(_bar_bg.size.x - 6.0, 0.0)
+	var fill_w := w * _display_fraction
+	_bar_fill.size = Vector2(fill_w, 42)
+	_bar_tip.position = Vector2(3.0 + maxf(fill_w - 5.0, 0.0), 3)
+	_bar_tip.size = Vector2(5.0 if fill_w > 5.0 else 0.0, 42)
+	# Shine sweep fill ke andar (connecting halat mein poori track par).
+	_shine_t = fmod(_shine_t + delta * 0.55, 1.25)
+	var track := fill_w if fill_w > 90.0 else w
+	var shine_x := 3.0 + track * (_shine_t / 1.25) - 80.0
+	_bar_shine.position = Vector2(shine_x, 3)
+	_bar_shine.visible = state == "downloading"
+
+
+func _refresh_progress_text() -> void:
+	if _bar_pct and is_instance_valid(_bar_pct):
+		# 1 decimal: 85 MB pack par 0.1% = ~85 KB, slow link par bhi
+		# number badalta nazar aata hai (purana integer % dair tak ruka
+		# lagta tha).
+		_bar_pct.text = "%.1f%%" % (download_fraction * 100.0)
+	if _status == null or not is_instance_valid(_status):
+		return
+	if state == "downloading" and _dl_got <= _dl_existing:
+		var dots := ".".repeat(1 + int(Time.get_ticks_msec() / 400) % 3)
+		_status.text = "Connecting to server" + dots
+		if _speed_label:
+			_speed_label.text = "Download shuru ho raha hai — %s total" % _fmt_mb(_dl_total)
+		return
+	_status.text = "%s / %s" % [
+		_fmt_mb2(_dl_got), _fmt_mb(_dl_total) if _dl_total > 0 else "? MB"]
+	if _speed_label and is_instance_valid(_speed_label):
+		if state != "downloading":
+			_speed_label.text = ""
+		elif _dl_speed > 512.0 and _dl_total > _dl_got:
+			_speed_label.text = "%s  •  %s" % [
+				_fmt_speed(_dl_speed),
+				_fmt_eta(float(_dl_total - _dl_got) / _dl_speed)]
+		elif _dl_speed > 512.0:
+			_speed_label.text = _fmt_speed(_dl_speed)
+		else:
+			_speed_label.text = "Speed naap raha hai…"
+
+
+func _process(delta: float) -> void:
 	if state != "downloading" or _dl == null or not is_instance_valid(_dl):
 		return
+	var now := Time.get_ticks_msec() / 1000.0
+	# Do zariye, jo zyada ho wahi sach: HTTPRequest counter + disk par
+	# likhi .part/.seg file. GitHub redirect / Android par counter stall
+	# ho jaye to bhi file size progress dikhata rahega.
 	var got := _dl_existing + _dl.get_downloaded_bytes()
+	if now - _dl_file_check_at >= 0.1:
+		_dl_file_check_at = now
+		var dl_file := _dl_seg if _dl_existing > 0 else _dl_part
+		got = maxi(got, _dl_existing + _file_size(dl_file))
+	got = maxi(got, _dl_got)  # progress kabhi peeche nahi
 	var total := _dl_expected
 	if total <= 0 and _dl.get_body_size() > 0:
 		total = _dl_existing + _dl.get_body_size()
-	var now := Time.get_ticks_msec() / 1000.0
+	if total > 0:
+		got = mini(got, total)
+	_dl_got = got
+	_dl_total = total
+	download_fraction = clampf(float(got) / float(total), 0.0, 1.0) if total > 0 else 0.0
 	var dt := now - _dl_last_time
-	if dt >= 0.25:
+	if dt >= 0.5:
 		var inst := float(got - _dl_last_bytes) / dt
-		_dl_speed = inst if _dl_speed <= 0.0 else lerpf(_dl_speed, inst, 0.35)
+		_dl_speed = inst if _dl_speed <= 0.0 else lerpf(_dl_speed, inst, 0.4)
 		_dl_last_bytes = got
 		_dl_last_time = now
-	_set_progress(got, total)
-	if _status:
-		var eta := ""
-		if _dl_speed > 1024.0 and total > got:
-			eta = "  •  %ds left" % int(ceil(float(total - got) / _dl_speed))
-		_status.text = "%s / %s  •  %s/s%s" % [
-			_fmt_mb(got), _fmt_mb(total) if total > 0 else "?",
-			_fmt_mb(int(_dl_speed)), eta]
+	var step := int(download_fraction * 10.0)
+	if step != _logged_pct_step and got > _dl_existing:
+		_logged_pct_step = step
+		print("[UPDATE] progress ", "%.1f" % (download_fraction * 100.0),
+			"% ", got, "/", total, " ", _fmt_speed(_dl_speed))
+	_refresh_bar_visual(delta)
+	if now - _dl_text_at >= 0.1:
+		_dl_text_at = now
+		_refresh_progress_text()

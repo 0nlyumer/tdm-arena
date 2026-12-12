@@ -211,14 +211,13 @@ static func bot_look(pname: String) -> Dictionary:
         "clean"][int(h / 6) % 4]
     lk["backpack_style"] = ["bag2", "bag3", "bag1",
         "bag2"][int(h / 24) % 4]
-    lk["backpack_finish"] = ["factory", "jungle", "desert",
-        "crimson"][int(h / 24) % 4]
+    lk["backpack_finish"] = ["cyber_cyan", "cyber_teal", "cyber_ice",
+        "cyber_cyan"][int(h / 24) % 4]  # design A rig, cyan family
     # v2.5: bots wear helmet + backpack in match (PUBG kit read);
     # colours vary per bot. Human lobby default stays sheet look.
     lk["helmet_color"] = [Color(0.42, 0.46, 0.40), Color(0.22, 0.28, 0.30),
         Color(0.62, 0.52, 0.30), Color(0.34, 0.38, 0.34)][h % 4]
-    lk["backpack_color"] = [Color(0.45, 0.50, 0.32), Color(0.36, 0.40, 0.34),
-        Color(0.16, 0.17, 0.20), Color(0.32, 0.36, 0.28)][int(h / 24) % 4]
+    lk["backpack_color"] = Color(0.08, 0.09, 0.11)  # carbon black
     lk["jacket"] = "open" if int(h / 96) % 3 == 0 else "closed"
     lk["sleeves"] = "rolled" if int(h / 288) % 3 == 0 else "long"
     lk["pads"] = int(h / 864) % 2 == 0
@@ -1613,6 +1612,167 @@ static func _gear_mat(finish: String, role: String, base: Color,
 ## v2.5 equipped cosmetics on the 4 characters: cap / helmet / mask on
 ## the head holder, backpack on Spine2, gloves on the hand bones.
 ## Helmet wins over cap (never both). Colours come from the look dict.
+## CYBER-CARBON RIG backpack (design A final): rounded carbon shell,
+## angled side armour with LED edge lines, SYS ONLINE panel, circuit
+## LED pattern, molle field, side pouch(es), compression + shoulder
+## straps with buckles, top handle. Back face is -Z. Level ladder:
+## Lv1 compact / Lv2 + side pouch / Lv3 full rig, both pouches.
+static func _cyber_pack(pack: Node3D, level: int, led: Color) -> void:
+    var dims := {1: Vector3(0.30, 0.40, 0.16),
+        2: Vector3(0.35, 0.48, 0.19), 3: Vector3(0.40, 0.56, 0.23)}
+    var dim: Vector3 = dims[level]
+    var W := dim.x
+    var H := dim.y
+    var D := dim.z
+    var cz := -0.03  # body centre z; back face below
+    var back := cz - D * 0.5
+    var carbon_tex := _tex("res://assets/textures/carbon_weave.png")
+    var carbon := _mat(Color(0.66, 0.68, 0.74), 0.46, carbon_tex, 3.5, 0.16)
+    var carbon_dark := _mat(Color(0.44, 0.46, 0.52), 0.50, carbon_tex, 3.5, 0.14)
+    var fabric := _mat(Color(0.055, 0.060, 0.070), 0.92)
+    var panel := _mat(Color(0.035, 0.040, 0.048), 0.58, null, 2.0, 0.25)
+    var strap := _mat(Color(0.075, 0.080, 0.090), 0.88)
+    var glow := _mat(led, 0.12)
+    glow.emission_enabled = true
+    glow.emission = led
+    glow.emission_energy_multiplier = 1.55
+    var sys := _mat(Color.WHITE, 0.35,
+        _tex("res://assets/textures/sys_online.png"), 1.0, 0.1)
+    sys.emission_enabled = true
+    sys.emission = Color.WHITE
+    sys.emission_texture = _tex("res://assets/textures/sys_online.png")
+    sys.emission_energy_multiplier = 0.85
+    sys.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+    sys.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    # main rounded shell + top dome cap + LED zip ring
+    _part(pack, _sphere(26, 18), Vector3(0, 0, cz), carbon, dim)
+    _part(pack, _sphere(24, 14), Vector3(0, H * 0.40, cz), carbon_dark,
+        Vector3(W * 0.94, 0.15, D * 0.94))
+    var ring := TorusMesh.new()
+    ring.inner_radius = W * 0.40
+    ring.outer_radius = W * 0.40 + 0.007
+    ring.rings = 36
+    ring.ring_segments = 6
+    _part(pack, ring, Vector3(0, H * 0.335, cz), glow,
+        Vector3(1.0, 0.55, D / W))
+    # angled side armour plates + LED edge lines (design A silhouette)
+    for side in [-1.0, 1.0]:
+        _part(pack, _box(Vector3(0.028, H * 0.66, D * 0.80)),
+            Vector3(side * (W * 0.5 - 0.012), -H * 0.04, cz), carbon_dark,
+            Vector3.ONE, Vector3(0, side * 0.10, -side * 0.05))
+        _part(pack, _box(Vector3(0.007, H * 0.52, 0.007)),
+            Vector3(side * (W * 0.5 + 0.004), H * 0.02, back + 0.018), glow,
+            Vector3.ONE, Vector3(0, 0, -side * 0.10))
+        _part(pack, _box(Vector3(0.007, H * 0.20, 0.007)),
+            Vector3(side * (W * 0.44), -H * 0.36, back + 0.010), glow,
+            Vector3.ONE, Vector3(0, 0, side * 0.55))
+        # side compression strap + buckle + cyan tick
+        _part(pack, _box(Vector3(0.016, 0.034, D * 0.92)),
+            Vector3(side * (W * 0.5 + 0.002), H * 0.10, cz), strap)
+        _part(pack, _box(Vector3(0.022, 0.052, 0.070)),
+            Vector3(side * (W * 0.5 + 0.006), H * 0.10, cz - D * 0.18), panel)
+        _part(pack, _box(Vector3(0.024, 0.010, 0.040)),
+            Vector3(side * (W * 0.5 + 0.006), H * 0.10, cz - D * 0.18), glow)
+    # inset back panel (molle field) + SYS ONLINE display
+    _part(pack, _sphere(20, 14), Vector3(0, -H * 0.12, back + 0.01),
+        carbon_dark, Vector3(W * 0.78, H * 0.66, 0.07))  # rounded rear shell
+    _part(pack, _box(Vector3(W * 0.58, H * 0.58, 0.018)),
+        Vector3(0, -H * 0.14, back - 0.020), panel)
+    var sys_w := 0.105 if level == 1 else 0.125
+    _part(pack, _box(Vector3(sys_w + 0.018, sys_w * 0.62 + 0.018, 0.010)),
+        Vector3(0, H * 0.315, back - 0.006), carbon_dark)
+    var sys_quad := QuadMesh.new()
+    sys_quad.size = Vector2(sys_w, sys_w * 0.62)
+    _part(pack, sys_quad, Vector3(0, H * 0.315, back - 0.014), sys,
+        Vector3.ONE, Vector3(0, PI, 0))
+    # circuit LED pattern under the panel (angular hex traces)
+    var cy := H * 0.16
+    var traces := [
+        [-0.055, 0.030, 0.075, 0.65], [0.055, 0.030, 0.075, -0.65],
+        [-0.085, -0.012, 0.060, 0.0], [0.085, -0.012, 0.060, 0.0],
+        [-0.055, -0.052, 0.075, -0.65], [0.055, -0.052, 0.075, 0.65],
+        [0.0, 0.052, 0.070, 0.0], [0.0, -0.075, 0.070, 0.0]]
+    if level == 1:
+        traces = traces.slice(0, 6)
+    var tscale := W / 0.35
+    for t in traces:
+        _part(pack, _box(Vector3(t[2] * tscale, 0.006, 0.006)),
+            Vector3(t[0] * tscale, cy + t[1], back - 0.032), glow,
+            Vector3.ONE, Vector3(0, 0, t[3]))
+    for dot in [[-0.115, 0.030], [0.115, 0.030], [-0.115, -0.052],
+            [0.115, -0.052]]:
+        _part(pack, _sphere(8, 6),
+            Vector3(dot[0] * tscale, cy + dot[1], back - 0.032), glow,
+            Vector3(0.013, 0.013, 0.008))
+    # molle webbing rows with stitch dividers
+    var rows: int = 3 + level
+    for r in range(rows):
+        var ry := -H * 0.06 - float(r) * (H * 0.085)
+        _part(pack, _box(Vector3(W * 0.60, 0.024, 0.012)),
+            Vector3(0, ry, back - 0.032), strap)
+        for dv in range(-2, 3):
+            _part(pack, _box(Vector3(0.009, 0.028, 0.015)),
+                Vector3(float(dv) * W * 0.15, ry, back - 0.033), fabric)
+    # side pouch(es): Lv2 right, Lv3 both (rounded, LED stripe, zip)
+    var pouch_sides: Array = [] if level == 1 else ([1.0] if level == 2
+        else [-1.0, 1.0])
+    for side in pouch_sides:
+        var px: float = side * (W * 0.5 + 0.038)
+        _part(pack, _sphere(18, 14), Vector3(px, -H * 0.20, cz - 0.01),
+            carbon_dark, Vector3(0.078, 0.20, 0.135))
+        _part(pack, _sphere(16, 10), Vector3(px, -H * 0.20 + 0.085, cz - 0.01),
+            carbon, Vector3(0.10, 0.07, 0.14))
+        _part(pack, _box(Vector3(0.008, 0.009, 0.105)),
+            Vector3(px + side * 0.046, -H * 0.20 + 0.01, cz - 0.01), glow)
+        _part(pack, _box(Vector3(0.008, 0.15, 0.008)),
+            Vector3(px + side * 0.044, -H * 0.20, cz - 0.055), fabric)
+    if level == 1:
+        # flat utility pocket, left side
+        _part(pack, _sphere(14, 10),
+            Vector3(-(W * 0.5 + 0.018), -H * 0.22, cz), carbon_dark,
+            Vector3(0.05, 0.15, 0.11))
+    # bottom compression straps + buckles with LED ticks
+    for side in [-1.0, 1.0]:
+        _part(pack, _box(Vector3(0.034, H * 0.20, 0.012)),
+            Vector3(side * W * 0.27, -H * 0.42, back - 0.006), strap)
+        _part(pack, _box(Vector3(0.052, 0.045, 0.020)),
+            Vector3(side * W * 0.27, -H * 0.47, back - 0.010), panel)
+        _part(pack, _box(Vector3(0.030, 0.008, 0.022)),
+            Vector3(side * W * 0.27, -H * 0.47, back - 0.010), glow)
+    if level >= 3:
+        _part(pack, _box(Vector3(W * 0.44, 0.009, 0.008)),
+            Vector3(0, -H * 0.505, back + 0.03), glow)  # base LED bar
+    # top carry handle (posts + grip)
+    for side in [-1.0, 1.0]:
+        _part(pack, _cyl(0.011, 0.055, 8),
+            Vector3(side * 0.055, H * 0.5 + 0.018, cz), strap,
+            Vector3.ONE, Vector3(0, 0, side * 0.35))
+    _part(pack, _cyl(0.013, 0.115, 10),
+        Vector3(0, H * 0.5 + 0.048, cz), strap,
+        Vector3.ONE, Vector3(0, 0, PI / 2.0))
+    # padded shoulder straps: over-shoulder run + chest front with
+    # LED piping and chest strap. Pack holder sits -15cm z from
+    # Spine2, so chest front is local z ~0.32 (vest pouches 0.20
+    # world); straps sit proud of the vest without clipping pouches.
+    for side in [-1.0, 1.0]:
+        _part(pack, _box(Vector3(0.072, 0.028, 0.34)),
+            Vector3(side * 0.13, H * 0.44, 0.15), fabric,
+            Vector3.ONE, Vector3(0.10, 0, 0))
+        _part(pack, _box(Vector3(0.072, 0.38, 0.030)),
+            Vector3(side * 0.13, 0.03, 0.325), fabric,
+            Vector3.ONE, Vector3(-0.10, 0, side * 0.04))
+        _part(pack, _box(Vector3(0.007, 0.34, 0.007)),
+            Vector3(side * 0.168, 0.03, 0.338), glow,
+            Vector3.ONE, Vector3(-0.10, 0, side * 0.04))
+        _part(pack, _box(Vector3(0.050, 0.060, 0.018)),
+            Vector3(side * 0.13, -0.13, 0.345), panel)
+    _part(pack, _box(Vector3(0.21, 0.028, 0.014)),
+        Vector3(0, -0.02, 0.352), strap)
+    _part(pack, _box(Vector3(0.045, 0.038, 0.020)),
+        Vector3(0.03, -0.02, 0.356), panel)
+    _part(pack, _box(Vector3(0.024, 0.008, 0.022)),
+        Vector3(0.03, -0.02, 0.356), glow)
+
 static func _attach_cosmetics(skel: Skeleton3D, head: Node3D,
         lk: Dictionary, cloth_n: Texture2D, backpack_color: Color,
         holders: Dictionary) -> void:
@@ -1747,67 +1907,20 @@ static func _attach_cosmetics(skel: Skeleton3D, head: Node3D,
     var pack_level: int = {"bag1": 1, "bag2": 2, "bag3": 3, "box": 2,
         "trek": 3, "assault": 3, "carbon": 2, "neon": 3}.get(pack_style, 0)
     if pack_level > 0:
-        var pc := backpack_color
-        if pc.a <= 0.0:
-            pc = lk.get("backpack_color", Color(0.45, 0.50, 0.32))
+        # FINAL design A (Omer 12 Dec): CYBER-CARBON RIG — black carbon
+        # shell, cyan LED lines, SYS ONLINE panel, molle front, side
+        # pouch, straps. Lv1/2/3 same family, size/detail ladder;
+        # skins are cyan-family LED variants (cyan / ice / teal).
         var pfin := String(lk.get("backpack_finish", "factory"))
-        var pm := _gear_mat(pfin, "main", pc, cloth_n)
-        var pa := _gear_mat(pfin, "accent", pc.darkened(0.28), cloth_n)
-        var pd := _gear_mat(pfin, "dark", Color(0.14, 0.15, 0.13), cloth_n)
+        var led: Color = {"cyber_ice": Color(0.45, 0.85, 1.0),
+            "cyber_teal": Color(0.0, 0.90, 0.62)}.get(pfin,
+            Color(0.0, 0.75, 1.0))
+        if pack_style == "neon":
+            led = Color(0.0, 0.90, 0.62)
         var pack := _attach(skel, "mixamorig_Spine2", "GearBackpack")
         pack.position = Vector3(0, -16.0, -15.0)  # cm in attachment space
         holders["pack"] = pack
-        # level size ladder: Lv1 satchel < Lv2 fauji < Lv3 fortress
-        var dims := {1: Vector3(0.28, 0.36, 0.15),
-            2: Vector3(0.34, 0.46, 0.19), 3: Vector3(0.39, 0.55, 0.23)}
-        var dim: Vector3 = dims[pack_level]
-        var tall := dim.y
-        # v4.0 soft rounded pack body (ellipsoid), flap + rear pouch
-        _part(pack, _sphere(22, 16), Vector3(0, 0, -0.03), pm, dim)
-        _part(pack, _sphere(20, 14), Vector3(0, tall * 0.42, -0.03), pa,
-            Vector3(dim.x + 0.02, 0.16, dim.z + 0.02))  # top flap
-        _part(pack, _sphere(18, 14),
-            Vector3(0, -0.05, -0.03 - dim.z * 0.5 - 0.01), pa,
-            Vector3(dim.x * 0.72, tall * 0.54, 0.09))  # rear pouch
-        _part(pack, _box(Vector3(0.008, tall * 0.55, 0.008)),
-            Vector3(0, 0.02, -0.03 - dim.z * 0.5 - 0.052), pd)  # zip line
-        # molle webbing rows on the rear pouch
-        var rows: int = pack_level + 1
-        for r in range(rows):
-            _part(pack, _box(Vector3(dim.x * 0.62, 0.015, 0.010)),
-                Vector3(0, 0.10 - float(r) * 0.085,
-                    -0.03 - dim.z * 0.5 - 0.048), pd)
-        # buckle straps over the flap
-        for side in [-1.0, 1.0]:
-            _part(pack, _box(Vector3(0.032, tall * 0.66, 0.012)),
-                Vector3(side * dim.x * 0.30, 0.04,
-                    -0.03 - dim.z * 0.5 - 0.030), pd)
-            _part(pack, _box(Vector3(0.055, 0.34, 0.02)),
-                Vector3(side * 0.10, 0.02, 0.085), pd)  # shoulder strap
-        if pack_level >= 2:
-            for side in [-1.0, 1.0]:
-                _part(pack, _box(Vector3(0.07, 0.20, 0.14)),
-                    Vector3(side * (dim.x * 0.5 + 0.03), -0.08, -0.03), pa)
-            _part(pack, _cyl(0.055, 0.30, 12),
-                Vector3(0, tall * 0.5 + 0.05, -0.03),
-                pa, Vector3.ONE, Vector3(0, 0, PI / 2.0))  # bedroll
-        if pack_level >= 3:
-            for side in [-1.0, 1.0]:
-                _part(pack, _box(Vector3(0.09, 0.13, 0.05)),
-                    Vector3(side * 0.11, -tall * 0.34,
-                        -0.03 - dim.z * 0.5 - 0.035), pm)  # mag pouches
-            _part(pack, _box(Vector3(0.13, 0.09, 0.014)),
-                Vector3(0, tall * 0.30, -0.03 - dim.z * 0.5 - 0.052),
-                pa)  # patch panel
-        if pack_style == "neon":
-            var glow := _mat(Color(0.25, 0.95, 0.55), 0.4)
-            glow.emission_enabled = true
-            glow.emission = Color(0.25, 0.95, 0.55)
-            glow.emission_energy_multiplier = 0.8
-            _part(pack, _box(Vector3(0.26, 0.025, 0.012)),
-                Vector3(0, 0.10, -0.175), glow)
-            _part(pack, _box(Vector3(0.26, 0.025, 0.012)),
-                Vector3(0, -0.16, -0.175), glow)
+        _cyber_pack(pack, pack_level, led)
     if String(lk.get("gloves_style", "none")) != "none":
         var gc: Color = lk.get("gloves_color", Color.GRAY)
         var gm := _mat(gc, 0.85, null, 2.0, 0.0, cloth_n, 0.4)
