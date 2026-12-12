@@ -112,7 +112,8 @@ func _load_model() -> void:
 				"mixamorig_Head", "mixamorig_Spine2", "mixamorig_Hips",
 				"mixamorig_Spine", "mixamorig_Neck",
 				"mixamorig_LeftFoot", "mixamorig_RightFoot",
-				"mixamorig_LeftToeBase", "mixamorig_RightToeBase"]:
+				"mixamorig_LeftToeBase", "mixamorig_RightToeBase",
+				"mixamorig_LeftUpLeg"]:  # child BA pocket anchor
 			_bones[bn] = _skel.find_bone(bn)
 		for finger in ["Index", "Middle", "Ring", "Pinky", "Thumb"]:
 			for joint in range(1, 4):
@@ -521,6 +522,46 @@ func _aim_toe(side: String, yaw: float, w: float) -> void:
 ## taangon par weight shift thak kar, sar/face micro movement.
 ## Child AU: sneeze/wave sirf tab jab left haath khaali ho --
 ## gun band, ya ek haath mein pistol. Two-hand weapon = kabhi nahi.
+## Child BA pocket anchor: front of the left thigh from the actual
+## LeftUpLeg bone (AU fixed point sat off-pocket per character/
+## stance). Wrist target; fingers dip in during the grab phase.
+func pocket_local() -> Vector3:
+	var thigh := _bone_local_pos("mixamorig_LeftUpLeg")
+	if thigh == Vector3.ZERO:
+		return Vector3(0.27, 0.94, 0.13)
+	return Vector3(thigh.x + 0.055, thigh.y + 0.045, 0.145)
+
+## Child BA crumpled tissue (AU saada quad): 8x8 grid, deterministic
+## crumple folds + curled edges, flat-shaded double-sided. Still a
+## held prop, not cloth sim -- folds catch light like crumpled paper.
+func _tissue_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 8
+	var pts := {}
+	for j in range(n + 1):
+		for i in range(n + 1):
+			var u := float(i) / n
+			var v := float(j) / n
+			var x := (u - 0.5) * 0.105
+			var y := (v - 0.5) * 0.115
+			var z := 0.011 * sin(u * 19.0 + v * 7.0) \
+				+ 0.009 * sin(v * 23.0 - u * 5.0) \
+				+ 0.016 * pow(absf(u - 0.5) * 2.0, 3.0) \
+				+ 0.012 * pow(absf(v - 0.5) * 2.0, 3.0) \
+				- 0.010 * exp(-pow((u - 0.45) / 0.18, 2.0))
+			pts[Vector2i(i, j)] = Vector3(x, y, z)
+	for j in range(n):
+		for i in range(n):
+			var a: Vector3 = pts[Vector2i(i, j)]
+			var b: Vector3 = pts[Vector2i(i + 1, j)]
+			var c: Vector3 = pts[Vector2i(i, j + 1)]
+			var d: Vector3 = pts[Vector2i(i + 1, j + 1)]
+			st.add_vertex(a); st.add_vertex(b); st.add_vertex(c)
+			st.add_vertex(b); st.add_vertex(d); st.add_vertex(c)
+	st.generate_normals()
+	return st.commit()
+
 func sneeze_allowed() -> bool:
 	if _emote_style != "" or _relaxed_w < 0.5:
 		return false
@@ -600,12 +641,11 @@ func _apply_idle_alive(delta: float) -> void:
 		"sneeze":  # child AU poori: pocket -> tissue -> naak -> shake -> wapas
 			if _tissue == null:
 				_tissue = MeshInstance3D.new()
-				var quad := QuadMesh.new()
-				quad.size = Vector2(0.11, 0.12)
-				var tm := _mat(Color(0.96, 0.96, 0.94))
+				var tm := _mat(Color(0.96, 0.96, 0.94))  # child BA crumple
 				tm.cull_mode = BaseMaterial3D.CULL_DISABLED
-				quad.material = tm
-				_tissue.mesh = quad
+				tm.roughness = 0.92
+				_tissue.material_override = tm
+				_tissue.mesh = _tissue_mesh()
 				_tissue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				add_child(_tissue)
 			# phases: 0-.18 pocket tak, .18-.30 tissue bahar,
@@ -627,10 +667,14 @@ func _apply_idle_alive(delta: float) -> void:
 				* Quaternion(Vector3.RIGHT, 0.08 * shake))
 			# left haath: latka -> pocket -> naak -> pocket -> latka
 			var hang := to_global(Vector3(0.32, 0.84, 0.05))
-			var pocket := to_global(Vector3(0.27, 0.94, 0.13))
+			var pocket := to_global(pocket_local())  # child BA
+			var dip := to_global(pocket_local()
+				+ Vector3(-0.01, -0.045, -0.025))  # grab dip in
 			var nose := to_global(Vector3(0.04, 1.50 + 0.05 * windup
 				- 0.07 * shake, 0.23))
 			var hand_t := hang.lerp(pocket, _ss(0.0, 0.18, t))
+			hand_t = hand_t.lerp(dip, _ss(0.18, 0.24, t)
+				* (1.0 - _ss(0.24, 0.32, t)))  # child BA pocket grab
 			hand_t = hand_t.lerp(nose, _ss(0.30, 0.48, t))
 			hand_t = hand_t.lerp(pocket, _ss(0.78, 0.92, t))
 			hand_t = hand_t.lerp(hang, _ss(0.92, 1.0, t))

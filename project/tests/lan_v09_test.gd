@@ -14,6 +14,7 @@ extends Node
 #   --v09=host-rate|client-rate      v5.4 host fire-rate token bucket
 #   --v09=host-raise|client-raise    v5.5 raise gate + origin check
 #   --v09=host-grenade|client-grenade AW grenade host validation
+#   --v09=host-bc|client-bc         BC countdown pickup + RPC rate limits
 # Prints [V09] PASS/FAIL; exit code = failures. Save backed up/restored.
 
 const MatchScript := preload("res://scripts/match.gd")
@@ -80,6 +81,8 @@ func _ready() -> void:
 		"client-raise": _client_raise()
 		"host-grenade": _host_grenade()
 		"client-grenade": _client_grenade()
+		"host-bc": _host_bc()
+		"client-bc": _client_bc()
 		"host-crash": _host_crash()
 		"client-crash": _client_crash()
 		_: _finish()
@@ -2493,4 +2496,113 @@ func _client_crash() -> void:
 	check("returned to lobby after host crash + retries",
 		await _wait_until(func(): return _lobby_shown, 90.0))
 	check("net offline after crash", not Net.is_online)
+	_finish()
+
+
+# ------------------------------------------- BC LAN edges ----
+## Countdown pickup bypass (_grant_pickup par countdown check nahi
+## tha, guest RPC se GO se pehle LMG utha sakta tha) + baaki
+## any_peer RPC rate limits (ping/emote-off/roster_ready/weapon/
+## stance/heal/pickup/spawn_ready spam amplification).
+func _host_bc() -> void:
+	if not _start_host():
+		_finish()
+		return
+	# Bots foran freeze: warna guest ke aane tak centre LMG utha lete
+	# hain aur unit check ka pickup available nahi rehta.
+	var freeze_t := 0.0
+	while freeze_t < 120.0:
+		for p in m.players:
+			if p.mode == "bot":
+				p.frozen = true
+		var g0 := _guest()
+		if g0 != null and g0.pname == "GuestAli" \
+				and not g0.net_look_items.is_empty():
+			break
+		await _wait(0.5)
+		freeze_t += 0.5
+	check("guest joined for bc", _guest() != null
+		and _guest().pname == "GuestAli")
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 30.0))
+	for p in m.players:
+		if p.mode == "bot":
+			p.frozen = true
+		p.invincible_until = Time.get_ticks_msec() / 1000.0 + 300.0
+	var g := _guest()
+	var lmg: Dictionary = {}
+	for pk in m._pickups:
+		if String(pk["kind"]) == "lmg":
+			lmg = pk
+	check("lmg pickup maujood", not lmg.is_empty())
+	if not lmg.is_empty():
+		m._set_pickup_available(lmg, true)  # staging: available pakka
+	# Countdown halat staging se (join tak asal countdown khatam ho
+	# jata hai): guard wohi code path hai jo RPC leta hai.
+	m.countdown_active = true
+	var granted_cd: bool = m._grant_pickup(g, lmg)
+	m.countdown_active = false
+	check("countdown mein pickup grant band",
+		not granted_cd and bool(lmg["available"]),
+		"granted=%s available=%s" % [granted_cd, lmg["available"]])
+	var granted_go: bool = m._grant_pickup(g, lmg)
+	check("GO ke baad wohi grant chalta hai",
+		granted_go and not bool(lmg["available"])
+		and int(g.ammo.get("buzzsaw", 0)) > 0,
+		"granted=%s buzz_ammo=%d" % [granted_go,
+			int(g.ammo.get("buzzsaw", 0))])
+	var drops_0: int = m.net_rate_drops
+	await _host_pad("1 rpc spam")
+	g = _guest()
+	check("rpc spam rate-limit par gira (drops +%d)"
+		% (m.net_rate_drops - drops_0),
+		m.net_rate_drops - drops_0 >= 50,
+		"drops=%d" % m.net_rate_drops)
+	await _host_pad("2 legit")
+	g = _guest()
+	check("legit stance crouch host par aaya", g.stance == "crouch",
+		"stance=" + g.stance)
+	await _wait(2.0)
+	m.exit_to_lobby()
+	await _wait_until(func(): return _lobby_shown, 10.0)
+	_finish()
+
+func _client_bc() -> void:
+	if not _start_client():
+		_finish()
+		return
+	check("roster 8", await _wait_roster(), "players=" + str(m.players.size()))
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 30.0))
+	await _wait(1.0)
+	var lp: Player = m.local_player
+	# Spam burst: har RPC aik hi frame mein bar bar. Host ko hadd se
+	# oopar walay giranay hain, legit pehla guzarna chahiye.
+	for i in range(20):
+		m.rpc_id(1, "net_ping", Time.get_ticks_msec())
+	for i in range(20):
+		m.rpc_id(1, "net_emote_request", "wave", false)
+	for i in range(10):
+		m.rpc_id(1, "net_roster_ready")
+	for i in range(10):
+		m.rpc_id(1, "net_weapon_request",
+			String(lp.carried[i % 2]))
+	for i in range(20):
+		m.rpc_id(1, "net_stance_request",
+			"crouch" if i % 2 else "stand", false, 900 + i)
+	for i in range(10):
+		m.rpc_id(1, "net_heal_request", false)
+	for i in range(20):
+		m.rpc_id(1, "net_pickup_request", 1)
+	for i in range(30):
+		m.rpc_id(1, "net_spawn_ready", lp.name)
+	await _wait(1.0)
+	await _ready_pad()
+	# Legit: stance crouch sync poll se, weapon wapas primary par.
+	lp.stance = "crouch"
+	await _wait(1.0)
+	check("legit crouch local", lp.stance == "crouch")
+	await _ready_pad()
+	check("returned to lobby after host leave (bc)",
+		await _wait_until(func(): return _lobby_shown, 40.0))
 	_finish()

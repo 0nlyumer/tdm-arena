@@ -599,9 +599,15 @@ func _pick_spawn(team: int) -> Vector3:
 
 func _physics_process(_delta: float) -> void:
     # player-player separation: bodies never mix/overlap (bots included)
-    for i in range(players.size()):
-        for j in range(i + 1, players.size()):
+    # Child BC perf: har physics frame do range() arrays bantay thay.
+    var n_players := players.size()
+    var i := 0
+    while i < n_players:
+        var j := i + 1
+        while j < n_players:
             Player.separate_pair(players[i], players[j])
+            j += 1
+        i += 1
     # safety net: nobody stays outside the arena or under the floor
     # (invisible boundary walls should make this unreachable)
     if is_authority():
@@ -1650,6 +1656,24 @@ var _net_grenade_at := {}  # peer_id -> last accepted throw msec
 var _died_at_ms := {}  # player name -> death msec (dead-man's frag)
 var _profile_req_at := {}  # peer_id -> last net_profile msec
 var net_grenade_rejects := 0  # QA/debug
+# Child BC LAN audit: baaki any_peer RPCs par rate limit nahi thi --
+# ping/emote-off/roster_ready/weapon/stance/heal/pickup spam se host
+# broadcast/reply amplification hota tha (profile AW mein band hua,
+# grenade bhi; ye reh gaye thay). Window legit istemal se bohat
+# oopar hain (ping 2 s, stance change-only, weapon switch >120 ms).
+var _net_rpc_at := {}  # "kind:peer" -> last accepted msec
+var _net_spawn_ready_at := {}  # peer -> [window_start_ms, count]
+var net_rate_drops := 0  # QA/debug: rate-limit par giray RPC
+
+## True = guzarnay do. Drop par counter barhta hai (QA proof).
+func _net_rate_ok(kind: String, sender: int, window_ms: int) -> bool:
+    var key := kind + ":" + str(sender)
+    var now := Time.get_ticks_msec()
+    if now - int(_net_rpc_at.get(key, -1000000)) < window_ms:
+        net_rate_drops += 1
+        return false
+    _net_rpc_at[key] = now
+    return true
 var _respawn_tenth := -1  # Child AW respawn label cache
 var _emote_test_stage := 0
 var _emote_test_t := 0.0
@@ -1685,8 +1709,16 @@ func net_emote_request(style: String, on: bool) -> void:
                 hud.apply_remote_emote(p, style, true)
             if hud == null or not hud.emote_active(p):
                 return  # hud gate rejected it: do not show peers either
-        elif hud:
+        elif hud and hud.emote_active(p):
+            # Child BC: off-branch par koi hadd nahi thi -- spam off
+            # har dafa sab ko broadcast hota tha. Cancel sirf tab jab
+            # emote asal mein chal raha ho, woh bhi 350 ms hadd mein.
+            if not _net_rate_ok("emote_off", sender, 350):
+                return
             hud.apply_remote_emote(p, style, false)
+        elif not on:
+            net_rate_drops += 1
+            return  # band emote ka cancel: broadcast bekaar hai
         rpc("net_emote", p.name, style, on)
         print("[NETTEST] EMOTE_HOST_RELAY peer=", sender, " ", p.name,
             " ", style, " on=", on)
@@ -2178,6 +2210,8 @@ func net_drop_pickup_request(drop_id: int) -> void:
     if not Net.is_host:
         return
     var sender := multiplayer.get_remote_sender_id()
+    if not _net_rate_ok("drop_pickup", sender, 100):
+        return
     for p in players:
         if p.peer_id == sender and p.alive and p.mode == "remote":
             for pk in _pickups:
@@ -2212,6 +2246,11 @@ func _pickup_useful(p: Player, pk: Dictionary) -> bool:
 ## Grant a pickup (authority). Returns false when it would be wasted
 ## (full mag / grenade cap) so it stays on the ground.
 func _grant_pickup(p: Player, pk: Dictionary) -> bool:
+    # Child BC: countdown/match_over check yahan nahi tha -- local
+    # scan gated tha lekin guest RPC (net_pickup_request) countdown
+    # mein kharay kharay centre LMG utha sakta tha, GO se pehle.
+    if countdown_active or match_over:
+        return false
     if not pk["available"] or not p.alive or not _pickup_useful(p, pk):
         return false
     var kind := String(pk["kind"])
@@ -2310,12 +2349,15 @@ func try_manual_pickup() -> void:
 
 func _update_pickups() -> void:
     var now := Time.get_ticks_msec() / 1000.0
+    # Child BC perf: bob ka sin + Time har pickup par alag banta tha;
+    # aik dafa hisaab, sab par wohi.
+    var bob := sin(Time.get_ticks_msec() / 400.0) * 0.10
+    var spin := get_process_delta_time() * 1.2
     for pk in _pickups:
         var node := pk["node"] as Node3D
         if pk["available"]:
-            node.rotation.y += get_process_delta_time() * 1.2
-            node.position.y = float(pk["base_y"]) \
-                + sin(Time.get_ticks_msec() / 400.0) * 0.10
+            node.rotation.y += spin
+            node.position.y = float(pk["base_y"]) + bob
     if match_over or countdown_active:
         if hud and hud.has_method("show_pickup_prompt"):
             hud.show_pickup_prompt("")
@@ -2329,9 +2371,11 @@ func _update_pickups() -> void:
     if scan_due:
         _pickup_scan_t = 0.05
     if is_authority() and scan_due:
-        for pk in _pickups.duplicate():
-            if pk not in _pickups:
-                continue
+        # Child BC perf: duplicate() + `pk not in` scan hata kar
+        # reverse index -- grant beech mein pk erase kar sakta hai,
+        # reverse mein baaki index mehfooz rehte hain.
+        for pk_i in range(_pickups.size() - 1, -1, -1):
+            var pk: Dictionary = _pickups[pk_i]
             if pk.get("expires", false) and now >= float(pk["respawn_at"]):
                 (pk["node"] as Node3D).queue_free()
                 _pickups.erase(pk)
@@ -2365,7 +2409,9 @@ func _update_pickups() -> void:
             _pickup_req_at = now + 0.6
             rpc_id(1, "net_pickup_request", _pickups.find(pk))
     # manual prompt for the local human (tap style / auto off)
-    if hud and hud.has_method("show_pickup_prompt"):
+    # Child BC perf: nearest scan + string har frame banta tha;
+    # prompt 20 Hz scan par hi refresh ho (grant scan wohi cadence).
+    if scan_due and hud and hud.has_method("show_pickup_prompt"):
         var prompt := ""
         if local_player and local_player.mode == "human" \
                 and not _pickup_is_auto(local_player):
@@ -2379,6 +2425,8 @@ func net_pickup_request(idx: int) -> void:
     if not Net.is_host or idx < 0 or idx >= _pickups.size():
         return
     var sender := multiplayer.get_remote_sender_id()
+    if not _net_rate_ok("pickup", sender, 100):
+        return
     for p in players:
         if p.peer_id == sender and p.alive:
             var pk: Dictionary = _pickups[idx]
@@ -2633,12 +2681,20 @@ func net_heal_request(full: bool) -> void:
     var sender := multiplayer.get_remote_sender_id()
     for p in players:
         if p.peer_id == sender and p.mode == "remote":
-            var ok := _apply_heal(p, full)
+            # Child BC: _apply_heal ka cooldown sirf kamyabi par lagta
+            # tha; full-HP/no-med spam par har RPC reply + print deta
+            # tha. 250 ms hadd (heal cooldown 0.9 s hai); hadd par bhi
+            # maujooda halat reply hoti hai taake guest ka optimistic
+            # med count refund ho jaye, sirf apply/print rukta hai.
+            var ok := false
+            if _net_rate_ok("heal", sender, 250):
+                ok = _apply_heal(p, full)
             var meds := _med_counts(_med_key(p))
             rpc_id(sender, "net_heal_result", full, ok, p.health,
                 int(meds["bandages"]), int(meds["medkits"]))
-            print("[NETTEST] HEAL_REQ peer=", sender, " full=", full,
-                " ok=", ok, " hp=", int(p.health))
+            if ok:
+                print("[NETTEST] HEAL_REQ peer=", sender, " full=", full,
+                    " ok=", ok, " hp=", int(p.health))
             return
 
 @rpc("authority", "call_remote", "reliable")
@@ -2879,8 +2935,23 @@ static func aim_curve_mult(mag_px: float, knee_px: float) -> float:
     var norm := 0.45 + 0.75 * (1.0 - exp(-15.0 / 25.0))  # 1.0 @ 15px touch
     return raw / norm
 
+var _aim_cache_frame := -1
+var _aim_cache_target: Player = null
+
 func _aim_assist_target() -> Player:
     # Nearest visible enemy inside a soft cone around the crosshair.
+    # Child BC perf: ye har frame ADS par + har look input event par
+    # chalta tha, har dafa cone walay dushmanon par LOS raycast.
+    # Aik physics frame mein jawab wohi hai; cache kar lo (input
+    # slowdown + magnetism dono isi frame ka target lete hain).
+    var frame := Engine.get_physics_frames()
+    if frame == _aim_cache_frame:
+        return _aim_cache_target if is_instance_valid(_aim_cache_target) else null
+    _aim_cache_frame = frame
+    _aim_cache_target = _aim_assist_scan()
+    return _aim_cache_target
+
+func _aim_assist_scan() -> Player:
     if local_player == null or local_player.mode != "human" or not local_player.alive:
         return null
     if not bool(GS.settings.get("aim_assist", true)):
@@ -3071,11 +3142,15 @@ func _update_lan_ping(delta: float) -> void:
 
 @rpc("any_peer", "call_remote", "unreliable")
 func net_ping(sent_msec: int) -> void:
-    rpc_id(multiplayer.get_remote_sender_id(), "net_pong", sent_msec)
+    # Child BC: bina hadd pong amplification tha (legit 2 s par hai).
+    var sender := multiplayer.get_remote_sender_id()
+    if not _net_rate_ok("ping", sender, 500):
+        return
+    rpc_id(sender, "net_pong", sent_msec)
 
 @rpc("authority", "call_remote", "unreliable")
 func net_pong(sent_msec: int) -> void:
-    Net.ping_ms = Time.get_ticks_msec() - sent_msec
+    Net.ping_ms = clampi(Time.get_ticks_msec() - sent_msec, 0, 9999)
 func _on_peer_joined(peer_id: int) -> void:
     for p0 in players:
         if p0.peer_id == peer_id and p0.mode == "remote":
@@ -3406,6 +3481,13 @@ func net_weapon_request(weapon_id: String) -> void:
     var sender := multiplayer.get_remote_sender_id()
     for p in players:
         if p.peer_id == sender and p.mode == "remote":
+            # Child BC: switch spam har dafa broadcast + raise gate
+            # dobara arm karta tha. 120 ms hadd (raise time is se
+            # zyada hai); drop par asal weapon correction jata hai
+            # taake guest ki halat host se alag na rahe.
+            if not _net_rate_ok("weapon", sender, 120):
+                rpc_id(sender, "net_player_weapon", p.name, p.weapon_id)
+                return
             if _host_can_switch(p, weapon_id):
                 if p.is_invincible() and weapon_id in Weapons.PRIMARY_IDS \
                         and not p.net_loadout.is_empty() \
@@ -3523,6 +3605,10 @@ func net_stance_request(new_stance: String, new_sliding: bool,
     if not Net.is_host:
         return
     var sender := multiplayer.get_remote_sender_id()
+    # Child BC: stance toggle spam broadcast amplification tha.
+    # 40 ms hadd (aim 25 ms precedent); legit change-only hai.
+    if not _net_rate_ok("stance", sender, 40):
+        return
     for p in players:
         if p.peer_id != sender or p.mode != "remote":
             continue
@@ -4061,6 +4147,10 @@ func net_roster_ready() -> void:
     if not Net.is_host:
         return
     var sender := multiplayer.get_remote_sender_id()
+    # Child BC: aik roster_ready = 8 players x 3 RPC wapas. Legit
+    # join/rematch par aik dafa hai; 2 s hadd.
+    if not _net_rate_ok("roster_ready", sender, 2000):
+        return
     if sender in multiplayer.get_peers():
         for p in players:
             _set_sync_visibility(p, sender, true)
@@ -4082,6 +4172,17 @@ func net_spawn_ready(node_name: String) -> void:
     if not Net.is_host:
         return
     var sender := multiplayer.get_remote_sender_id()
+    # Child BC: legit join par ~8 spawn_ready aik saath aatay hain,
+    # is liye burst hadd hai: 16 / 2 s / peer, us se oopar drop.
+    var now_ms := Time.get_ticks_msec()
+    var win: Array = _net_spawn_ready_at.get(sender, [0, 0])
+    if now_ms - int(win[0]) >= 2000:
+        win = [now_ms, 0]
+    win[1] = int(win[1]) + 1
+    _net_spawn_ready_at[sender] = win
+    if int(win[1]) > 16:
+        net_rate_drops += 1
+        return
     if sender in multiplayer.get_peers():
         for p in players:
             if p.name == node_name:

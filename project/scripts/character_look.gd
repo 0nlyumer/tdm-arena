@@ -908,8 +908,8 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         # shirt/pants/shoes slots still recolour)
         # child W: clean pale skin (was brown-mottle chest bib),
         # normal calmed so chest/arms/hands read one skin tone
-        "Char5Skin": _mat(Color(1.0, 0.96, 0.92), 0.54, _tex("res://assets/textures/vit_skin5.png"), 1.0, 0.0, skin_n, 0.18),  # child AA tone match
-        "Char5Face": _mat(Color(0.96, 0.92, 0.89), 0.52, _tex("res://assets/textures/vit_face5.png"), 1.0, 0.0, skin_n, 0.20),
+        "Char5Skin": _mat(Color(1.07, 1.01, 0.96), 0.54, _tex("res://assets/textures/vit_skin5.png"), 1.0, 0.0, skin_n, 0.18),  # child BA tone-match face (throat seam)
+        "Char5Face": _mat(Color(0.99, 0.94, 0.90), 0.52, _tex("res://assets/textures/vit_face5.png"), 1.0, 0.0, skin_n, 0.20),
         "Char5Mouth": _mat(Color(0.47, 0.25, 0.23), 0.42),
         "Char5Shirt": _mat(Color(0.88, 0.86, 0.83), 0.92, _tex("res://assets/textures/vit_tank5.png"), 1.0, 0.0, cloth_n, 0.55),
         "Char5Pants": _mat(Color(0.72, 0.64, 0.55), 0.94, _tex("res://assets/textures/vit_pants5.png"), 1.0, 0.0, cloth_n, 0.6),  # child AA tan
@@ -1084,7 +1084,8 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         # child AQ: char9 threshold 0.10 -> 0.34 so strand-tip
         # alpha cuts fine strands, not a solid block edge
         # child AU: char9 finer strand cut 0.34 -> 0.40
-        hm.alpha_scissor_threshold = 0.40 if hn == "Char9Cards" else (0.18 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") else 0.42)
+        # child BA: 0.40 -> 0.46, 6px clumps cut as strands
+        hm.alpha_scissor_threshold = 0.46 if hn == "Char9Cards" else (0.18 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") else 0.42)
         hm.cull_mode = BaseMaterial3D.CULL_DISABLED
     # child F Char5 reference: hi-res textures stay crisp at lobby
     # distance/grazing angles (aniso+mips), cards/tattoo alpha-scissor,
@@ -1439,12 +1440,12 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
                 var edge := low * (1.0 - front * 0.85)
                 var rel9 := v - Vector3(0, 1.83, -0.03)
                 if rel9.length() > 0.01:
-                    v -= rel9.normalized() * 0.007 * edge
-                    v += rel9.normalized() * 0.0013 \
-                        * sin(ang * 90.0 + v.y * 40.0)
+                    v -= rel9.normalized() * 0.010 * edge  # child BA 7->10mm
+                    v += rel9.normalized() * 0.0020 \
+                        * sin(ang * 130.0 + v.y * 55.0)  # child BA groove
                 # side/back tips taper in harder (slab bottom edge)
-                v.x *= 1.0 - 0.06 * edge * _gate_ss(1.84, 1.72, v.y) \
-                    * _gate_ss(0.055, 0.10, ax)
+                v.x *= 1.0 - 0.09 * edge * _gate_ss(1.84, 1.72, v.y) \
+                    * _gate_ss(0.055, 0.10, ax)  # child BA
         return v
     if ch == 5 and ("Hair" in name or "Scalp" in name \
             or "Cards" in name):
@@ -1507,17 +1508,17 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # child AA sheet identity: 5 soft arch, 6 straight strong,
         # 7 heavy low, 8 high arch, 9 slim slight arch
         # child AM identity pass 3: brow contrast widened
-        var arch: float = {5: 0.0060, 6: 0.0006, 7: 0.0002,
-            8: 0.0088, 9: 0.0034}[ch]  # child AU pass 5
-        var thick: float = {5: 1.02, 6: 1.44, 7: 1.62,
-            8: 0.84, 9: 0.94}[ch]
-        var drop: float = {5: 0.0008, 6: -0.0022, 7: -0.0065,
-            8: 0.0035, 9: -0.0005}[ch]
+        var arch: float = {5: 0.0072, 6: 0.0002, 7: -0.0004,
+            8: 0.0105, 9: 0.0042}[ch]  # child BA pass 6
+        var thick: float = {5: 0.96, 6: 1.52, 7: 1.74,
+            8: 0.76, 9: 0.90}[ch]  # child BA pass 6
+        var drop: float = {5: 0.0014, 6: -0.0032, 7: -0.0085,
+            8: 0.0050, 9: -0.0010}[ch]  # child BA pass 6
         var u := clampf((ax - 0.040) / 0.030, -1.2, 1.2)
         # child AE: brow set/spacing per sheet (7 close+low,
         # 8 wide+high, 9 slim set, 5 soft, 6 straight)
-        var brow_x: float = {5: 0.0365, 6: 0.040, 7: 0.0335,
-            8: 0.0425, 9: 0.0375}[ch]  # child AU pass 5
+        var brow_x: float = {5: 0.0355, 6: 0.041, 7: 0.0320,
+            8: 0.0440, 9: 0.0385}[ch]  # child BA pass 6
         v.x = signf(v.x) * (brow_x + (ax - 0.040) * 0.92)
         v.y = 1.855 + (v.y - 1.855) * (thick - 0.75 * absf(u)) \
             + (1.0 - u * u) * arch - 0.0015 + drop
@@ -1531,14 +1532,14 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             or "Cornea" in name or "Lid" in name or "Lash" in name
             or "Sock" in name or "Wet" in name) and "Eyelet" not in name:
         # child AM identity pass 3: eye set spread widened
-        var eye_s: float = {5: 1.04, 6: 0.84, 7: 0.78,
-            8: 1.22, 9: 0.88}[ch]  # child AU pass 5
-        var eye_dx: float = {5: -0.0005, 6: -0.0025, 7: -0.0055,
-            8: 0.0055, 9: 0.001}[ch]
-        var eye_dy: float = {5: 0.0008, 6: -0.0012, 7: -0.0055,
-            8: 0.0048, 9: 0.0}[ch]
-        var eye_dz: float = {5: 0.0008, 6: -0.0045, 7: -0.0058,
-            8: 0.0022, 9: -0.0022}[ch]
+        var eye_s: float = {5: 1.08, 6: 0.80, 7: 0.72,
+            8: 1.30, 9: 0.85}[ch]  # child BA pass 6
+        var eye_dx: float = {5: -0.001, 6: -0.0035, 7: -0.0070,
+            8: 0.0070, 9: 0.0015}[ch]  # child BA pass 6
+        var eye_dy: float = {5: 0.0012, 6: -0.0020, 7: -0.0075,
+            8: 0.0065, 9: -0.0005}[ch]  # child BA pass 6
+        var eye_dz: float = {5: 0.0012, 6: -0.0060, 7: -0.0075,
+            8: 0.0032, 9: -0.0030}[ch]  # child BA pass 6
         if "LoLid" in name:
             v.y = 1.826 + (v.y - 1.826) * 0.52
             v.z -= 0.0022
@@ -1560,8 +1561,8 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         v.z += eye_dz
         return v
     if "Mouth" in name or "Lip" in name:
-        var mouth_s: float = {5: 0.94, 6: 1.18, 7: 0.82,
-            8: 0.81, 9: 1.23}[ch]  # child AU pass 5
+        var mouth_s: float = {5: 0.90, 6: 1.26, 7: 0.76,
+            8: 0.76, 9: 1.32}[ch]  # child BA pass 6
         v.x *= mouth_s
         v.y += {5: 0.0018, 6: -0.0018, 7: -0.003, 8: 0.003,
             9: -0.002}[ch]  # child AU mouth height identity
@@ -1662,7 +1663,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # down onto the trapezius, front/back ends merge down
         # into the tank.
         var cx := 0.110 * signf(v.x)
-        v.x = cx + (v.x - cx) * 1.28  # child AI wider: outer edge under pauldron
+        v.x = cx + (v.x - cx) * 1.12  # child BA 1.28 slab -> 1.12
         # child AI strap gap: strap weights Spine2/Shoulder,
         # pauldron Shoulder/Arm, so idle pose pulled them apart
         # at the bind touch point (x0.144). Outer-top corner now
@@ -1674,11 +1675,11 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # and the pauldron front point in idle pose. Wider/taller
         # under-extension, front leg included.
         var under := _gate_ss(0.100, 0.144, ax) * _gate_ss(1.42, 1.54, v.y)
-        v.x += signf(v.x) * 0.038 * under
+        v.x += signf(v.x) * 0.026 * under  # child BA
         v.y += 0.016 * under
         # child AQ sliver: front under-extension reaches further
         # under the pauldron front point (skin sliver over tattoo)
-        v.x += signf(v.x) * 0.014 * under * _gate_ss(0.0, 0.06, v.z)
+        v.x += signf(v.x) * 0.008 * under * _gate_ss(0.0, 0.06, v.z)  # child BA
         # AE iter2: in idle pose the ribbon floated as a handle
         # above the trapezius (weight split spine/shoulder);
         # seat it 22mm down into the shoulder line
@@ -1701,7 +1702,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # front of the tank (AQ chest shot). Child AQ: shorten
         # harder, taper, and tuck the leg end INTO the tank body
         # so the point is buried and the strap merges at the scoop.
-        v.x = cx + (v.x - cx) * (1.0 - 0.30 * leg)
+        v.x = cx + (v.x - cx) * (1.0 - 0.42 * leg)  # child BA slab taper
         v.y += 0.078 * leg
         v.z -= signf(v.z) * 0.044 * leg
         # child AQ flat-face fix: curve the ribbon around the chest
@@ -1744,10 +1745,13 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             s *= 1.0 + 0.018 * sin(ax * 80.0)  # soft cloth folds
         # taper the cut top edge into the arm (no flat ring cap)
         var top_ax := 0.40 if "Wrap" in name else 0.27
-        s *= _gate_profile(ax, [[top_ax - 0.09, 0.78],
+        s *= _gate_profile(ax, [[top_ax - 0.09, 0.60],  # child BA slab top taper
             [top_ax, 1.0], [0.70, 1.0]])
         v.y = c.x + (v.y - c.x) * s
         v.z = c.y + (v.z - c.y) * s
+        # child BA shoulder slab: top ring drops/rounds into the
+        # deltoid instead of a flat grey block edge
+        v.y -= 0.020 * _gate_ss(top_ax + 0.09, top_ax, ax)
         return v
     if ch == 5 and "Pauldron" in name:
         # child AE: AA mapped the flat authored cap (x .132-.256,
@@ -1775,7 +1779,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             - 0.012 * _gate_ss(0.20, 0.26, v.x) \
             + 0.009 * _gate_ss(pz, pz + 0.052, v.z) * clampf(r2, 0.0, 1.0)  # child AQ: AI +20mm front lift opened the skin sliver under the front point
         v.y = dome + (v.y - 1.589) * 0.30 - (0.004 if rim else 0.0) \
-            - (0.013 * _gate_ss(-0.01, 0.05, v.z) if rim else 0.0)  # child AU rim front drops over the tattoo-top skin sliver
+            - (0.006 * _gate_ss(-0.01, 0.05, v.z) if rim else 0.0)  # child BA rim drop 13->6mm (AU hid tattoo)
         var wrap := 1.0 - 0.08 * _gate_ss(0.35, 1.2, r2)
         v.x = px + (v.x - px) * (0.88 if rim else 1.06) * wrap
         # child AM: footprint forward (+18mm, z x1.10) so the front
@@ -1819,9 +1823,9 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # child AA: hug the new tapered deltoid (was floating on
         # the slab, reading as a printed board)
         var c3 := _gate_arm_c(ax, ch)
-        var ts := _gate_profile(ax, [[0.14, 0.74], [0.23, 0.82],
-            [0.32, 0.74]])
-        v.x = 0.215 + (v.x - 0.215) * 0.86
+        var ts := _gate_profile(ax, [[0.14, 0.80], [0.23, 0.90],
+            [0.32, 0.82]])  # child BA ink prouder
+        v.x = 0.215 + (v.x - 0.215) * 0.94  # child BA
         v.y = c3.x + (v.y - c3.x) * ts
         v.z = c3.y + (v.z - c3.y) * ts
         # child AU sliver: tattoo top edge stopped short of the
@@ -1829,8 +1833,8 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # ink. Top rows lift 22mm up under the rim (front rows
         # most, where the sliver showed) and tuck inboard.
         var ttop := _gate_ss(1.46, 1.56, v.y)
-        v.y += 0.022 * ttop * (0.55 + 0.45 * _gate_ss(-0.09, -0.03, v.z))
-        v.x -= 0.010 * ttop
+        v.y += 0.010 * ttop * (0.55 + 0.45 * _gate_ss(-0.09, -0.03, v.z))  # child BA lift 22->10mm
+        v.x -= 0.004 * ttop
         return v
     if ch == 5 and "Glove" in name:
         # child AE: glove sat ~40mm above the palm centre (hand
@@ -1944,14 +1948,14 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # so every face read as the same Vitruvian family member):
         # 5 soft female jaw, 6 square athletic, 7 wide heavy,
         # 8 narrow female chin + cheek, 9 slim long face
-        var jaw_k: float = {5: 0.135, 6: -0.045, 7: -0.105,
-            8: 0.170, 9: 0.125}[ch]  # child AU pass 5
-        var cheek_k: float = {5: 0.026, 6: 0.042, 7: 0.068,
-            8: 0.050, 9: -0.030}[ch]
+        var jaw_k: float = {5: 0.155, 6: -0.065, 7: -0.135,
+            8: 0.195, 9: 0.145}[ch]  # child BA pass 6
+        var cheek_k: float = {5: 0.034, 6: 0.052, 7: 0.082,
+            8: 0.062, 9: -0.042}[ch]  # child BA pass 6
         # child AQ head-width identity (6/7 broader, 8/9 narrower);
         # fades out at the crown so hair seating is untouched
-        var head_w: float = {5: 0.982, 6: 1.032, 7: 1.062,
-            8: 0.955, 9: 0.972}[ch]  # child AU pass 5
+        var head_w: float = {5: 0.975, 6: 1.042, 7: 1.075,
+            8: 0.945, 9: 0.962}[ch]  # child BA pass 6
         v.x *= lerpf(1.0, head_w, _gate_ss(1.95, 1.82, v.y))
         var chin_k: float = {5: 0.003, 6: 0.006, 7: 0.004,
             8: 0.002, 9: 0.005}[ch]
@@ -1973,22 +1977,22 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             v.z += chin_k
         # char9 longer face: chin drops a touch; char8 shorter
         if ax < 0.06 and v.y < 1.72:
-            v.y += {5: 0.001, 6: -0.001, 7: 0.003, 8: 0.006,
-                9: -0.010}[ch] * _gate_ss(1.72, 1.66, v.y)  # AU pass 5
+            v.y += {5: 0.002, 6: -0.003, 7: 0.005, 8: 0.009,
+                9: -0.014}[ch] * _gate_ss(1.72, 1.66, v.y)  # BA pass 6
         # child AE sheet identity, front face: per-char nose
         # (5 small straight, 6 strong bridge, 7 broad, 8 small
         # upturned, 9 long slim), brow ridge (7 heavy, 8 soft),
         # lip fullness (5/8 fuller, 7 thin under beard). Centre
         # strip only, so eye/brow seating is untouched.
         if v.z > 0.03 and ax < 0.055:
-            var nose_k: float = {5: 0.0012, 6: 0.0115, 7: 0.0085,
-                8: -0.0002, 9: 0.0098}[ch]  # child AU pass 5
+            var nose_k: float = {5: 0.0006, 6: 0.0135, 7: 0.0100,
+                8: -0.0012, 9: 0.0115}[ch]  # child BA pass 6
             var nose_w: float = {5: 0.013, 6: 0.017, 7: 0.038,
                 8: 0.0115, 9: 0.0115}[ch]
             v.z += nose_k * exp(-pow(ax / nose_w, 2.0)) \
                 * exp(-pow((v.y - 1.795) / 0.045, 2.0))
-            var ridge_k: float = {5: -0.0006, 6: 0.0042, 7: 0.0068,
-                8: -0.0018, 9: 0.0028}[ch]  # child AU pass 5
+            var ridge_k: float = {5: -0.0012, 6: 0.0055, 7: 0.0088,
+                8: -0.0028, 9: 0.0038}[ch]  # child BA pass 6
             v.z += ridge_k * exp(-pow((ax - 0.042) / 0.026, 2.0)) \
                 * exp(-pow((v.y - 1.845) / 0.022, 2.0))
             var lip_k: float = {5: 0.003, 6: 0.001, 7: -0.001,
@@ -2046,6 +2050,17 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
                 * (1.0 - _gate_ss(0.055, 0.095, ax)) \
                 * _gate_ss(-0.01, 0.02, v.z)
             v.z = lerpf(v.z, 0.036 - 0.85 * ax * ax, 0.70 * throat)
+            # child BA throat jagged root cause: body chest shell
+            # top edge intersected the head/neck mesh in a stepped
+            # torn line (tone mismatch made it read worse). Upper
+            # throat verts now tuck radially inside the neck
+            # cylinder so the seam hides under the neck surface.
+            var tuck := _gate_ss(1.555, 1.625, v.y) \
+                * (1.0 - _gate_ss(0.090, 0.140, ax)) \
+                * _gate_ss(-0.14, -0.06, v.z)
+            v.x *= 1.0 - 0.26 * tuck
+            v.z = -0.02 + (v.z + 0.02) * (1.0 - 0.22 * tuck)
+            v.y -= 0.022 * tuck
             return v
         # neck/traps: widen the neck base into the shoulders
         if v.y > 1.52 and v.y < 1.70 and ax > 0.03 and ax < 0.20:
@@ -4300,7 +4315,7 @@ class LifeRig:
                             # machete/pan/pistol, bend 56-63deg.
                             curl *= 1.92
                         else:
-                            curl *= 1.18  # child AU left thumb tip 41mm -> on handguard
+                            curl *= 1.45  # child BA left thumb 40mm stand/54mm lobby (AU x1.18)
                     elif side_name == "Left":
                         curl *= 0.90  # fore-grip is fatter than pistol grip
                     # child AQ melee-wrap root cause: one curl
@@ -4315,8 +4330,12 @@ class LifeRig:
                         # plane angled 23deg toward the fingers, not
                         # straight back; mirrored with the axis below
                         # so both thumbs oppose across their grip.
+                        # child BA: left thumb opposition tilt
+                        # stronger (handguard fatter, tip sat
+                        # 40/54mm off axis); right AU tilt kept
+                        var tilt := 0.68 if side_name == "Left" else 0.42
                         axis = (Vector3.FORWARD
-                            + Vector3.RIGHT * 0.42).normalized()
+                            + Vector3.RIGHT * tilt).normalized()
                     if side_name == "Right":
                         axis = -axis
                     _fingers.append([b, curl, axis, side_name, finger])

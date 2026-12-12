@@ -435,6 +435,8 @@ var _prev_yaw_lag := 0.0
 var _prev_pitch_lag := 0.0
 var _prev_pitch := 0.0
 var _label_t := 0.0
+var _label_alpha := -1.0  # Child BC nameplate modulate cache
+var _label_team := -1
 var _remote_prev_pos := Vector3.ZERO
 var _remote_prev_valid := false  # v5.1: spawn/respawn teleport != speed
 var _remote_speed := 0.0
@@ -808,6 +810,7 @@ func _prepare_model(inst: Node3D) -> void:
     _look_variant = variant
     _look_accent = accent
     _flash_mats.clear()
+    _flash_applied = -1.0  # Child BC: naye mats par energy dobara lage
     for m in CharacterLook.apply(inst, variant, accent):
         _flash_mats.append(m)
     _life_rig = inst.get_meta("life_rig", null)
@@ -883,6 +886,7 @@ func set_net_look(items: Dictionary) -> void:
     net_look_items = CharacterLook.sanitize_look_items(items)
     if _model_inst and is_inside_tree():
         _flash_mats.clear()
+        _flash_applied = -1.0  # Child BC: naye mats par energy dobara
         for m in CharacterLook.apply(_model_inst, _look_variant,
                 _look_accent, Color(0, 0, 0, 0), false,
                 CharacterLook.look_from_items(net_look_items)):
@@ -2476,8 +2480,15 @@ func _update_shield(now: float) -> void:
         var pulse := 1.0 + sin(now * 9.0) * 0.045
         _shield.scale = Vector3(pulse, 1.0, pulse)
 
+var _flash_applied := -1.0
+
 func _update_flash(now: float) -> void:
+    # Child BC perf: mats loop har physics frame chalta tha halanke
+    # energy sirf hit par badalti hai.
     var energy := 0.85 if now < _flash_until else 0.0
+    if energy == _flash_applied:
+        return
+    _flash_applied = energy
     for mat in _flash_mats:
         if mat.emission_energy_multiplier != energy:
             mat.emission_energy_multiplier = energy
@@ -2505,8 +2516,14 @@ func _update_nameplate(delta: float) -> void:
             _label_t = 0.25
             _label.text = pname
     if _label.visible:
+        # Child BC perf: lightened() + Color har physics frame har
+        # bot par allocate hota tha; rang cache, alpha sirf badle par.
         var alpha := clampf(1.15 - dist / 55.0, 0.25, 1.0)
-        _label.modulate = Color(TEAM_COLORS[team].lightened(0.45), alpha)
+        if absf(alpha - _label_alpha) > 0.02 or _label_team != team:
+            _label_alpha = alpha
+            _label_team = team
+            _label.modulate = Color(
+                TEAM_COLORS[team].lightened(0.45), alpha)
 
 func _play_clip(clip: String, blend := 0.14) -> void:
     if _anim == null or not _clips.has(clip):
