@@ -11,6 +11,7 @@ extends Node
 #   --v09=host-aim|client-aim        v5.1 ADS/peek sync host-validated
 #   --v09=host-reload|client-reload  v5.2 reload sync host-validated
 #   --v09=host-ammo|client-ammo      v5.3 host shot-counting ammo
+#   --v09=host-rate|client-rate      v5.4 host fire-rate token bucket
 # Prints [V09] PASS/FAIL; exit code = failures. Save backed up/restored.
 
 const MatchScript := preload("res://scripts/match.gd")
@@ -71,6 +72,8 @@ func _ready() -> void:
 		"client-reload": _client_reload()
 		"host-ammo": _host_ammo()
 		"client-ammo": _client_ammo()
+		"host-rate": _host_rate()
+		"client-rate": _client_rate()
 		"host-crash": _host_crash()
 		"client-crash": _client_crash()
 		_: _finish()
@@ -353,7 +356,7 @@ func _client_full() -> void:
 		and int(m.hud.get("_medkits")) == 1,
 		"%s/%s" % [m.hud.get("_bandages"), m.hud.get("_medkits")])
 	# ammo pickup walk-over
-	_raw_shots(int(m.local_player.ammo["viper"]) - 5)  # v5.3 counted
+	await _raw_shots(int(m.local_player.ammo["viper"]) - 5)  # v5.3 counted
 	var ammo_pos: Vector3 = m._pickups[1]["pos"]
 	var ammo_t := 0.0
 	while ammo_t < 40.0 and int(m.local_player.ammo["viper"]) <= 5:
@@ -735,10 +738,25 @@ func _wait_fine(cond: Callable, timeout: float) -> bool:
 		t += 0.05
 	return cond.call()
 
-## v5.3: fire n raw guest shots skyward (host counts them; local mag
-## decremented to mirror a real trigger). No fire-rate check exists
-## host-side, so a burst is fine staging.
+## v5.3 counted staging, v5.4 paced: fire n raw guest shots
+## skyward at a legit trigger pace (interval + 15% + 10 ms, local
+## mag decremented per shot to mirror a real trigger), so the
+## host fire-rate bucket accepts every one. Await it.
 func _raw_shots(n: int, wid := "viper") -> void:
+	var lp: Player = m.local_player
+	var pace := float(Weapons.get_data(wid)["interval"]) * 1.15 + 0.01
+	for i in range(n):
+		m.rpc_id(1, "net_shoot",
+			lp.global_position + Vector3(0, 1.6, 0), Vector3.UP, wid)
+		lp.ammo[wid] = maxi(0, int(lp.ammo[wid]) - 1)
+		if i + 1 < n:
+			await _wait(pace)
+
+## v5.4 cheat staging: n shots in one instant (no trigger pace).
+## The host bucket must accept only its burst allowance and
+## reject the rest; local mag drops by all n until the host ammo
+## correction resyncs it to the counted rounds.
+func _flood_shots(n: int, wid := "viper") -> void:
 	var lp: Player = m.local_player
 	for i in range(n):
 		m.rpc_id(1, "net_shoot",
@@ -1539,7 +1557,7 @@ func _client_reload() -> void:
 	check("local ads before reload", await _wait_until(
 		func(): return lp.ads and lp.ads_blend() > 0.8, 10.0))
 	await _wait(1.5)
-	_raw_shots(int(lp.ammo["viper"]) - 10)  # v5.3 counted to 10
+	await _raw_shots(int(lp.ammo["viper"]) - 10)  # v5.3 counted to 10
 	await _wait(0.5)
 	lp.press_reload()
 	check("local reload started", lp.is_reloading() \
@@ -1552,8 +1570,8 @@ func _client_reload() -> void:
 			int(lp.ammo["viper"])])
 	check("local reload completes", await _wait_until(
 		func(): return not lp.is_reloading(), 10.0))
-	check("mag refilled with chamber round",
-		int(lp.ammo["viper"]) == lp.mag_size("viper") + 1,
+	check("mag refilled with chamber round", await _wait_until(
+		func(): return int(lp.ammo["viper"]) == lp.mag_size("viper") + 1, 15.0),
 		"ammo=%d mag=%d" % [int(lp.ammo["viper"]),
 			lp.mag_size("viper")])
 	check("held ads re-engages after reload", await _wait_until(
@@ -1562,7 +1580,7 @@ func _client_reload() -> void:
 	lp.touch_ads = false
 	await _wait(1.5)
 	# B: cheat ADS mid-reload; switch cancels, mag NOT refilled
-	_raw_shots(int(lp.ammo["viper"]))  # v5.3 counted to empty
+	await _raw_shots(int(lp.ammo["viper"]))  # v5.3 counted to empty
 	await _wait(0.5)
 	lp.press_reload()
 	check("local reload again", lp.is_reloading())
@@ -1681,7 +1699,7 @@ func _client_reload() -> void:
 	# v5.3: counted mag is 0 here; reload to full, count down to 3
 	lp.press_reload()
 	await _wait_until(func(): return not lp.is_reloading(), 15.0)
-	_raw_shots(int(lp.ammo["viper"]) - 3)
+	await _raw_shots(int(lp.ammo["viper"]) - 3)
 	await _wait(0.5)
 	lp.press_reload()
 	check("reloading before death", lp.is_reloading() \
@@ -1796,10 +1814,12 @@ func _host_ammo() -> void:
 	g.health = 100.0
 	m._apply_damage(g, 200.0, m.local_player, "viper", false)
 	check("guest died (ammo)", not g.alive)
+	# >= mag-2: under load the host poll can miss the full-mag
+	# instant before the client's 2 post-respawn shots are counted
 	check("respawn ledger reset on host", await _wait_until(func():
 		var gg := _guest()
 		return gg != null and gg.alive and not gg.is_reloading() \
-			and int(gg.ammo["viper"]) >= gg.mag_size("viper"), 30.0))
+			and int(gg.ammo["viper"]) >= gg.mag_size("viper") - 2, 30.0))
 	# death drop would auto-grant on respawn/melee switch and refill
 	# the ledger under the staging; clear it like rematch does
 	for pk in m._pickups.duplicate():
@@ -1816,7 +1836,7 @@ func _host_ammo() -> void:
 	check("guest melee out (ammo)", await _wait_until(func():
 		var gg := _guest()
 		return gg != null and gg.weapon_id == gg.melee_id, 30.0))
-	await _wait(2.0)  # raw melee swings inside this window
+	await _wait(3.0)  # paced melee swings inside this window
 	g = _guest()
 	check("melee swings not counted, not rejected",
 		int(g.ammo[g.melee_id]) == 999
@@ -1844,7 +1864,7 @@ func _client_ammo() -> void:
 	check("spawn mag full", int(lp.ammo["viper"]) == lp.mag_size("viper"),
 		"ammo=%d mag=%d" % [int(lp.ammo["viper"]), lp.mag_size("viper")])
 	# 1: counted shots, then cheat claim 39 vs counted 35
-	_raw_shots(5)
+	await _raw_shots(5)
 	await _wait(0.5)
 	check("local mag 35 after 5 shots", int(lp.ammo["viper"]) == 35)
 	lp.ammo["viper"] = 39  # cheat: claim more rounds than counted
@@ -1861,29 +1881,30 @@ func _client_ammo() -> void:
 	check("legit reload started (claim 35)", lp.is_reloading())
 	check("legit reload completes", await _wait_until(
 		func(): return not lp.is_reloading(), 15.0))
-	check("chamber round loaded", int(lp.ammo["viper"])
-		== lp.mag_size("viper") + 1, "ammo=%d" % int(lp.ammo["viper"]))
-	_raw_shots(1)
+	check("chamber round loaded", await _wait_until(
+		func(): return int(lp.ammo["viper"]) == lp.mag_size("viper") + 1, 15.0),
+		"ammo=%d" % int(lp.ammo["viper"]))
+	await _raw_shots(1)
 	await _wait(0.5)
 	lp.press_reload()
 	await _wait(0.5)
 	check("reload blocked at full mag (40)", not lp.is_reloading()
 		and int(lp.ammo["viper"]) == lp.mag_size("viper"))
-	_raw_shots(1)
+	await _raw_shots(1)
 	await _wait(0.5)
 	lp.press_reload()
 	check("second tactical reload completes", await _wait_until(
 		func(): return not lp.is_reloading(), 15.0))
-	check("chamber round again", int(lp.ammo["viper"])
-		== lp.mag_size("viper") + 1)
+	check("chamber round again", await _wait_until(
+		func(): return int(lp.ammo["viper"]) == lp.mag_size("viper") + 1, 15.0))
 	await _ready_pad()
 	# 3: switch preserves per-weapon mags; switch-cancel keeps rounds
-	_raw_shots(6)
+	await _raw_shots(6)
 	await _wait(0.5)
 	lp.switch_weapon("pistol")
 	await _wait(1.5)
 	var pistol_before := int(lp.ammo["pistol"])
-	_raw_shots(3, "pistol")
+	await _raw_shots(3, "pistol")
 	await _wait(0.5)
 	check("pistol counted locally", int(lp.ammo["pistol"])
 		== pistol_before - 3)
@@ -1904,7 +1925,7 @@ func _client_ammo() -> void:
 	# 4: cheat shots while reloading rejected + corrected
 	lp.press_reload()
 	await _wait(0.3)
-	_raw_shots(3)  # cheat: fire mid-reload, local mag drops to 32
+	_flood_shots(3)  # cheat: fire mid-reload, local mag drops to 32
 	await _wait(0.8)
 	check("mid-reload shots rejected, mag corrected to 35",
 		lp.is_reloading() and int(lp.ammo["viper"]) == 35,
@@ -1912,11 +1933,12 @@ func _client_ammo() -> void:
 			int(lp.ammo["viper"])])
 	check("reload completes after rejected shots", await _wait_until(
 		func(): return not lp.is_reloading(), 15.0))
-	check("mag+chamber after completion", int(lp.ammo["viper"])
-		== lp.mag_size("viper") + 1, "ammo=%d" % int(lp.ammo["viper"]))
+	check("mag+chamber after completion", await _wait_until(
+		func(): return int(lp.ammo["viper"]) == lp.mag_size("viper") + 1, 15.0),
+		"ammo=%d" % int(lp.ammo["viper"]))
 	await _ready_pad()
 	# 5: empty the mag, cheat claim + flood, legit empty reload
-	_raw_shots(int(lp.ammo["viper"]))
+	await _raw_shots(int(lp.ammo["viper"]))
 	await _wait(0.5)
 	check("mag empty locally", int(lp.ammo["viper"]) == 0)
 	m.rpc_id(1, "net_reload_request", true, "viper", 5,
@@ -1924,7 +1946,7 @@ func _client_ammo() -> void:
 	await _wait(1.0)
 	check("empty cheat claim rejected, corrected to 0",
 		not lp.is_reloading() and int(lp.ammo["viper"]) == 0)
-	_raw_shots(20)  # flood on empty counted mag
+	_flood_shots(20)  # flood on empty counted mag
 	await _wait(0.8)
 	check("empty flood rejected, mag stays 0",
 		int(lp.ammo["viper"]) == 0)
@@ -1936,7 +1958,7 @@ func _client_ammo() -> void:
 		"ammo=%d" % int(lp.ammo["viper"]))
 	await _ready_pad()
 	# 6: respawn reset, counting resumes
-	_raw_shots(10)
+	await _raw_shots(10)
 	await _wait(0.5)
 	check("mag 30 before death", int(lp.ammo["viper"]) == 30)
 	await _ready_pad()
@@ -1946,7 +1968,7 @@ func _client_ammo() -> void:
 		return is_instance_valid(lp) and lp.alive \
 			and not lp.is_reloading() \
 			and int(lp.ammo["viper"]) >= lp.mag_size("viper"), 30.0))
-	_raw_shots(2)
+	await _raw_shots(2)
 	await _wait(0.5)
 	check("mag 38 after respawn shots", int(lp.ammo["viper"]) == 38)
 	await _ready_pad()
@@ -1954,7 +1976,7 @@ func _client_ammo() -> void:
 	lp.melee_id = "machete"
 	lp.switch_weapon(lp.melee_id)
 	await _wait(1.5)
-	_raw_shots(3, lp.melee_id)
+	await _raw_shots(3, lp.melee_id)
 	await _wait(0.8)
 	check("melee swings uncorrected", int(lp.ammo[lp.melee_id]) == 996,
 		"ammo=%d" % int(lp.ammo[lp.melee_id]))
@@ -1963,6 +1985,196 @@ func _client_ammo() -> void:
 	check("viper mag 38 after melee", int(lp.ammo["viper"]) == 38)
 	await _ready_pad()
 	check("returned to lobby after host leave (ammo)",
+		await _wait_until(func(): return _lobby_shown, 40.0))
+	_finish()
+
+
+# ------------------------------------------------- v5.4 fire-rate bucket ----
+## Viper bucket: capacity 3 (1 + floor(0.25/0.086)), refill 1/0.086
+## tokens/s. Pistol capacity 2, melee capacity 1. Bounds below
+## allow refill during flood processing under VM load; the exact
+## expectation is capacity accepted, the rest fire_rate-rejected.
+func _host_rate() -> void:
+	if not _start_host():
+		_finish()
+		return
+	var prof_t := 0.0
+	var prof_ok := false
+	while prof_t < 120.0 and not prof_ok:
+		for p in m.players:
+			if p.mode == "bot":
+				p.frozen = true
+		var g0 := _guest()
+		prof_ok = g0 != null and g0.pname == "GuestAli"
+		if not prof_ok:
+			await _wait(0.5)
+			prof_t += 0.5
+	check("guest joined for rate", prof_ok)
+	if not prof_ok:
+		_finish()
+		return
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 20.0))
+	for p in m.players:
+		if p.mode == "bot":
+			p.frozen = true
+		p.invincible_until = Time.get_ticks_msec() / 1000.0 + 300.0
+	# 1: cheat flood 20 instant -> burst allowance only
+	await _host_pad("1 flood")
+	var g := _guest()
+	check("host flood capped at burst, rest fire_rate rejected",
+		int(g.ammo["viper"]) >= 35 and int(g.ammo["viper"]) <= 37
+		and m.net_rate_rejects >= 15 and m.net_shots_counted <= 5,
+		"ammo=%d counted=%d rate_rejects=%d" % [
+			int(g.ammo["viper"]), m.net_shots_counted,
+			m.net_rate_rejects])
+	var rejects_1: int = m.net_rate_rejects
+	var fired_1: int = g.shots_fired
+	# 2: legit held-trigger auto fire -> every shot accepted
+	await _host_pad("2 legit auto")
+	g = _guest()
+	var auto_delta: int = g.shots_fired - fired_1
+	check("host legit auto all accepted, no rate rejects",
+		auto_delta >= 8 and m.net_rate_rejects == rejects_1
+		and int(g.ammo["viper"]) == g.mag_size("viper") + 1 - auto_delta,
+		"delta=%d ammo=%d rate_rejects=%d" % [auto_delta,
+			int(g.ammo["viper"]), m.net_rate_rejects])
+	# 3: jitter bunch (= capacity instant) + paced shots accepted
+	await _host_pad("3 bunch+paced")
+	g = _guest()
+	check("host jitter bunch + paced accepted, ledger 32",
+		int(g.ammo["viper"]) == 32
+		and m.net_rate_rejects == rejects_1,
+		"ammo=%d rate_rejects=%d" % [int(g.ammo["viper"]),
+			m.net_rate_rejects])
+	# 4: pistol flood 8 -> capacity 2
+	await _host_pad("4 pistol flood")
+	g = _guest()
+	check("host pistol flood capped at capacity 2",
+		g.weapon_id == "pistol"
+		and int(g.ammo["pistol"]) >= 12
+		and int(g.ammo["pistol"]) <= 13
+		and m.net_rate_rejects >= rejects_1 + 5,
+		"pistol=%d rate_rejects=%d" % [int(g.ammo["pistol"]),
+			m.net_rate_rejects])
+	var rejects_4: int = m.net_rate_rejects
+	# 5: melee flood 5 -> capacity 1, ammo still uncounted
+	await _host_pad("5 melee flood")
+	g = _guest()
+	check("host melee flood capped at capacity 1, uncounted",
+		g.weapon_id == g.melee_id
+		and int(g.ammo[g.melee_id]) == 999
+		and m.net_rate_rejects >= rejects_4 + 3,
+		"melee_ammo=%d rate_rejects=%d" % [
+			int(g.ammo[g.melee_id]), m.net_rate_rejects])
+	var rejects_5: int = m.net_rate_rejects
+	# 6: drain viper, raw switch-cycle pistol->viper, flood again:
+	# per-weapon bucket is preserved, no fresh burst minted
+	await _host_pad("6 switch cycle")
+	g = _guest()
+	check("host switch-cycle mints no fresh burst",
+		g.weapon_id == "viper"
+		and int(g.ammo["viper"]) >= 28
+		and int(g.ammo["viper"]) <= 29
+		and m.net_rate_rejects >= rejects_5 + 5,
+		"ammo=%d rate_rejects=%d" % [int(g.ammo["viper"]),
+			m.net_rate_rejects])
+	await _wait(2.0)
+	m.exit_to_lobby()
+	await _wait_until(func(): return _lobby_shown, 10.0)
+	_finish()
+
+func _client_rate() -> void:
+	if not _start_client():
+		_finish()
+		return
+	check("roster 8", await _wait_roster(), "players=" + str(m.players.size()))
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 20.0))
+	await _wait(1.0)
+	var lp: Player = m.local_player
+	check("spawn mag full (rate)",
+		int(lp.ammo["viper"]) == lp.mag_size("viper"))
+	# 1: cheat flood 20 instant; correction resyncs local mag to
+	# the counted rounds (burst allowance only, expected 37)
+	_flood_shots(20)
+	await _wait(1.0)
+	check("flood capped, mag corrected to counted burst",
+		int(lp.ammo["viper"]) >= 35 and int(lp.ammo["viper"]) <= 37,
+		"ammo=%d" % int(lp.ammo["viper"]))
+	await _ready_pad()
+	# 2: reload to mag+chamber, then legit held-trigger auto fire
+	lp.press_reload()
+	check("reload before legit auto", lp.is_reloading())
+	check("reload completes (rate)", await _wait_until(
+		func(): return not lp.is_reloading() and int(lp.ammo["viper"]) == lp.mag_size("viper") + 1, 15.0))
+	await _wait(1.0)  # host puppet timer expiry refills the ledger
+	lp.pitch = 1.1  # skyward: no bot kills under the staging
+	var fired_before: int = lp.shots_fired
+	lp.touch_fire = true
+	await _wait(1.2)
+	lp.touch_fire = false
+	await _wait(0.8)
+	lp.pitch = 0.0
+	var auto_delta: int = lp.shots_fired - fired_before
+	check("legit auto fired at weapon pace, none corrected back",
+		auto_delta >= 8
+		and int(lp.ammo["viper"]) == lp.mag_size("viper") + 1 - auto_delta,
+		"delta=%d ammo=%d" % [auto_delta, int(lp.ammo["viper"])])
+	await _ready_pad()
+	# 3: reload, jitter bunch = capacity instant, then paced shots
+	lp.press_reload()
+	check("second reload completes (rate)", await _wait_until(
+		func(): return not lp.is_reloading() and int(lp.ammo["viper"]) == lp.mag_size("viper") + 1, 15.0))
+	await _wait(1.0)  # host ledger refill + bucket back to full
+	_flood_shots(3)  # bunched arrival of 3 legit shots (capacity)
+	await _wait(0.6)
+	check("jitter bunch of 3 all accepted (mag 38)",
+		int(lp.ammo["viper"]) == 38, "ammo=%d" % int(lp.ammo["viper"]))
+	await _raw_shots(6)
+	await _wait(0.5)
+	check("paced shots after bunch accepted (mag 32)",
+		int(lp.ammo["viper"]) == 32, "ammo=%d" % int(lp.ammo["viper"]))
+	await _ready_pad()
+	# 4: pistol flood 8 -> capacity 2, correction resyncs
+	lp.switch_weapon("pistol")
+	await _wait(1.5)
+	_flood_shots(8, "pistol")
+	await _wait(1.0)
+	check("pistol flood capped, mag corrected",
+		int(lp.ammo["pistol"]) >= 12 and int(lp.ammo["pistol"]) <= 13,
+		"pistol=%d" % int(lp.ammo["pistol"]))
+	await _ready_pad()
+	# 5: melee flood 5 -> capacity 1 host-side, never corrected
+	lp.melee_id = "machete"
+	lp.switch_weapon(lp.melee_id)
+	await _wait(1.5)
+	_flood_shots(5, lp.melee_id)
+	await _wait(1.0)
+	check("melee flood uncorrected locally",
+		int(lp.ammo[lp.melee_id]) == 994,
+		"melee_ammo=%d" % int(lp.ammo[lp.melee_id]))
+	await _ready_pad()
+	# 6: back on viper (bucket full), drain with a bunch, then raw
+	# switch-cycle + flood: preserved bucket rejects the excess
+	lp.switch_weapon("viper")
+	await _wait(1.5)
+	_flood_shots(3)
+	# no wait here: the bucket refills to full in ~0.26 s, so the
+	# switch-cycle flood must leave in the same instant as the drain
+	check("viper bunch drained bucket (mag 29)",
+		int(lp.ammo["viper"]) == 29, "ammo=%d" % int(lp.ammo["viper"]))
+	m.rpc_id(1, "net_weapon_request", "pistol")
+	m.rpc_id(1, "net_weapon_request", "viper")
+	_flood_shots(6)
+	await _wait(1.0)
+	check("switch-cycle flood rejected, mag corrected",
+		lp.weapon_id == "viper"
+		and int(lp.ammo["viper"]) >= 28
+		and int(lp.ammo["viper"]) <= 29,
+		"weapon=%s ammo=%d" % [lp.weapon_id, int(lp.ammo["viper"])])
+	await _ready_pad()
+	check("returned to lobby after host leave (rate)",
 		await _wait_until(func(): return _lobby_shown, 40.0))
 	_finish()
 

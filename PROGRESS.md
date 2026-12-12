@@ -559,3 +559,8 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - Pupil black disc, iris dark, hair shell 1024 mipmaps anisotropic, fringe finer. Honest 89-91 gate NOT met.
 - Host shot-counting ammo ledger, reload claim exact, shots while reloading/empty rejected, spawn protection clears on shoot. LAN ammo 34/34+31/31 regressions QA34 touch64 sim stuck0.
 - APK 85,876,808 code53 sha256 2ddd3394...
+
+## v5.4.0 (12 Dec 2026, ~09:45 PKT)
+- Orange crescent fixed runtime blink lid tones, crown radial flow fringe irregular. Honest 90-92 gate NOT met.
+- Host fire-rate token bucket per weapon jitter burst, reload race fixes. LAN rate 21/21+16/16 regressions QA34 touch64 sim stuck0.
+- APK 85,885,000 code54 sha256 10277a46...

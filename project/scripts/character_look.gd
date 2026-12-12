@@ -760,9 +760,10 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char6Shoes": _mat(Color(0.55, 0.44, 0.36), 0.72, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
         "Char6Hair": _mat(Color(0.96, 0.94, 0.92), 0.90, _tex("res://assets/textures/vit_hair_shell6.png"), 1.0),
         "Char6Stubble": _mat(Color(0.42, 0.33, 0.28), 0.85, _tex("res://assets/textures/hair_strands.jpg"), 3.4),
-        "Char6EyeWhite": _mat(Color(0.87, 0.84, 0.81), 0.22, _tex("res://assets/textures/vit_sclera.png"), 1.0),
-        "Char6Iris": _mat(Color(0.92, 0.90, 0.88), 0.30, _tex("res://assets/textures/vit_iris6.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
-        "Char6Lid": _mat(Color(0.49, 0.37, 0.30), 0.62),
+        "Char6EyeWhite": _mat(Color(0.78, 0.76, 0.74), 0.38, _tex("res://assets/textures/vit_sclera.png"), 1.0),
+        "Char6Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris6.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
+        "Char6Lid": _mat(Color(0.56, 0.46, 0.40), 0.74),  # v5.4 lower lid desaturated
+        "Char6UpLid": _mat(Color(0.92, 0.90, 0.88), 0.78, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.4 shadow gradient, orange crescent fix
         "Char6Lash": _mat(Color(0.05, 0.04, 0.03), 0.50),
         "Char6Cornea": _mat(Color(1.0, 1.0, 1.0, 0.045), 0.06),
         "Char6Pupil": _mat(Color(0.015, 0.012, 0.012), 0.22),
@@ -773,9 +774,10 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char7Shoes": _mat(Color(1.05, 1.05, 1.10), 0.82, _tex("res://assets/textures/char_sneaker_dark.jpg"), 2.4, 0.0, cloth_n, 0.4),
         "Char7Hair": _mat(Color(0.94, 0.92, 0.90), 0.92, _tex("res://assets/textures/vit_hair_shell7.png"), 1.0),
         "Char7Accent": _mat(Color(0.10, 0.10, 0.11), 0.9),
-        "Char7EyeWhite": _mat(Color(0.92, 0.90, 0.88), 0.14, _tex("res://assets/textures/vit_sclera.png"), 1.0),
-        "Char7Iris": _mat(Color(0.92, 0.90, 0.88), 0.30, _tex("res://assets/textures/vit_iris7.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
-        "Char7Lid": _mat(Color(0.46, 0.35, 0.28), 0.64),
+        "Char7EyeWhite": _mat(Color(0.78, 0.76, 0.74), 0.38, _tex("res://assets/textures/vit_sclera.png"), 1.0),
+        "Char7Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris7.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
+        "Char7Lid": _mat(Color(0.52, 0.43, 0.38), 0.76),
+        "Char7UpLid": _mat(Color(0.88, 0.86, 0.84), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char7Lash": _mat(Color(0.05, 0.04, 0.03), 0.50),
         "Char7Cornea": _mat(Color(1.0, 1.0, 1.0, 0.045), 0.06),
         "Char7Pupil": _mat(Color(0.015, 0.012, 0.012), 0.22),
@@ -788,9 +790,10 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char8Hair": _mat(Color(0.97, 0.95, 0.93), 0.88, _tex("res://assets/textures/vit_hair_shell8.png"), 1.0),
         "Char8Cap": _mat(Color(0.09, 0.09, 0.10), 0.94, null, 2.4, 0.0, cloth_n, 0.6),
         "Char8Accent": _mat(Color(0.16, 0.17, 0.16), 0.7),
-        "Char8EyeWhite": _mat(Color(0.95, 0.93, 0.91), 0.14, _tex("res://assets/textures/vit_sclera.png"), 1.0),
-        "Char8Iris": _mat(Color(0.92, 0.90, 0.88), 0.30, _tex("res://assets/textures/vit_iris8.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
-        "Char8Lid": _mat(Color(0.54, 0.42, 0.34), 0.60),
+        "Char8EyeWhite": _mat(Color(0.78, 0.76, 0.74), 0.38, _tex("res://assets/textures/vit_sclera.png"), 1.0),
+        "Char8Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris8.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
+        "Char8Lid": _mat(Color(0.62, 0.52, 0.46), 0.72),
+        "Char8UpLid": _mat(Color(0.98, 0.96, 0.94), 0.76, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char8Lash": _mat(Color(0.05, 0.04, 0.03), 0.48),
         "Char8Cornea": _mat(Color(1.0, 1.0, 1.0, 0.045), 0.06),
         "Char8Pupil": _mat(Color(0.015, 0.012, 0.012), 0.22),
@@ -805,9 +808,10 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char9Legs": _mat(Color(0.62, 0.47, 0.38), 0.58, null, 1.2, 0.0, skin_n, 0.4),
         "Char9Gloves": _mat(Color(0.09, 0.09, 0.10), 0.85, null, 2.0, 0.0, cloth_n, 0.4),
         "Char9Accent": _mat(Color(0.09, 0.09, 0.10), 0.92, null, 2.4, 0.0, cloth_n, 0.6),
-        "Char9EyeWhite": _mat(Color(0.87, 0.84, 0.81), 0.22, _tex("res://assets/textures/vit_sclera.png"), 1.0),
-        "Char9Iris": _mat(Color(0.92, 0.90, 0.88), 0.30, _tex("res://assets/textures/vit_iris9.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
-        "Char9Lid": _mat(Color(0.50, 0.39, 0.32), 0.62),  # v5.3 lid was the orange crescent over the iris
+        "Char9EyeWhite": _mat(Color(0.78, 0.76, 0.74), 0.38, _tex("res://assets/textures/vit_sclera.png"), 1.0),
+        "Char9Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris9.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
+        "Char9Lid": _mat(Color(0.57, 0.47, 0.41), 0.74),
+        "Char9UpLid": _mat(Color(0.93, 0.91, 0.89), 0.78, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.4 gradient: flat lid was the orange crescent
         "Char9Lash": _mat(Color(0.05, 0.04, 0.03), 0.50),
         "Char9Cornea": _mat(Color(1.0, 1.0, 1.0, 0.045), 0.06),
         "Char9Pupil": _mat(Color(0.015, 0.012, 0.012), 0.22),
@@ -853,16 +857,17 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
     for en in ["Char6Cornea", "Char7Cornea", "Char8Cornea", "Char9Cornea"]:
         var em := mats[en] as StandardMaterial3D
         em.clearcoat_enabled = true
-        em.clearcoat = 0.45
-        em.clearcoat_roughness = 0.08
-        em.metallic_specular = 0.35
+        em.clearcoat = 0.0  # v5.4j diag tints proved cap is pure specular (albedo-invariant)
+        em.clearcoat_roughness = 0.4
+        em.metallic_specular = 0.0
+        em.roughness = 0.38
         em.cull_mode = BaseMaterial3D.CULL_DISABLED
     for en in ["Char6EyeWhite", "Char6Iris", "Char7EyeWhite", "Char7Iris",
             "Char8EyeWhite", "Char8Iris", "Char9EyeWhite", "Char9Iris",
             "Char6Pupil", "Char7Pupil", "Char8Pupil", "Char9Pupil"]:
         var em2 := mats[en] as StandardMaterial3D
         em2.cull_mode = BaseMaterial3D.CULL_DISABLED
-        em2.metallic_specular = 0.22
+        em2.metallic_specular = 0.0  # v5.4j specular cap kill
         em2.texture_filter = \
             BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
     # v5.3 hair shell/cards/face anisotropy (with mipmaps now generated
@@ -877,16 +882,23 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         (mats[hn2] as StandardMaterial3D).texture_filter = \
             BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
     for ln in ["Char6Lid", "Char6Lash", "Char7Lid", "Char7Lash",
-            "Char8Lid", "Char8Lash", "Char9Lid", "Char9Lash"]:
+            "Char8Lid", "Char8Lash", "Char9Lid", "Char9Lash",
+            "Char6UpLid", "Char7UpLid", "Char8UpLid", "Char9UpLid"]:
         (mats[ln] as StandardMaterial3D).cull_mode = \
             BaseMaterial3D.CULL_DISABLED
+        (mats[ln] as StandardMaterial3D).metallic_specular = 0.18  # v5.4 lid sun sheen fed the orange crescent
+    # v5.4f orange cap = sun specular ellipse on the socket shelf
+    # (albedo changes never moved its colour); face/skin specular down
+    for fn in ["Char6Face", "Char7Face", "Char8Face", "Char9Face",
+            "Char6Skin", "Char7Skin", "Char8Skin", "Char9Skin"]:
+        (mats[fn] as StandardMaterial3D).metallic_specular = 0.16
     for hn in ["Char1MhHair", "Char2MhHair", "Char3MhHair", "Char4MhHair",
             "Char1MhCards", "Char2MhCards", "Char3MhCards", "Char4MhCards",
             "Char6Cards", "Char7Cards", "Char8Cards", "Char9Cards",
             "Char7BeardCards"]:
         var hm := mats[hn] as StandardMaterial3D
         hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-        hm.alpha_scissor_threshold = 0.24 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") or hn.begins_with("Char9") else 0.42  # v5.3 finer tips w/ 512 paint / v3.3 gaps
+        hm.alpha_scissor_threshold = 0.31 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") or hn.begins_with("Char9") else 0.42  # v5.4 wispier fringe tips (icicle teeth); v3.3 gaps 0.42
         hm.cull_mode = BaseMaterial3D.CULL_DISABLED
     # v2.5 clothing slots: equipped shirt/pants/boots colour replaces
     # the painted sheet material (albedo texture dropped so the colour
@@ -1388,8 +1400,10 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
         3: Color(0.34, 0.22, 0.14), 4: Color(0.40, 0.27, 0.16)}.get(
         character, Color(0.38, 0.23, 0.12))
     var lid_col: Color = {1: Color(0.84, 0.68, 0.56), 2: Color(0.78, 0.60, 0.48),
-        3: Color(0.88, 0.72, 0.62), 4: Color(0.87, 0.70, 0.59)}.get(
-        character, Color(0.86, 0.70, 0.57))
+        3: Color(0.88, 0.72, 0.62), 4: Color(0.87, 0.70, 0.59),
+        6: Color(0.62, 0.52, 0.46), 7: Color(0.58, 0.48, 0.42),
+        8: Color(0.68, 0.58, 0.51), 9: Color(0.63, 0.53, 0.47)}.get(
+        character, Color(0.86, 0.70, 0.57))  # v5.4k sheet4 lid tones desaturated
     var eye_w := 0.034 if character == 3 else 0.032
     var eye_h := 0.026 if character == 3 else 0.024
     var skin_shadow := _mat(lid_col, 0.62, skin_tex, 1.0, 0.0, skin_n, 0.5)
@@ -1429,11 +1443,24 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
             var lid_mat := skin_shadow.duplicate() as StandardMaterial3D
             lid_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
             lid_mat.albedo_texture = null
-            lid_mat.albedo_color = Color(lid_col.r * 0.72, lid_col.g * 0.56,
-                lid_col.b * 0.45)  # v3.7 warm blink tone (was grey)
-            lid = _part(head, _lid_shell_mesh(),
-                Vector3(side * eye_x, eye_y + 0.0115, eye_z + 0.0135),
-                lid_mat, Vector3(0.028, 0.0075, 0.012))
+            # v5.4k THE orange crescent: this runtime blink shell
+            # (default lid_col x warm multiplier = orange-brown) sat
+            # proud over chars6-9 baked lids as a smooth cap; every
+            # builder/material fix missed it. Sheet4: desaturated
+            # shadow tone, shell tucked up/thinner when open so it
+            # only reads during the blink sweep.
+            if character >= 5:
+                lid_mat.albedo_color = Color(lid_col.r * 0.47,
+                    lid_col.g * 0.45, lid_col.b * 0.44)  # v5.4k pale band darkened
+                lid = _part(head, _lid_shell_mesh(),
+                    Vector3(side * eye_x, eye_y + 0.0155, eye_z + 0.0115),
+                    lid_mat, Vector3(0.027, 0.0042, 0.010))
+            else:
+                lid_mat.albedo_color = Color(lid_col.r * 0.72, lid_col.g * 0.56,
+                    lid_col.b * 0.45)  # v3.7 warm blink tone (was grey)
+                lid = _part(head, _lid_shell_mesh(),
+                    Vector3(side * eye_x, eye_y + 0.0115, eye_z + 0.0135),
+                    lid_mat, Vector3(0.028, 0.0075, 0.012))
         else:
             lid = _part(head, _sphere(),
                 Vector3(side * eye_x, eye_y + 0.0080, eye_z + 0.012),

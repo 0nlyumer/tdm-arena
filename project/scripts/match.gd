@@ -148,6 +148,27 @@ var _net_shot_reject_at := {} # host: peer id -> msec last reject print
 var net_shots_counted := 0  # QA/debug: accepted guest shots
 var net_shot_rejects := 0   # QA/debug: rejected guest shots
 var _net_buzz_held := {}    # node name -> LMG granted this life (empty belt still switchable to reload)
+# v5.4 LAN fire-rate token bucket: per guest puppet, per weapon.
+# Refill is exactly the weapon RPM (1/interval tokens/s, the same
+# interval the guest cooldown enforces; attachments never change
+# it). Capacity is 1 + floor(0.25 s / interval): a legit trigger
+# held through a ~250 ms network stall delivers its shots bunched
+# on arrival, and the burst allowance absorbs that bunch instead
+# of eating legit rounds, while slow guns (interval > 0.25 s:
+# shotgun/DMR/pump/bolt/crossbow/melee) stay capacity 1 so no
+# instant double-tap exists where one shot is the whole threat.
+# Viper/Bear/Falcon 3, Wasp/Hornet 6, Buzzsaw 4, pistol 2.
+# Buckets are keyed by node+weapon and never reset by switch,
+# reload, death or respawn (refill by elapsed time covers all of
+# them: respawn 2.5 s > every interval), so cycling weapons or
+# dying cannot mint a fresh burst; erased only when the puppet
+# node is freed (peer left / replaced), so a reused node name
+# starts clean. Only otherwise-accepted shots consume a token:
+# frozen/bad-dir/reloading/empty rejects are checked first and
+# leave the bucket untouched.
+const NET_FIRE_BURST_WINDOW := 0.25  # s of jitter bunch absorbed
+var _net_fire_buckets := {}  # node name -> weapon -> {tokens, at_ms}
+var net_rate_rejects := 0  # QA/debug: fire-rate rejected guest shots
 var _next_drop_id := 1  # v4.2 enemy-weapon drop stable id (LAN sync)
 # v3.2 med-stock decision (researched, DAMAGE-MATH.md v3.1 note closed):
 # PUBG TDM (Mobile Warehouse 4v4-to-40 and PC Arcade 8v8) issues NO
@@ -486,6 +507,7 @@ func _add_synchronizer(p: Player, authority: int) -> void:
 func _free_player_now(p: Player) -> void:
     if p == null or not is_instance_valid(p):
         return
+    _net_fire_buckets.erase(p.name)  # v5.4: name reuse starts clean
     if p.get_parent():
         p.get_parent().remove_child(p)
     p.free()
@@ -3584,12 +3606,20 @@ func _sync_reload() -> void:
                 # gun that was reloading now holds a full mag -- the
                 # physics refill landed. Sprint/slide/switch/death
                 # cancels keep the counted rounds, so they read false.
+                # v5.4: the poll can also land between wall-clock
+                # expiry and the physics refill frame (physics lags
+                # under load): the timer is expired but not yet
+                # cleared and the mag is not yet full. That is still
+                # a completion -- reading it as a cancel made the
+                # host drop the ledger refill for a legit reload.
                 var completed := false
                 if sig == "0" and _local_reload_sent.begins_with("1|"):
                     var prev_wid := _local_reload_sent.split("|")[1]
                     completed = Weapons.DATA.has(prev_wid) \
-                        and int(local_player.ammo.get(prev_wid, 0)) \
-                        >= local_player.mag_size(prev_wid)
+                        and (int(local_player.ammo.get(prev_wid, 0)) \
+                            >= local_player.mag_size(prev_wid)
+                            or _reload_expired_pending(local_player,
+                                prev_wid))
                 _local_reload_sent = sig
                 _local_reload_seq += 1
                 rpc_id(1, "net_reload_request",
@@ -3643,16 +3673,29 @@ func _send_ammo_correction(p: Player, weapon_id: String,
     rpc_id(p.peer_id, "net_ammo_sync", weapon_id,
         _counted_ammo(p, weapon_id))
 
+## v5.4: reload timer expired by wall clock but the physics
+## refill frame has not run yet (physics lags under load): the
+## timer fields are still set, unlike every cancel path which
+## clears them. Optionally require a specific weapon.
+func _reload_expired_pending(p: Player, wid := "") -> bool:
+    return p._reload_until > 0.0 \
+        and Time.get_ticks_msec() / 1000.0 >= p._reload_until \
+        and p._reload_weapon_id != "" \
+        and (wid == "" or p._reload_weapon_id == wid)
+
 ## v5.3: finalize a puppet reload that completed owner-side inside
 ## the grace window: refill the ledger to mag+chamber (the same
 ## capacity player physics would apply at timer expiry), then end
-## the replicated reload. Returns false when not reloading.
+## the replicated reload. v5.4: also finalizes an expired-pending
+## reload (timer done, physics refill frame not yet run) so the
+## ledger never lags the guest mag by a frame. Returns false when
+## neither reloading nor expired-pending.
 func _finalize_reload(p: Player) -> bool:
-    if not p.is_reloading():
+    if not p.is_reloading() and not _reload_expired_pending(p):
         return false
-    var wid := p.reload_weapon_id()
+    var wid: String = p._reload_weapon_id
     p.ammo[wid] = Weapons.reload_capacity(wid,
-        p.attach_selection(wid), p.reload_ammo_left())
+        p.attach_selection(wid), p._reload_ammo_left)
     p.apply_remote_reload(false, wid)
     print("[NETTEST] RELOAD_FINALIZE ", p.pname, " ", wid,
         " counted=", _counted_ammo(p, wid))
@@ -3695,13 +3738,25 @@ func net_reload_request(reloading: bool, weapon_id: String,
             # vault, switch, death all land here). v5.3: a claimed
             # completion inside the grace window refills the counted
             # ledger (the guest finished one hop before the puppet
-            # timer); a cancel -- or a completion claimed far too
-            # early -- ends the reload with the counted rounds kept,
-            # so the ledger, not the claim, bounds the next shots.
+            # timer). v5.4: a completion claimed earlier than the
+            # grace (frame stall delayed the start request, so the
+            # puppet timer legitimately lags) no longer cancels the
+            # refill -- the host timer keeps running and refills the
+            # ledger at its own expiry, shots before the grace
+            # window still reject as reloading, so an early claim
+            # gains a cheat nothing and a legit reload always lands.
+            # A true cancel (completed=false) still ends it with
+            # the counted rounds kept.
             _net_reload_seq[p.name] = seq
-            if completed and p.is_reloading() \
-                    and p.reload_remaining() <= NET_RELOAD_GRACE:
+            if completed and ((p.is_reloading()
+                    and p.reload_remaining() <= NET_RELOAD_GRACE)
+                    or _reload_expired_pending(p)):
                 _finalize_reload(p)
+            elif completed and p.is_reloading():
+                print("[NETTEST] RELOAD_END_EARLY ", p.pname, " ",
+                    p.reload_weapon_id(), " remaining=",
+                    snappedf(p.reload_remaining(), 0.01),
+                    " counted=", _counted_ammo(p, p.reload_weapon_id()))
             elif p.apply_remote_reload(false, p.reload_weapon_id()):
                 print("[NETTEST] RELOAD_END ", p.pname, " ",
                     p.weapon_id, " completed=", completed,
@@ -3785,8 +3840,9 @@ func net_player_reload(node_name: String, reloading: bool,
             # applies the completion refill).
             var changed := false
             if not reloading and p == local_player \
-                    and p.is_reloading() \
-                    and p.reload_remaining() <= NET_RELOAD_GRACE:
+                    and ((p.is_reloading()
+                        and p.reload_remaining() <= NET_RELOAD_GRACE)
+                        or _reload_expired_pending(p, weapon_id)):
                 changed = _finalize_reload(p)
             else:
                 changed = p.apply_remote_reload(reloading,
@@ -3868,6 +3924,35 @@ func net_remove_player(node_name: String) -> void:
             players.erase(p)
             _free_player_now(p)
 
+## v5.4: burst capacity for a weapon's token bucket (see the
+## NET_FIRE_BURST_WINDOW note at the state declarations).
+func _net_fire_capacity(weapon_id: String) -> float:
+    var interval := float(Weapons.get_data(weapon_id)["interval"])
+    return 1.0 + floorf(NET_FIRE_BURST_WINDOW / interval)
+
+## v5.4: refill p's bucket for weapon_id by elapsed host time at
+## the weapon RPM and spend one token if available. The refilled
+## state is stored either way, so a rejected shot neither gains
+## nor loses refill credit. 0.001 token epsilon absorbs msec
+## clock quantization only (0.1% of rate, not a cheat margin).
+func _net_fire_take(p: Player, weapon_id: String) -> bool:
+    var interval := float(Weapons.get_data(weapon_id)["interval"])
+    var cap := _net_fire_capacity(weapon_id)
+    var now_ms := Time.get_ticks_msec()
+    var per_weapon: Dictionary = _net_fire_buckets.get(p.name, {})
+    var bucket: Dictionary = per_weapon.get(weapon_id,
+        {"tokens": cap, "at_ms": now_ms})
+    var elapsed := maxf(0.0,
+        float(now_ms - int(bucket["at_ms"])) / 1000.0)
+    var tokens := minf(cap,
+        float(bucket["tokens"]) + elapsed / interval)
+    var ok := tokens >= 0.999
+    if ok:
+        tokens -= 1.0
+    per_weapon[weapon_id] = {"tokens": tokens, "at_ms": now_ms}
+    _net_fire_buckets[p.name] = per_weapon
+    return ok
+
 ## v5.3 host shot counting: every accepted guest shot decrements
 ## the puppet's counted magazine for that weapon (melee exempt --
 ## infinite swings, never reloads). Shots are rejected host-side
@@ -3876,7 +3961,11 @@ func net_remove_player(node_name: String) -> void:
 ## a reject pushes the counted rounds back so the guest's local mag
 ## resyncs. Respawn/rematch refill the ledger, switches preserve it
 ## per weapon (and cancel any reload), pickups refill it -- all the
-## paths that already wrote the puppet ammo dict.
+## paths that already wrote the puppet ammo dict. v5.4: an
+## otherwise-legal shot must also spend a fire-rate token (melee
+## included -- a flooded pan is still damage); excess shots are
+## rejected as "fire_rate" with the same ammo correction, so the
+## guest mag resyncs to the counted rounds instead of desyncing.
 @rpc("any_peer", "call_remote", "reliable")
 func net_shoot(origin: Vector3, dir: Vector3, weapon_id: String) -> void:
     if not Net.is_host:
@@ -3890,6 +3979,8 @@ func net_shoot(origin: Vector3, dir: Vector3, weapon_id: String) -> void:
             return  # loadout se bahar ki goli host nahi manta
         var melee: bool = String(Weapons.get_data(weapon_id).get(
             "kind", "")) == "Melee"
+        if _reload_expired_pending(p, weapon_id):
+            _finalize_reload(p)  # physics refill frame lagged expiry
         var reject := ""
         if countdown_active or match_over or p.frozen:
             reject = "frozen"
@@ -3907,6 +3998,9 @@ func net_shoot(origin: Vector3, dir: Vector3, weapon_id: String) -> void:
         if reject == "" and not melee \
                 and _counted_ammo(p, weapon_id) <= 0:
             reject = "empty"
+        if reject == "" and not _net_fire_take(p, weapon_id):
+            reject = "fire_rate"
+            net_rate_rejects += 1
         if reject != "":
             net_shot_rejects += 1
             var now_ms := Time.get_ticks_msec()
