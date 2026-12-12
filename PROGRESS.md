@@ -521,3 +521,7 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - Morning report refreshed Roman Urdu, character crown/mustache light honest 81-86 gate NOT met.
 - Hang/OOM audit caps discovery/damage numbers/xp/map build guard, long sim memory flat 345MB.
 - APK 84,238,408 code45 sha256 d170ee66...
+
+## v4.6.0 (12 Dec 2026, ~05:25 PKT)
+- Mustache/beard painted blend crown sculpt honest 81-86 gate NOT met. Polish audit fresh screenshots UI fixes QA34 touch64 sim stuck0.
+- APK 84,267,080 code46 sha256 4828d70b...

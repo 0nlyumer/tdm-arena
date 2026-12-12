@@ -1066,7 +1066,7 @@ func build(p_match: Node) -> void:
 	mm.match_ref = match_ref
 	_elements["minimap"] = mm
 	set_meta("minimap", mm)
-	_fps_label = _label("", 0.93, 0.175, 14, Color(1, 1, 1, 0.75))
+	_fps_label = _label("", 0.880, 0.170, 14, Color(1, 1, 1, 0.75))  # v4.6: gear button se takrata tha
 	_fps_label.visible = bool(GS.settings.get("show_fps", true))
 
 	# joystick (layout element)
@@ -1198,8 +1198,8 @@ func build(p_match: Node) -> void:
 	_health_cluster.offset_bottom = 58
 	health_group.add_child(_health_cluster)
 	# weapon name/ammo (fixed) + slot row group (layout element)
-	_weapon_label = _label("", 0.47, 0.900, 19, Color(1, 0.9, 0.5))
-	_ammo_label = _label("", 0.615, 0.898, 26, Color.WHITE)
+	_weapon_label = _label("", 0.47, 0.918, 19, Color(1, 0.9, 0.5))  # v4.6: HP number se overlap tha
+	_ammo_label = _label("", 0.615, 0.916, 26, Color.WHITE)
 	for kl in [_weapon_label, _ammo_label]:
 		kl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 		kl.add_theme_constant_override("shadow_offset_x", 1)
@@ -1906,16 +1906,16 @@ func _toggle_pause(on: bool) -> void:
 func _build_bag() -> void:
 	_bag_panel = PanelContainer.new()
 	_bag_panel.add_theme_stylebox_override("panel", UiKit.style(UiKit.PANEL, 16, UiKit.TEAL, 2))
-	UiKit.place(_bag_panel, 0.5, 0.5, 560, 470)
+	UiKit.place(_bag_panel, 0.5, 0.5, 600, 640)  # v4.6: 470 mein list+SCOPE+CLOSE neeche kat-te thay
 	_bag_panel.visible = false
 	_bag_panel.z_index = 60
 	add_child(_bag_panel)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
+	vb.add_theme_constant_override("separation", 6)
 	_bag_panel.add_child(vb)
-	var t := UiKit.label(vb, "BACKPACK", 28, UiKit.TEAL)
+	var t := UiKit.label(vb, "BACKPACK", 24, UiKit.TEAL)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_bag_label = UiKit.label(vb, "", 19)
+	_bag_label = UiKit.label(vb, "", 16)
 	_bag_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# v3.2: PUBG TDM issues no manual meds (regen/boost only) — med row removed.
 	_bag_scope_label = UiKit.label(vb, "SCOPE", 17, UiKit.TEAL)

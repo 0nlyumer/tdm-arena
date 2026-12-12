@@ -149,7 +149,7 @@ func build(p_main: Node) -> void:
 	# v3.2: title sat behind the hero's hair (centre, head top ~7%H);
 	# raised + shrunk so the whole line clears the head.
 	var title := _mk_label(self, "T D M   A R E N A", 15, Color(1, 1, 1, 0.75))
-	_place(title, 0.5, 8.0 / 720.0, 400, 20)
+	_place(title, 0.5, 16.0 / 720.0, 400, 20)  # v4.6: 8/720 par title upar kat-ta tha
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
 	title.add_theme_constant_override("shadow_offset_x", 1)
@@ -489,12 +489,12 @@ func _build_lobby() -> void:
 	start.pressed.connect(func(): _on_start())
 	# tiny text links bottom-left (ref region/time line spot)
 	var howto_b := _dark_button(s, "HOW TO PLAY", 11)
-	_place(howto_b, 72.0 / 1280.0, 705.0 / 720.0, 104, 20)
+	_place(howto_b, 72.0 / 1280.0, 697.0 / 720.0, 104, 20)
 	howto_b.add_theme_stylebox_override("normal", _sb(Color(0, 0, 0, 0), 0, Color(0, 0, 0, 0), 0))
 	howto_b.add_theme_color_override("font_color", Color(1, 1, 1, 0.60))
 	howto_b.pressed.connect(func(): _tutorial.visible = true)
 	var credits_b := _dark_button(s, "CREDITS", 11)
-	_place(credits_b, 162.0 / 1280.0, 705.0 / 720.0, 72, 20)
+	_place(credits_b, 162.0 / 1280.0, 697.0 / 720.0, 72, 20)
 	credits_b.add_theme_stylebox_override("normal", _sb(Color(0, 0, 0, 0), 0, Color(0, 0, 0, 0), 0))
 	credits_b.add_theme_color_override("font_color", Color(1, 1, 1, 0.60))
 	credits_b.pressed.connect(func(): show_screen("credits"))
