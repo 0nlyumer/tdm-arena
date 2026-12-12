@@ -5,12 +5,12 @@
   "apkSize": 123552077,
   "apkSha256": "3a477739a24db7ee5583bdffa155226ae1252cdd801d8bc02db7cf141d962973",
   "notes": "v5.8.0: lobby warehouse yard (option 1) + bag design A cyber rig (Lv1/2/3, cyan/teal/ice LED) + download progress BARA bar (bara 1-decimal %, mota animated bar, MB 2-decimal, speed KB/s, ETA mm:ss, shine). Updater code APK-baked hota hai is liye is dafa APK install lazmi hai (requiresApkUpdate) - install ke baad aage ke content updates baghair reinstall, naye bare bar ke saath. Content v1 is APK mein pehle se baked hai, dobara download nahi hoga.",
-  "requiresApkUpdate": true,
-  "contentVersion": 1,
-  "contentPckUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/content-v1/content_v1.pck",
-  "contentSize": 89803504,
-  "contentSha256": "bc0c46cbda05b0890eef4a2272bac39b4eeaaf4eaba85cdceaa005a55c5518a0",
-  "contentNotes": "Content v1: characters 5-9 behtar face/hair/outfit + foot plant, kamzor guns (P-Uzi/P-249/P-47/P-SKS) asal jaisi shakal + finger wrap, map/lobby roshni aur backdrop theek (crane/containers wapas), body gayab hone wala cull bug fix. Baghair reinstall - download ke baad restart.",
+  "requiresApkUpdate": false,
+  "contentVersion": 2,
+  "contentPckUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/content-v2/content_v2.pck",
+  "contentSize": 101088160,
+  "contentSha256": "81ac456f4b71290d47cfde47973e0c2b35b906caf8fd5d8a320c6abb96d0eea1",
+  "contentNotes": "Content v2: characters 5-9 side hairline/chest/hands/feet behtar (char5 copper bob + necklace, char9 fringe clumps), kamzor guns asal shakal ke qareeb (P-1897 hammer+corncob, P-249/P-47/P-Uzi/P-AWM/P-98, dono haath finger wrap), texture VRAM -36 MB + lobby phone tier + frame-spike fixes. Baghair reinstall - bare download bar ke baad restart.",
   "minApkVersionCode": 58,
   "contentMandatory": false
 }
