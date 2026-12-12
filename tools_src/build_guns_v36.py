@@ -13,6 +13,8 @@ PARTS = []  # (obj, group)
 def clear():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     PARTS.clear()
+    if '_DECAL_MATS' in globals():
+        _DECAL_MATS.clear()  # factory reset ne atlas/material ura diye
 
 # ---------- procedural textures (own, painted in code) ----------
 def _vnoise_grid(n, seed):
@@ -30,18 +32,26 @@ def _vnoise(grid, u, v):
     b = grid[y1][x0] * (1 - fx) + grid[y1][x1] * fx
     return a * (1 - fy) + b * fy
 
-def make_tex(name, base, vary, wood=False, camo=False):
-    # child X surface pass: 512px value-noise (per-pixel random read as
-    # sandpaper), long wood grain + laminate bands, blued-metal blotch
-    # + sparse scratch wear, polymer stipple, AWM green camo blotch.
-    # Own painted texture, no external assets.
-    S = 512
-    img = bpy.data.images.new(name, S, S)
+def make_tex(name, base, vary, wood=False, camo=False, rough_base=0.62):
+    # Child BZ detailing system (BW plan Phase A): 1024px base-color +
+    # procedural NORMAL (height->OpenGL, bx_pbr.py wala formula) +
+    # ROUGHNESS map, teeno ek hi height field se taake grain/stipple/
+    # checkering roshni mein asal depth parhay, painted-on nahi.
+    # Height: wood = grain lines + laminate bands; polymer/bakelite =
+    # diamond checkering/stipple; metal = machining lines + blotch +
+    # scratch wear. Roughness height/wear se ulta chalta hai (ghisa
+    # kinara zyada chamakta, gaddha zyada rough).
+    S = 1024
     _seed = sum((i + 1) * ord(c) for i, c in enumerate(name))
     g1 = _vnoise_grid(8, _seed)
     g2 = _vnoise_grid(32, _seed * 7 + 1)
     g3 = _vnoise_grid(128, _seed * 13 + 2)
+    kind = ("wood" if wood else "camo" if camo else
+            "checker" if "bakelite" in name else
+            "poly" if ("poly" in name or "stockgrey" in name or "tan" in name
+                       or "beltbox" in name) else "metal")
     px = [0.0] * (S * S * 4)
+    ht = [0.0] * (S * S)
     for y in range(S):
         v = y / S
         for x in range(S):
@@ -49,52 +59,101 @@ def make_tex(name, base, vary, wood=False, camo=False):
             lo = _vnoise(g1, u, v)
             mid = _vnoise(g2, u, v)
             hi = _vnoise(g3, u, v)
-            if wood:
+            if kind == "wood":
                 # grain runs along U: streak noise stretched in U,
-                # thin dark grain lines warped by low-freq noise
+                # thin dark grain lines warped by low-freq noise,
+                # laminate bands (AK plywood tell) across V
                 streak = _vnoise(g2, u * 0.18, v * 4.0)
-                line = 0.5 + 0.5 * math.sin(v * 340.0 + lo * 3.5
-                                            + streak * 2.0)
-                band = 0.5 + 0.5 * math.sin(v * 22.0 + lo * 1.5)
-                f = (0.86 + 0.13 * streak + 0.04 * band
-                     - 0.10 * max(0.0, line - 0.86) * 5.0
-                     + (hi - 0.5) * 0.04)
-                r = base[0] * f * (1.0 + 0.08 * band)
+                line = 0.5 + 0.5 * math.sin(v * 520.0 + lo * 6.0
+                                            + streak * 3.5)
+                band = 0.5 + 0.5 * math.sin(v * 44.0 + lo * 1.5)
+                f = (0.84 + 0.15 * streak + 0.04 * band
+                     - 0.09 * max(0.0, line - 0.86) * 5.0
+                     + (hi - 0.5) * 0.05)
+                r = base[0] * f * (1.0 + 0.10 * band)
                 gg = base[1] * f
-                b = base[2] * f * (1.0 - 0.10 * band)
-            elif camo:
+                b = base[2] * f * (1.0 - 0.12 * band)
+                h = (0.55 + 0.18 * streak + 0.08 * band
+                     - 0.25 * max(0.0, line - 0.86) * 3.0
+                     + (hi - 0.5) * 0.06)
+            elif kind == "camo":
                 blotch = lo * 0.65 + mid * 0.35
                 if blotch > 0.58:
-                    f = 0.72 + (hi - 0.5) * 0.08   # dark green patch
+                    f = 0.72 + (hi - 0.5) * 0.08
                 elif blotch < 0.40:
-                    f = 1.18 + (hi - 0.5) * 0.08   # pale sage patch
+                    f = 1.18 + (hi - 0.5) * 0.08
                 else:
                     f = 0.96 + (hi - 0.5) * 0.08
                 r, gg, b = base[0] * f, base[1] * f, base[2] * f
-            else:
+                h = 0.5 + (mid - 0.5) * 0.25 + (hi - 0.5) * 0.18
+            elif kind in ("poly", "checker"):
+                # diamond checkering: do diagonal groove families;
+                # poly par halka stipple, bakelite par gehra checker
+                d1 = abs(((x + y) % 32) - 16) / 16.0
+                d2 = abs(((x - y) % 32) - 16) / 16.0
+                dia = min(d1, d2)
+                depth = 0.55 if kind == "checker" else 0.16
+                f = (1.0 - vary * 0.30 + (lo - 0.5) * vary * 0.55
+                     + (mid - 0.5) * vary * 0.30 + (hi - 0.5) * 0.07
+                     - (1.0 - dia) * (0.16 if kind == "checker" else 0.07))
+                r, gg, b = base[0] * f, base[1] * f, base[2] * f
+                h = 0.35 + dia * depth + (hi - 0.5) * 0.10
+            else:  # metal: blued blotch, machining, scratch wear
                 f = (1.0 - vary * 0.28 + (lo - 0.5) * vary * 0.55
                      + (mid - 0.5) * vary * 0.30 + (hi - 0.5) * 0.07)
-                if (x + 2 * y) % 613 == 0:
-                    f *= 1.65   # sparse bright scratch / edge wear
-                if (x - 3 * y) % 1049 == 0:
-                    f *= 1.35   # second scratch family (cross wear)
-                if (3 * x - y) % 887 == 0:
-                    f *= 0.55   # dark scuff
+                h = 0.52 + (mid - 0.5) * 0.16 + (hi - 0.5) * 0.10
+                if (x + 2 * y) % 1223 == 0:
+                    f *= 1.65; h -= 0.18   # bright scratch / edge wear
+                if (x - 3 * y) % 2093 == 0:
+                    f *= 1.35; h -= 0.12
+                if (3 * x - y) % 1777 == 0:
+                    f *= 0.55; h -= 0.10   # dark scuff
                 if y % 4 == 0:
-                    f *= 0.97   # fine machining lines
-                if (x + 5 * y) % 1543 == 0:
-                    f *= 0.45   # engraving / stamp dark speck
-                if (x % 5 == 0 and (y + (x // 5) % 2 * 2) % 5 == 0):
-                    f *= 0.92   # stipple / cast read
+                    f *= 0.97; h -= 0.035  # fine machining lines
                 r, gg, b = base[0] * f, base[1] * f, base[2] * f
             i = (y * S + x) * 4
-            px[i] = min(max(r, 0.0), 1.0)
-            px[i + 1] = min(max(gg, 0.0), 1.0)
-            px[i + 2] = min(max(b, 0.0), 1.0)
+            px[i] = round(min(max(r, 0.0), 1.0) * 48) / 48
+            px[i + 1] = round(min(max(gg, 0.0), 1.0) * 48) / 48
+            px[i + 2] = round(min(max(b, 0.0), 1.0) * 48) / 48
             px[i + 3] = 1.0
+            ht[y * S + x] = h
+    img = bpy.data.images.new(name, S, S)
     img.pixels = px
     img.pack()
-    return img
+    # normal (OpenGL Y+) + roughness from the same height field
+    strength = {"wood": 2.6, "checker": 3.2, "poly": 2.2,
+                "metal": 1.6, "camo": 1.8}[kind]
+    npx = [0.0] * (S * S * 4)
+    rpx = [0.0] * (S * S * 4)
+    for y in range(S):
+        ym = ((y - 1) % S) * S
+        yp = ((y + 1) % S) * S
+        row = y * S
+        for x in range(S):
+            xm = (x - 1) % S
+            xp = (x + 1) % S
+            gx = (ht[row + xp] - ht[row + xm]) * strength
+            gy = (ht[yp + x] - ht[ym + x]) * strength
+            inv = 1.0 / math.sqrt(gx * gx + gy * gy + 1.0)
+            i = (row + x) * 4
+            npx[i] = round(((-gx * inv) * 0.5 + 0.5) * 64) / 64
+            npx[i + 1] = round(((gy * inv) * 0.5 + 0.5) * 64) / 64
+            npx[i + 2] = round((inv * 0.5 + 0.5) * 64) / 64
+            npx[i + 3] = 1.0
+            # uncha/ghisah hissa kam rough (chamak), gaddha zyada rough
+            rv = rough_base + (0.52 - ht[row + x]) * 0.34
+            rv = round(min(max(rv, 0.08), 1.0) * 32) / 32
+            rpx[i] = rpx[i + 1] = rpx[i + 2] = rv
+            rpx[i + 3] = 1.0
+    nimg = bpy.data.images.new(name + "_normal", S, S)
+    nimg.colorspace_settings.name = 'Non-Color'
+    nimg.pixels = npx
+    nimg.pack()
+    rimg = bpy.data.images.new(name + "_rough", S, S)
+    rimg.colorspace_settings.name = 'Non-Color'
+    rimg.pixels = rpx
+    rimg.pack()
+    return (img, nimg, rimg)
 
 MATS = {}
 def mat(name, color, rough=0.6, metal=0.0, tex=None, emit=None):
@@ -106,10 +165,26 @@ def mat(name, color, rough=0.6, metal=0.0, tex=None, emit=None):
     bsdf.inputs["Roughness"].default_value = rough
     bsdf.inputs["Metallic"].default_value = metal
     if tex:
+        # BZ: tex = (base, normal, rough) tuple from make_tex; puranay
+        # single-image callers bhi chalte hain
+        maps = tex if isinstance(tex, tuple) else (tex,)
         t = m.node_tree.nodes.new("ShaderNodeTexImage")
-        t.image = tex
+        t.image = maps[0]
         t.extension = 'REPEAT'
         m.node_tree.links.new(t.outputs["Color"], bsdf.inputs["Base Color"])
+        if len(maps) > 1 and maps[1]:
+            nt = m.node_tree.nodes.new("ShaderNodeTexImage")
+            nt.image = maps[1]
+            nt.extension = 'REPEAT'
+            nm = m.node_tree.nodes.new("ShaderNodeNormalMap")
+            nm.inputs["Strength"].default_value = 0.85
+            m.node_tree.links.new(nt.outputs["Color"], nm.inputs["Color"])
+            m.node_tree.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
+        if len(maps) > 2 and maps[2]:
+            rt = m.node_tree.nodes.new("ShaderNodeTexImage")
+            rt.image = maps[2]
+            rt.extension = 'REPEAT'
+            m.node_tree.links.new(rt.outputs["Color"], bsdf.inputs["Roughness"])
     else:
         bsdf.inputs["Base Color"].default_value = (*color, 1)
     if emit:
@@ -120,21 +195,25 @@ def mat(name, color, rough=0.6, metal=0.0, tex=None, emit=None):
 
 def setup_mats():
     MATS.clear()
-    metal_tex = make_tex("tex_metal", (0.16, 0.17, 0.19), 0.35)
-    poly_tex = make_tex("tex_poly", (0.10, 0.10, 0.11), 0.30)
-    wood_tex = make_tex("tex_wood", (0.27, 0.135, 0.062), 0.2, wood=True)
-    bake_tex = make_tex("tex_bakelite", (0.135, 0.052, 0.028), 0.2, wood=True)
+    metal_tex = make_tex("tex_metal", (0.16, 0.17, 0.19), 0.35, rough_base=0.37)
+    poly_tex = make_tex("tex_poly", (0.10, 0.10, 0.11), 0.30, rough_base=0.82)
+    wood_tex = make_tex("tex_wood", (0.27, 0.135, 0.062), 0.2, wood=True, rough_base=0.54)
+    bake_tex = make_tex("tex_bakelite", (0.135, 0.052, 0.028), 0.2, rough_base=0.50)
+    mag_tex = make_tex("tex_magsteel", (0.075, 0.08, 0.09), 0.30,
+                       rough_base=0.48)
     mat("GunMetalDark", None, 0.37, 0.88, metal_tex)  # AV blued sheen
-    mat("GunMetalMid", (0.12, 0.13, 0.15), 0.5, 0.8)
+    # CB: mid metal (rail teeth/screws/bolt) bhi shared tex_metal par —
+    # flat grey slab read khatam, naya texture pack mein nahi barhta
+    mat("GunMetalMid", None, 0.5, 0.8, metal_tex)
     # bright worn steel: bolt carriers, M249 grey receiver, SKS bayonet
-    mat("GunSteelBright", (0.40, 0.42, 0.45), 0.34, 0.9)
+    mat("GunSteelBright", None, 0.34, 0.9, metal_tex)  # CG shared PBR
     mat("GunPolymer", None, 0.82, 0.0, poly_tex)
     mat("GunPolymerGrey", (0.20, 0.21, 0.22), 0.85, 0.0)
     mat("GunWood", None, 0.54, 0.0, wood_tex)  # AV oiled wood
     mat("GunBakelite", None, 0.5, 0.0, bake_tex)
     mat("GunShellRed", (0.42, 0.05, 0.04), 0.55, 0.0)
     mat("GunBrass", (0.45, 0.32, 0.12), 0.35, 0.9)
-    mat("GunMagSteel", (0.075, 0.08, 0.09), 0.48, 0.75)
+    mat("GunMagSteel", None, 0.48, 0.75, mag_tex)  # CB mag PBR
     mat("GunRubber", (0.05, 0.05, 0.06), 0.95, 0.0)
     mat("GunDetailDark", (0.006, 0.006, 0.007), 0.98, 0.0)  # BB recess gehra
     mat("GunLensRed", (0.25, 0.02, 0.02), 0.25, 0.0, emit=(1, 0.08, 0.05))
@@ -142,31 +221,61 @@ def setup_mats():
 
 M = lambda n: MATS[n]
 
-def finish(obj, material, group="body", bevel=0.0025):
+UV_SCALE = {"GunWood": 2.4, "GunWalnut": 2.4, "GunBakelite": 5.0,
+            "GunPolymer": 6.0, "GunMetalDark": 5.0, "GunMetalMid": 5.0,
+            "GunMagSteel": 5.0, "GunTan": 5.0,
+            "GunTanLight": 5.0, "GunTanDark": 5.0, "GunGreen": 3.0, "GunStockGrey": 5.0,
+            "GunNickel": 5.0, "GunBeltBox": 5.0, "GunReceiverGrey": 5.0,
+            "GunSteelBright": 5.0}
+
+def finish(obj, material, group="body", bevel=0.0025, keep_uv=False):
     if material:
         obj.data.materials.append(material)
+    bpy.context.view_layer.objects.active = obj
     if bevel > 0:
+        # BZ: bevel segments 1 -> 2-3, sharp prism kinare gol parhen
         mod = obj.modifiers.new("bev", 'BEVEL')
         mod.width = bevel
-        mod.segments = 1
-        bpy.context.view_layer.objects.active = obj
+        mod.segments = 3 if bevel >= 0.0035 else 2 if bevel >= 0.0015 else 1
+        mod.limit_method = 'ANGLE'
         try:
             bpy.ops.object.modifier_apply(modifier=mod.name)
         except Exception:
             obj.modifiers.remove(mod)
-    # box-mapping UVs from world coords (repeat texture)
+    # BZ smooth shading: sab smooth, 38deg se tez kinara edge-split se
+    # flat rehta hai, weighted normals bevel/gol surface saaf karte hain.
+    # Faceted barrel/scope/suppressor khatam (BW systemic gap #1).
     me = obj.data
-    if not me.uv_layers:
-        me.uv_layers.new(name="UVMap")
-    uv = me.uv_layers.active.data
-    mw = obj.matrix_world
     for poly in me.polygons:
-        n = poly.normal
-        ax = max(range(3), key=lambda i: abs(n[i]))
-        for li in poly.loop_indices:
-            v = mw @ me.vertices[me.loops[li].vertex_index].co
-            a, b = [v[i] for i in range(3) if i != ax]
-            uv[li].uv = (a * 4.0, b * 4.0)
+        poly.use_smooth = True
+    for mname, mtype in (("esplit", 'EDGE_SPLIT'),
+                         ("wnorm", 'WEIGHTED_NORMAL')):
+        mod = obj.modifiers.new(mname, mtype)
+        if mtype == 'EDGE_SPLIT':
+            mod.split_angle = math.radians(38)
+        else:
+            mod.keep_sharp = True
+            mod.weight = 50
+        try:
+            bpy.ops.object.modifier_apply(modifier=mod.name)
+        except Exception:
+            obj.modifiers.remove(mod)
+    if not keep_uv:
+        # box-mapping UVs from world coords; BZ part-wise scale:
+        # wood grain bara + lambai ke saath (side/top face par U = X),
+        # metal/polymer fine. Scale material se, caller ko kuch nahi.
+        scale = UV_SCALE.get(material.name, 4.0) if material else 4.0
+        if not me.uv_layers:
+            me.uv_layers.new(name="UVMap")
+        uv = me.uv_layers.active.data
+        mw = obj.matrix_world
+        for poly in me.polygons:
+            n = poly.normal
+            ax = max(range(3), key=lambda i: abs(n[i]))
+            for li in poly.loop_indices:
+                v = mw @ me.vertices[me.loops[li].vertex_index].co
+                a, b = [v[i] for i in range(3) if i != ax]
+                uv[li].uv = (a * scale, b * scale)
     PARTS.append((obj, group))
     return obj
 
@@ -218,22 +327,347 @@ def prism(name, profile, width, material, group="body", cy=0.0, bevel=0.003):
     bpy.context.view_layer.objects.active = o
     return finish(o, material, group, bevel)
 
-def mag_curve(name, centreline, half_thick, width, material, group="mag", ribs=True):
-    front = [(x + half_thick, z) for x, z in centreline]
-    back = [(x - half_thick, z) for x, z in reversed(centreline)]
-    prism(name, front + back, width, material, group, bevel=0.004)
-    if ribs:
-        for i in range(1, len(centreline) - 1):
-            x, z = centreline[i]
-            x2, z2 = centreline[i + 1]
-            ang = math.atan2(z2 - z, x2 - x)
-            box(name + "_rib", x, z, half_thick * 2 - 0.008, 0.006, width + 0.001,
-                material, group, rot_y=-(ang + math.pi/2), bevel=0.001)
-    # baseplate
-    (x1, z1), (x2, z2) = centreline[-2], centreline[-1]
+# ---------- BZ detail helpers (BW plan Phase A.6) ----------
+def recess_panel(cx, cz, sx, sz, cy, group="body", inner=None, frame=None):
+    """Stamped recess: gehra andar wala plate + proud frame rails.
+    cy = side surface offset (sign = side). Flat slab par asal depth."""
+    inner = inner or M("GunDetailDark")
+    frame = frame or M("GunMetalDark")
+    s = 1.0 if cy >= 0 else -1.0
+    box("recess_in", cx, cz, sx, sz, 0.002, inner, group,
+        cy=cy - s * 0.0005, bevel=0.001)
+    for dz in (sz / 2, -sz / 2):
+        box("recess_fr", cx, cz + dz, sx + 0.004, 0.0035, 0.003, frame,
+            group, cy=cy + s * 0.0008, bevel=0.0008)
+    for dx in (sx / 2, -sx / 2):
+        box("recess_fr", cx + dx, cz, 0.0035, sz, 0.003, frame,
+            group, cy=cy + s * 0.0008, bevel=0.0008)
+
+def screw_torx(x, z, cy, r=0.0045, group="body"):
+    """Torx screw: head + cross slot + centre hole, side par proud."""
+    cyl_y("screw", x, z, r, 0.004, M("GunMetalMid"), group, cy=cy, verts=16)
+    box("screw_slot", x, z, r * 1.5, 0.0016, 0.005, M("GunDetailDark"),
+        group, cy=cy, bevel=0.0004)
+    box("screw_slot2", x, z, 0.0016, r * 1.5, 0.005, M("GunDetailDark"),
+        group, cy=cy, bevel=0.0004)
+
+def pin_domed(x, z, half_w, r=0.004, group="body"):
+    """Through pin, dono siron par domed caps (flat disc nahi)."""
+    cyl_y("pin", x, z, r, half_w * 2, M("GunMetalMid"), group, verts=14)
+    for s in (1, -1):
+        bpy.ops.mesh.primitive_uv_sphere_add(
+            segments=14, ring_count=8, radius=r * 1.25,
+            location=(x, s * half_w, z))
+        o = bpy.context.active_object
+        o.name = "pin_dome"
+        o.scale = (1.0, 0.55, 1.0)
+        bpy.ops.object.transform_apply(location=False, rotation=False,
+                                       scale=True)
+        finish(o, M("GunMetalMid"), group, 0)
+
+def vent_hole(x, z, cy, r=0.006, group="body", barrel=True):
+    """Heat vent: rim ring + gehra inset + andar barrel jhalak."""
+    s = 1.0 if cy >= 0 else -1.0
+    cyl_y("vent_rim", x, z, r * 1.25, 0.003, M("GunMetalDark"), group,
+          cy=cy, verts=12)
+    cyl_y("vent_in", x, z, r, 0.004, M("GunDetailDark"), group,
+          cy=cy - s * 0.001, verts=12)
+    if barrel:
+        cyl_y("vent_barrel", x, z, r * 0.34, 0.004, M("GunMetalMid"),
+              group, cy=cy - s * 0.002, verts=12)
+
+def knurl_ring_x(x, r, group="body", cz=0.0, n=16, w=0.008):
+    """Knurled ring barrel/muzzle axis par: chhotay daant circumference par."""
+    cyl_x("knurl_base", x - w / 2, x + w / 2, r, M("GunMetalMid"), group,
+          cz=cz, verts=24)
+    for i in range(n):
+        ang = i * 2 * math.pi / n
+        o = box("knurl_tooth", x, cz + math.sin(ang) * r, w * 0.8, 0.0035,
+                0.0035, M("GunMetalDark"), group,
+                cy=math.cos(ang) * r, bevel=0.0006)
+        o.rotation_euler = (ang, 0, 0)
+
+def picatinny(x1, x2, z_base, width=0.034, group="body", step=0.0185, material=None):
+    """Asal picatinny profile: trapezoid teeth + gehra slot floor.
+    z_base = rail neechay ki satah, teeth upar +0.008 tak."""
+    box("rail_base", (x1 + x2) / 2, z_base + 0.002, x2 - x1, 0.005,
+        width, material or M("GunMetalMid"), group, bevel=0.001)
+    box("rail_slotfloor", (x1 + x2) / 2, z_base + 0.0048, x2 - x1, 0.0016,
+        width * 0.72, M("GunDetailDark"), group, bevel=0.0005)
+    x = x1 + step / 2
+    while x < x2 - 0.004:
+        prism("rail_tooth",
+              [(x - 0.0062, z_base + 0.004), (x + 0.0062, z_base + 0.004),
+               (x + 0.0042, z_base + 0.0115), (x - 0.0042, z_base + 0.0115)],
+              width, material or M("GunMetalMid"), group, bevel=0.0008)
+        x += step
+
+def _superellipse(a, exp=0.72):
+    c = math.cos(a)
+    return math.copysign(abs(c) ** exp, c), \
+        math.copysign(abs(math.sin(a)) ** exp, math.sin(a))
+
+def _loft_mesh(name, rings, material, group):
+    """rings: list of vertex rings (same count), caps dono siron par."""
+    seg = len(rings[0])
+    verts = [v for ring in rings for v in ring]
+    faces = []
+    for i in range(len(rings) - 1):
+        for j in range(seg):
+            k = (j + 1) % seg
+            faces.append((i * seg + j, i * seg + k,
+                          (i + 1) * seg + k, (i + 1) * seg + j))
+    c0 = len(verts)
+    verts.append(tuple(sum(v[i] for v in rings[0]) / seg for i in range(3)))
+    c1 = len(verts)
+    verts.append(tuple(sum(v[i] for v in rings[-1]) / seg for i in range(3)))
+    base = (len(rings) - 1) * seg
+    for j in range(seg):
+        k = (j + 1) % seg
+        faces.append((c0, k, j))
+        faces.append((c1, base + j, base + k))
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], faces)
+    me.update()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    return finish(o, material, group, 0)
+
+def loft_x(name, stations, material, group="body", seg=14, exp=0.72):
+    """Gol cross-section loft lambai (X) ke saath — stock/handguard/
+    receiver cover. stations: (x, cz, half_h, half_w[, cy])."""
+    rings = []
+    for st in stations:
+        x, cz, hh, hw = st[:4]
+        cy = st[4] if len(st) > 4 else 0.0
+        ring = []
+        for j in range(seg):
+            a = j * 2 * math.pi / seg
+            sy, sz = _superellipse(a, exp)
+            ring.append((x, cy + sy * hw, cz + sz * hh))
+        rings.append(ring)
+    return _loft_mesh(name, rings, material, group)
+
+def loft_z(name, stations, material, group="body", seg=14, exp=0.72):
+    """Gol cross-section loft grip axis (Z) ke saath, palm swell ke liye.
+    stations: (z, cx, half_x, half_y)."""
+    rings = []
+    for z, cx, hx, hy in stations:
+        ring = []
+        for j in range(seg):
+            a = j * 2 * math.pi / seg
+            sx, sy = _superellipse(a, exp)
+            ring.append((cx + sx * hx, sy * hy, z))
+        rings.append(ring)
+    return _loft_mesh(name, rings, material, group)
+
+def mag_loft(name, centreline, half_thick, width, material, group="mag",
+             ribs=True):
+    """Smooth curved mag: Catmull-Rom centreline, gol cross-section,
+    ribs radius-bump se curve follow karte hain (box ribs khatam)."""
+    pts = [(float(x), float(z)) for x, z in centreline]
+    ext = [pts[0]] + pts + [pts[-1]]
+    samples = []
+    nseg = 16
+    for i in range(len(pts) - 1):
+        p0, p1, p2, p3 = ext[i], ext[i + 1], ext[i + 2], ext[i + 3]
+        steps = max(2, nseg // (len(pts) - 1))
+        for s in range(steps):
+            t = s / steps
+            t2, t3 = t * t, t * t * t
+            samples.append(tuple(
+                0.5 * ((2 * p1[d]) + (-p0[d] + p2[d]) * t
+                       + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * t2
+                       + (-p0[d] + 3 * p1[d] - 3 * p2[d] + p3[d]) * t3)
+                for d in range(2)))
+    samples.append(pts[-1])
+    rings = []
+    seg = 14
+    for i, (x, z) in enumerate(samples):
+        x2, z2 = samples[min(i + 1, len(samples) - 1)]
+        x0, z0 = samples[max(i - 1, 0)]
+        tx, tz = x2 - x0, z2 - z0
+        tl = math.hypot(tx, tz) or 1.0
+        nx, nz = tz / tl, -tx / tl  # thickness direction
+        t = i / max(len(samples) - 1, 1)
+        bump = 1.0
+        if ribs and 0.12 < t < 0.92:
+            bump = 1.0 + 0.055 * max(0.0, math.sin(t * math.pi * 7)) ** 3
+        taper = 1.0 - 0.06 * t
+        ring = []
+        for j in range(seg):
+            a = j * 2 * math.pi / seg
+            sn, sy = _superellipse(a, 0.68)
+            ring.append((x + nx * sn * half_thick * bump * taper,
+                         sy * width / 2 * bump * taper,
+                         z + nz * sn * half_thick * bump * taper))
+        rings.append(ring)
+    _loft_mesh(name, rings, material, group)
+    (x1, z1), (x2, z2) = samples[-2], samples[-1]
     ang = math.atan2(z2 - z1, x2 - x1)
-    box(name + "_base", x2, z2 - 0.003, half_thick * 2 + 0.002, 0.010, width + 0.002,
-        M("GunMagSteel"), group, rot_y=-(ang + math.pi/2), bevel=0.0015)
+    box(name + "_base", x2, z2 - 0.003, half_thick * 2 + 0.002, 0.010,
+        width + 0.002, M("GunMagSteel"), group,
+        rot_y=-(ang + math.pi / 2), bevel=0.0015)
+
+# ---------- engraving decal atlas (own markings, P- naam) ----------
+_FONT = {
+    'A': "01110 10001 10001 11111 10001 10001 10001",
+    'B': "11110 10001 10001 11110 10001 10001 11110",
+    'C': "01110 10001 10000 10000 10000 10001 01110",
+    'D': "11100 10010 10001 10001 10001 10010 11100",
+    'E': "11111 10000 10000 11110 10000 10000 11111",
+    'F': "11111 10000 10000 11110 10000 10000 10000",
+    'G': "01110 10001 10000 10111 10001 10001 01111",
+    'H': "10001 10001 10001 11111 10001 10001 10001",
+    'I': "01110 00100 00100 00100 00100 00100 01110",
+    'K': "10001 10010 10100 11000 10100 10010 10001",
+    'L': "10000 10000 10000 10000 10000 10000 11111",
+    'M': "10001 11011 10101 10101 10001 10001 10001",
+    'N': "10001 11001 10101 10011 10001 10001 10001",
+    'O': "01110 10001 10001 10001 10001 10001 01110",
+    'P': "11110 10001 10001 11110 10000 10000 10000",
+    'R': "11110 10001 10001 11110 10100 10010 10001",
+    'S': "01111 10000 10000 01110 00001 00001 11110",
+    'T': "11111 00100 00100 00100 00100 00100 00100",
+    'U': "10001 10001 10001 10001 10001 10001 01110",
+    'V': "10001 10001 10001 10001 10001 01010 00100",
+    'W': "10001 10001 10001 10101 10101 11011 10001",
+    'Z': "11111 00001 00010 00100 01000 10000 11111",
+    'J': "00111 00010 00010 00010 00010 10010 01100",
+    'Q': "01110 10001 10001 10001 10101 10010 01101",
+    'X': "10001 01010 00100 00100 00100 01010 10001",
+    'Y': "10001 01010 00100 00100 00100 00100 00100",
+    '0': "01110 10001 10011 10101 11001 10001 01110",
+    '1': "00100 01100 00100 00100 00100 00100 01110",
+    '2': "01110 10001 00001 00110 01000 10000 11111",
+    '3': "11111 00010 00100 00010 00001 10001 01110",
+    '4': "00010 00110 01010 10010 11111 00010 00010",
+    '5': "11111 10000 11110 00001 00001 10001 01110",
+    '6': "00110 01000 10000 11110 10001 10001 01110",
+    '7': "11111 00001 00010 00100 01000 01000 01000",
+    '8': "01110 10001 10001 01110 10001 10001 01110",
+    '9': "01110 10001 10001 01111 00001 00010 01100",
+    '-': "00000 00000 00000 01110 00000 00000 00000",
+    '.': "00000 00000 00000 00000 00000 01100 01100",
+    '/': "00001 00010 00010 00100 01000 01000 10000",
+    ' ': "00000 00000 00000 00000 00000 00000 00000",
+}
+# CB: do atlas — "bz" pilot (bear/viper, UV baked, haath nahi lagana),
+# "cb" batch + aane wali sab guns ke naam pehle se (shared ek file,
+# har batch par naya atlas nahi). Dono shared_tex set mein external.
+DECAL_TEXTS = {
+    "bz": [("bear_name", "P-47 BEAR"), ("bear_cal", "7.62X39"),
+           ("bear_sel", "AUTO SEMI"), ("viper_name", "P-416 VIPER"),
+           ("viper_cal", "5.56 NATO"), ("viper_sel", "SAFE SEMI AUTO"),
+           ("rail_num", "2 4 6 8 10 12"), ("serial", "NO 047-416"),
+           ("mag30", "30"), ("made", "TDM ARENA")],
+    "cb": [("ridge_name", "P-24 RIDGE"), ("ridge_cal", "7.62 NATO"),
+           ("ridge_sel", "SAFE FIRE"),
+           ("hornet_name", "P-UMP HORNET"), ("hornet_cal", "45 ACP"),
+           ("hornet_sel", "SAFE SEMI AUTO"),
+           ("wasp_name", "P-UZI WASP"), ("wasp_cal", "9X19"),
+           ("wasp_sel", "SAFE SEMI AUTO"),
+           ("falcon_name", "P-SCAR FALCON"), ("falcon_cal", "5.56 NATO"),
+           ("falcon_sel", "SAFE SEMI AUTO"),
+           ("marksman_name", "P-98 MARKSMAN"), ("marksman_cal", "7.62X54R"),
+           ("longshot_name", "P-AWM LONGSHOT"),
+           ("longshot_cal", "300 WIN MAG"),
+           ("buzzsaw_name", "P-249 BUZZSAW"), ("buzzsaw_cal", "5.56 NATO"),
+           ("buzzsaw_sel", "SAFE AUTO"),
+           ("kite_name", "P-SKS KITE"), ("kite_cal", "7.62X39"),
+           ("pump_name", "P-1897 PUMP"), ("pump_cal", "12 GAUGE"),
+           ("twin_name", "P-686 TWIN"), ("twin_cal", "12 GAUGE"),
+           ("pistol_name", "P-92 PISTOL"), ("pistol_cal", "9X19"),
+           ("crossbow_name", "P-CROSSBOW"),
+           ("rail_num", "2 4 6 8 10 12"), ("serial", "NO 024-UMP"),
+           ("mag35", "35"), ("mag25", "25"), ("made", "TDM ARENA")],
+}
+DECAL_CELLS = {}   # atlas -> {name: (u0, v0, u1, v1)}
+_DECAL_MATS = {}
+
+def _decal_atlas(atlas="bz"):
+    if atlas in _DECAL_MATS:
+        return _DECAL_MATS[atlas]
+    texts = DECAL_TEXTS[atlas]
+    cols, cw = 2, 512
+    rows = (len(texts) + cols - 1) // cols
+    ch = 102 if atlas == "bz" else 120
+    W, H = 1024, max(512, rows * ch)
+    if atlas == "bz":
+        H = 512
+    cells = {}
+    px = [0.0] * (W * H * 4)
+    for idx, (key, text) in enumerate(texts):
+        col, row = idx % cols, idx // cols
+        ox, oy = col * cw, row * ch
+        scale = max(2, min(9, (cw - 24) // max(len(text) * 6, 1)))
+        tw = len(text) * 6 * scale - scale
+        th = 7 * scale
+        sx0 = ox + (cw - tw) // 2
+        sy0 = oy + (ch - th) // 2
+        for ci, ch_ in enumerate(text):
+            glyph = _FONT.get(ch_, _FONT[' ']).split()
+            for gy in range(7):
+                for gx in range(5):
+                    if glyph[gy][gx] != '1':
+                        continue
+                    for dy in range(scale):
+                        for dx in range(scale):
+                            X = sx0 + (ci * 6 + gx) * scale + dx
+                            Y = sy0 + (6 - gy) * scale + dy
+                            i = (Y * W + X) * 4
+                            px[i] = px[i + 1] = px[i + 2] = 0.60
+                            px[i + 3] = 0.88
+        cells[key] = (ox / W, oy / H, (ox + cw) / W, (oy + ch) / H)
+    img_name = "tex_decal_atlas" if atlas == "bz" else "tex_decal_atlas_cb"
+    img = bpy.data.images.new(img_name, W, H, alpha=True)
+    img.pixels = px
+    img.pack()
+    m = bpy.data.materials.new("GunDecal")
+    m.use_nodes = True
+    m.use_backface_culling = False
+    bsdf = m.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = 0.55
+    bsdf.inputs["Metallic"].default_value = 0.2
+    t = m.node_tree.nodes.new("ShaderNodeTexImage")
+    t.image = img
+    t.extension = 'CLIP'
+    m.node_tree.links.new(t.outputs["Color"], bsdf.inputs["Base Color"])
+    m.node_tree.links.new(t.outputs["Alpha"], bsdf.inputs["Alpha"])
+    try:
+        m.surface_render_method = 'BLENDED'
+    except Exception:
+        pass
+    _DECAL_MATS[atlas] = m
+    DECAL_CELLS[atlas] = cells
+    MATS["GunDecal"] = m
+    return m
+
+def decal(key, cx, cz, sx, sz, cy, group="body", atlas="bz"):
+    """Engraving/marking decal plane receiver side par. cy sign = side;
+    far side par UV mirror taake text us taraf se seedha parha jaye."""
+    mat_d = _decal_atlas(atlas)
+    u0, v0, u1, v1 = DECAL_CELLS[atlas][key]
+    if cy > 0:  # far side se +X ulta dikhta hai
+        u0, u1 = u1, u0
+    x1, x2 = cx - sx / 2, cx + sx / 2
+    z1, z2 = cz - sz / 2, cz + sz / 2
+    verts = [(x1, cy, z1), (x2, cy, z1), (x2, cy, z2), (x1, cy, z2)]
+    me = bpy.data.meshes.new("decal_" + key)
+    me.from_pydata(verts, [], [(0, 1, 2, 3)])
+    me.update()
+    uv_layer = me.uv_layers.new(name="UVMap")
+    for li, uv in enumerate([(u0, v0), (u1, v0), (u1, v1), (u0, v1)]):
+        uv_layer.data[li].uv = uv
+    o = bpy.data.objects.new("decal_" + key, me)
+    bpy.context.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    return finish(o, mat_d, group, 0, keep_uv=True)
+
+def mag_curve(name, centreline, half_thick, width, material, group="mag", ribs=True):
+    # BZ: purana prism+box-rib mag ab smooth mag_loft hai (sab builders)
+    mag_loft(name, centreline, half_thick, width, material, group, ribs)
 
 def trigger_group(x1, x2, z_top, z_bot):
     box("tg_front", x2, (z_top + z_bot) / 2, 0.007, z_top - z_bot, 0.010, M("GunMetalDark"))
@@ -271,10 +705,17 @@ def laser(cx, cz, cy):
 def build_viper():
     clear(); setup_mats()
     # telescoping stock (slim) + buttpad + buffer tube
-    prism("stock", [(0.014, 0.040), (0.205, 0.034), (0.238, 0.010),
-                    (0.215, -0.030), (0.150, -0.038), (0.075, -0.052),
-                    (0.014, -0.060)], 0.042, M("GunPolymer"))
+    # BZ lofted stock: gol cross-section, cheek swell hw bump se
+    loft_x("stock", [(0.016, -0.010, 0.049, 0.0225),
+                     (0.060, -0.008, 0.047, 0.0235),
+                     (0.120, -0.006, 0.043, 0.0225),
+                     (0.180, -0.002, 0.036, 0.0205),
+                     (0.220, 0.000, 0.026, 0.019),
+                     (0.240, 0.002, 0.016, 0.017)], M("GunPolymer"))
     box("buttpad", 0.007, -0.010, 0.015, 0.104, 0.046, M("GunRubber"))
+    for i in range(5):  # buttpad ribs (side se parhen)
+        box("buttpad_rib", 0.007, -0.046 + i * 0.018, 0.014, 0.004,
+            0.0475, M("GunDetailDark"), bevel=0.0008)
     cyl_y("qd_socket", 0.055, -0.028, 0.008, 0.046, M("GunMetalMid"),
           verts=12)
     cyl_x("buffer", 0.17, 0.26, 0.016, M("GunMetalMid"), cz=0.012)
@@ -296,28 +737,41 @@ def build_viper():
     box("mag_release", 0.475, -0.020, 0.018, 0.020, 0.008, M("GunMetalMid"), cy=0.027)
     box("charging", 0.238, 0.036, 0.022, 0.014, 0.072, M("GunMetalMid"))
     cyl_y("fwd_assist", 0.475, 0.012, 0.010, 0.020, M("GunMetalMid"), cy=0.030)
+    # BZ receiver recess dono taraf + engraving decals dono taraf
+    for sy in (0.0265, -0.0265):
+        recess_panel(0.355, 0.023, 0.125, 0.023, sy)
+        recess_panel(0.350, -0.026, 0.115, 0.021, sy * 0.92)
+    decal("viper_name", 0.378, -0.028, 0.080, 0.012, -0.0255)
+    decal("viper_cal", 0.330, 0.023, 0.060, 0.011, 0.0285)
+    decal("serial", 0.445, -0.028, 0.050, 0.009, 0.0255)
+    for sy in (0.0255, -0.0255):
+        decal("viper_sel", 0.345, -0.040, 0.052, 0.009, sy)
     # grip 20 deg rake + trigger
-    prism("grip", [(0.286, -0.038), (0.330, -0.042), (0.320, -0.095),
-                   (0.312, -0.148), (0.272, -0.140), (0.278, -0.090)],
-          0.034, M("GunPolymer"))
+    loft_z("grip", [(-0.040, 0.308, 0.022, 0.017),
+                    (-0.070, 0.303, 0.021, 0.0175),
+                    (-0.100, 0.298, 0.020, 0.018),
+                    (-0.130, 0.293, 0.019, 0.017),
+                    (-0.147, 0.292, 0.021, 0.0175)], M("GunPolymer"))
     box("grip_ledge", 0.322, -0.098, 0.012, 0.010, 0.036,
         M("GunPolymer"), rot_y=-0.2)
     box("grip_cap", 0.292, -0.147, 0.044, 0.010, 0.036, M("GunRubber"), rot_y=-0.18)
     trigger_group(0.335, 0.392, -0.050, -0.088)
     # quad-rail handguard + continuous top rail
-    box("handguard", 0.650, 0.006, 0.295, 0.068, 0.056, M("GunMetalDark"))
-    box("top_rail", 0.525, 0.051, 0.565, 0.013, 0.034, M("GunMetalMid"))
-    for i in range(30):
-        box("rail_tooth", 0.255 + i * 0.0185, 0.060, 0.009, 0.007, 0.036, M("GunMetalMid"), bevel=0.0008)
+    loft_x("handguard", [(0.505, 0.006, 0.030, 0.025),
+                         (0.530, 0.006, 0.034, 0.028),
+                         (0.760, 0.006, 0.034, 0.028),
+                         (0.795, 0.006, 0.030, 0.025)],
+           M("GunMetalDark"), exp=0.55)
+    picatinny(0.245, 0.800, 0.052)  # BZ asal trapezoid teeth + slot
+    decal("rail_num", 0.560, 0.0535, 0.150, 0.006, -0.0175)
     for i in range(12):  # side + bottom rail ribs
         x = 0.520 + i * 0.024
-        box("rail_side", x, 0.002, 0.009, 0.058, 0.007, M("GunMetalMid"), cy=0.031, bevel=0.0008)
-        box("rail_side", x, 0.002, 0.009, 0.058, 0.007, M("GunMetalMid"), cy=-0.031, bevel=0.0008)
-        box("rail_bot", x, -0.031, 0.009, 0.010, 0.032, M("GunMetalMid"), bevel=0.0008)
-    for sy in (0.029, -0.029):
+        box("rail_side", x, 0.002, 0.009, 0.058, 0.007, M("GunMetalDark"), cy=0.031, bevel=0.0008)
+        box("rail_side", x, 0.002, 0.009, 0.058, 0.007, M("GunMetalDark"), cy=-0.031, bevel=0.0008)
+        box("rail_bot", x, -0.031, 0.009, 0.010, 0.032, M("GunMetalDark"), bevel=0.0008)
+    for sy in (0.0285, -0.0285):
         for i in range(7):
-            cyl_y("hg_vent", 0.545 + i * 0.036, 0.006, 0.0075, 0.004,
-                  M("GunRubber"), cy=sy, verts=12)
+            vent_hole(0.545 + i * 0.036, 0.006, sy, 0.0072)
     cyl_x("barrel_nut", 0.505, 0.525, 0.030, M("GunMetalMid"), cz=0.006,
           verts=18)
     # barrel, gas block, flip sights, birdcage
@@ -345,6 +799,7 @@ def build_viper():
     # body mag: gentle STANAG curve
     mag_curve("mag", [(0.432, -0.065), (0.434, -0.108), (0.442, -0.148), (0.456, -0.184)],
               0.026, 0.026, M("GunMagSteel"))
+    decal("mag30", 0.445, -0.150, 0.028, 0.018, -0.0145, group="mag")
     # attachments re-proportioned
     red_dot(0.365, 0.063)
     suppressor(0.872, 0.178, 0.019)
@@ -359,16 +814,18 @@ def build_viper():
 def build_bear():
     clear(); setup_mats()
     # child X: AKM stock curve — comb drop, wrist neck, belly swell
-    prism("stock", [(0.010, 0.022), (0.090, 0.026), (0.165, 0.026),
-                    (0.215, 0.014), (0.252, 0.004), (0.252, -0.030),
-                    (0.205, -0.040), (0.155, -0.050), (0.105, -0.066),
-                    (0.055, -0.082), (0.010, -0.090)], 0.045, M("GunWood"))
+    # BZ lofted wood stock: cheek swell cross-section mein hi hai,
+    # alag cheek panel + groove lines khatam (edge/scratch read gaya)
+    loft_x("stock", [(0.012, -0.034, 0.056, 0.023),
+                     (0.060, -0.028, 0.052, 0.0245),
+                     (0.110, -0.019, 0.045, 0.025),
+                     (0.160, -0.0115, 0.0375, 0.023),
+                     (0.205, -0.010, 0.030, 0.0205),
+                     (0.240, -0.012, 0.020, 0.019),
+                     (0.254, -0.013, 0.015, 0.018)], M("GunWood"))
     box("buttplate", 0.005, -0.034, 0.010, 0.116, 0.047, M("GunMetalDark"))
-    for sy in (0.0235, -0.0235):  # BF stock groove lines (flat wedge nahi)
-        box("stock_groove", 0.212, -0.006, 0.062, 0.003, 0.002,
-            M("GunDetailDark"), cy=sy, rot_y=0.05, bevel=0.0008)  # BR cheek se bahar
-        box("stock_groove2", 0.205, -0.032, 0.058, 0.003, 0.002,
-            M("GunDetailDark"), cy=sy, rot_y=0.18, bevel=0.0008)
+    for sy in (0.0245, -0.0245):  # sling slot recess dono taraf
+        recess_panel(0.078, -0.058, 0.042, 0.011, sy)
     box("receiver", 0.390, 0.006, 0.285, 0.052, 0.048, M("GunMetalDark"))
     for sy in (0.025, -0.025):  # BF stamped receiver: recessed lambi ribs
         for rz in (0.020, -0.002, -0.016):
@@ -376,9 +833,11 @@ def build_bear():
                 M("GunDetailDark"), cy=sy, bevel=0.0008)
         box("recv_step", 0.390, -0.021, 0.270, 0.004, 0.003,
             M("GunMetalMid"), cy=sy, bevel=0.0008)
-    prism("dust_cover", [(0.262, 0.030), (0.270, 0.048), (0.300, 0.054),
-                         (0.500, 0.054), (0.522, 0.046), (0.522, 0.030)],
-          0.044, M("GunMetalDark"))  # AV rounded cover, not a slab
+    loft_x("dust_cover", [(0.265, 0.038, 0.010, 0.020),
+                          (0.300, 0.042, 0.013, 0.022),
+                          (0.500, 0.042, 0.013, 0.022),
+                          (0.520, 0.040, 0.011, 0.020)],
+           M("GunMetalDark"), exp=0.60)  # BZ gol cover loft
     box("eject_port", 0.465, 0.020, 0.070, 0.024, 0.004, M("GunRubber"), cy=-0.026)  # BR visible -Y
     # long selector lever (right side tell)
     cyl_y("selector_pivot", 0.355, 0.008, 0.011, 0.056, M("GunMetalMid"))
@@ -386,21 +845,34 @@ def build_bear():
     box("selector_tab", 0.462, 0.024, 0.020, 0.016, 0.010, M("GunMetalDark"), cy=-0.028, rot_y=-0.20)
     cyl_y("charging", 0.495, 0.012, 0.008, 0.045, M("GunMetalMid"), cy=-0.038)  # BR visible -Y
     box("mag_release", 0.405, -0.045, 0.016, 0.030, 0.012, M("GunMetalMid"))
+    # BZ eject recess frame visible side, far side matching panel,
+    # engraving decals dono taraf (name/cal left, selector/serial right)
+    recess_panel(0.465, 0.020, 0.070, 0.024, -0.0245)
+    recess_panel(0.465, 0.020, 0.070, 0.024, 0.0245)
+    decal("bear_name", 0.355, -0.006, 0.095, 0.015, 0.026)
+    decal("bear_cal", 0.355, 0.017, 0.055, 0.010, 0.026)
+    decal("bear_sel", 0.425, 0.040, 0.058, 0.009, -0.0235)
+    decal("serial", 0.318, -0.010, 0.044, 0.008, -0.026)
     # grip + trigger
-    prism("grip", [(0.300, -0.008), (0.340, -0.013), (0.336, -0.055),
-                   (0.328, -0.105), (0.320, -0.138), (0.294, -0.130),
-                   (0.290, -0.080), (0.292, -0.040)],
-          0.034, M("GunBakelite"))  # AV palm-swell rake
+    loft_z("grip", [(-0.010, 0.320, 0.020, 0.017),
+                    (-0.045, 0.315, 0.021, 0.0175),
+                    (-0.080, 0.310, 0.020, 0.018),
+                    (-0.115, 0.306, 0.019, 0.017),
+                    (-0.137, 0.307, 0.020, 0.017)],
+           M("GunBakelite"))  # BZ palm-swell loft + checker normal
     prism("magwell", [(0.408, -0.012), (0.472, -0.012), (0.468, -0.058), (0.416, -0.058)],
           0.040, M("GunMetalDark"))
     trigger_group(0.345, 0.400, -0.018, -0.078)
     # wood handguard + gas tube
-    prism("handguard", [(0.528, 0.004), (0.700, 0.004), (0.712, -0.012),
-                        (0.706, -0.036), (0.660, -0.047), (0.565, -0.047),
-                        (0.530, -0.034)], 0.050, M("GunWood"))
-    prism("hg_upper", [(0.532, 0.012), (0.700, 0.012), (0.700, 0.034),
-                       (0.680, 0.042), (0.552, 0.042), (0.532, 0.034)],
-          0.038, M("GunWood"))  # AV upper wood wraps gas tube
+    loft_x("handguard", [(0.530, -0.020, 0.016, 0.024),
+                         (0.560, -0.021, 0.026, 0.027),
+                         (0.660, -0.021, 0.026, 0.0275),
+                         (0.705, -0.020, 0.020, 0.025)], M("GunWood"))
+    loft_x("hg_upper", [(0.535, 0.026, 0.010, 0.018),
+                        (0.560, 0.027, 0.015, 0.019),
+                        (0.680, 0.027, 0.015, 0.019),
+                        (0.700, 0.026, 0.012, 0.017)],
+           M("GunWood"))  # BZ upper wood gas tube ko gol lapet-ta hai
     box("hg_band", 0.528, -0.012, 0.012, 0.062, 0.056, M("GunMetalDark"))
     box("hg_band2", 0.708, -0.012, 0.012, 0.062, 0.056, M("GunMetalDark"))
     cyl_x("gas_tube", 0.515, 0.725, 0.013, M("GunMetalMid"), cz=0.030)
@@ -410,9 +882,11 @@ def build_bear():
     cyl_x("cleaning_rod", 0.545, 0.848, 0.0035, M("GunMetalMid"), cz=-0.027, verts=8)
     # tall front sight with ears + slant muzzle
     box("fs_base", 0.840, 0.012, 0.026, 0.026, 0.024, M("GunMetalDark"))
-    box("fs_ear", 0.842, 0.050, 0.006, 0.036, 0.004, M("GunMetalDark"), cy=0.012)
-    box("fs_ear", 0.842, 0.050, 0.006, 0.036, 0.004, M("GunMetalDark"), cy=-0.012)
-    cyl_z("fs_post", 0.842, 0.032, 0.072, 0.0028, M("GunMetalMid"))
+    for sy in (0.012, -0.012):  # BZ tapered open ears (hood nahi, AV)
+        prism("fs_ear", [(0.835, 0.024), (0.851, 0.024), (0.848, 0.068),
+                         (0.839, 0.068)], 0.004, M("GunMetalDark"), cy=sy)
+    cyl_z("fs_post", 0.842, 0.032, 0.072, 0.0032, M("GunMetalMid"))
+    pin_domed(0.705, 0.020, 0.018, 0.004)  # gas block pin
     cyl_x("muzzle", 0.855, 0.880, 0.0135, M("GunMetalDark"))
     box("muzzle_slant", 0.878, 0.004, 0.010, 0.026, 0.026, M("GunMetalMid"), rot_y=0.5)
     # rear tangent sight
@@ -423,14 +897,12 @@ def build_bear():
         M("GunSteelBright"), cy=-0.027)  # BR visible -Y (pehle far side)
     box("carrier_rail", 0.420, 0.032, 0.150, 0.006, 0.003,
         M("GunSteelBright"), cy=-0.026)
-    # palm-swell lower handguard + upper wood over gas tube
-    prism("hg_swell", [(0.552, -0.010), (0.688, -0.010), (0.694, -0.034),
-                       (0.660, -0.045), (0.578, -0.045), (0.554, -0.032)],
-          0.054, M("GunWood"))
+    # BZ palm swell ab handguard loft ke cross-section mein hai
     # banana mag (the AK tell) + long spine ribs down both faces
     mag_curve("mag", [(0.438, -0.038), (0.443, -0.086), (0.460, -0.132),
                       (0.490, -0.174), (0.524, -0.198)],
-              0.028, 0.027, M("GunMagSteel"))  # AV 30rd curve
+              0.028, 0.027, M("GunMagSteel"))  # BZ smooth mag loft
+    decal("mag30", 0.468, -0.142, 0.028, 0.018, -0.015, group="mag")
     # BF: spine ribs chhoti + curve ke saath aligned (scratchy lambi
     # diagonal lines bahar nikalti theen), recessed gehra rang
     for sy in (0.0145, -0.0145):
@@ -443,25 +915,11 @@ def build_bear():
     # BN weakest-gun detail: dust-cover ribs, rivet row, selector
     # detent arc (visible side), grip checkering, handguard vents,
     # soft stepped cheek swell (sharp panel outline nahi)
-    for sy in (0.0235, -0.0235):
-        prism("cheek", [(0.034, 0.002), (0.062, 0.012), (0.105, 0.016),
-                        (0.148, 0.012), (0.178, -0.002), (0.184, -0.020),
-                        (0.168, -0.038), (0.128, -0.048), (0.082, -0.046),
-                        (0.048, -0.034), (0.032, -0.016)],
-              0.0016, M("GunWood"), cy=sy * 0.98, bevel=0.0022)  # BR patli/gol
-        prism("cheek2", [(0.068, -0.002), (0.105, 0.004), (0.140, 0.000),
-                         (0.156, -0.014), (0.146, -0.030), (0.112, -0.036),
-                         (0.080, -0.028), (0.064, -0.014)],
-              0.0016, M("GunWood"), cy=sy * 1.02, bevel=0.0022)
-        for vx in (0.575, 0.615, 0.655):  # handguard vent slots
-            box("hg_vent", vx, -0.020, 0.024, 0.007, 0.002,
-                M("GunDetailDark"), cy=sy * 1.16, bevel=0.0008)
-        for i in range(5):  # grip checkering lines
-            box("grip_check", 0.313, -0.045 - i * 0.016, 0.030, 0.003,
-                0.002, M("GunDetailDark"), cy=sy * 0.76, rot_y=0.10,
-                bevel=0.0005)
+    for sy in (0.0275, -0.0275):  # handguard vent slots recess mein
+        for vx in (0.575, 0.615, 0.655):
+            recess_panel(vx, -0.020, 0.024, 0.007, sy)
     for i in range(4):  # dust-cover stiffening ribs
-        box("cover_rib", 0.310 + i * 0.058, 0.050, 0.030, 0.005, 0.046,
+        box("cover_rib", 0.310 + i * 0.058, 0.0545, 0.030, 0.005, 0.046,
             M("GunMetalDark"), bevel=0.001)  # BR grey slot read nahi
     for rx in (0.285, 0.330, 0.500):  # receiver rivets, visible side
         cyl_y("recv_rivet", rx, -0.012, 0.0035, 0.052,
@@ -470,11 +928,8 @@ def build_bear():
         box("sel_detent", 0.355 + 0.030 * (i - 1), 0.030 - abs(i - 1) * 0.006,
             0.004, 0.008, 0.002, M("GunSteelBright"), cy=-0.0255,  # BR visible -Y
             rot_y=ang, bevel=0.0005)
-    for sy in (0.025, -0.025):  # BR receiver recess frame dono taraf
-        box("recv_recess", 0.345, -0.004, 0.130, 0.024, 0.002,
-            M("GunDetailDark"), cy=sy, bevel=0.001)
-        box("recv_frame_t", 0.345, 0.009, 0.138, 0.003, 0.003,
-            M("GunMetalMid"), cy=sy, bevel=0.0008)
+    for sy in (0.0245, -0.0245):  # BZ stamped recess dono taraf
+        recess_panel(0.345, -0.006, 0.125, 0.022, sy)
     box("mag_paddle", 0.405, -0.062, 0.020, 0.014, 0.008,
         M("GunMetalMid"), rot_y=0.25)  # mag-release paddle
     # attachments
@@ -497,9 +952,14 @@ def build_bear():
 def build_wasp():
     clear(); setup_mats()
     # receiver + top cover + tapered lower frame
-    box("receiver", 0.210, 0.008, 0.380, 0.074, 0.054, M("GunMetalDark"))
+    # CB: receiver bevel bara, top cover gol loft (slab khatam)
+    box("receiver", 0.210, 0.008, 0.380, 0.074, 0.054, M("GunMetalDark"),
+        bevel=0.004)
     box("receiver_step", 0.210, 0.040, 0.372, 0.016, 0.048, M("GunMetalDark"))
-    box("top_cover", 0.210, 0.056, 0.360, 0.012, 0.044, M("GunMetalDark"))
+    loft_x("top_cover", [(0.035, 0.054, 0.007, 0.020),
+                         (0.120, 0.056, 0.008, 0.0225),
+                         (0.300, 0.056, 0.008, 0.0225),
+                         (0.385, 0.054, 0.007, 0.020)], M("GunMetalDark"))
     box("cover_seam", 0.210, 0.049, 0.364, 0.003, 0.050, M("GunRubber"))
     prism("lower_frame", [(0.045, -0.028), (0.375, -0.028), (0.345, -0.062),
                           (0.120, -0.068), (0.055, -0.052)], 0.048,
@@ -521,9 +981,9 @@ def build_wasp():
         box("sel_plate", 0.195, -0.045, 0.110, 0.024, 0.004,
             M("GunMetalDark"), cy=sy * 0.93, bevel=0.002)  # BN proud
         for i in range(3):
-            box("sel_mark", 0.165 + i * 0.026, -0.045, 0.005, 0.008,
+            box("sel_mark", 0.165 + i * 0.026, -0.054, 0.005, 0.004,
                 0.002, M("GunSteelBright"), cy=sy * 0.985,
-                bevel=0.0004)  # BN marks plate se bahar, parhe jayen
+                bevel=0.0004)  # CB ticks decal text ke neechay
         box("sel_lever", 0.198, -0.045, 0.030, 0.010, 0.006,
             M("GunMetalMid"), cy=sy * 0.99, bevel=0.001)  # thumb lever
     # BJ stamped receiver depth: channel shadow over each rib, vertical
@@ -542,36 +1002,51 @@ def build_wasp():
             M("GunMetalMid"), cy=sy * 0.80, bevel=0.0005)
         box("lower_step", 0.210, -0.030, 0.330, 0.004, 0.002,
             M("GunMetalMid"), cy=sy * 0.90, bevel=0.0005)
-    box("eject_port", 0.300, 0.028, 0.060, 0.024, 0.004, M("GunRubber"),
-        cy=-0.029)  # BR visible -Y (pehle far side)
-    box("bolt_face", 0.302, 0.028, 0.040, 0.016, 0.003,
-        M("GunSteelBright"), cy=-0.029)
-    box("eject_lip", 0.300, 0.042, 0.064, 0.004, 0.003,
-        M("GunMetalMid"), cy=-0.029)
+    # CB eject port: recess frame + gehra andar + bolt face groove
+    recess_panel(0.300, 0.028, 0.064, 0.028, -0.0275)
+    box("eject_port", 0.300, 0.028, 0.058, 0.022, 0.004, M("GunRubber"),
+        cy=-0.0285)  # BR visible -Y (pehle far side)
+    box("bolt_face", 0.300, 0.028, 0.038, 0.015, 0.003,
+        M("GunSteelBright"), cy=-0.0295)
+    box("bolt_groove", 0.300, 0.028, 0.038, 0.003, 0.004,
+        M("GunDetailDark"), cy=-0.0295, bevel=0.0005)
+    box("extractor", 0.322, 0.034, 0.012, 0.005, 0.004,
+        M("GunMetalMid"), cy=-0.0295, bevel=0.0005)
+    # CB stamped channel recess dono taraf + engraving decals
+    for sy in (0.0275, -0.0275):
+        recess_panel(0.225, 0.0125, 0.290, 0.013, sy)
+    decal("wasp_name", 0.135, -0.013, 0.115, 0.015, -0.0275, atlas="cb")
+    decal("wasp_cal", 0.135, -0.013, 0.070, 0.015, 0.0275, atlas="cb")
+    decal("serial", 0.330, -0.013, 0.085, 0.013, 0.0275, atlas="cb")
+    decal("wasp_sel", 0.195, -0.045, 0.105, 0.013, -0.0295, atlas="cb")
     # barrel nut (knurled) + short compensator with top slots
-    cyl_x("barrel_nut", 0.398, 0.434, 0.024, M("GunMetalDark"), verts=18)
-    for i in range(4):
-        cyl_x("nut_knurl", 0.402 + i * 0.008, 0.406 + i * 0.008, 0.0255,
-              M("GunMetalMid"), verts=18)
+    cyl_x("barrel_nut", 0.398, 0.434, 0.024, M("GunMetalDark"), verts=24)
+    knurl_ring_x(0.408, 0.0255, n=20, w=0.010)  # CB asal knurl daant
+    knurl_ring_x(0.426, 0.0255, n=20, w=0.010)
     cyl_x("comp", 0.432, 0.475, 0.016, M("GunMetalDark"), verts=18)
     for i in range(3):
         box("comp_slot", 0.444 + i * 0.011, 0.014, 0.006, 0.010, 0.020,
             M("GunRubber"), bevel=0.0006)
     cyl_x("muzzle_bore", 0.473, 0.477, 0.006, M("GunRubber"), verts=12)
     # grip near-vertical, ribbed panels, magazine THROUGH grip
-    prism("grip", [(0.168, -0.052), (0.222, -0.052), (0.218, -0.168),
-                   (0.172, -0.162)], 0.044, M("GunPolymer"))
-    for sy in (0.0235, -0.0235):
-        prism("grip_panel", [(0.176, -0.070), (0.216, -0.070),
-                             (0.213, -0.152), (0.180, -0.148)], 0.004,
-              M("GunPolymer"), cy=sy)
+    # CB grip loft: palm swell gol cross-section (prism slab khatam)
+    loft_z("grip", [(-0.052, 0.195, 0.027, 0.021),
+                    (-0.100, 0.195, 0.025, 0.023),
+                    (-0.150, 0.195, 0.024, 0.022),
+                    (-0.168, 0.195, 0.023, 0.021)], M("GunPolymer"))
+    for sy in (0.0225, -0.0225):
+        recess_panel(0.196, -0.111, 0.036, 0.078, sy,
+                     inner=M("GunPolymer"), frame=M("GunPolymer"))
         for i in range(7):
             box("grip_rib", 0.197, -0.082 - i * 0.011, 0.034, 0.002,
-                0.002, M("GunRubber"), cy=sy * 1.02, bevel=0.0005)
+                0.002, M("GunRubber"), cy=sy * 1.04, bevel=0.0005)
     box("grip_safety", 0.164, -0.105, 0.010, 0.080, 0.028,
         M("GunPolymer"), rot_y=0.04)
-    prism("mag", [(0.182, -0.060), (0.214, -0.060), (0.212, -0.232),
-                  (0.184, -0.232)], 0.028, M("GunMagSteel"), group="mag")
+    # CB mag loft: gol cross-section + ribs radius-bump se
+    mag_loft("mag", [(0.198, -0.058), (0.198, -0.150), (0.198, -0.226)],
+             0.016, 0.028, M("GunMagSteel"), group="mag")
+    decal("mag25", 0.198, -0.205, 0.024, 0.020, -0.0155, group="mag",
+          atlas="cb")
     box("mag_base", 0.198, -0.236, 0.042, 0.010, 0.031, M("GunMetalDark"),
         group="mag")
     for i in range(4):
@@ -589,9 +1064,13 @@ def build_wasp():
         rot_y=-0.15)
     box("trigger", 0.272, -0.078, 0.009, 0.052, 0.008, M("GunMetalMid"),
         rot_y=0.42)
-    # fore handguard under front receiver (support hand)
-    prism("fore_panel", [(0.330, -0.036), (0.400, -0.036), (0.396, -0.086),
-                         (0.336, -0.082)], 0.048, M("GunPolymer"))
+    # fore handguard under front receiver (support hand) — CB loft
+    loft_z("fore_panel", [(-0.036, 0.365, 0.035, 0.023),
+                          (-0.062, 0.365, 0.034, 0.025),
+                          (-0.086, 0.365, 0.032, 0.023)], M("GunPolymer"))
+    for sy in (0.0245, -0.0245):
+        recess_panel(0.365, -0.062, 0.052, 0.036, sy,
+                     inner=M("GunPolymer"), frame=M("GunPolymer"))
     for i in range(4):
         box("fore_rib", 0.344 + i * 0.015, -0.062, 0.004, 0.040, 0.049,
             M("GunRubber"), bevel=0.0008)
@@ -605,8 +1084,9 @@ def build_wasp():
             M("GunMetalDark"), cy=sy, rot_y=0.10)
     box("stock_hinge", 0.038, -0.062, 0.026, 0.040, 0.048,
         M("GunMetalDark"))
-    prism("buttplate", [(0.262, -0.092), (0.282, -0.092), (0.286, -0.238),
-                        (0.268, -0.244)], 0.040, M("GunMetalDark"))
+    loft_z("buttplate", [(-0.092, 0.272, 0.010, 0.020),
+                         (-0.168, 0.275, 0.011, 0.021),
+                         (-0.240, 0.277, 0.009, 0.019)], M("GunMetalDark"))
     box("butt_pad", 0.275, -0.168, 0.008, 0.148, 0.040, M("GunPolymer"),
         rot_y=0.03)
     for i in range(6):  # BJ buttpad ribs (hanging slab read khatam)
@@ -618,7 +1098,9 @@ def build_wasp():
           M("GunMetalDark"), verts=16)
     # top cocking knob + tall ear sights
     box("cock_stem", 0.205, 0.068, 0.016, 0.012, 0.016, M("GunMetalDark"))
-    box("cock_knob", 0.205, 0.079, 0.038, 0.015, 0.032, M("GunPolymer"))
+    loft_x("cock_knob", [(0.188, 0.079, 0.0075, 0.014),
+                         (0.205, 0.080, 0.0085, 0.016),
+                         (0.222, 0.079, 0.0075, 0.014)], M("GunPolymer"))
     for i in range(4):
         box("cock_knurl", 0.192 + i * 0.009, 0.087, 0.003, 0.003, 0.033,
             M("GunRubber"), bevel=0.0005)
@@ -633,9 +1115,11 @@ def build_wasp():
     # attachments: red dot / suppressor / longer grip-mag only
     red_dot(0.275, 0.065, scale=0.85)
     suppressor(0.462, 0.132, 0.017)
-    prism("ext_mag", [(0.180, -0.060), (0.216, -0.060), (0.214, -0.282),
-                      (0.182, -0.282)], 0.032, M("GunMagSteel"),
-          group="attach_ext_mag")
+    mag_loft("ext_mag", [(0.198, -0.058), (0.198, -0.180),
+                         (0.198, -0.276)], 0.018, 0.032,
+             M("GunMagSteel"), group="attach_ext_mag")
+    decal("mag35", 0.198, -0.250, 0.026, 0.022, -0.0175,
+          group="attach_ext_mag", atlas="cb")
     box("ext_mag_base", 0.198, -0.287, 0.046, 0.011, 0.034, M("GunMetalDark"),
         group="attach_ext_mag")
     return "gun_mp5_world.glb"  # same path: weapons.gd filename unchanged

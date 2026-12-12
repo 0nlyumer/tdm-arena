@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://tdmcfasset"]
+
+[ext_resource type="Script" path="res://tests/cf_asset_test.gd" id="1"]
+
+[node name="CfAssetTest" type="Node3D"]
+script = ExtResource("1")

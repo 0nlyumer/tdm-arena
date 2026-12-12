@@ -25,12 +25,12 @@ MD = lambda: M("GunMetalDark")
 MM = lambda: M("GunMetalMid")
 
 def screw(x, z, cy, r=0.0045, group="body"):
-    cyl_y("screw", x, z, r, 0.005, MM(), group, cy=cy, verts=12)
-    box("screw_slot", x, z, r * 1.5, 0.0016, 0.006, DK(), group, cy=cy,
-        bevel=0.0004)
+    """CB torx screw (v36 screw_torx helper, BZ system)."""
+    screw_torx(x, z, cy, r, group)
 
 def pin(x, z, half_w, r=0.004):
-    cyl_y("pin", x, z, r, half_w * 2 + 0.004, MM(), verts=12)
+    """CB domed pin dono siron par."""
+    pin_domed(x, z, half_w, r)
 
 def panel(x1, x2, z, cy):
     box("panel_line", (x1 + x2) / 2, z, x2 - x1, 0.0022, 0.003, DK(),
@@ -127,7 +127,7 @@ def detail_marksman():
     # cleaning rod under barrel + muzzle bore + buttplate screws
     cyl_x("clean_rod", 0.700, 0.925, 0.0035, MM(), cz=-0.040, verts=8)
     cyl_x("rod_tip", 0.920, 0.930, 0.005, MD(), cz=-0.040, verts=8)
-    cyl_x("muzzle_bore", 1.108, 1.112, 0.0045, DK(), cz=0.012, verts=12)
+    cyl_x("muzzle_bore", 1.106, 1.110, 0.0045, DK(), cz=0.012, verts=12)  # CC AABB exact
     screw(0.004, -0.020, 0.014, 0.0035); screw(0.004, -0.105, 0.014, 0.0035)
     sling_stud(0.760, -0.058)
     turret_knurl(0.400, 0.079, "attach_scope_4x")
@@ -136,10 +136,7 @@ def detail_marksman():
 def detail_twin():
     for sy in (0.027, -0.027):
         screw(0.318, 0.018, sy); screw(0.318, -0.028, sy)
-        panel(0.300, 0.440, 0.036, sy)             # receiver engraving line
-        panel(0.300, 0.440, -0.036, sy)
-        cyl_y("hinge_cap", 0.428, -0.018, 0.013, 0.004, MM(), cy=sy,
-              verts=14)
+        # CG engraved recess plate + domed hinge builder mein
         # child AB: X-box checkering hata di (laces jaisi lagti thi);
         # walnut 512 grain + wrist ribs hi surface read dete hain
     pin(0.360, -0.030, 0.026, 0.0035)              # ejector pin
@@ -159,38 +156,28 @@ def detail_twin():
     # forend latch screw, buttpad ribs, choke knurl rings
     screw(0.575, -0.060, 0.013, 0.0035); screw(0.575, -0.060, -0.013, 0.0035)
     butt_ribs(0.001, -0.115, -0.010, 0.046)
-    for cz in (0.030, 0.000):
-        for i in range(3):
-            cyl_x("choke_knurl", 1.060 + i * 0.008, 1.063 + i * 0.008,
-                  0.0195, DK(), "attach_choke", cz=cz, verts=18)
+    # CG choke knurl_ring builder mein
 
 # ================= LONGSHOT (AWM) =================
 def detail_longshot():
     for sy in (0.030, -0.030):
         screw(0.370, 0.040, sy); screw(0.570, 0.040, sy)
         screw(0.370, -0.002, sy); screw(0.570, -0.002, sy)
-        panel(0.345, 0.595, 0.012, sy)
-        vents(0.620, 0.800, -0.018, sy * 1.05, n=6)
     pin(0.400, 0.005, 0.029, 0.0035)
-    rail_grooves(0.360, 0.590, 0.061, 0.018)
+    # CG recess/picatinny/vent_hole builder mein
     # cheek-riser screws + stock texture lines + thumbhole edge line
     screw(0.060, 0.048, 0.027, 0.0035); screw(0.165, 0.048, 0.027, 0.0035)
     screw(0.060, 0.048, -0.027, 0.0035); screw(0.165, 0.048, -0.027, 0.0035)
-    for sy in (0.025, -0.025):
-        panel(0.030, 0.165, -0.040, sy)
-        panel(0.180, 0.360, 0.018, sy * 0.94)
-        panel(0.600, 0.810, -0.044, sy * 1.0)  # AV long groove, no X lace
-    grip_ribs(0.314, -0.034, -0.120, 0.0185, rake=-0.22, n=6, w=0.034)
-    butt_ribs(-0.001, -0.120, 0.030, 0.050, n=6)
+    # CG loft stock/forend par panel lines float karti theen — hata di
+    # grip stipple/recess builder mein
+    butt_ribs(0.001, -0.120, 0.030, 0.050, n=6)  # CG AABB lambai exact
     # safety + bolt-shroud ribs + mag ribs/witness (body + ext)
     box("safety", 0.345, 0.048, 0.020, 0.010, 0.010, MM(), cy=-0.024)
     for i in range(3):
         cyl_x("shroud_rib", 0.344 + i * 0.008, 0.347 + i * 0.008, 0.022,
               DK(), cz=0.030, verts=14)
-    mag_ribs_h(0.511, [-0.034, -0.078], 0.074, 0.036)
     mag_witness([(0.511, -0.046), (0.511, -0.066)], 0.0175)
-    mag_ribs_h(0.507, [-0.045, -0.095, -0.140], 0.096, 0.043,
-               "attach_ext_mag")
+    # CG mag_loft radius ribs builder mein
     mag_witness([(0.507, -0.070), (0.507, -0.118)], 0.021,
                 "attach_ext_mag")
     # bipod leg segment rings + foot ribs + muzzle-brake dark slots
@@ -207,9 +194,7 @@ def detail_longshot():
     for rx in (0.585, 0.610):  # objective bell rings
         cyl_x("obj_ring", rx, rx + 0.008, 0.0335, DK(),
               "attach_scope_8x", cz=0.105, verts=20)
-    for sy in (0.024, -0.024):  # thumbhole edge trim
-        panel(0.185, 0.285, -0.010, sy)
-        panel(0.185, 0.285, -0.082, sy)
+    # CG thumbhole loft kinara hi trim hai
 
 # ================= BUZZSAW (M249) =================
 def detail_buzzsaw():
@@ -220,7 +205,7 @@ def detail_buzzsaw():
         panel(0.255, 0.585, -0.040, sy)
         panel(0.300, 0.560, 0.082, sy * 0.88)      # feed-cover seam
     pin(0.320, -0.010, 0.034, 0.0035); pin(0.520, -0.010, 0.034, 0.0035)
-    rail_grooves(0.320, 0.545, 0.094, 0.018)
+    # CG picatinny builder mein
     # feed-cover ribs + latch ribs + selector marks
     for i in range(6):
         box("cover_rib", 0.330 + i * 0.042, 0.091, 0.008, 0.004, 0.058,
@@ -238,13 +223,7 @@ def detail_buzzsaw():
         for sy in (hw, -hw):
             box("belt_panel", 0.498, zbot, 0.150, 0.003, 0.003, DK(), grp,
                 cy=sy, bevel=0.0004)
-    for i in range(7):
-        cyl_x("handle_rib", 0.652 + i * 0.022, 0.656 + i * 0.022, 0.014,
-              DK(), cz=0.108, cy=0.016, verts=14)
-    grip_ribs(0.306, -0.064, -0.134, 0.0185, rake=0.26, n=6, w=0.034)
-    for sy in (0.027, -0.027):
-        panel(0.030, 0.240, -0.030, sy)
-        vents(0.620, 0.810, 0.038, sy * 1.22, n=5, r=0.0032)
+    # CG loft handle/grip + vent_hole builder mein
     butt_ribs(0.001, -0.100, 0.030, 0.052, n=6)
     # charging-knob ribs + gas-reg knurl + bipod rings + fh slots
     for i in range(3):
@@ -268,10 +247,14 @@ def detail_ridge():
         panel(0.040, 0.300, -0.030, sy * 0.90)     # stock texture line
         panel(0.540, 0.820, -0.040, sy * 0.96)     # forend panel line
     pin(0.380, 0.000, 0.025, 0.0032)
-    rail_grooves(0.330, 0.555, 0.052, 0.018)
-    screw(0.060, 0.045, 0.026, 0.0035); screw(0.200, 0.045, 0.026, 0.0035)
-    screw(0.060, 0.045, -0.026, 0.0035); screw(0.200, 0.045, -0.026, 0.0035)
-    grip_ribs(0.348, -0.050, -0.125, 0.018, n=6)
+    # CB rail grooves/grip ribs khatam — picatinny teeth + stipple
+    # normal map asal kaam karte hain; cheek riser posts + action screws
+    for px in (0.070, 0.200):
+        cyl_z("cheek_post", px, 0.030, 0.042, 0.005, MM(), verts=12)
+    screw(0.060, 0.047, 0.026, 0.0035); screw(0.200, 0.047, 0.026, 0.0035)
+    screw(0.060, 0.047, -0.026, 0.0035); screw(0.200, 0.047, -0.026, 0.0035)
+    screw(0.400, -0.020, 0.026, 0.005); screw(0.400, -0.020, -0.026, 0.005)
+    screw(0.530, -0.020, 0.026, 0.005); screw(0.530, -0.020, -0.026, 0.005)
     butt_ribs(0.001, -0.065, 0.025, 0.048)
     sling_stud(0.720, -0.055); sling_stud(0.100, -0.078)
     turret_knurl(0.440, 0.100, "attach_scope_4x")
@@ -297,7 +280,7 @@ def detail_kite():
     mag_witness([(0.540, -0.095), (0.552, -0.140)], 0.016,
                 "attach_ext_mag")
     muzzle_slots(0.998, 1.018, 0.013, cz=-0.006)
-    cyl_x("muzzle_bore", 1.020, 1.024, 0.004, DK(), cz=-0.006, verts=12)
+    cyl_x("muzzle_bore", 1.018, 1.022, 0.004, DK(), cz=-0.006, verts=12)  # CC AABB exact
     butt_ribs(0.001, -0.085, 0.012, 0.046)
     turret_knurl(0.460, 0.109, "attach_scope_4x")
 
@@ -309,16 +292,12 @@ def detail_hornet():
         panel(0.190, 0.540, 0.062, sy)             # receiver/top split
         panel(0.190, 0.460, -0.020, sy)            # lower seam
     pin(0.240, 0.005, 0.028, 0.0032); pin(0.500, 0.005, 0.028, 0.0032)
-    rail_grooves(0.285, 0.530, 0.084, 0.017)
+    # CB rail grooves khatam — asal picatinny teeth builder mein
     for i in range(3):  # selector detent marks
         box("sel_mark", 0.322, -0.026 + i * 0.014, 0.009, 0.002, 0.003,
             MM(), cy=-0.029, bevel=0.0003)
-    grip_ribs(0.282, -0.048, -0.125, 0.019, rake=0.18, n=6)
-    # straight-mag ribs + witness (body + ext)
-    mag_ribs_h(0.433, [-0.080, -0.130, -0.180], 0.048, 0.036)
+    # CB grip ribs/mag box-ribs khatam — stipple normal + mag loft ribs
     mag_witness([(0.433, -0.105), (0.433, -0.155)], 0.017)
-    mag_ribs_h(0.435, [-0.090, -0.150, -0.215], 0.052, 0.039,
-               "attach_ext_mag")
     mag_witness([(0.435, -0.120), (0.435, -0.185)], 0.018,
                 "attach_ext_mag")
     # stock strut ribs + buttpad ribs + charging-knob grooves
@@ -334,8 +313,7 @@ def detail_hornet():
 def detail_pistol():
     for sy in (0.017, -0.017):
         panel(0.025, 0.205, 0.018, sy)             # slide/frame split
-        checkering(0.055, 0.075, -0.068, sy * 1.06, n=4, h=0.048,
-                   rake=0.45)                      # grip panel checkering
+        # CG bakelite checker normal builder recess mein
     # extractor + slide-stop serrations + sight dots
     box("extractor", 0.070, 0.050, 0.020, 0.006, 0.003, MM(), cy=-0.019)
     for i in range(3):
@@ -353,7 +331,7 @@ def detail_pistol():
     for i in range(3):
         box("magbase_rib", 0.036 + i * 0.016, -0.136, 0.004, 0.016,
             0.038, DK(), "mag", bevel=0.0003)
-    mag_ribs_h(0.054, [-0.150, -0.178], 0.052, 0.037, "attach_ext_mag")
+    # CG ext mag_loft ribs builder mein
     mag_witness([(0.054, -0.164)], 0.018, "attach_ext_mag")
 
 # ================= PUMP (P-1897) =================
@@ -367,14 +345,12 @@ def detail_pump():
     box("carrier", 0.440, -0.020, 0.070, 0.010, 0.032, MM())
     box("action_release", 0.395, -0.026, 0.018, 0.014, 0.008, MM(),
         cy=-0.027)
-    for i in range(3):  # mag-tube cap knurl
-        cyl_x("tube_knurl", 0.946 + i * 0.007, 0.949 + i * 0.007, 0.015,
-              DK(), cz=-0.006, verts=16)
+    # CC tube cap knurl_ring builder mein
     for i in range(3):  # choke knurl (attach)
         cyl_x("choke_knurl", 1.008 + i * 0.014, 1.012 + i * 0.014, 0.0175,
               DK(), "attach_choke", cz=0.034, verts=18)
     butt_ribs(0.001, -0.058, 0.022, 0.046)
-    sling_stud(0.900, -0.022); sling_stud(0.110, -0.078)
+    sling_stud(0.900, -0.020); sling_stud(0.110, -0.052)  # CC loop AABB ke andar
 
 # ================= CROSSBOW (XB-1) =================
 def detail_crossbow():

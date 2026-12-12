@@ -37,69 +37,135 @@ def grip_prism(cx, ztop, length=0.11, w=0.034):
 # forend. AABB/grip/fore fracs unchanged (grip .36, fore .68).
 def build_ridge():
     clear(); setup_mats()
-    stock_tex = make_tex("tex_stockgrey", (0.085, 0.088, 0.092), 0.38)
+    stock_tex = make_tex("tex_stockgrey", (0.085, 0.088, 0.092), 0.38,
+                         rough_base=0.85)
     mat("GunStockGrey", None, 0.85, 0.0, stock_tex)
     # HS-style stock: high comb, palm swell wrist, beavertail forend
-    prism("stock", [(0.0, 0.038), (0.30, 0.034), (0.36, 0.012),
-                    (0.34, -0.028), (0.28, -0.052), (0.10, -0.072),
-                    (0.0, -0.068)], 0.047, M("GunStockGrey"))
-    box("buttpad", 0.004, -0.015, 0.016, 0.112, 0.050, M("GunRubber"))
+    # CB loft stock: gol cross-section, cheek swell hw bump se (prism
+    # slab + panel edge khatam, BW ridge gap #1)
+    loft_x("stock", [(0.002, -0.015, 0.053, 0.0235),
+                     (0.100, -0.017, 0.055, 0.0245),
+                     (0.200, -0.014, 0.050, 0.024),
+                     (0.280, -0.010, 0.042, 0.022),
+                     (0.340, -0.008, 0.034, 0.021),
+                     (0.362, -0.006, 0.020, 0.019)], M("GunStockGrey"))
+    box("buttpad", 0.004, -0.015, 0.016, 0.112, 0.050, M("GunRubber"),
+        bevel=0.004)
     box("butt_spacer", 0.016, -0.015, 0.008, 0.104, 0.048,
         M("GunPolymer"))
-    box("cheek", 0.135, 0.047, 0.21, 0.020, 0.052, M("GunStockGrey"))
-    for sy in (0.0245, -0.0245):  # stipple grip panels on wrist
-        box("stipple", 0.290, -0.028, 0.070, 0.032, 0.003,
-            M("GunPolymer"), cy=sy, rot_y=0.30, bevel=0.001)
+    loft_x("cheek", [(0.035, 0.046, 0.010, 0.023),
+                     (0.135, 0.048, 0.011, 0.026),
+                     (0.235, 0.046, 0.010, 0.023)], M("GunStockGrey"))
+    for sy in (0.0235, -0.0235):  # stipple grip panels on wrist, recess
+        recess_panel(0.290, -0.028, 0.070, 0.032, sy,
+                     inner=M("GunPolymer"), frame=M("GunStockGrey"))
     # stock belly under the action (floorplate sits in it, no gap)
     prism("belly", [(0.33, -0.006), (0.54, -0.006), (0.54, -0.050),
                     (0.36, -0.055)], 0.044, M("GunStockGrey"))
-    prism("forend", [(0.50, -0.008), (0.80, -0.004), (0.845, -0.038),
-                     (0.82, -0.052), (0.53, -0.055)], 0.050,
-          M("GunStockGrey"))
-    for sy in (0.0255, -0.0255):  # forend side panels, flat bottom
-        box("fore_panel", 0.66, -0.028, 0.24, 0.030, 0.003,
-            M("GunPolymer"), cy=sy, bevel=0.001)
+    loft_x("forend", [(0.500, -0.031, 0.023, 0.024),
+                      (0.650, -0.030, 0.026, 0.026),
+                      (0.800, -0.028, 0.024, 0.024),
+                      (0.845, -0.030, 0.013, 0.017)], M("GunStockGrey"))
+    for sy in (0.0255, -0.0255):  # forend side panels, recess frame
+        recess_panel(0.66, -0.028, 0.24, 0.030, sy,
+                     inner=M("GunPolymer"), frame=M("GunStockGrey"))
     # folded bipod: mount block + legs tucked along forend underside
     box("bipod_mount", 0.76, -0.062, 0.055, 0.022, 0.040,
         M("GunMetalDark"))
     for sy in (0.021, -0.021):
         cyl_x("bipod_leg", 0.58, 0.765, 0.006, M("GunMetalMid"),
-              cz=-0.066, cy=sy, verts=10)
+              cz=-0.066, cy=sy, verts=14)
         cyl_x("bipod_foot", 0.565, 0.585, 0.009, M("GunRubber"),
-              cz=-0.066, cy=sy, verts=10)
+              cz=-0.066, cy=sy, verts=14)
+        # CB leg joints + tension rings + foot pad ribs
+        cyl_x("bipod_joint", 0.735, 0.752, 0.0085, M("GunMetalDark"),
+              cz=-0.066, cy=sy, verts=14)
+        for bx in (0.620, 0.690):
+            cyl_x("bipod_ring", bx, bx + 0.007, 0.0075,
+                  M("GunMetalDark"), cz=-0.066, cy=sy, verts=14)
     # round-top long action
     cyl_x("receiver", 0.315, 0.565, 0.027, M("GunMetalDark"),
           cz=0.020, verts=24)
     box("receiver_flat", 0.44, 0.002, 0.25, 0.030, 0.046,
-        M("GunMetalDark"))
-    box("eject_port", 0.455, 0.028, 0.085, 0.022, 0.004,
-        M("GunRubber"), cy=0.025)
+        M("GunMetalDark"), bevel=0.004)
+    # CB receiver recess dono taraf + eject port VISIBLE -Y par frame
+    # ke saath (pehle far side tha, armory mein port nazar nahi aata tha)
+    for sy in (0.0235, -0.0235):
+        recess_panel(0.440, 0.002, 0.200, 0.020, sy)
+    recess_panel(0.455, 0.028, 0.090, 0.026, -0.0245)
+    box("eject_port", 0.455, 0.028, 0.082, 0.020, 0.004,
+        M("GunRubber"), cy=-0.0255)
+    cyl_x("bolt_body", 0.420, 0.492, 0.0095, M("GunSteelBright"),
+          cz=0.028, cy=-0.0265, verts=16)
+    box("extractor", 0.490, 0.034, 0.014, 0.005, 0.004,
+        M("GunMetalMid"), cy=-0.027, bevel=0.0005)
     cyl_x("bolt_shroud", 0.300, 0.330, 0.020, M("GunMetalMid"),
-          cz=0.020, verts=18)
-    box("rail", 0.44, 0.052, 0.24, 0.012, 0.034, M("GunMetalMid"))
-    # swept bolt handle + ball (right side, cy+)
-    cyl_y("bolt_stem", 0.355, 0.006, 0.006, 0.045, M("GunMetalMid"),
-          cy=0.038)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=12,
-        radius=0.015, location=(0.348, 0.066, -0.004))
+          cz=0.020, verts=24)
+    for i in range(3):  # shroud ribs
+        cyl_x("shroud_rib", 0.304 + i * 0.008, 0.307 + i * 0.008,
+              0.021, M("GunDetailDark"), cz=0.020, verts=24)
+    cyl_x("cocking_pin", 0.292, 0.302, 0.005, M("GunSteelBright"),
+          cz=0.020, verts=12)
+    # CB asal picatinny profile (box rail + grooves khatam)
+    picatinny(0.325, 0.555, 0.046)
+    decal("rail_num", 0.440, 0.048, 0.170, 0.009, -0.0175, atlas="cb")
+    decal("ridge_name", 0.440, -0.030, 0.125, 0.015, -0.0225, atlas="cb")
+    decal("ridge_cal", 0.440, -0.030, 0.095, 0.015, 0.0225, atlas="cb")
+    decal("serial", 0.150, -0.020, 0.090, 0.014, 0.0245, atlas="cb")
+    # swept bolt handle + ball (right side, cy+) — CB swept stem angle
+    # par, flattened ball, root collar
+    cyl_y("bolt_collar", 0.358, 0.012, 0.010, 0.016, M("GunMetalDark"),
+          cy=0.028, verts=16)
+    stem = cyl_y("bolt_stem", 0.352, 0.002, 0.0055, 0.048,
+                 M("GunMetalMid"), cy=0.042, verts=14)
+    stem.rotation_euler = (math.radians(90) + 0.22, 0, 0.18)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=14,
+        radius=0.0155, location=(0.346, 0.068, -0.006))
     knob = bpy.context.active_object; knob.name = "bolt_ball"
+    knob.scale = (1.05, 0.92, 0.95)
+    bpy.ops.object.transform_apply(location=False, rotation=False,
+                                   scale=True)
     finish(knob, M("GunMetalDark"), "body", 0)
-    box("safety", 0.322, 0.036, 0.020, 0.010, 0.008, M("GunMetalMid"),
-        cy=0.024)
+    box("safety", 0.322, 0.036, 0.022, 0.011, 0.009, M("GunMetalMid"),
+        cy=0.024, rot_y=0.25)
+    cyl_y("safety_dot", 0.330, 0.030, 0.003, 0.004, M("GunLensRed"),
+          cy=-0.024, verts=10)
+    decal("ridge_sel", 0.368, -0.019, 0.055, 0.011, -0.0225, atlas="cb")
     # heavy barrel, crown + thread cap (no muzzle brake on M24-type)
-    cyl_x("barrel", 0.55, 1.065, 0.0145, M("GunMetalMid"), cz=0.020,
-          verts=24)
+    # CB tapered barrel teen step + fluting grooves + knurled cap
+    cyl_x("barrel", 0.55, 0.80, 0.0155, M("GunMetalMid"), cz=0.020,
+          verts=28)
+    cyl_x("barrel2", 0.80, 1.065, 0.0138, M("GunMetalMid"), cz=0.020,
+          verts=28)
     cyl_x("barrel_step", 0.55, 0.62, 0.017, M("GunMetalDark"),
-          cz=0.020, verts=24)
+          cz=0.020, verts=28)
+    for i in range(6):  # fluting: lambay gehre grooves circumference par
+        ang = i * math.pi / 3 + 0.26
+        fl = box("flute", 0.815, 0.020 + math.sin(ang) * 0.0142, 0.40,
+                 0.0035, 0.0035, M("GunMetalDark"),
+                 cy=math.cos(ang) * 0.0142, bevel=0.0006)
+        fl.rotation_euler = (ang, 0, 0)
     cyl_x("thread_cap", 1.055, 1.09, 0.016, M("GunMetalDark"),
-          cz=0.020, verts=24)
-    cyl_x("crown", 1.088, 1.092, 0.006, M("GunRubber"), cz=0.020,
-          verts=14)
-    grip_prism(0.36, -0.03)
+          cz=0.020, verts=28)
+    knurl_ring_x(1.072, 0.0168, cz=0.020, n=18, w=0.012)
+    cyl_x("crown", 1.088, 1.092, 0.006, M("GunDetailDark"), cz=0.020,
+          verts=16)
+    # CB grip loft palm swell (grip_prism slab khatam, frac wahi)
+    loft_z("grip", [(-0.028, 0.360, 0.021, 0.017),
+                    (-0.070, 0.352, 0.023, 0.0185),
+                    (-0.110, 0.342, 0.022, 0.018),
+                    (-0.138, 0.336, 0.020, 0.017)], M("GunPolymer"))
+    box("grip_cap", 0.336, -0.141, 0.042, 0.008, 0.036, M("GunRubber"),
+        rot_y=-0.18)
     trigger_group(0.40, 0.46, -0.035, -0.075)
     # hinged floorplate flush with stock (internal 5rd), latch + hinge
     box("floorplate", 0.495, -0.052, 0.105, 0.014, 0.036,
-        M("GunMetalDark"), group="mag")
+        M("GunMetalDark"), group="mag", bevel=0.003)
+    for sy in (0.0185, -0.0185):  # CB floorplate recess + ribs
+        recess_panel(0.495, -0.052, 0.090, 0.009, sy, group="mag")
+    for i in range(3):
+        box("floor_rib", 0.470 + i * 0.025, -0.060, 0.006, 0.004, 0.034,
+            M("GunMetalMid"), group="mag", bevel=0.0005)
     box("floor_latch", 0.545, -0.058, 0.016, 0.010, 0.020,
         M("GunMetalMid"), group="mag")
     cyl_y("floor_hinge", 0.445, -0.052, 0.007, 0.038,
@@ -111,10 +177,10 @@ def build_ridge():
     scope(0.44, 0.055, 0.28, 0.022, "attach_scope_4x")
     suppressor(1.03, 0.19, 0.020)
     # extended-mag attachment = deeper detachable conversion mag
-    box("ext_mag", 0.50, -0.085, 0.080, 0.075, 0.036,
-        M("GunMagSteel"), group="attach_ext_mag")
-    box("ext_mag_base", 0.50, -0.125, 0.086, 0.010, 0.040,
-        M("GunRubber"), group="attach_ext_mag")
+    # CB mag loft ribs ke saath (box slab khatam)
+    mag_loft("ext_mag", [(0.500, -0.048), (0.502, -0.088),
+                         (0.505, -0.122)], 0.040, 0.036,
+             M("GunMagSteel"), group="attach_ext_mag")
     return "gun_ridge_world.glb"
 
 
@@ -126,75 +192,72 @@ def build_ridge():
 def build_kite():
     clear(); setup_mats()
     # one-piece stock: butt -> wrist -> fore-end under receiver
-    prism("stock", [(0.0, 0.026), (0.10, 0.030), (0.22, 0.030),
-                    (0.32, 0.024), (0.40, 0.010), (0.58, -0.006),
-                    (0.84, -0.010), (0.872, -0.026), (0.860, -0.042),
-                    (0.60, -0.052), (0.46, -0.056), (0.39, -0.074),
-                    (0.33, -0.084), (0.27, -0.078), (0.18, -0.090),
-                    (0.08, -0.100), (0.0, -0.102)],
-          0.046, M("GunWood"), bevel=0.006)  # BB gol comb/wrist
+    # CC loft one-piece wood stock: cheek/wrist swell cross-section
+    # mein, prism slab + cheek panel outline khatam
+    loft_x("stock", [(0.000, -0.038, 0.064, 0.023),
+                     (0.100, -0.035, 0.065, 0.0245),
+                     (0.220, -0.030, 0.060, 0.023),
+                     (0.300, -0.030, 0.054, 0.0215),
+                     (0.360, -0.035, 0.045, 0.0205),
+                     (0.460, -0.023, 0.033, 0.020),
+                     (0.650, -0.021, 0.025, 0.019),
+                     (0.840, -0.026, 0.016, 0.017),
+                     (0.872, -0.034, 0.008, 0.013)], M("GunWood"))
     box("buttplate", 0.005, -0.038, 0.012, 0.138, 0.048, M("GunMetalDark"))
-    # wrist swell where the firing hand wraps (no pistol grip on SKS)
-    prism("wrist", [(0.300, -0.010), (0.400, -0.018), (0.410, -0.066),
-                    (0.330, -0.086), (0.295, -0.055)], 0.047, M("GunWood"),
-          bevel=0.007)  # BJ patch outline blend
+    for sy in (0.0215, -0.0215):  # wrist grip recess panels
+        recess_panel(0.330, -0.045, 0.070, 0.045, sy,
+                     inner=M("GunWood"), frame=M("GunBakelite"))
+    decal("kite_name", 0.140, -0.020, 0.105, 0.015, -0.0255, atlas="cb")
+    decal("kite_cal", 0.140, -0.020, 0.075, 0.013, 0.0255, atlas="cb")
     # receiver + silver bolt carrier + charging handle
     box("receiver", 0.460, 0.022, 0.300, 0.046, 0.044, M("GunMetalDark"))
     cyl_x("receiver_cover", 0.318, 0.545, 0.021, M("GunMetalDark"),
           cz=0.042, verts=18)  # BB gol cover
-    box("bolt_carrier", 0.455, 0.046, 0.190, 0.014, 0.040,
-        M("GunSteelBright"))
+    loft_x("bolt_carrier", [(0.365, 0.046, 0.008, 0.019),
+                            (0.420, 0.048, 0.009, 0.020),
+                            (0.540, 0.048, 0.009, 0.020),
+                            (0.555, 0.046, 0.007, 0.017)],
+           M("GunSteelBright"), exp=0.55)  # CC gol silver carrier
     for px in (0.345, 0.575):
         cyl_y("recv_pin", px, 0.012, 0.004, 0.048, M("GunMetalMid"), verts=10)
     box("safety_lever", 0.515, 0.000, 0.052, 0.008, 0.003,
         M("GunMetalDark"), cy=-0.024, rot_y=0.30)  # SKS lever
     cyl_y("stock_bolt", 0.150, -0.045, 0.008, 0.048, M("GunMetalMid"),
           verts=14)
-    cyl_y("charging", 0.545, 0.042, 0.009, 0.040, M("GunMetalMid"),
-          cy=-0.040, verts=12)  # BR visible -Y
+    cyl_y("charging", 0.545, 0.042, 0.007, 0.032, M("GunMetalMid"),
+          cy=-0.036, verts=12)  # BR visible -Y
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=18, ring_count=12,
+        radius=0.011, location=(0.545, -0.050, 0.042))  # CC width exact
+    _ck = bpy.context.active_object; _ck.name = "charging_knob"
+    _ck.scale = (1.0, 0.9, 1.0)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    finish(_ck, M("GunMetalMid"), "body", 0)
     box("receiver_cover", 0.345, 0.046, 0.090, 0.022, 0.042,
         M("GunMetalDark"))
-    # BJ stock groove lines + cheek swell + receiver stamped panel
-    for sy in (0.0235, -0.0235):
-        box("stock_groove", 0.292, -0.020, 0.090, 0.003, 0.002,
-            M("GunBakelite"), cy=sy, rot_y=0.03, bevel=0.0005)  # BR cheek se bahar
-        box("stock_groove2", 0.288, -0.064, 0.085, 0.003, 0.002,
-            M("GunBakelite"), cy=sy, rot_y=-0.02, bevel=0.0005)
-        box("fore_groove", 0.680, -0.028, 0.300, 0.003, 0.002,
-            M("GunBakelite"), cy=sy, bevel=0.0005)
-        # BN cheek: do stepped gol layer, sharp panel outline khatam
-        prism("cheek", [(0.046, -0.022), (0.085, -0.012), (0.140, -0.010),
-                        (0.195, -0.016), (0.230, -0.032), (0.232, -0.052),
-                        (0.198, -0.070), (0.138, -0.078), (0.082, -0.068),
-                        (0.050, -0.044)],
-              0.0016, M("GunWood"), cy=sy * 0.99, bevel=0.0022)  # BR
-        prism("cheek2", [(0.090, -0.024), (0.140, -0.020), (0.185, -0.030),
-                         (0.192, -0.050), (0.152, -0.062), (0.108, -0.056),
-                         (0.086, -0.040)],
-              0.0016, M("GunWood"), cy=sy * 1.03, bevel=0.0022)
-        box("recv_recess", 0.460, 0.018, 0.200, 0.034, 0.002,
-            M("GunDetailDark"), cy=sy * 0.96, bevel=0.001)
-        box("recv_frame_t", 0.460, 0.037, 0.210, 0.004, 0.003,
-            M("GunMetalMid"), cy=sy * 0.96, bevel=0.0008)
-        box("recv_frame_b", 0.460, -0.001, 0.210, 0.004, 0.003,
-            M("GunMetalMid"), cy=sy * 0.96, bevel=0.0008)
-    box("eject_port", 0.500, 0.026, 0.070, 0.018, 0.003,
-        M("GunRubber"), cy=-0.0235)  # BR asal visible -Y
-    box("eject_bolt", 0.495, 0.026, 0.046, 0.010, 0.003,
+    # CC receiver recess dono taraf + eject frame visible -Y
+    for sy in (0.0225, -0.0225):
+        recess_panel(0.460, 0.014, 0.210, 0.030, sy)
+    recess_panel(0.500, 0.030, 0.070, 0.018, -0.0225)
+    box("eject_port", 0.500, 0.030, 0.062, 0.013, 0.003,
+        M("GunRubber"), cy=-0.0235)
+    box("eject_bolt", 0.495, 0.030, 0.046, 0.008, 0.003,
         M("GunSteelBright"), cy=-0.0240)
+    decal("serial", 0.460, 0.014, 0.080, 0.011, 0.0245, atlas="cb")
     # leaf rear sight on barrel block
     box("rs_block", 0.605, 0.048, 0.045, 0.026, 0.036, M("GunMetalDark"))
     box("rs_leaf", 0.595, 0.066, 0.060, 0.007, 0.020, M("GunMetalMid"),
         rot_y=-0.18)
     # wood upper handguard + gas tube + barrel
-    prism("handguard", [(0.625, 0.038), (0.855, 0.034), (0.860, 0.002),
-                        (0.630, -0.002)], 0.044, M("GunWood"))
+    loft_x("handguard", [(0.625, 0.018, 0.020, 0.021),
+                         (0.680, 0.019, 0.021, 0.0225),
+                         (0.820, 0.017, 0.019, 0.0215),
+                         (0.860, 0.012, 0.012, 0.017)],
+           M("GunWood"))  # CC gol upper wood
     cyl_x("gas_tube", 0.610, 0.875, 0.011, M("GunMetalDark"), cz=0.020,
           verts=16)
-    for sy in (0.0225, -0.0225):
-        for i in range(3):
-            box("hg_vent", 0.680 + i * 0.065, 0.018, 0.030, 0.008, 0.002,
-                M("GunDetailDark"), cy=sy, bevel=0.0008)
+    for sy in (0.0225, -0.0225):  # CC asal vent holes rim+inset
+        for i in range(4):
+            vent_hole(0.665 + i * 0.052, 0.018, sy, 0.006)
     cyl_x("barrel", 0.600, 1.005, 0.0105, M("GunMetalDark"), cz=-0.006,
           verts=18)  # BB blued, silver nahi
     box("gas_block", 0.868, 0.008, 0.030, 0.052, 0.032, M("GunMetalDark"))
@@ -211,17 +274,13 @@ def build_kite():
     prism("bayonet", [(0.660, -0.047), (0.920, -0.044), (0.950, -0.050),
                       (0.925, -0.056), (0.670, -0.060)], 0.006,
           M("GunSteelBright"), bevel=0.001)
-    box("bayonet_fuller", 0.795, -0.052, 0.240, 0.003, 0.007,
-        M("GunMetalMid"), bevel=0.0005)
+    for sy in (0.0035, -0.0035):  # CC fuller dono taraf
+        box("bayonet_fuller", 0.795, -0.052, 0.240, 0.003, 0.002,
+            M("GunMetalMid"), cy=sy, bevel=0.0005)
     cyl_x("bayonet_handle", 0.925, 0.965, 0.011, M("GunMetalDark"),
           cz=-0.052, verts=12)
     cyl_x("clean_rod", 0.640, 0.950, 0.0032, M("GunMetalMid"), cz=-0.020,
           verts=8)
-    for sy in (0.0225, -0.0225):  # BJ handguard grain grooves
-        box("hg_groove", 0.740, 0.028, 0.210, 0.003, 0.002,
-            M("GunBakelite"), cy=sy, bevel=0.0005)
-        box("hg_groove2", 0.740, 0.006, 0.210, 0.003, 0.002,
-            M("GunBakelite"), cy=sy, bevel=0.0005)
     box("bayonet_edge", 0.800, -0.058, 0.250, 0.002, 0.007,
         M("GunSteelBright"), bevel=0.0005)
     for i in range(3):  # BJ bayonet handle rings
@@ -231,13 +290,13 @@ def build_kite():
     trigger_group(0.400, 0.470, -0.050, -0.100)
     box("tg_rear", 0.402, -0.075, 0.007, 0.050, 0.010, M("GunMetalDark"),
         rot_y=-0.12)  # BB guard band, L nahi
-    prism("mag", [(0.495, -0.040), (0.565, -0.040), (0.570, -0.082),
-                  (0.500, -0.088)], 0.032, M("GunMetalDark"), group="mag")
-    box("mag_floor", 0.533, -0.088, 0.078, 0.009, 0.036, M("GunMetalMid"),
-        group="mag")
-    for mz in (-0.058, -0.072):  # BJ mag ribs
-        box("mag_rib", 0.533, mz, 0.072, 0.004, 0.034,
-            M("GunMetalMid"), group="mag", bevel=0.0008)
+    mag_loft("mag", [(0.530, -0.038), (0.531, -0.060),
+                     (0.532, -0.078)], 0.034, 0.032,
+             M("GunMagSteel"), group="mag")  # CC flush mag loft ribs
+    for sy in (0.0165, -0.0165):
+        recess_panel(0.533, -0.062, 0.055, 0.028, sy, group="mag")
+    cyl_y("mag_hinge", 0.500, -0.082, 0.006, 0.036,
+          M("GunMetalMid"), group="mag", verts=12)
     # sling swivels
     box("sling_rear", 0.120, -0.100, 0.026, 0.014, 0.008, M("GunMetalMid"),
         rot_y=0.3)
@@ -265,33 +324,57 @@ def build_kite():
 def build_hornet():
     clear(); setup_mats()
     # skeleton folding stock (extended): buttplate + twin struts
-    prism("buttplate", [(0.006, 0.052), (0.030, 0.048), (0.034, -0.058),
-                        (0.010, -0.072)], 0.042, M("GunPolymer"))
-    box("buttpad", 0.004, -0.008, 0.010, 0.128, 0.046, M("GunRubber"))
+    # CB buttplate loft gol kinare, struts gol loft, hinge recess+pin
+    loft_z("buttplate", [(0.052, 0.018, 0.012, 0.021),
+                         (0.000, 0.020, 0.014, 0.022),
+                         (-0.058, 0.022, 0.012, 0.021),
+                         (-0.072, 0.016, 0.008, 0.019)], M("GunPolymer"))
+    box("buttpad", 0.004, -0.008, 0.010, 0.128, 0.046, M("GunRubber"),
+        bevel=0.004)
     for sz in (0.038, -0.038):
-        box("stock_strut", 0.095, sz, 0.145, 0.016, 0.030,
-            M("GunPolymer"), rot_y=0.03 if sz > 0 else -0.03)
+        loft_x("stock_strut", [(0.028, sz, 0.008, 0.015),
+                               (0.095, sz, 0.009, 0.016),
+                               (0.165, sz, 0.008, 0.015)], M("GunPolymer"))
     box("stock_hinge", 0.175, 0.0, 0.035, 0.095, 0.050,
-        M("GunPolymer"))
-    cyl_y("hinge_pin", 0.175, 0.030, 0.009, 0.056, M("GunMetalMid"),
-          verts=12)
+        M("GunPolymer"), bevel=0.004)
+    for sy in (0.0255, -0.0255):
+        recess_panel(0.175, -0.010, 0.026, 0.055, sy,
+                     inner=M("GunPolymer"), frame=M("GunPolymer"))
+    pin_domed(0.175, 0.030, 0.027, 0.008)
     # boxy polymer receiver + top rail + rear drum sight
-    box("receiver", 0.360, 0.018, 0.370, 0.092, 0.056, M("GunPolymer"))
-    box("receiver_top", 0.360, 0.070, 0.350, 0.016, 0.044,
-        M("GunPolymer"))
-    box("rail", 0.400, 0.084, 0.260, 0.010, 0.032, M("GunMetalDark"))
-    for i in range(12):
-        box("rail_tooth", 0.285 + i * 0.021, 0.092, 0.010, 0.007,
-            0.034, M("GunMetalDark"), bevel=0.0008)
+    # CB receiver bevel + recess panels dono taraf (sab se bara flat
+    # slab tha, BW hornet gap #1), asal picatinny profile
+    box("receiver", 0.360, 0.018, 0.370, 0.092, 0.056, M("GunPolymer"),
+        bevel=0.005)
+    loft_x("receiver_top", [(0.190, 0.068, 0.009, 0.020),
+                            (0.360, 0.070, 0.010, 0.022),
+                            (0.530, 0.068, 0.009, 0.020)], M("GunPolymer"))
+    for sy in (0.0285, -0.0285):
+        recess_panel(0.330, 0.022, 0.240, 0.052, sy,
+                     inner=M("GunPolymer"), frame=M("GunPolymer"))
+        recess_panel(0.330, -0.020, 0.200, 0.016, sy,
+                     inner=M("GunPolymer"), frame=M("GunPolymer"))
+    picatinny(0.275, 0.530, 0.078)
+    decal("rail_num", 0.400, 0.080, 0.180, 0.009, -0.0175, atlas="cb")
     cyl_x("rear_drum", 0.225, 0.255, 0.020, M("GunMetalDark"),
-          cz=0.082, verts=16)
-    cyl_x("drum_hole", 0.222, 0.258, 0.006, M("GunRubber"), cz=0.082,
-          verts=10)
+          cz=0.082, verts=24)
+    knurl_ring_x(0.240, 0.0205, cz=0.082, n=16, w=0.010)
+    cyl_x("drum_hole", 0.222, 0.258, 0.006, M("GunDetailDark"),
+          cz=0.082, verts=14)
+    decal("hornet_name", 0.300, 0.030, 0.140, 0.016, -0.0295, atlas="cb")
+    decal("hornet_cal", 0.300, 0.030, 0.080, 0.016, 0.0295, atlas="cb")
+    decal("serial", 0.300, 0.002, 0.090, 0.013, 0.0295, atlas="cb")
     # ejection port + bolt + selector both sides
-    box("eject_port", 0.430, 0.038, 0.070, 0.026, 0.004,
-        M("GunRubber"), cy=-0.029)
-    box("bolt_face", 0.432, 0.038, 0.045, 0.017, 0.003,
-        M("GunMetalMid"), cy=-0.030)
+    # CB port recess frame mein (proud grey slab khatam)
+    recess_panel(0.430, 0.038, 0.074, 0.030, -0.0285,
+                 inner=M("GunDetailDark"), frame=M("GunPolymer"))
+    box("eject_port", 0.430, 0.038, 0.066, 0.024, 0.004,
+        M("GunRubber"), cy=-0.0295)
+    box("bolt_face", 0.432, 0.038, 0.042, 0.016, 0.003,
+        M("GunSteelBright"), cy=-0.0305)
+    box("bolt_groove", 0.432, 0.038, 0.042, 0.003, 0.004,
+        M("GunDetailDark"), cy=-0.0305, bevel=0.0005)
+    decal("hornet_sel", 0.345, 0.000, 0.100, 0.012, -0.0295, atlas="cb")
     cyl_y("selector", 0.295, -0.012, 0.010, 0.062, M("GunMetalDark"),
           verts=12)
     box("selector_lever", 0.282, -0.012, 0.034, 0.010, 0.007,
@@ -299,8 +382,14 @@ def build_hornet():
     box("selector_ambi", 0.306, -0.012, 0.026, 0.009, 0.007,
         M("GunMetalDark"), cy=0.033)
     # grip + BIG trigger guard loop (UMP tell)
-    prism("grip", [(0.262, -0.028), (0.306, -0.030), (0.296, -0.142),
-                   (0.256, -0.134)], 0.036, M("GunPolymer"))
+    # CB grip loft palm swell + finger ledge bump
+    loft_z("grip", [(-0.028, 0.284, 0.022, 0.018),
+                    (-0.070, 0.282, 0.024, 0.0195),
+                    (-0.110, 0.278, 0.023, 0.019),
+                    (-0.140, 0.274, 0.021, 0.018)], M("GunPolymer"))
+    for sy in (0.0195, -0.0195):
+        recess_panel(0.280, -0.085, 0.034, 0.080, sy,
+                     inner=M("GunPolymer"), frame=M("GunPolymer"))
     box("grip_cap", 0.276, -0.142, 0.044, 0.010, 0.038,
         M("GunRubber"), rot_y=-0.16)
     box("tg_front", 0.398, -0.062, 0.008, 0.070, 0.009,
@@ -309,29 +398,45 @@ def build_hornet():
     box("trigger", 0.338, -0.066, 0.009, 0.052, 0.008,
         M("GunMetalMid"), rot_y=0.38)
     # straight long .45 mag + paddle release behind it
-    prism("mag", [(0.408, -0.040), (0.452, -0.040), (0.458, -0.215),
-                  (0.414, -0.218)], 0.032, M("GunMagSteel"), group="mag")
+    # CB mag loft gol cross-section + ribs (straight slab khatam)
+    mag_loft("mag", [(0.430, -0.038), (0.433, -0.130), (0.436, -0.210)],
+             0.022, 0.032, M("GunMagSteel"), group="mag")
+    decal("mag25", 0.435, -0.190, 0.028, 0.024, -0.0175, group="mag",
+          atlas="cb")
     box("mag_base", 0.436, -0.222, 0.052, 0.014, 0.038,
         M("GunRubber"), group="mag")
     box("mag_paddle", 0.398, -0.070, 0.010, 0.045, 0.020,
         M("GunMetalDark"), rot_y=0.25)
     # vented handguard + bottom rail + front ring sight + charging knob
-    prism("handguard", [(0.470, 0.052), (0.625, 0.048), (0.638, 0.010),
-                        (0.625, -0.038), (0.475, -0.040)], 0.054,
-          M("GunPolymer"))
-    for sy in (0.028, -0.028):
+    # CB handguard loft gol + asal vent holes (rim+inset+barrel)
+    loft_x("handguard", [(0.470, 0.006, 0.046, 0.026),
+                         (0.550, 0.006, 0.047, 0.0275),
+                         (0.625, 0.005, 0.043, 0.026),
+                         (0.638, 0.005, 0.028, 0.020)], M("GunPolymer"))
+    for sy in (0.0275, -0.0275):
+        recess_panel(0.550, 0.003, 0.140, 0.062, sy,
+                     inner=M("GunPolymer"), frame=M("GunPolymer"))
         for i in range(4):
-            box("hg_vent", 0.500 + i * 0.034, 0.018, 0.018, 0.010,
-                0.004, M("GunRubber"), cy=sy, bevel=0.001)
-            box("hg_vent2", 0.500 + i * 0.034, -0.012, 0.018, 0.010,
-                0.004, M("GunRubber"), cy=sy, bevel=0.001)
-    for i in range(6):
-        box("bot_rail", 0.490 + i * 0.024, -0.046, 0.010, 0.010,
-            0.032, M("GunMetalDark"), bevel=0.0008)
+            vent_hole(0.500 + i * 0.034, 0.018, sy, 0.0055)
+            vent_hole(0.500 + i * 0.034, -0.012, sy, 0.0055)
+    # bottom picatinny (ulte teeth neechay ki taraf)
+    box("bot_rail_base", 0.550, -0.043, 0.150, 0.005, 0.032,
+        M("GunMetalDark"), bevel=0.001)
+    for i in range(7):
+        prism("bot_rail_tooth",
+              [(0.488 + i * 0.021, -0.045), (0.500 + i * 0.021, -0.045),
+               (0.498 + i * 0.021, -0.052), (0.490 + i * 0.021, -0.052)],
+              0.032, M("GunMetalDark"), bevel=0.0008)
     cyl_y("charging_stem", 0.575, 0.040, 0.006, 0.035,
-          M("GunMetalDark"), cy=0.040, verts=10)
-    cyl_y("charging_knob", 0.575, 0.040, 0.013, 0.024,
-          M("GunPolymer"), cy=0.062, verts=12)
+          M("GunMetalDark"), cy=0.040, verts=14)
+    # CB charging knob gol + knurl grooves (detail pass mein)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=18, ring_count=12,
+        radius=0.014, location=(0.575, 0.062, 0.040))
+    knob = bpy.context.active_object; knob.name = "charging_knob"
+    knob.scale = (0.95, 1.15, 0.95)
+    bpy.ops.object.transform_apply(location=False, rotation=False,
+                                   scale=True)
+    finish(knob, M("GunPolymer"), "body", 0)
     box("fs_base", 0.615, 0.072, 0.028, 0.040, 0.030,
         M("GunMetalDark"))
     bpy.ops.mesh.primitive_torus_add(major_radius=0.017,
@@ -352,9 +457,11 @@ def build_hornet():
     for obj, g in PARTS:  # bore line z=0.012
         if g == "attach_suppressor":
             obj.location.z += 0.012
-    prism("ext_mag", [(0.406, -0.040), (0.454, -0.040),
-                      (0.462, -0.262), (0.414, -0.265)], 0.035,
-          M("GunMagSteel"), group="attach_ext_mag")
+    mag_loft("ext_mag", [(0.430, -0.038), (0.434, -0.150),
+                         (0.438, -0.258)], 0.024, 0.035,
+             M("GunMagSteel"), group="attach_ext_mag")
+    decal("mag35", 0.437, -0.235, 0.030, 0.026, -0.019,
+          group="attach_ext_mag", atlas="cb")
     box("ext_mag_base", 0.438, -0.270, 0.056, 0.014, 0.040,
         M("GunRubber"), group="attach_ext_mag")
     laser(0.560, 0.005, -0.038)
@@ -369,9 +476,19 @@ def build_hornet():
 def build_pistol():
     clear(); setup_mats()
     # alloy frame + dustcover
-    box("frame", 0.108, 0.004, 0.190, 0.030, 0.032, M("GunMetalDark"))
-    box("dustcover", 0.170, -0.002, 0.085, 0.024, 0.030,
-        M("GunMetalDark"))
+    # CG loft alloy frame/dustcover (box slab khatam)
+    loft_x("frame", [(0.013, 0.004, 0.015, 0.016),
+                     (0.100, 0.004, 0.016, 0.0165),
+                     (0.170, 0.000, 0.014, 0.015),
+                     (0.212, -0.002, 0.011, 0.014)],
+           M("GunMetalDark"), exp=0.55)
+    for sy in (0.0165, -0.0165):  # frame recess dono taraf
+        recess_panel(0.130, 0.002, 0.110, 0.015, sy)
+    decal("pistol_name", 0.130, 0.002, 0.090, 0.011, -0.0180, atlas="cb")
+    decal("pistol_cal", 0.130, 0.002, 0.060, 0.010, 0.0180, atlas="cb")
+    for sy in (0.017, -0.017):  # frame pins torx
+        screw_torx(0.030, -0.002, sy, 0.0035)
+        screw_torx(0.185, 0.000, sy * 0.94, 0.0035)
     for i in range(3):  # rail grooves under dustcover (flush)
         box("rail_groove", 0.150 + i * 0.020, -0.013, 0.005, 0.004,
             0.032, M("GunRubber"), bevel=0.0005)
@@ -379,22 +496,25 @@ def build_pistol():
     for sy in (0.0145, -0.0145):
         box("slide_rail", 0.115, 0.033, 0.195, 0.026, 0.007,
             M("GunMetalDark"), cy=sy)
-    box("slide_front", 0.198, 0.046, 0.032, 0.026, 0.036,
-        M("GunMetalDark"))
-    box("slide_rear", 0.032, 0.046, 0.040, 0.026, 0.036,
-        M("GunMetalDark"))
+    loft_x("slide_front", [(0.182, 0.046, 0.013, 0.018),
+                           (0.214, 0.046, 0.013, 0.017)],
+           M("GunMetalDark"), exp=0.55)
+    loft_x("slide_rear", [(0.012, 0.046, 0.013, 0.017),
+                          (0.052, 0.046, 0.013, 0.018)],
+           M("GunMetalDark"), exp=0.55)
     cyl_x("barrel", 0.055, 0.222, 0.0105, M("GunSteelBright"),
           cz=0.042, verts=16)
     cyl_x("barrel_muzzle", 0.210, 0.224, 0.0115, M("GunMetalMid"),
           cz=0.042, verts=16)
+    knurl_ring_x(0.216, 0.012, cz=0.042, n=12, w=0.007)
     cyl_x("muzzle_bore", 0.222, 0.226, 0.0045, M("GunRubber"),
           cz=0.042, verts=10)
     box("locking_block", 0.075, 0.028, 0.035, 0.016, 0.024,
         M("GunMetalMid"))
     # rear slide serrations + safety/decocker levers (92 tell)
     for i in range(5):
-        box("serration", 0.038 + i * 0.010, 0.038, 0.004, 0.030,
-            0.038, M("GunMetalMid"), bevel=0.0008)
+        box("serration", 0.038 + i * 0.010, 0.036, 0.004, 0.024,
+            0.037, M("GunDetailDark"), bevel=0.0008)  # CG gehre grooves
     for sy in (0.021, -0.021):
         box("safety_lever", 0.045, 0.052, 0.032, 0.010, 0.006,
             M("GunMetalMid"), cy=sy, rot_y=-0.25)
@@ -421,16 +541,16 @@ def build_pistol():
     cyl_y("mag_release", 0.088, -0.014, 0.007, 0.038,
           M("GunMetalDark"), verts=12)
     # grip: alloy core + checkered panels + screws + lanyard loop
-    prism("grip", [(0.042, -0.008), (0.098, -0.008), (0.080, -0.132),
-                   (0.030, -0.124)], 0.032, M("GunMetalDark"))
-    for sy in (0.0175, -0.0175):
-        prism("grip_panel", [(0.048, -0.020), (0.092, -0.020),
-                             (0.078, -0.118), (0.040, -0.112)], 0.004,
-              M("GunPolymer"), cy=sy)
-        cyl_y("panel_screw", 0.066, -0.045, 0.005, 0.004,
-              M("GunSteelBright"), cy=sy * 1.12, verts=10)
-        cyl_y("panel_screw2", 0.058, -0.100, 0.005, 0.004,
-              M("GunSteelBright"), cy=sy * 1.12, verts=10)
+    loft_z("grip", [(-0.008, 0.070, 0.028, 0.016),
+                    (-0.060, 0.062, 0.027, 0.017),
+                    (-0.110, 0.055, 0.025, 0.0165),
+                    (-0.132, 0.052, 0.023, 0.0155)],
+           M("GunMetalDark"))  # CG palm swell grip
+    for sy in (0.0175, -0.0175):  # checkered bakelite recess panels
+        recess_panel(0.060, -0.068, 0.040, 0.085, sy,
+                     inner=M("GunBakelite"), frame=M("GunPolymer"))
+        screw_torx(0.066, -0.045, sy * 1.09, 0.004)
+        screw_torx(0.058, -0.100, sy * 1.09, 0.004)
     bpy.ops.mesh.primitive_torus_add(major_radius=0.011,
         minor_radius=0.0028, major_segments=14, minor_segments=6,
         location=(0.038, 0, -0.140), rotation=(0, 0, 0))
@@ -449,10 +569,9 @@ def build_pistol():
     for obj, g in PARTS:  # bore line z=0.042
         if g == "attach_suppressor":
             obj.location.z += 0.042
-    box("ext_mag", 0.054, -0.163, 0.050, 0.068, 0.034,
-        M("GunMagSteel"), group="attach_ext_mag")
-    box("ext_mag_base", 0.054, -0.200, 0.056, 0.012, 0.038,
-        M("GunRubber"), group="attach_ext_mag")
+    mag_loft("ext_mag", [(0.054, -0.130), (0.054, -0.165),
+                         (0.054, -0.198)], 0.025, 0.034,
+             M("GunMagSteel"), group="attach_ext_mag")
     laser(0.165, -0.020, 0.0)
     return "gun_pistol_world.glb"
 
@@ -465,15 +584,18 @@ def build_pistol():
 def build_pump():
     clear(); setup_mats()
     # walnut stock: comb, wrist swell, belly (one piece to receiver)
-    prism("stock", [(0.008, 0.028), (0.090, 0.032), (0.180, 0.031),
-                    (0.260, 0.022), (0.320, 0.008), (0.345, -0.014),
-                    (0.330, -0.048), (0.300, -0.070), (0.250, -0.072),
-                    (0.170, -0.068), (0.090, -0.065), (0.008, -0.060)],
-          0.046, M("GunWood"), bevel=0.006)  # BB gol comb/wrist
-    for sy in (0.0235, -0.0235):  # wrist checkering
-        for i in range(4):
-            box("wrist_check", 0.272 + i * 0.013, -0.038, 0.004, 0.034,
-                0.002, M("GunBakelite"), cy=sy, rot_y=0.35, bevel=0.0005)
+    # CC loft wood stock: cheek/wrist swell cross-section mein
+    loft_x("stock", [(0.008, -0.016, 0.044, 0.023),
+                     (0.090, -0.0165, 0.0485, 0.0245),
+                     (0.180, -0.0185, 0.0495, 0.0235),
+                     (0.260, -0.025, 0.047, 0.0215),
+                     (0.320, -0.030, 0.040, 0.020),
+                     (0.345, -0.031, 0.017, 0.018)], M("GunWood"))
+    for sy in (0.0215, -0.0215):  # wrist checkering recess panels
+        recess_panel(0.285, -0.040, 0.055, 0.040, sy,
+                     inner=M("GunWood"), frame=M("GunBakelite"))
+    decal("pump_name", 0.140, -0.005, 0.110, 0.015, -0.0255, atlas="cb")
+    decal("pump_cal", 0.140, -0.005, 0.080, 0.013, 0.0255, atlas="cb")
     box("buttplate", 0.004, -0.018, 0.009, 0.102, 0.048, M("GunMetalDark"),
         rot_y=0.06)
     # receiver: slimmer, open top with bolt slide + EXPOSED HAMMER
@@ -492,37 +614,17 @@ def build_pump():
     for i in range(3):  # spur checkering
         box("spur_rib", 0.306 + i * 0.008, 0.068 - i * 0.003, 0.003,
             0.008, 0.021, M("GunRubber"), rot_y=0.5, bevel=0.0005)
-    cyl_y("hammer_pin", 0.332, 0.026, 0.007, 0.054, M("GunMetalMid"),
-          verts=12)
-    box("eject_port", 0.475, 0.028, 0.080, 0.026, 0.004, M("GunRubber"),
-        cy=-0.026)  # BR asal visible -Y (BN tak far side tha)
-    box("eject_bolt", 0.468, 0.028, 0.052, 0.016, 0.004,
+    pin_domed(0.332, 0.026, 0.025, 0.007)
+    recess_panel(0.475, 0.028, 0.080, 0.026, -0.0245)  # CC eject frame
+    box("eject_port", 0.475, 0.028, 0.072, 0.019, 0.004, M("GunRubber"),
+        cy=-0.026)
+    box("eject_bolt", 0.468, 0.028, 0.052, 0.013, 0.004,
         M("GunSteelBright"), cy=-0.0265)
-    box("eject_frame_t", 0.475, 0.043, 0.086, 0.004, 0.003,
-        M("GunSteelBright"), cy=-0.026, bevel=0.0008)
-    box("eject_frame_b", 0.475, 0.013, 0.086, 0.004, 0.003,
-        M("GunSteelBright"), cy=-0.026, bevel=0.0008)
     cyl_y("eject_shell", 0.500, 0.028, 0.007, 0.005,
           M("GunBrass"), cy=-0.027, verts=14)  # port mein shell rim
-    for sy in (0.0245, -0.0245):
-        # BJ stamped receiver panel + stock grooves/cheek
-        box("recv_recess", 0.410, 0.002, 0.130, 0.038, 0.002,
-            M("GunDetailDark"), cy=sy, bevel=0.001)
-        box("recv_frame_b", 0.410, -0.019, 0.140, 0.004, 0.003,
-            M("GunMetalMid"), cy=sy, bevel=0.0008)
-        box("stock_groove", 0.268, -0.010, 0.085, 0.003, 0.002,
-            M("GunBakelite"), cy=sy * 0.96, rot_y=0.02, bevel=0.0005)  # BR cheek se bahar
-        box("stock_groove2", 0.262, -0.050, 0.080, 0.003, 0.002,
-            M("GunBakelite"), cy=sy * 0.96, bevel=0.0005)
-        prism("cheek", [(0.038, -0.014), (0.078, -0.004), (0.135, -0.002),
-                        (0.190, -0.010), (0.216, -0.026), (0.212, -0.044),
-                        (0.178, -0.056), (0.118, -0.058), (0.068, -0.048),
-                        (0.040, -0.030)],
-              0.0016, M("GunWood"), cy=sy * 0.97, bevel=0.0022)  # BR
-        prism("cheek2", [(0.082, -0.016), (0.128, -0.012), (0.168, -0.020),
-                         (0.180, -0.036), (0.148, -0.046), (0.104, -0.042),
-                         (0.080, -0.028)],
-              0.0016, M("GunWood"), cy=sy * 1.01, bevel=0.0022)
+    for sy in (0.0245, -0.0245):  # CC receiver recess dono taraf
+        recess_panel(0.410, 0.002, 0.140, 0.036, sy)
+    decal("serial", 0.410, 0.002, 0.080, 0.011, 0.0265, atlas="cb")
     trigger_group(0.355, 0.425, -0.020, -0.068)
     box("tg_rear", 0.357, -0.044, 0.007, 0.048, 0.010, M("GunMetalDark"),
         rot_y=-0.12)
@@ -534,18 +636,21 @@ def build_pump():
     cyl_x("takedown_collar", 0.545, 0.575, 0.020, M("GunMetalDark"),
           cz=0.014, verts=18)
     cyl_x("tube_cap", 0.945, 0.968, 0.014, M("GunMetalMid"), cz=-0.006,
-          verts=16)
+          verts=20)
+    knurl_ring_x(0.956, 0.0148, cz=-0.006, n=16, w=0.010)  # CC knurl daant
     # CORNCOB forend: walnut sleeve, many thin ribs around tube
-    prism("pump", [(0.618, 0.012), (0.700, 0.016), (0.800, 0.014),
-                   (0.826, -0.002), (0.818, -0.028), (0.760, -0.038),
-                   (0.660, -0.038), (0.620, -0.026), (0.612, -0.006)],
-          0.052, M("GunWood"), bevel=0.006)  # BB gol corncob
+    # CC corncob: loft sleeve + GOL ribs (box ribs khatam, BW pump gap)
+    loft_x("pump", [(0.612, -0.011, 0.020, 0.020),
+                    (0.640, -0.011, 0.025, 0.024),
+                    (0.800, -0.011, 0.025, 0.024),
+                    (0.826, -0.014, 0.016, 0.018)], M("GunWood"))
     for i in range(11):
-        box("corncob_rib", 0.635 + i * 0.017, -0.011, 0.009, 0.052,
-            0.056, M("GunWood"), bevel=0.0035)
+        cyl_x("corncob_rib", 0.6305 + i * 0.017, 0.6395 + i * 0.017,
+              0.027, M("GunWood"), cz=-0.011, verts=24)
         if i < 10:
-            box("corncob_groove", 0.6435 + i * 0.017, -0.011, 0.003, 0.050,
-                0.053, M("GunBakelite"), bevel=0.001)
+            cyl_x("corncob_groove", 0.641 + i * 0.017,
+                  0.644 + i * 0.017, 0.0255, M("GunBakelite"),
+                  cz=-0.011, verts=24)
     for sy in (0.018, -0.018):  # action bars receiver -> forend
         box("action_bar", 0.575, 0.002, 0.090, 0.007, 0.004,
             M("GunSteelBright"), cy=sy)

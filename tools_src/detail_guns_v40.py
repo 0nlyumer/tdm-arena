@@ -16,12 +16,12 @@ MD = lambda: M("GunMetalDark")
 MM = lambda: M("GunMetalMid")
 
 def screw(x, z, cy, r=0.0045):
-    """Slotted screw head proud of a receiver side (cy = side offset)."""
-    cyl_y("screw", x, z, r, 0.005, MM(), cy=cy, verts=12)
-    box("screw_slot", x, z, r * 1.5, 0.0016, 0.006, DK(), cy=cy, bevel=0.0004)
+    """BZ torx screw (v36 screw_torx helper)."""
+    screw_torx(x, z, cy, r)
 
 def pin(x, z, half_w, r=0.004):
-    cyl_y("pin", x, z, r, half_w * 2 + 0.004, MM(), verts=12)
+    """BZ domed pin dono siron par."""
+    pin_domed(x, z, half_w, r)
 
 def panel_line(x1, x2, z, cy):
     box("panel_line", (x1 + x2) / 2, z, x2 - x1, 0.0022, 0.003, DK(),
@@ -63,9 +63,10 @@ def rail_grooves(x1, x2, z, half_w, step=0.0185):
         x += step
 
 def vent_holes(x1, x2, z, cy, n=7, r=0.004):
+    """BZ vent: rim + gehra inset + andar barrel (vent_hole helper)."""
     for i in range(n):
         x = x1 + (x2 - x1) * i / max(n - 1, 1)
-        cyl_y("vent", x, z, r, 0.004, DK(), cy=cy, verts=10)
+        vent_hole(x, z, cy, r)
 
 # ================= VIPER (M416) detail =================
 def detail_viper():
@@ -94,15 +95,17 @@ def detail_viper():
             box("charge_serr", 0.224 + i * 0.008, 0.036, 0.003, 0.012,
                 0.004, DK(), cy=sy + (0.009 if sy > 0 else -0.009),
                 bevel=0.0003)
-    # grip texture + beavertail + finger groove
-    grip_ribs(0.302, -0.055, -0.132, 0.018)
+    # grip texture ab poly stipple normal map se (BZ), beavertail rehta hai
     prism("beavertail", [(0.262, -0.030), (0.296, -0.038), (0.272, -0.062)],
           0.032, M("GunPolymer"))
-    # stock: adjustment holes row + sling slot + cheek texture lines
+    # stock: adjustment holes recess discs dono taraf (through rods
+    # stock ke neechay lataktay thay — BZ fix) + sling slot recess
     for i in range(5):
-        cyl_y("stock_hole", 0.075 + i * 0.026, -0.048, 0.004, 0.046, DK(),
-              verts=10)
-    box("sling_slot", 0.055, 0.012, 0.055, 0.010, 0.046, DK(), bevel=0.001)
+        for sy in (0.0215, -0.0215):
+            cyl_y("stock_hole", 0.075 + i * 0.026, -0.035, 0.004, 0.004,
+                  DK(), cy=sy, verts=12)
+    for sy in (0.0235, -0.0235):
+        recess_panel(0.055, 0.012, 0.050, 0.010, sy)
     for sy in (0.022, -0.022):
         panel_line(0.030, 0.190, -0.018, sy)
     # handguard heat vents (2 rows/side) + rail grooves + barrel steps
@@ -136,11 +139,11 @@ def detail_bear():
     # selector detent notches on the long lever arc
     for i in range(3):
         box("sel_notch", 0.440 + i * 0.018, 0.030 - i * 0.004, 0.008, 0.003,
-            0.004, DK(), cy=0.027, bevel=0.0003)
+            0.004, DK(), cy=-0.027, bevel=0.0003)  # BZ visible -Y
     # charging handle knurl rings
     for i in range(3):
         cyl_y("charge_knurl", 0.495, 0.012, 0.0095, 0.004, DK(),
-              cy=0.048 + i * 0.007, verts=12)
+              cy=-0.048 - i * 0.007, verts=12)  # BZ handle -Y par hai
     # wood handguard finger grooves + gas-tube vents
     for sy in (0.027, -0.027):
         for i in range(3):  # shallow scallops, not black slashes
@@ -150,7 +153,7 @@ def detail_bear():
     # stock sling swivel + buttplate screws + grip checkering
     box("sling_swivel", 0.075, -0.072, 0.030, 0.008, 0.006, MM(), rot_y=0.3)
     screw(0.006, 0.010, 0.020, 0.0035); screw(0.006, -0.075, 0.020, 0.0035)
-    grip_ribs(0.313, -0.038, -0.112, 0.0175, rake=0.20, n=5)  # AV flush ribs
+    # grip checkering ab bakelite diamond normal map se (BZ)
     # rear-sight graduation ticks + front-sight hood ring + bayonet lug
     for i in range(5):
         box("rs_tick", 0.498 + i * 0.009, 0.066 + i * 0.0025, 0.003, 0.004,
@@ -194,6 +197,12 @@ def detail_wasp():
                   "attach_ext_mag", cy=sy, verts=10)
     # folded-stock hinge pin + buttplate ribs
     pin(0.038, -0.062, 0.026, 0.006)
+    # CB grip panel screws + rear plate screws + cover latch screw
+    for sy in (0.0235, -0.0235):
+        screw(0.196, -0.080, sy, 0.0035)
+        screw(0.196, -0.142, sy, 0.0035)
+        screw(0.018, 0.038, sy * 1.11, 0.0035)
+    screw(0.038, 0.058, 0.016, 0.0035); screw(0.038, 0.058, -0.016, 0.0035)
     for i in range(5):
         box("butt_rib", 0.283, -0.120 - i * 0.028, 0.004, 0.010, 0.038,
             DK(), bevel=0.0005)
@@ -204,7 +213,7 @@ def detail_falcon():
         for sx in (0.275, 0.380, 0.520, 0.660):
             screw(sx, 0.058, sy, 0.004)
         panel_line(0.255, 0.695, 0.004, sy)
-        vent_holes(0.560, 0.700, 0.056, sy, 6, 0.0035)  # above rail cover
+        # CC vent holes builder mein (rim+inset dono taraf)
     pin(0.285, -0.008, 0.026); pin(0.500, -0.030, 0.026)
     # ambi selector lever (other side) + detent marks
     box("selector_ambi", 0.348, -0.020, 0.036, 0.010, 0.007, MD(), cy=0.031)
@@ -213,7 +222,7 @@ def detail_falcon():
             cy=-0.026, bevel=0.0003)
     # charging-knob grooves + gas regulator dial + sling mounts
     for i in range(3):
-        cyl_y("charge_groove", 0.585, 0.034, 0.015, 0.003, DK(),
+        cyl_y("charge_groove", 0.585, 0.034, 0.0142, 0.003, DK(),
               cy=-0.056 - i * 0.007, verts=14)
     cyl_z("gas_dial", 0.745, 0.058, 0.072, 0.011, MM(), verts=12)
     for sx, sz in [(0.270, -0.030), (0.690, -0.020)]:
@@ -226,8 +235,8 @@ def detail_falcon():
     for i in range(5):
         box("butt_rib", 0.004, -0.075 + i * 0.026, 0.004, 0.010, 0.044,
             DK(), bevel=0.0005)
-    grip_ribs(0.322, -0.055, -0.132, 0.0185)
-    rail_grooves(0.275, 0.705, 0.084, 0.019)
+    # CC grip stipple normal + recess panel builder mein
+    # CC asal picatinny builder mein, rail grooves khatam
     muzzle_slots(0.858, 0.888, 0.016)
     cyl_x("muzzle_bore", 0.888, 0.891, 0.005, DK(), verts=12)
     screw(0.285, 0.094, 0.019, 0.0035); screw(0.745, 0.074, 0.018, 0.0035)

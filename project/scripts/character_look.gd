@@ -824,16 +824,22 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Soldier_Forearm": _mat(Color(0.80, 0.62, 0.48), 0.58, skin_tex, 1.8, 0.0, skin_n, 0.8),
         "Soldier_Strap": _mat(Color(0.13, 0.14, 0.12), 0.95),
         # v2.4 approved-character clothing (painted from the sheets)
-        "Char_TeeWhite": _mat(Color(0.90, 0.90, 0.88), 0.92, _tex("res://assets/textures/char_tee_white.jpg"), 2.6, 0.0, cloth_n, 0.7),
-        "Char_TeeBlack": _mat(Color(1.0, 1.0, 1.0), 0.94, _tex("res://assets/textures/char_tee_black.jpg"), 2.6, 0.0, cloth_n, 0.7),
-        "Char_Denim": _mat(Color(0.30, 0.36, 0.50), 0.92, _tex("res://assets/textures/char_denim.jpg"), 2.4, 0.0, cloth_n, 0.8),
-        "Char_DenimDark": _mat(Color(0.24, 0.29, 0.42), 0.92, _tex("res://assets/textures/char_denim.jpg"), 2.4, 0.0, cloth_n, 0.8),
-        "Char_Hoodie": _mat(Color(1.0, 1.0, 1.05), 0.96, _tex("res://assets/textures/char_hoodie.jpg"), 2.6, 0.0, cloth_n, 0.9),
-        "Char_CargoOlive": _mat(Color(0.34, 0.37, 0.29), 0.94, _tex("res://assets/textures/char_cargo_olive.jpg"), 2.4, 0.0, cloth_n, 0.9),
-        "Char_Quilt": _mat(Color(0.40, 0.44, 0.34), 0.88, _tex("res://assets/textures/char_quilt.jpg"), 8.0, 0.0, cloth_n, 0.5),
-        "Char_Navy": _mat(Color(0.18, 0.22, 0.40), 0.94, _tex("res://assets/textures/char_navy.jpg"), 2.4, 0.0, cloth_n, 0.8),
-        "Char_Check": _mat(Color(0.97, 0.97, 0.97), 0.94, _tex("res://assets/textures/char_check.jpg"), 10.0, 0.0, cloth_n, 0.6),
-        "Char_Khaki": _mat(Color(0.55, 0.51, 0.43), 0.94, _tex("res://assets/textures/char_khaki.jpg"), 2.4, 0.0, cloth_n, 0.9),
+        # CE P6: sheet-sampled own textures (gen_ce_ref14_textures.py),
+        # tints neutral ~0.5-0.65 (blown-out tee/royal jeans/saturated
+        # bomber khatam), har kapray ka apna BX normal.
+        "Char1Shirt": _mat(Color(0.56, 0.56, 0.55), 0.94, _tex("res://assets/textures/ce_tee1.png"), 2.2, 0.0, _tex("res://assets/textures/ce_tee1_n.png"), 0.45),
+        "Char_TeeWhite": _mat(Color(0.50, 0.50, 0.49), 0.94, _tex("res://assets/textures/ce_tee3.png"), 2.2, 0.0, _tex("res://assets/textures/ce_tee3_n.png"), 0.45),
+        "Char_TeeBlack": _mat(Color(0.62, 0.62, 0.63), 0.94, _tex("res://assets/textures/ce_tee4.png"), 2.2, 0.0, _tex("res://assets/textures/ce_tee4_n.png"), 0.45),
+        "Char_Denim": _mat(Color(0.56, 0.56, 0.58), 0.94, _tex("res://assets/textures/ce_jeans1.png"), 2.0, 0.0, _tex("res://assets/textures/ce_jeans1_n.png"), 0.5),
+        "Char_DenimDark": _mat(Color(0.52, 0.52, 0.54), 0.94, _tex("res://assets/textures/ce_jeans1.png"), 2.0, 0.0, _tex("res://assets/textures/ce_jeans1_n.png"), 0.5),
+        "Char_Hoodie": _mat(Color(0.62, 0.62, 0.63), 0.96, _tex("res://assets/textures/ce_hoodie2.png"), 2.2, 0.0, _tex("res://assets/textures/ce_hoodie2_n.png"), 0.5),
+        "Char_CargoOlive": _mat(Color(0.58, 0.58, 0.56), 0.94, _tex("res://assets/textures/ce_cargo2.png"), 2.0, 0.0, _tex("res://assets/textures/ce_cargo2_n.png"), 0.5),
+        "Char_Quilt": _mat(Color(0.58, 0.58, 0.56), 0.90, _tex("res://assets/textures/ce_bomber3.png"), 3.0, 0.0, _tex("res://assets/textures/ce_bomber3_n.png"), 0.55),
+        "Char_Navy": _mat(Color(0.60, 0.60, 0.62), 0.94, _tex("res://assets/textures/ce_pants3.png"), 2.0, 0.0, _tex("res://assets/textures/ce_pants3_n.png"), 0.5),
+        "Char_Check": _mat(Color(0.58, 0.58, 0.58), 0.94, _tex("res://assets/textures/ce_check4.png"), 6.0, 0.0, _tex("res://assets/textures/ce_check4_n.png"), 0.4),
+        "Char_Khaki": _mat(Color(0.58, 0.57, 0.55), 0.94, _tex("res://assets/textures/ce_shorts4.png"), 2.0, 0.0, _tex("res://assets/textures/ce_shorts4_n.png"), 0.5),
+        "Char3Cap": _mat(Color(0.60, 0.60, 0.61), 0.94, _tex("res://assets/textures/ce_cap3.png"), 2.0, 0.0, _tex("res://assets/textures/ce_cap3_n.png"), 0.4),
+        "Char4Gloves": _mat(Color(0.10, 0.10, 0.11), 0.78, null, 2.0, 0.0, cloth_n, 0.55),
         "Char_Leather": _mat(Color(0.52, 0.43, 0.36), 0.72, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
         "Char_Sole": _mat(Color(0.78, 0.77, 0.74), 0.85),
         "Char_SneakerDark": _mat(Color(1.1, 1.1, 1.15), 0.82, _tex("res://assets/textures/char_sneaker_dark.jpg"), 2.4, 0.0, cloth_n, 0.4),
@@ -844,7 +850,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char_HairBlack": _mat(Color(0.42, 0.38, 0.34), 0.92, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
         "Char_HairBrown": _mat(Color(0.48, 0.38, 0.30), 0.88, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
         "Char_HairBrownLight": _mat(Color(0.72, 0.58, 0.46), 0.88, _tex("res://assets/textures/hair_strands.jpg"), 3.2),
-        "Char_Beard": _mat(Color(0.68, 0.56, 0.47), 0.94, _tex("res://assets/textures/hair_strands.jpg"), 3.0),
+        "Char_Beard": _mat(Color(0.82, 0.74, 0.68), 0.94, _tex("res://assets/textures/hair_strands.jpg"), 3.0),  # CE brown lift
         # v2.6 painted faces (sheet skin/brows/eyes/nose/lips/stubble/
         # beard-edge/makeup per character, mapped on the face-panel UV)
         "Char1Face": _mat(Color(0.94, 0.86, 0.80), 0.52, _tex("res://assets/textures/char_face1.png"), 1.0, 0.0, skin_n, 0.35),
@@ -853,46 +859,46 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char4Face": _mat(Color(0.94, 0.86, 0.80), 0.52, _tex("res://assets/textures/char_face4.png"), 1.0, 0.0, skin_n, 0.35),
         # per-character skin tint (head shell/nose/ears/neck/arms/hands);
         # skin.jpg mean is mid-brown, tints lift it to each sheet tone
-        "Char1Skin": _mat(Color(0.99, 1.13, 1.29), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.5),
-        "Char2Skin": _mat(Color(0.91, 1.03, 1.17), 0.58, skin_tex, 1.6, 0.0, skin_n, 0.5),
-        "Char3Skin": _mat(Color(1.04, 1.18, 1.34), 0.54, skin_tex, 1.6, 0.0, skin_n, 0.45),
-        "Char4Skin": _mat(Color(1.02, 1.16, 1.32), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.5),
+        "Char1Skin": _mat(Color(0.68, 0.52, 0.42), 0.58, null, 2.2, 0.0, skin_n, 0.18),  # CE flat garam sampled
+        "Char2Skin": _mat(Color(0.66, 0.51, 0.41), 0.58, null, 2.2, 0.0, skin_n, 0.18),
+        "Char3Skin": _mat(Color(0.72, 0.56, 0.46), 0.56, null, 2.2, 0.0, skin_n, 0.16),
+        "Char4Skin": _mat(Color(0.62, 0.48, 0.39), 0.58, null, 2.2, 0.0, skin_n, 0.18),
         # v3.2 per-char 1024 skin: shared 512 JPEG skin (male 1/2/4, female
         # makeup grade 3), per-character tint = sheet tone; uv scale 1
         # (hm08 atlas UVs are authored, not tiled)
-        "Char1MhSkin": _mat(Color(0.97, 0.93, 0.90), 0.58, _tex("res://assets/textures/mh_skin1.jpg"), 1.0, 0.0, skin_n, 0.30),
-        "Char2MhSkin": _mat(Color(0.95, 0.91, 0.88), 0.60, _tex("res://assets/textures/mh_skin2.jpg"), 1.0, 0.0, skin_n, 0.30),
-        "Char3MhSkin": _mat(Color(0.98, 0.94, 0.92), 0.54, _tex("res://assets/textures/mh_skin3.jpg"), 1.0, 0.0, skin_n, 0.25),
-        "Char4MhSkin": _mat(Color(0.97, 0.93, 0.90), 0.58, _tex("res://assets/textures/mh_skin4.jpg"), 1.0, 0.0, skin_n, 0.30),
-        "Char1MhEye": _mat(Color(0.90, 0.86, 0.82), 0.08, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
-        "Char2MhEye": _mat(Color(0.86, 0.80, 0.75), 0.08, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
-        "Char3MhEye": _mat(Color(0.92, 0.88, 0.84), 0.07, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
-        "Char4MhEye": _mat(Color(0.92, 0.88, 0.84), 0.08, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
+        "Char1MhSkin": _mat(Color(0.84, 0.80, 0.77), 0.58, _tex("res://assets/textures/mh_skin1.jpg"), 1.0, 0.0, skin_n, 0.30),
+        "Char2MhSkin": _mat(Color(0.84, 0.80, 0.77), 0.60, _tex("res://assets/textures/mh_skin2.jpg"), 1.0, 0.0, skin_n, 0.30),
+        "Char3MhSkin": _mat(Color(0.86, 0.82, 0.79), 0.54, _tex("res://assets/textures/mh_skin3.jpg"), 1.0, 0.0, skin_n, 0.25),
+        "Char4MhSkin": _mat(Color(0.84, 0.80, 0.77), 0.58, _tex("res://assets/textures/mh_skin4.jpg"), 1.0, 0.0, skin_n, 0.30),
+        "Char1MhEye": _mat(Color(0.96, 0.94, 0.92), 0.30, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
+        "Char2MhEye": _mat(Color(0.96, 0.94, 0.92), 0.30, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
+        "Char3MhEye": _mat(Color(0.96, 0.94, 0.92), 0.30, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
+        "Char4MhEye": _mat(Color(0.96, 0.94, 0.92), 0.30, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
         # v2.9 CC0 MakeHuman hair cards (short03/short01/ponytail01/
         # short02): alpha-scissor strand diffuse, uv scale 1 (authored
         # card UVs); tint = sheet hair tone over the CC0 diffuse colour.
         # Scalp underlay + brows + beard keep the solid Char_Hair* mats.
-        "Char1MhHair": _mat(Color(0.34, 0.29, 0.27), 0.88, _tex("res://assets/textures/mh_hair1.png"), 1.0),
-        "Char2MhHair": _mat(Color(1.05, 1.00, 0.95), 0.90, _tex("res://assets/textures/mh_hair2.png"), 1.0),
-        "Char3MhHair": _mat(Color(0.88, 0.74, 0.64), 0.86, _tex("res://assets/textures/mh_hair3.png"), 1.0),
-        "Char4MhHair": _mat(Color(0.96, 0.86, 0.76), 0.88, _tex("res://assets/textures/mh_hair4.png"), 1.0),
+        "Char1MhHair": _mat(Color(0.88, 0.86, 0.85), 0.74, _tex("res://assets/textures/mh_hair1.png"), 1.0),
+        "Char2MhHair": _mat(Color(0.88, 0.86, 0.85), 0.76, _tex("res://assets/textures/mh_hair2.png"), 1.0),
+        "Char3MhHair": _mat(Color(0.88, 0.86, 0.85), 0.72, _tex("res://assets/textures/mh_hair3.png"), 1.0),
+        "Char4MhHair": _mat(Color(0.88, 0.86, 0.85), 0.74, _tex("res://assets/textures/mh_hair4.png"), 1.0),
         # v3.3 layered strand cards (own geometry/texture, alpha tips) +
         # dark matte scalp underlay so card gaps read as shadow depth
-        "Char1MhCards": _mat(Color(1.02, 0.98, 0.94), 0.82, _tex("res://assets/textures/hair_cards1.png"), 1.0, 0.0, null, 0.7, true),
-        "Char2MhCards": _mat(Color(1.05, 1.02, 0.98), 0.86, _tex("res://assets/textures/hair_cards2.png"), 1.0, 0.0, null, 0.7, true),
-        "Char3MhCards": _mat(Color(1.02, 0.98, 0.94), 0.80, _tex("res://assets/textures/hair_cards3.png"), 1.0, 0.0, null, 0.7, true),
-        "Char4MhCards": _mat(Color(0.94, 0.90, 0.86), 0.82, _tex("res://assets/textures/hair_cards4.png"), 1.0, 0.0, null, 0.7, true),
-        "Char1MhScalp": _mat(Color(0.42, 0.32, 0.25), 0.96),
+        "Char1MhCards": _mat(Color(0.86, 0.84, 0.83), 0.74, _tex("res://assets/textures/hair_cards1.png"), 1.0, 0.0, null, 0.7, true),
+        "Char2MhCards": _mat(Color(0.86, 0.84, 0.83), 0.76, _tex("res://assets/textures/hair_cards2.png"), 1.0, 0.0, null, 0.7, true),
+        "Char3MhCards": _mat(Color(0.86, 0.84, 0.83), 0.72, _tex("res://assets/textures/hair_cards3.png"), 1.0, 0.0, null, 0.7, true),
+        "Char4MhCards": _mat(Color(0.86, 0.84, 0.83), 0.74, _tex("res://assets/textures/hair_cards4.png"), 1.0, 0.0, null, 0.7, true),
+        "Char1MhScalp": _mat(Color(0.30, 0.22, 0.17), 0.96),
         "Char2MhScalp": _mat(Color(0.16, 0.13, 0.12), 0.96),
-        "Char3MhScalp": _mat(Color(0.44, 0.31, 0.22), 0.96),
-        "Char4MhScalp": _mat(Color(0.46, 0.35, 0.26), 0.96),
+        "Char3MhScalp": _mat(Color(0.34, 0.24, 0.18), 0.96),
+        "Char4MhScalp": _mat(Color(0.38, 0.28, 0.20), 0.96),
         # v3.5 hands: painted dorsal/palm texture (grooves, palm lines,
         # knuckle creases; authored planar UV, scale 1) + nail shells
-        "Char1Hand": _mat(Color(0.99, 1.05, 1.12), 0.56, _tex("res://assets/textures/hand_skin.jpg"), 1.0, 0.0, skin_n, 0.35),
-        "Char2Hand": _mat(Color(0.92, 0.98, 1.05), 0.58, _tex("res://assets/textures/hand_skin.jpg"), 1.0, 0.0, skin_n, 0.35),
-        "Char3Hand": _mat(Color(1.05, 1.10, 1.16), 0.54, _tex("res://assets/textures/hand_skin.jpg"), 1.0, 0.0, skin_n, 0.3),
-        "Char4Hand": _mat(Color(1.02, 1.08, 1.14), 0.56, _tex("res://assets/textures/hand_skin.jpg"), 1.0, 0.0, skin_n, 0.35),
-        "CharNail": _mat(Color(0.92, 0.76, 0.70), 0.32),
+        "Char1Hand": _mat(Color(0.66, 0.57, 0.51), 0.56, _tex("res://assets/textures/vit_hand_ca.png"), 1.0, 0.0, _tex("res://assets/textures/vit_hand_ca_n.png"), 0.35),
+        "Char2Hand": _mat(Color(0.64, 0.55, 0.49), 0.58, _tex("res://assets/textures/vit_hand_ca.png"), 1.0, 0.0, _tex("res://assets/textures/vit_hand_ca_n.png"), 0.35),
+        "Char3Hand": _mat(Color(0.72, 0.63, 0.57), 0.54, _tex("res://assets/textures/vit_hand_ca.png"), 1.0, 0.0, _tex("res://assets/textures/vit_hand_ca_n.png"), 0.3),
+        "Char4Hand": _mat(Color(0.68, 0.59, 0.53), 0.56, _tex("res://assets/textures/vit_hand_ca.png"), 1.0, 0.0, _tex("res://assets/textures/vit_hand_ca_n.png"), 0.35),
+        "CharNail": _mat(Color(0.80, 0.62, 0.56), 0.45),
         # v3.8: lid/socket tones lightened to cheek (dark tones read as panda rings)
         # v3.6 eyelid shells + v3.7 socket-fill annulus (Blender geometry
         # over seated eyeballs); v3.7 tones deeper/warmer — v3.6 lids blew
@@ -908,91 +914,99 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         # shirt/pants/shoes slots still recolour)
         # child W: clean pale skin (was brown-mottle chest bib),
         # normal calmed so chest/arms/hands read one skin tone
-        "Char5Skin": _mat(Color(0.99, 0.94, 0.90), 0.54, _tex("res://assets/textures/vit_skin5.png"), 1.0, 0.0, skin_n, 0.18),  # child BI tone-match face (neck tan patch, BE jawside)
-        "Char5Face": _mat(Color(0.99, 0.94, 0.90), 0.52, _tex("res://assets/textures/vit_face5.png"), 1.0, 0.0, skin_n, 0.20),
-        "Char5Mouth": _mat(Color(0.47, 0.25, 0.23), 0.42),
-        "Char5Shirt": _mat(Color(0.88, 0.86, 0.83), 0.92, _tex("res://assets/textures/vit_tank5.png"), 1.0, 0.0, cloth_n, 0.55),
-        "Char5Pants": _mat(Color(0.72, 0.64, 0.55), 0.94, _tex("res://assets/textures/vit_pants5.png"), 1.0, 0.0, cloth_n, 0.6),  # child AA tan
+        "Char5Skin": _mat(Color(0.84, 0.66, 0.54), 0.60, null, 2.2, 0.0, _tex("res://assets/textures/vit_skin5_n.png"), 0.16),  # BY flat garam skin (body UV bib khatam), pore normal
+        "Char5Face": _mat(Color(0.95, 0.89, 0.83), 0.56, _tex("res://assets/textures/vit_face5.png"), 1.0, 0.0, _tex("res://assets/textures/vit_skin5_n.png"), 0.30),  # BY 2048 repaint, blown-out safedi khatam
+        "Char5Mouth": _mat(Color(0.50, 0.24, 0.22), 0.44),  # BY bharay gulabi hont
+        "Char5Shirt": _mat(Color(0.62, 0.58, 0.54), 0.92, _tex("res://assets/textures/vit_tank5.png"), 1.0, 0.0, _tex("res://assets/textures/vit_tank5_n.png"), 0.50),  # BY warm grey 2048
+        "Char5Pants": _mat(Color(0.55, 0.51, 0.46), 0.94, _tex("res://assets/textures/vit_pants5.png"), 1.0, 0.0, _tex("res://assets/textures/vit_pants5_n.png"), 0.55),  # BY halki tan sampled, chocolate tint hataya
         "Char5Shoes": _mat(Color(0.52, 0.42, 0.34), 0.68, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
         # child W: bright copper bob (reference) — tint no longer
         # multiplies the copper texture down to dark brown
-        "Char5Hair": _mat(Color(1.04, 0.97, 0.91), 0.62, _tex("res://assets/textures/vit_hair_shell5.png"), 1.0),
-        "Char5Cards": _mat(Color(1.10, 1.02, 0.96), 0.66, _tex("res://assets/textures/vit_hair_cards5.png"), 1.0, 0.0, null, 0.7, true),
-        "Char5Brow": _mat(Color(0.42, 0.24, 0.14), 0.80),
-        "Char5EyeWhite": _mat(Color(0.62, 0.60, 0.58), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
-        "Char5Iris": _mat(Color(0.62, 0.78, 0.58), 0.60, _tex("res://assets/textures/vit_iris5.png"), 1.0),  # child AI green iris
+        "Char5Hair": _mat(Color(0.84, 0.80, 0.78), 0.58, _tex("res://assets/textures/vit_hair_shell5.png"), 1.0),  # BY gehra copper
+        "Char5Cards": _mat(Color(0.88, 0.84, 0.82), 0.62, _tex("res://assets/textures/vit_hair_cards5.png"), 1.0, 0.0, null, 0.7, true),  # BY bx_haircard atlas 1024
+        "Char5Brow": _mat(Color(0.44, 0.27, 0.17), 0.82),  # BY copper-brown ghani brow
+        "Char5EyeWhite": _mat(Color(0.54, 0.52, 0.50), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
+        "Char5Iris": _mat(Color(1.0, 0.96, 0.90), 0.55, _tex("res://assets/textures/vit_iris5.png"), 1.0),  # BY dark brown/hazel (green ghalti fix)
         "Char5Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),
         "Char5Lid": _mat(Color(0.80, 0.70, 0.64), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char5Lash": _mat(Color(0.07, 0.045, 0.035), 0.50),
         "Char5Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.65),
-        "Char5Corset": _mat(Color(0.92, 0.82, 0.70), 0.72, _tex("res://assets/textures/vit_corset5.png"), 1.0, 0.0, cloth_n, 0.35),  # child AA tan band
-        "Char5Sleeve": _mat(Color(0.74, 0.76, 0.79), 0.92, _tex("res://assets/textures/vit_sleeve5.png"), 1.0, 0.0, cloth_n, 0.55),
-        "Char5Wrap": _mat(Color(0.58, 0.64, 0.72), 0.92, _tex("res://assets/textures/vit_sleeve5.png"), 1.0, 0.0, cloth_n, 0.55),
+        "Char5Corset": _mat(Color(0.56, 0.52, 0.47), 0.78, _tex("res://assets/textures/vit_corset5.png"), 1.0, 0.0, _tex("res://assets/textures/vit_corset5_n.png"), 0.40),  # BY grey-tan suede + CC0 grain
+        "Char5Sleeve": _mat(Color(0.57, 0.58, 0.61), 0.92, _tex("res://assets/textures/vit_sleeve5.png"), 1.0, 0.0, _tex("res://assets/textures/vit_sleeve5_n.png"), 0.55),  # CA apna fold normal
+        "Char5Wrap": _mat(Color(0.34, 0.35, 0.37), 0.92, _tex("res://assets/textures/vit_sleeve5.png"), 1.0, 0.0, _tex("res://assets/textures/vit_sleeve5_n.png"), 0.55),  # CA wrap bands texture mein
+        "Char5Glove": _mat(Color(0.82, 0.76, 0.70), 0.68, _tex("res://assets/textures/vit_glove5.png"), 1.0, 0.0, _tex("res://assets/textures/vit_glove5_n.png"), 0.45),  # CA fingerless glove shell leather
+        "Char5Boot": _mat(Color(0.68, 0.62, 0.56), 0.66, _tex("res://assets/textures/vit_boot5.png"), 1.0, 0.0, _tex("res://assets/textures/vit_boot5_n.png"), 0.45),  # CA boot shell leather
         "Char5Leather": _mat(Color(0.88, 0.74, 0.62), 0.66, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),  # AE: rim/glove leather brown, not black
-        "Char5Dark": _mat(Color(1.14, 0.94, 0.78), 0.66, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),  # child AE: pauldron leather grain (flat tint read as slug)
-        "Char5Belt": _mat(Color(0.58, 0.50, 0.41), 0.70, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
+        "Char5Dark": _mat(Color(0.42, 0.32, 0.26), 0.66, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),  # child AE: pauldron leather grain (flat tint read as slug)
+        "Char5Belt": _mat(Color(0.80, 0.74, 0.68), 0.70, _tex("res://assets/textures/vit_belt5.png"), 1.0, 0.0, _tex("res://assets/textures/vit_belt5_n.png"), 0.45),  # CA belt stitch/holes texture
         "Char5Metal": _mat(Color(0.62, 0.54, 0.44), 0.38, null, 1.0, 0.55),
-        "Char5Cord": _mat(Color(0.52, 0.36, 0.24), 0.85),
+        "Char5Cord": _mat(Color(0.28, 0.18, 0.12), 0.85),
         "Char5Tattoo": _mat(Color(0.85, 0.80, 0.78), 0.60, _tex("res://assets/textures/vit_tattoo5.png"), 1.0, 0.0, null, 0.7, true),
         # v4.1 sheet-4 on Vitruvian base (chars 6-9, own GLBs; shirt/
         # pants/boots are separate rewearable shells, slots recolour)
-        "Char6Skin": _mat(Color(1.0, 1.03, 1.07), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.5),
+        # CD P5: sheet-sampled own textures (gen_cd_ref69_textures.py),
+        # tints neutral ~0.62-0.72 (blown-out safed/royal neela khatam),
+        # skin flat garam sampled, iris sab dark brown (sheet), eye
+        # white roshan (char7 aankhen), hair/cards texture rang carry.
+        "Char6Skin": _mat(Color(0.68, 0.52, 0.42), 0.58, null, 2.2, 0.0, skin_n, 0.18),  # CD flat garam sampled #c89276
         "Char6Mouth": _mat(Color(0.56, 0.31, 0.29), 0.48),
-        "Char6Shirt": _mat(Color(0.93, 0.93, 0.91), 0.92, _tex("res://assets/textures/char_tee_white.jpg"), 2.6, 0.0, cloth_n, 0.7),
-        "Char6Pants": _mat(Color(0.32, 0.38, 0.52), 0.92, _tex("res://assets/textures/char_denim.jpg"), 2.4, 0.0, cloth_n, 0.8),
-        "Char6Shoes": _mat(Color(0.55, 0.44, 0.36), 0.72, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
-        "Char6Hair": _mat(Color(0.96, 0.94, 0.92), 0.90, _tex("res://assets/textures/vit_hair_shell6.png"), 1.0),
+        "Char6Shirt": _mat(Color(0.46, 0.46, 0.45), 0.94, _tex("res://assets/textures/vit_tee6.png"), 2.2, 0.0, _tex("res://assets/textures/vit_tee6_n.png"), 0.45),  # CD tee #e7e6e5 blown-out fix
+        "Char6Pants": _mat(Color(0.47, 0.47, 0.49), 0.94, _tex("res://assets/textures/vit_jeans6.png"), 2.0, 0.0, _tex("res://assets/textures/vit_jeans6_n.png"), 0.5),  # CD jeans #344a5f slate
+        "Char6Shoes": _mat(Color(0.52, 0.43, 0.36), 0.72, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
+        "Char6Hair": _mat(Color(0.85, 0.83, 0.82), 0.72, _tex("res://assets/textures/vit_hair_shell6.png"), 1.0),
         "Char6Stubble": _mat(Color(0.42, 0.33, 0.28), 0.85, _tex("res://assets/textures/hair_strands.jpg"), 3.4),
-        "Char6EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
-        "Char6Iris": _mat(Color(0.58, 0.44, 0.34), 0.65, _tex("res://assets/textures/vit_iris6.png"), 1.0),  # child AI brown iris  # v5.3 rougher/darker: pupil survives sun
+        "Char6EyeWhite": _mat(Color(0.72, 0.70, 0.68), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
+        "Char6Iris": _mat(Color(0.85, 0.80, 0.76), 0.60, _tex("res://assets/textures/vit_iris6.png"), 1.0),  # child AI brown iris  # v5.3 rougher/darker: pupil survives sun
         "Char6Lid": _mat(Color(0.92, 0.85, 0.80), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.5 darker warm, pale lower arc
         "Char6UpLid": _mat(Color(0.90, 0.88, 0.86), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.4 shadow gradient, orange crescent fix
         "Char6Lash": _mat(Color(0.17, 0.13, 0.11), 0.55),
         "Char6Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.14),
         "Char6Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),  # v5.5 matte, no 2nd dot
-        "Char7Skin": _mat(Color(0.94, 0.98, 1.03), 0.58, skin_tex, 1.6, 0.0, skin_n, 0.5),
+        "Char7Skin": _mat(Color(0.66, 0.51, 0.41), 0.58, null, 2.2, 0.0, skin_n, 0.18),  # CD sampled #bd8b79
         "Char7Mouth": _mat(Color(0.52, 0.29, 0.27), 0.48),
-        "Char7Shirt": _mat(Color(1.0, 1.0, 1.05), 0.96, _tex("res://assets/textures/char_hoodie.jpg"), 2.6, 0.0, cloth_n, 0.9),
-        "Char7Pants": _mat(Color(0.36, 0.39, 0.30), 0.94, _tex("res://assets/textures/char_cargo_olive.jpg"), 2.4, 0.0, cloth_n, 0.9),
-        "Char7Shoes": _mat(Color(1.05, 1.05, 1.10), 0.82, _tex("res://assets/textures/char_sneaker_dark.jpg"), 2.4, 0.0, cloth_n, 0.4),
-        "Char7Hair": _mat(Color(0.94, 0.92, 0.90), 0.92, _tex("res://assets/textures/vit_hair_shell7.png"), 1.0),
+        "Char7Shirt": _mat(Color(0.58, 0.58, 0.59), 0.96, _tex("res://assets/textures/vit_hoodie7.png"), 2.2, 0.0, _tex("res://assets/textures/vit_hoodie7_n.png"), 0.5),  # CD hoodie kaala #2c2c2c (grey-blue khatam)
+        "Char7Pants": _mat(Color(0.55, 0.55, 0.53), 0.94, _tex("res://assets/textures/vit_cargo7.png"), 2.0, 0.0, _tex("res://assets/textures/vit_cargo7_n.png"), 0.5),  # CD cargo #3a392d
+        "Char7Shoes": _mat(Color(0.65, 0.65, 0.68), 0.82, _tex("res://assets/textures/char_sneaker_dark.jpg"), 2.4, 0.0, cloth_n, 0.4),
+        "Char7Hair": _mat(Color(0.80, 0.78, 0.77), 0.74, _tex("res://assets/textures/vit_hair_shell7.png"), 1.0),
         "Char7Accent": _mat(Color(0.10, 0.10, 0.11), 0.9),
-        "Char7EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
-        "Char7Iris": _mat(Color(0.44, 0.33, 0.26), 0.65, _tex("res://assets/textures/vit_iris7.png"), 1.0),  # child AI dark brown iris  # v5.3 rougher/darker: pupil survives sun
-        "Char7Lid": _mat(Color(0.89, 0.82, 0.77), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
+        "Char7EyeWhite": _mat(Color(0.95, 0.93, 0.91), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),  # CD aankhen roshan
+        "Char7Iris": _mat(Color(1.05, 0.95, 0.85), 0.60, _tex("res://assets/textures/vit_iris7.png"), 1.0),  # child AI dark brown iris  # v5.3 rougher/darker: pupil survives sun
+        "Char7Lid": _mat(Color(0.98, 0.92, 0.88), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char7UpLid": _mat(Color(0.86, 0.84, 0.82), 0.82, _tex("res://assets/textures/vit_lid.png"), 1.0),
-        "Char7Lash": _mat(Color(0.15, 0.12, 0.10), 0.55),
+        "Char7Lash": _mat(Color(0.25, 0.20, 0.17), 0.55),
         "Char7Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.14),
         "Char7Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),  # v5.5 matte, no 2nd dot
-        "Char8Skin": _mat(Color(1.05, 1.07, 1.11), 0.54, skin_tex, 1.6, 0.0, skin_n, 0.45),
+        "Char8Skin": _mat(Color(0.72, 0.56, 0.46), 0.56, null, 2.2, 0.0, skin_n, 0.16),  # CD garam pale
         "Char8Mouth": _mat(Color(0.62, 0.35, 0.33), 0.46),
-        "Char8Shirt": _mat(Color(0.42, 0.46, 0.35), 0.88, _tex("res://assets/textures/char_quilt.jpg"), 3.5, 0.0, cloth_n, 0.5),
-        "Char8Shirt2": _mat(Color(0.93, 0.93, 0.91), 0.92, _tex("res://assets/textures/char_tee_white.jpg"), 2.6, 0.0, cloth_n, 0.7),
-        "Char8Pants": _mat(Color(0.19, 0.23, 0.41), 0.94, _tex("res://assets/textures/char_navy.jpg"), 2.4, 0.0, cloth_n, 0.8),
-        "Char8Shoes": _mat(Color(0.55, 0.44, 0.36), 0.72, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
-        "Char8Hair": _mat(Color(0.97, 0.95, 0.93), 0.88, _tex("res://assets/textures/vit_hair_shell8.png"), 1.0),
-        "Char8Cap": _mat(Color(0.09, 0.09, 0.10), 0.94, null, 2.4, 0.0, cloth_n, 0.6),
+        "Char8Shirt": _mat(Color(0.58, 0.58, 0.56), 0.90, _tex("res://assets/textures/vit_bomber8.png"), 5.5, 0.0, _tex("res://assets/textures/vit_bomber8_n.png"), 0.55),  # CD bomber #4e4c3e olive-grey
+        "Char8Shirt2": _mat(Color(0.44, 0.44, 0.43), 0.94, _tex("res://assets/textures/vit_tee6.png"), 2.2, 0.0, _tex("res://assets/textures/vit_tee6_n.png"), 0.45),  # CD tee #dbd8d5
+        "Char8ShirtFlap": _mat(Color(0.58, 0.58, 0.56), 0.90, _tex("res://assets/textures/vit_bomber8.png"), 1.0, 0.0, _tex("res://assets/textures/vit_bomber8_n.png"), 0.55),  # CD flap box UV scale alag
+        "Char8Pants": _mat(Color(0.50, 0.50, 0.52), 0.94, _tex("res://assets/textures/vit_pants8.png"), 2.0, 0.0, _tex("res://assets/textures/vit_pants8_n.png"), 0.5),  # CD pants #2e3241 navy slate
+        "Char8Shoes": _mat(Color(0.52, 0.43, 0.36), 0.72, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
+        "Char8Hair": _mat(Color(0.85, 0.83, 0.82), 0.72, _tex("res://assets/textures/vit_hair_shell8.png"), 1.0),
+        "Char8Cap": _mat(Color(0.55, 0.55, 0.56), 0.94, _tex("res://assets/textures/vit_cap8.png"), 2.0, 0.0, cloth_n, 0.4),  # CD cap #302d2c twill
         "Char8Accent": _mat(Color(0.16, 0.17, 0.16), 0.7),
         "Char8EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
-        "Char8Iris": _mat(Color(0.48, 0.62, 0.44), 0.65, _tex("res://assets/textures/vit_iris8.png"), 1.0),  # child AI hazel-green iris  # v5.3 rougher/darker: pupil survives sun
+        "Char8Iris": _mat(Color(0.85, 0.80, 0.76), 0.60, _tex("res://assets/textures/vit_iris8.png"), 1.0),  # CD dark brown (green ghalti fix, sheet)
         "Char8Lid": _mat(Color(0.95, 0.89, 0.85), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char8UpLid": _mat(Color(0.98, 0.95, 0.92), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char8Lash": _mat(Color(0.18, 0.14, 0.12), 0.52),
         "Char8Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.14),
         "Char8Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),  # v5.5 matte, no 2nd dot
-        "Char9Skin": _mat(Color(1.03, 1.05, 1.09), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.5),
+        "Char9Skin": _mat(Color(0.69, 0.53, 0.43), 0.58, null, 2.2, 0.0, skin_n, 0.18),  # CD sampled #b78573
         "Char9Mouth": _mat(Color(0.58, 0.33, 0.31), 0.48),
-        "Char9Shirt": _mat(Color(0.97, 0.97, 0.97), 0.94, _tex("res://assets/textures/char_check.jpg"), 7.0, 0.0, cloth_n, 0.6),  # AE: sheet checks smaller
-        "Char9Shirt2": _mat(Color(1.0, 1.0, 1.0), 0.94, _tex("res://assets/textures/char_tee_black.jpg"), 2.6, 0.0, cloth_n, 0.7),
-        "Char9Pants": _mat(Color(0.57, 0.53, 0.44), 0.94, _tex("res://assets/textures/char_khaki.jpg"), 2.4, 0.0, cloth_n, 0.9),
-        "Char9Shoes": _mat(Color(1.0, 1.0, 1.0), 0.82, _tex("res://assets/textures/char_sneaker_white.jpg"), 2.4, 0.0, cloth_n, 0.4),
-        "Char9Hair": _mat(Color(1.30, 1.22, 1.14), 0.90, _tex("res://assets/textures/vit_hair_shell9.png"), 1.0),
+        "Char9Shirt": _mat(Color(0.58, 0.58, 0.58), 0.94, _tex("res://assets/textures/vit_check9.png"), 7.0, 0.0, _tex("res://assets/textures/vit_check9_n.png"), 0.4),  # CD check sheet scale ~4.5cm
+        "Char9Shirt2": _mat(Color(0.60, 0.60, 0.61), 0.94, _tex("res://assets/textures/vit_tee9.png"), 2.2, 0.0, cloth_n, 0.5),  # CD tee kaala #222222
+        "Char9ShirtFlap": _mat(Color(0.58, 0.58, 0.58), 0.94, _tex("res://assets/textures/vit_check9.png"), 1.0, 0.0, _tex("res://assets/textures/vit_check9_n.png"), 0.4),  # CD flap box UV scale alag
+        "Char9Pants": _mat(Color(0.56, 0.55, 0.53), 0.94, _tex("res://assets/textures/vit_shorts9.png"), 2.0, 0.0, _tex("res://assets/textures/vit_shorts9_n.png"), 0.5),  # CD shorts #8e7c62 khaki
+        "Char9Shoes": _mat(Color(0.62, 0.62, 0.62), 0.82, _tex("res://assets/textures/char_sneaker_white.jpg"), 2.4, 0.0, cloth_n, 0.4),
+        "Char9Hair": _mat(Color(0.82, 0.80, 0.78), 0.72, _tex("res://assets/textures/vit_hair_shell9.png"), 1.0),  # CD crown patch fix
         "Char9Stubble": _mat(Color(0.48, 0.39, 0.33), 0.85, _tex("res://assets/textures/hair_strands.jpg"), 3.4),
-        "Char9Legs": _mat(Color(0.80, 0.64, 0.54), 0.58, null, 1.2, 0.0, skin_n, 0.4),  # child AA skin match
-        "Char9Gloves": _mat(Color(0.16, 0.16, 0.17), 0.78, null, 2.0, 0.0, cloth_n, 0.55),  # child AE: form reads, not black disc
+        "Char9Legs": _mat(Color(0.66, 0.50, 0.40), 0.58, null, 1.2, 0.0, skin_n, 0.25),  # CD taangein safed nahi, skin sampled
+        "Char9Gloves": _mat(Color(0.10, 0.10, 0.11), 0.78, null, 2.0, 0.0, cloth_n, 0.55),  # child AE: form reads, not black disc
         "Char9Accent": _mat(Color(0.14, 0.14, 0.15), 0.92, null, 2.4, 0.0, cloth_n, 0.7),  # child AE gaiter cloth
-        "Char9EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
-        "Char9Iris": _mat(Color(0.44, 0.54, 0.68), 0.65, _tex("res://assets/textures/vit_iris9.png"), 1.0),  # child AI blue-grey iris  # v5.3 rougher/darker: pupil survives sun
+        "Char9EyeWhite": _mat(Color(0.72, 0.70, 0.68), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
+        "Char9Iris": _mat(Color(0.85, 0.80, 0.76), 0.60, _tex("res://assets/textures/vit_iris9.png"), 1.0),  # CD dark brown (blue ghalti fix, sheet)
         "Char9Lid": _mat(Color(0.93, 0.86, 0.81), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char9UpLid": _mat(Color(0.91, 0.89, 0.87), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.4 gradient: flat lid was the orange crescent
         "Char9Lash": _mat(Color(0.17, 0.13, 0.11), 0.55),
@@ -1000,15 +1014,15 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char9Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),  # v5.5 matte, no 2nd dot
         # v4.7 painted strand shell (CharNHair) + v4.4 strand cards (
         # scissor below) + cylindrical painted face per sheet4 char
-        "Char6Cards": _mat(Color(0.62, 0.56, 0.50), 0.84, _tex("res://assets/textures/vit_hair_cards6.png"), 1.0, 0.0, null, 0.7, true),
-        "Char7Cards": _mat(Color(0.60, 0.55, 0.50), 0.88, _tex("res://assets/textures/vit_hair_cards7.png"), 1.0, 0.0, null, 0.7, true),
-        "Char8Cards": _mat(Color(0.66, 0.60, 0.54), 0.82, _tex("res://assets/textures/vit_hair_cards8.png"), 1.0, 0.0, null, 0.7, true),
-        "Char9Cards": _mat(Color(0.96, 0.90, 0.84), 0.84, _tex("res://assets/textures/vit_hair_cards9.png"), 1.0, 0.0, null, 0.7, true),  # BI: BE tint crushed cards to black slabs
-        "Char7BeardCards": _mat(Color(0.55, 0.50, 0.46), 0.92, _tex("res://assets/textures/vit_beard_cards7.png"), 1.0, 0.0, null, 0.7, true),
-        "Char6Face": _mat(Color(0.88, 0.90, 0.93), 0.54, _tex("res://assets/textures/vit_face6.png"), 1.0, 0.0, skin_n, 0.28),
-        "Char7Face": _mat(Color(0.86, 0.88, 0.91), 0.56, _tex("res://assets/textures/vit_face7.png"), 1.0, 0.0, skin_n, 0.28),
-        "Char8Face": _mat(Color(0.90, 0.92, 0.95), 0.52, _tex("res://assets/textures/vit_face8.png"), 1.0, 0.0, skin_n, 0.24),
-        "Char9Face": _mat(Color(0.89, 0.91, 0.94), 0.54, _tex("res://assets/textures/vit_face9.png"), 1.0, 0.0, skin_n, 0.28),
+        "Char6Cards": _mat(Color(0.78, 0.76, 0.74), 0.74, _tex("res://assets/textures/vit_hair_cards6.png"), 1.0, 0.0, null, 0.7, true),
+        "Char7Cards": _mat(Color(0.78, 0.76, 0.74), 0.76, _tex("res://assets/textures/vit_hair_cards7.png"), 1.0, 0.0, null, 0.7, true),
+        "Char8Cards": _mat(Color(0.78, 0.76, 0.74), 0.74, _tex("res://assets/textures/vit_hair_cards8.png"), 1.0, 0.0, null, 0.7, true),
+        "Char9Cards": _mat(Color(0.80, 0.78, 0.76), 0.74, _tex("res://assets/textures/vit_hair_cards9.png"), 1.0, 0.0, null, 0.7, true),  # BI: BE tint crushed cards to black slabs
+        "Char7BeardCards": _mat(Color(0.60, 0.58, 0.56), 0.88, _tex("res://assets/textures/vit_beard_cards7.png"), 1.0, 0.0, null, 0.7, true),
+        "Char6Face": _mat(Color(0.80, 0.77, 0.74), 0.56, _tex("res://assets/textures/vit_face6.png"), 1.0, 0.0, skin_n, 0.28),
+        "Char7Face": _mat(Color(0.80, 0.77, 0.74), 0.56, _tex("res://assets/textures/vit_face7.png"), 1.0, 0.0, skin_n, 0.28),
+        "Char8Face": _mat(Color(0.81, 0.78, 0.75), 0.54, _tex("res://assets/textures/vit_face8.png"), 1.0, 0.0, skin_n, 0.24),
+        "Char9Face": _mat(Color(0.80, 0.77, 0.74), 0.56, _tex("res://assets/textures/vit_face9.png"), 1.0, 0.0, skin_n, 0.28),
         "Char1Socket": _mat(Color(0.58, 0.43, 0.33), 0.74),
         "Char2Socket": _mat(Color(0.53, 0.39, 0.30), 0.74),
         "Char3Socket": _mat(Color(0.62, 0.47, 0.37), 0.72),
@@ -1075,6 +1089,23 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
     for fn in ["Char6Face", "Char7Face", "Char8Face", "Char9Face",
             "Char6Skin", "Char7Skin", "Char8Skin", "Char9Skin"]:
         (mats[fn] as StandardMaterial3D).metallic_specular = 0.16
+    # CD cloth specular calm: sun wash rang ura deta tha (tee/hoodie)
+    for cn2 in ["Char6Shirt", "Char6Pants", "Char7Shirt", "Char7Pants",
+            "Char8Shirt", "Char8Shirt2", "Char8Pants", "Char8Cap",
+            "Char9Shirt", "Char9Shirt2", "Char9Pants"]:
+        (mats[cn2] as StandardMaterial3D).metallic_specular = 0.20
+    # CE cloth/skin specular calm (sun wash rang ura deta tha)
+    for cn3 in ["Char1Shirt", "Char_TeeWhite", "Char_TeeBlack",
+            "Char_Denim", "Char_DenimDark", "Char_Hoodie",
+            "Char_CargoOlive", "Char_Quilt", "Char_Navy", "Char_Check",
+            "Char_Khaki", "Char3Cap", "Char1Skin", "Char2Skin",
+            "Char3Skin", "Char4Skin", "Char1MhSkin", "Char2MhSkin",
+            "Char3MhSkin", "Char4MhSkin"]:
+        (mats[cn3] as StandardMaterial3D).metallic_specular = 0.18
+        (mats[cn3] as StandardMaterial3D).texture_filter = \
+            BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+    for en3 in ["Char1MhEye", "Char2MhEye", "Char3MhEye", "Char4MhEye"]:
+        (mats[en3] as StandardMaterial3D).metallic_specular = 0.0
     for hn in ["Char1MhHair", "Char2MhHair", "Char3MhHair", "Char4MhHair",
             "Char1MhCards", "Char2MhCards", "Char3MhCards", "Char4MhCards",
             "Char6Cards", "Char7Cards", "Char8Cards", "Char9Cards",
@@ -1086,19 +1117,20 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         # child AU: char9 finer strand cut 0.34 -> 0.40
         # child BA: 0.40 -> 0.46, 6px clumps cut as strands
         # BM: 0.58 cut strand tips, left chunk cores -> 0.50
-        hm.alpha_scissor_threshold = 0.50 if hn == "Char9Cards" else (0.18 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") else 0.42)  # BI scissor with v0.16 separation
+        hm.alpha_scissor_threshold = 0.50 if hn == "Char9Cards" else (0.18 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") else (0.52 if "MhCards" in hn else 0.30))  # CE cards strand cut, shell bhara
         hm.cull_mode = BaseMaterial3D.CULL_DISABLED
     # child F Char5 reference: hi-res textures stay crisp at lobby
     # distance/grazing angles (aniso+mips), cards/tattoo alpha-scissor,
     # open shells double-sided, eye/face specular calmed like chars 6-9
     for c5 in ["Char5Skin", "Char5Face", "Char5Shirt", "Char5Pants",
             "Char5Hair", "Char5Cards", "Char5EyeWhite", "Char5Iris",
-            "Char5Corset", "Char5Sleeve", "Char5Wrap", "Char5Tattoo"]:
+            "Char5Corset", "Char5Sleeve", "Char5Wrap", "Char5Tattoo",
+            "Char5Glove", "Char5Boot", "Char5Belt"]:
         (mats[c5] as StandardMaterial3D).texture_filter = \
             BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
     for c5 in ["Char5Cards", "Char5Tattoo", "Char5Lid", "Char5Lash",
             "Char5Corset", "Char5Belt", "Char5Sleeve", "Char5Wrap",
-            "Char5Shoes", "Char5Leather", "Char5Dark",
+            "Char5Shoes", "Char5Leather", "Char5Dark", "Char5Glove", "Char5Boot",
             "Char5EyeWhite", "Char5Iris", "Char5Pupil", "Char5Cornea"]:
         (mats[c5] as StandardMaterial3D).cull_mode = \
             BaseMaterial3D.CULL_DISABLED
@@ -1106,7 +1138,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         var c5m := mats[c5] as StandardMaterial3D
         c5m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
         # child W: tattoo edge was jagged at 0.30; cards fuller at 0.24
-        c5m.alpha_scissor_threshold = 0.24 if c5 == "Char5Cards" else 0.16
+        c5m.alpha_scissor_threshold = 0.30 if c5 == "Char5Cards" else 0.16  # BY wispy scratch cut
     for c5 in ["Char5Shirt", "Char5Corset", "Char5Belt"]:
         (mats[c5] as StandardMaterial3D).cull_mode = \
             BaseMaterial3D.CULL_BACK
@@ -1134,9 +1166,9 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         # Char8/9Shirt2) keeps its sheet colour as the under-layer, and
         # the outer garment keeps a light cloth weave texture tinted by
         # the shirt colour instead of flat plastic.
-        for mn in ["Char_Hoodie", "Char_Quilt", "Char_Check",
+        for mn in ["Char1Shirt", "Char_Hoodie", "Char_Quilt", "Char_Check",
                 "Char5Shirt", "Char6Shirt", "Char7Shirt", "Char8Shirt",
-                "Char9Shirt"]:
+                "Char8ShirtFlap", "Char9Shirt", "Char9ShirtFlap"]:
             mats[mn] = _mat(shirt_col, 0.94,
                 _tex("res://assets/textures/char_tee_white.jpg"),
                 2.6, 0.0, cloth_n, 0.7)
@@ -1149,10 +1181,11 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
     var cap_col: Color = lk.get("cap_color", Color(0, 0, 0, 0))
     if cap_col.a > 0.0:
         mats["Char8Cap"] = _mat(cap_col, 0.94, null, 2.4, 0.0, cloth_n, 0.6)
+        mats["Char3Cap"] = _mat(cap_col, 0.94, null, 2.4, 0.0, cloth_n, 0.6)
     var boots_col: Color = lk.get("boots_color", Color(0, 0, 0, 0))
     if boots_col.a > 0.0:
         for mn in ["Char_Leather", "Char_SneakerDark", "Char_SneakerWhite",
-                "Char5Shoes", "Char6Shoes", "Char7Shoes",
+                "Char5Shoes", "Char5Boot", "Char6Shoes", "Char7Shoes",
                 "Char8Shoes", "Char9Shoes"]:
             mats[mn] = _mat(boots_col, 0.78, null, 2.2, 0.0, cloth_n, 0.35)
     # v4.7 torn-shirt fix: garment shells are open (open jacket front,
@@ -1164,7 +1197,8 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
             "Soldier_Fabric", "Soldier_Jacket", "Char_TeeWhite",
             "Char_TeeBlack", "Char_Denim", "Char_DenimDark", "Char_Hoodie",
             "Char_CargoOlive", "Char_Quilt", "Char_Navy", "Char_Check",
-            "Char_Khaki", "Char5Shirt", "Char5Pants", "Char6Shirt",
+            "Char_Khaki", "Char1Shirt", "Char3Cap", "Char4Gloves",
+            "Char5Shirt", "Char5Pants", "Char6Shirt",
             "Char6Pants", "Char7Shirt", "Char7Pants", "Char8Shirt",
             "Char8Shirt2", "Char8Pants", "Char9Shirt", "Char9Shirt2",
             "Char9Pants"]:
@@ -1221,6 +1255,8 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         char_id >= 1 and char_id <= 4)
     if merged_body and char_id >= 1 and char_id <= 4:
         _add_forearm_tubes(merged_body, char_id, mats, applied)
+    elif merged_body and char_id >= 5 and char_id <= 9:
+        _add_nail_meshes(merged_body, mats, applied)  # CA nakhun 5-9
     _add_body_lods(inst, lk, mats, applied, variant, accent)
     var gear := _attach_gear(inst, camo, accent, backpack_color, lk)
     _merge_gear(gear, sig)
@@ -1471,6 +1507,8 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         return v
     if ch == 5 and ("Hair" in name or "Scalp" in name \
             or "Cards" in name):
+        return v  # BY diagonal pointed bob baked, purana groove/fringe deform hataya
+    if false and ch == 5 and ("Hair" in name):
         # side-part copper bob (reference): part on -x, fringe sweeps
         # to +x and stays longer there; pointed jaw-length tips curve
         # forward, part side tucks back behind the ear. Child W:
@@ -1528,6 +1566,8 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         return v
     # ---- brows: arched, tapered ends (was a flat slab)
     # child W: keep more thickness (thin straight brows read drawn-on)
+    if ch == 5 and "Brow" in name:
+        return v  # BY brow baked
     if "Brow" in name:
         # child AA sheet identity: 5 soft arch, 6 straight strong,
         # 7 heavy low, 8 high arch, 9 slim slight arch
@@ -1555,6 +1595,8 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
     if ("Eye" in name or "Iris" in name or "Pupil" in name
             or "Cornea" in name or "Lid" in name or "Lash" in name
             or "Sock" in name or "Wet" in name) and "Eyelet" not in name:
+        if ch == 5:
+            return v  # BY aankhen chhoti/gehri baked
         # child AM identity pass 3: eye set spread widened
         var eye_s: float = {5: 1.08, 6: 0.80, 7: 0.72,
             8: 1.30, 9: 0.85}[ch]  # child BA pass 6
@@ -1584,6 +1626,8 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         v.y = 1.830 + eye_dy + (v.y - 1.830) * eye_s
         v.z += eye_dz
         return v
+    if ch == 5 and ("Mouth" in name or "Lip" in name):
+        return v  # BY hont bharay baked
     if "Mouth" in name or "Lip" in name:
         var mouth_s: float = {5: 0.90, 6: 1.26, 7: 0.76,
             8: 0.76, 9: 1.32}[ch]  # child BA pass 6
@@ -1617,7 +1661,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         v.y = 1.832 + (v.y - 1.832) * 0.68
         return v
     # ---- char8 cap / brim / ponytail
-    if ch == 8 and "Cap" in name:
+    if false and ch == 8 and "Cap" in name:  # CD cap profile Blender baked
         if v.y > 1.94:
             v.y = 1.94 + (v.y - 1.94) * 0.78
         v.x *= 1.03
@@ -1626,7 +1670,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         var bu := clampf(ax / 0.078, 0.0, 1.0)
         v.y -= bu * bu * 0.013 + _gate_ss(0.10, 0.17, v.z) * 0.007
         return v
-    if ch == 8 and "Ponytail" in name:
+    if false and ch == 8 and "Ponytail" in name:  # CD ponytail moti baked
         var ps := _gate_profile(v.y, [[1.40, 0.72], [1.58, 0.88],
             [1.74, 1.0], [1.88, 0.94]])
         v.x *= ps
@@ -1634,6 +1678,8 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         return v
     # ---- char5 tank: fitted profile, bust, scoop (was a cylinder)
     if ch == 5 and name == "Char5Shirt":
+        return v  # CA tank fit/armhole/folds Blender baked, cylinder-shrink deform hataya
+    if false and ch == 5 and name == "Char5Shirt":
         var xs := _gate_profile(v.y, [[1.04, 0.98], [1.12, 0.90],
             [1.20, 0.855], [1.30, 0.885], [1.38, 0.945], [1.44, 0.975],
             [1.50, 0.92], [1.58, 0.88]])
@@ -1678,6 +1724,8 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             v.y += 0.008 * front * _gate_ss(1.08, 1.04, v.y)
         return v
     if ch == 5 and ("Strap" in name):
+        return v  # CA strap kandhay par seat + tank merge baked, seat deform hataya
+    if false and ch == 5 and ("Strap" in name):
         # child AE: AA moved the ribbon inboard (cx 0.088), squeezed
         # z x0.70 and lifted the front +55mm -- a vertical fin with
         # a bare skin gap to the pauldron. The authored ribbon
@@ -1738,6 +1786,8 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             * _gate_ss(1.54, 1.60, v.y)
         return v
     if ch == 5 and name == "Char5Corset":
+        return v  # CA corset tank par fit baked, board-gap deform hataya
+    if false and ch == 5 and name == "Char5Corset":
         # child AA: reference corset is a wide tan band under the
         # bust (W shrank it to a dark narrow belt). Taller, top
         # edge rises at the sides, waist curve kept.
@@ -1750,11 +1800,15 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             * _gate_ss(1.30, 1.35, v.y)
         return v
     if ch == 5 and ("Lace" in name or "Eyelet" in name):
+        return v  # CA laces corset surface par baked
+    if false and ch == 5 and ("Lace" in name or "Eyelet" in name):
         v.y = 1.292 + (v.y - 1.251) * 1.02
         v.x *= 0.90
         v.z += 0.006
         return v
     if ch == 5 and ("Sleeve" in name or "Wrap" in name):
+        return v  # CA sleeve/wrap arm fit baked
+    if false and ch == 5 and ("Sleeve" in name or "Wrap" in name):
         # child AA: scale around the real arm centreline; sleeve
         # (right) bells at the cuff like the reference, wrap (left)
         # gets banded ridges + taper to the wrist
@@ -1785,6 +1839,8 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         v.x += signf(v.x) * 0.012 * roll
         return v
     if ch == 5 and "Pauldron" in name:
+        return v  # BY chhota pauldron baked, dome remap hataya
+    if false and ch == 5 and "Pauldron" in name:
         # child AE: AA mapped the flat authored cap (x .132-.256,
         # y 1.553-1.609) onto a diagonal -- still a slug floating
         # off the deltoid with a see-through gap to the torso.
@@ -1868,6 +1924,8 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         v.x -= 0.004 * ttop
         return v
     if ch == 5 and "Glove" in name:
+        return v  # CA fingerless glove shell baked, disc recentre hataya
+    if false and ch == 5 and "Glove" in name:
         # child AE: glove sat ~40mm above the palm centre (hand
         # verts cy 1.111 at ax .56-.63, glove cy 1.17) and read
         # beside the hand in pose. Recentre on the palm, flatten.
@@ -1878,18 +1936,13 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             v.y = 1.115 + (v.y - 1.170) * 0.85
             v.z = -0.012 + (v.z + 0.028) * 0.70
         return v
-    if ch == 9 and "Glove" in name:
-        # child AE: authored glove centre (y1.145, z-0.032) sits
-        # 45mm above / 20mm behind the palm centre (y1.083-1.111,
-        # z-0.01) -- in idle pose it hung as a black disc beside
-        # the hand. Recentre on the palm, flatten thickness,
-        # shorten toward the wrist so fingers stay exposed.
-        # AE iter3: still a disc beside the fingers -- embed it
-        # into the palm (dorsal centre, flatter, shorter) so only
-        # glove edges read around the hand
-        v.y = 1.095 + (v.y - 1.145) * 0.58
-        v.z = 0.028 + (v.z + 0.032) * 0.30  # AE iter4: dorsal palm pad, not disc
-        v.x = signf(v.x) * (0.545 + (ax - 0.548) * 0.62)
+    if ch == 9 and ("Glove" in name or mat_name == "Char9Gloves"):
+        # CA: kaala glove DISC (thumb ke saath tairta oval) khatam --
+        # shell ko dorsal palm pad mein badla: palm centre par chipka,
+        # patla, ungliyon ke base se pehle khatam (fingerless read).
+        v.y = 1.125 + (v.y - 1.145) * 0.25
+        v.z = -0.020 + (v.z + 0.010) * 0.30
+        v.x = signf(v.x) * (0.600 + (ax - 0.600) * 0.55)
         return v
     # ---- sheet4 sleeves / tee panels / mask (child AA chest) ----
     if ch >= 6 and "Sleeve" in name:
@@ -1900,7 +1953,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         v.y = c6.x + (v.y - c6.x) * ss6
         v.z = c6.y + (v.z - c6.y) * ss6
         return v
-    if ch >= 8 and "Tee" in name:
+    if false and ch >= 8 and "Tee" in name:  # CD tee panel tang/curved + flaps baked, rectangle deform hataya
         # child AE: panel read as a flat black/white rectangle
         # card on the chest, detached from the gaiter above.
         # Wider (fills the open shirt front, sheet), top rises
@@ -1927,6 +1980,8 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         v.z = 0.058 + (v.z - 0.093) * 0.62 - 0.105 * mx * mx
         return v
     if ch == 5 and name == "Char5Pants" and v.y < 0.30:
+        return v  # CA pants skinny fit baked
+    if false and ch == 5 and name == "Char5Pants" and v.y < 0.30:
         var pcx := 0.155 * signf(v.x)
         var ps5 := _gate_profile(v.y, [[0.12, 0.82], [0.22, 0.92],
             [0.30, 1.0]])
@@ -1934,6 +1989,8 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         v.z = -0.05 + (v.z + 0.05) * ps5
         return v
     # ---- boots / shoes / soles (all chars): real boot foot
+    if ch == 5 and "Boot" in name:
+        return v  # CA boot shaft/foot shell fit baked
     if "BootTop" in name or (ch >= 6 and "Boot" in name):
         # child AA: shaft centre follows the leg line and tapers
         # to the ankle (was a straight slab tube, flat top edge)
@@ -1974,6 +2031,8 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         return v
     # ---- head: jaw taper + chin (child W; eyes/brows separate,
     # only the lower face moves so seating is untouched)
+    if ch == 5 and "Head" in name:
+        return v  # BY face morph + neck skirt baked, jaw taper/clamp hataya
     if "Head" in name:
         # child AA sheet identity (was one jaw taper for all five,
         # so every face read as the same Vitruvian family member):
@@ -2199,9 +2258,9 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             var tuck := _gate_ss(1.555, 1.625, v.y) \
                 * (1.0 - _gate_ss(0.090, 0.140, ax)) \
                 * _gate_ss(-0.14, -0.06, v.z)
-            v.x *= 1.0 - 0.26 * tuck  # child BE iter4 = BA (stronger tore collar)
-            v.z = -0.02 + (v.z + 0.02) * (1.0 - 0.22 * tuck)
-            v.y -= 0.022 * tuck
+            v.x *= 1.0 - 0.0 * tuck  # BY skirt seam dhakta hai, tuck hataya
+            v.z = -0.02 + (v.z + 0.02) * (1.0 - 0.0 * tuck)  # BY
+            v.y -= 0.0 * tuck  # BY
             # child BI jaw spikes root: the tan jagged collar in
             # the BE/BI jawside+neckfront shots is THIS body top
             # ring (y~1.58-1.64) sitting outside the head neck;
@@ -2218,7 +2277,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             var rel_r := Vector2(v.x, v.z + 0.02)
             var r_r := rel_r.length()
             # BM: ring tucks under the head skirt (r38mm, -20mm)
-            if r_r > 0.038 and ring_k > 0.0:
+            if false and r_r > 0.038 and ring_k > 0.0:  # BY ring clamp hataya
                 var r_rn := lerpf(r_r,
                     0.038 + (r_r - 0.038) * 0.18, 0.97 * ring_k)  # BQ iter2 gentler cone (iter1 36mm/0.14 steep jagged edge)
                 rel_r *= r_rn / r_r
@@ -2326,7 +2385,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             v.x = cxa + (v.x - cxa) * ank
             v.z = -0.04 + (v.z + 0.04) * ank
             return v
-    if ch >= 6 and ("Calf" in name or "Thigh" in name):
+    if false and ch >= 6 and ("Calf" in name or "Thigh" in name):  # CD taangein moti baked
         # child W: char9 legs were sticks; fuller thigh/calf,
         # ankle stays slim
         var ccx := 0.135 * signf(v.x)
@@ -4035,75 +4094,173 @@ static func _add_forearm_tubes(merged: MeshInstance3D, character: int,
         mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
         mi.custom_aabb = merged.custom_aabb
         skel.add_child(mi)
-        _add_hand_tube(merged, character, mats, applied, side,
-            bind_of, u, v)
+        _add_hand_mesh(merged, character, mats, applied, side, bind_of)
 
 
-## v4.0 procedural hand (chars 1-4): GLB hand/finger shell is the same
-## partial-sector defect as the forearm (shards under grip curl), and
-## the merge now drops Hand-dominant triangles too. Palm + finger tubes
-## skinned to the real finger bones, so LifeRig grip curl wraps them
-## around grips and the relaxed hang reads as a hand, not shards.
-static func _tube_into(acc: Dictionary, points: Array, radii: Array,
-        bone_weights: Array, u: Vector3, v: Vector3,
-        ellipse: Vector2) -> void:
-    # child AF finger-proof root cause: Packed*Array is copy-on-write;
-    # (acc["verts"] as PackedVector3Array).append(...) appended to a
-    # temporary copy, so HandTube shipped with ZERO surfaces (stub
-    # forearm, no palm/fingers on any grip, chars 1-4). Build in
-    # locals and write back into acc.
+## Child CA (BV P3) asal hand mesh (chars 1-4): purani tube ungliyan +
+## flat palm sheet khatam. Shaped palm solid (thenar/hypothenar, palmar
+## hollow, dorsal flatten), ungliyan knuckle bulge + joint crease pinch
+## + palmar pad + tapered fingertip ke saath, webbing, nakhun patches
+## (doosri surface, CharNail). Sab real finger bones par skinned, taake
+## LifeRig grip curl wrap kare. UV: u section ke gird (dorsal 0.25,
+## palm 0.75), v lambai — vit_hand_ca texture isi par paint hai.
+static func _hand_acc() -> Dictionary:
+    return {"verts": PackedVector3Array(), "normals": PackedVector3Array(),
+        "uvs": PackedVector2Array(), "bones": PackedInt32Array(),
+        "weights": PackedFloat32Array(), "indices": PackedInt32Array()}
+
+static func _hand_push(acc: Dictionary, p: Vector3, n: Vector3,
+        uv: Vector2, bw: Array) -> int:
     var verts: PackedVector3Array = acc["verts"]
+    var idx := verts.size()
+    verts.append(p)
+    acc["verts"] = verts
     var normals: PackedVector3Array = acc["normals"]
+    normals.append(n.normalized())
+    acc["normals"] = normals
     var uvs: PackedVector2Array = acc["uvs"]
+    uvs.append(uv)
+    acc["uvs"] = uvs
     var bones: PackedInt32Array = acc["bones"]
     var weights: PackedFloat32Array = acc["weights"]
-    var indices: PackedInt32Array = acc["indices"]
-    var segs := 10
-    var base: int = verts.size()
-    for pi in range(points.size()):
-        var centre: Vector3 = points[pi]
-        var r := float(radii[pi])
-        var bw: Array = bone_weights[pi]
-        for si in range(segs + 1):
-            var ang := TAU * float(si) / float(segs)
-            var dir := u * (cos(ang) * ellipse.x) \
-                + v * (sin(ang) * ellipse.y)
-            verts.append(centre + dir * r)
-            normals.append(dir.normalized())
-            uvs.append(Vector2(float(si) / float(segs), float(pi) * 0.35))
-            for k in range(4):
-                var pair: Array = bw[k] if k < bw.size() else bw[0]
-                bones.append(int(pair[0]))
-                weights.append(float(pair[1]) if k < bw.size() else 0.0)
-    for pi in range(points.size() - 1):
-        for si in range(segs):
-            var a0: int = base + pi * (segs + 1) + si
-            var b0: int = a0 + segs + 1
-            indices.append_array([a0, a0 + 1, b0, a0 + 1, b0 + 1, b0])
-    # tip cap fan
-    var last: int = points.size() - 1
-    var ci: int = verts.size()
-    verts.append(points[last])
-    normals.append(v)
-    uvs.append(Vector2(0.5, 1.0))
-    var bw2: Array = bone_weights[last]
     for k in range(4):
-        var pair2: Array = bw2[k] if k < bw2.size() else bw2[0]
-        bones.append(int(pair2[0]))
-        weights.append(float(pair2[1]) if k < bw2.size() else 0.0)
-    for si in range(segs):
-        var a1: int = base + last * (segs + 1) + si
-        indices.append_array([ci, a1, a1 + 1])
-    acc["verts"] = verts
-    acc["normals"] = normals
-    acc["uvs"] = uvs
+        var pair: Array = bw[k] if k < bw.size() else bw[0]
+        bones.append(int(pair[0]))
+        weights.append(float(pair[1]) if k < bw.size() else 0.0)
     acc["bones"] = bones
     acc["weights"] = weights
+    return idx
+
+## Aik loft: rings = [{c, s (spread axis), p (palm axis), hw, ht, bw,
+## v, thenar (0..1), thumb_sign, dorsal (knuckle bump 0..1)}].
+## Cross-section superellipse: sides bhari, dorsal flat, palmar pad.
+static func _hand_loft(acc: Dictionary, rings: Array) -> void:
+    var segs := 16
+    var ring_start: Array = []
+    for ring in rings:
+        var c: Vector3 = ring["c"]
+        var s_ax: Vector3 = ring["s"]
+        var p_ax: Vector3 = ring["p"]
+        var hw := float(ring["hw"])
+        var ht := float(ring["ht"])
+        var thenar := float(ring.get("thenar", 0.0))
+        var tsign := float(ring.get("thumb_sign", 1.0))
+        var dorsal := float(ring.get("dorsal", 0.0))
+        ring_start.append((acc["verts"] as PackedVector3Array).size())
+        for si in range(segs + 1):
+            var a := TAU * float(si) / float(segs)
+            var ca := cos(a)  # spread
+            var sa := sin(a)  # + palm, - dorsal
+            var ex := signf(ca) * pow(absf(ca), 0.72)
+            var ez := signf(sa) * pow(absf(sa), 0.85)
+            var thick := ht * (0.76 + 0.24 * maxf(sa, 0.0)) \
+                * (1.0 + dorsal * maxf(-sa, 0.0))
+            var p := c + s_ax * (ex * hw) + p_ax * (ez * thick)
+            if thenar > 0.0 and sa > 0.0:
+                var g := exp(-pow((ca - tsign * 0.55) / 0.48, 2.0))
+                p += p_ax * (thenar * 0.009 * g * sa)
+                p += s_ax * (tsign * thenar * 0.003 * g)
+            var n := (s_ax * ca + p_ax * sa).normalized()
+            _hand_push(acc, p, n,
+                Vector2((a + PI) / TAU, float(ring["v"])), ring["bw"])
+    var indices: PackedInt32Array = acc["indices"]
+    for ri in range(rings.size() - 1):
+        for si in range(segs):
+            var a0: int = int(ring_start[ri]) + si
+            var b0: int = int(ring_start[ri + 1]) + si
+            indices.append_array([a0, a0 + 1, b0, a0 + 1, b0 + 1, b0])
     acc["indices"] = indices
 
-static func _add_hand_tube(merged: MeshInstance3D, character: int,
+static func _hand_cap(acc: Dictionary, ring: Dictionary,
+        dir: Vector3, dist: float) -> void:
+    # fan cap from a ring already lofted as last/first ring: caller
+    # passes the ring dict + its start index via ring["start"]
+    var segs := 16
+    var start := int(ring["start"])
+    var ci := _hand_push(acc, (ring["c"] as Vector3) + dir * dist, dir,
+        Vector2(0.5, float(ring["v"])), ring["bw"])
+    var indices: PackedInt32Array = acc["indices"]
+    for si in range(segs):
+        if dist >= 0.0:
+            indices.append_array([ci, start + si, start + si + 1])
+        else:
+            indices.append_array([ci, start + si + 1, start + si])
+    acc["indices"] = indices
+
+static func _nail_patch(acc: Dictionary, p3: Vector3, tip: Vector3,
+        dir: Vector3, s_ax: Vector3, p_ax: Vector3, hw: float,
+        ht: float, bw: Array, flip := false) -> void:
+    if flip:
+        p_ax = -p_ax  # CA vitruvian bind basis z dorsal simt hai
+    # curved nakhun dorsal distal par: 4 lambai x 3 chaudai grid,
+    # kinare neechay ghumay, nok halki aagay
+    var rows := 4
+    var cols := 3
+    var start := (acc["verts"] as PackedVector3Array).size()
+    var a0 := p3 + dir * 0.003
+    var a1 := p3 + (tip - p3) * 0.50
+    for r in range(rows):
+        var t := float(r) / float(rows - 1)
+        var centre := a0.lerp(a1, t)
+        var w := hw * (0.84 - 0.34 * t)
+        for cix in range(cols):
+            var u := float(cix) / float(cols - 1) * 2.0 - 1.0
+            var lift := ht * (1.02 - 0.38 * u * u) * (1.0 - 0.25 * t)
+            var p := centre + s_ax * (u * w) - p_ax * lift
+            _hand_push(acc, p, -p_ax + s_ax * u * 0.4,
+                Vector2(0.5 + u * 0.2, t), bw)
+    var indices: PackedInt32Array = acc["indices"]
+    for r in range(rows - 1):
+        for cix in range(cols - 1):
+            var q := start + r * cols + cix
+            indices.append_array([q, q + cols, q + 1,
+                q + 1, q + cols, q + cols + 1])
+    acc["indices"] = indices
+
+static func _hand_finish(merged: MeshInstance3D, acc: Dictionary,
+        nail_acc: Dictionary, mat: StandardMaterial3D,
+        nail_mat: StandardMaterial3D, applied: Array,
+        node_name: String) -> void:
+    var skel := merged.get_parent() as Skeleton3D
+    if skel == null:
+        return
+    var mesh := ArrayMesh.new()
+    for pair in [[acc, mat], [nail_acc, nail_mat]]:
+        var a: Dictionary = pair[0]
+        if (a["verts"] as PackedVector3Array).is_empty():
+            continue
+        var arrays := []
+        arrays.resize(Mesh.ARRAY_MAX)
+        arrays[Mesh.ARRAY_VERTEX] = a["verts"]
+        arrays[Mesh.ARRAY_NORMAL] = a["normals"]
+        arrays[Mesh.ARRAY_TEX_UV] = a["uvs"]
+        arrays[Mesh.ARRAY_BONES] = a["bones"]
+        arrays[Mesh.ARRAY_WEIGHTS] = a["weights"]
+        arrays[Mesh.ARRAY_INDEX] = a["indices"]
+        mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+        var src: StandardMaterial3D = pair[1]
+        if src:
+            var dup := src.duplicate() as StandardMaterial3D
+            dup.resource_name = src.resource_name
+            dup.emission_enabled = true
+            dup.emission = Color(1.0, 0.25, 0.15)
+            dup.emission_energy_multiplier = 0.0
+            dup.cull_mode = BaseMaterial3D.CULL_DISABLED
+            mesh.surface_set_material(mesh.get_surface_count() - 1, dup)
+            applied.append(dup)
+    var mi := MeshInstance3D.new()
+    mi.name = node_name
+    mi.mesh = mesh
+    mi.transform = merged.transform
+    mi.skin = merged.skin
+    mi.skeleton = merged.skeleton
+    mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+    mi.custom_aabb = merged.custom_aabb
+    skel.add_child(mi)
+
+static func _add_hand_mesh(merged: MeshInstance3D, character: int,
         mats: Dictionary, applied: Array, side: String,
-        bind_of: Dictionary, u: Vector3, v: Vector3) -> void:
+        bind_of: Dictionary) -> void:
     var skel := merged.get_parent() as Skeleton3D
     if skel == null or merged.skin == null:
         return
@@ -4114,24 +4271,73 @@ static func _add_hand_tube(merged: MeshInstance3D, character: int,
     if not bind_of.has(hand_name):
         return
     var hand_bi := int(bind_of[hand_name])
+    var fore_bi := int(bind_of.get("mixamorig_" + side + "ForeArm", hand_bi))
     var wrist: Vector3 = joint.call(hand_name)
-    var acc := {"verts": PackedVector3Array(),
-        "normals": PackedVector3Array(), "uvs": PackedVector2Array(),
-        "bones": PackedInt32Array(), "weights": PackedFloat32Array(),
-        "indices": PackedInt32Array()}
-    # palm: wrist -> middle-finger base, flattened ellipse
+    # Mixamo hand basis: Y ungli simt, Z palm facing, X spread
+    var basis := merged.skin.get_bind_pose(hand_bi).affine_inverse() \
+        .basis.orthonormalized()
+    var f_ax := basis.y.normalized()
+    var p_ax := basis.z.normalized()
     var mid_name: String = hand_name + "Middle1"
-    if bind_of.has(mid_name):
-        var mid1: Vector3 = joint.call(mid_name)
-        var palm_dir := (mid1 - wrist).normalized()
-        _tube_into(acc,
-            [wrist - palm_dir * 0.025, wrist + palm_dir * 0.01,
-                wrist.lerp(mid1, 0.55), wrist.lerp(mid1, 0.92)],
-            [0.0235, 0.0285, 0.0295, 0.023],  # BQ palm taper (BM 24/29/30/24)
-            [[[hand_bi, 1.0]], [[hand_bi, 1.0]], [[hand_bi, 1.0]],
-                [[hand_bi, 1.0]]],
-            u, v, Vector2(0.55, 1.15))  # child AI: u=palm normal (thin), v=finger spread (wide); swapped read as a vertical sheet
-    # fingers + thumb: joint tubes, midpoint rings blend adjacent bones
+    if not bind_of.has(mid_name):
+        return
+    var mid1: Vector3 = joint.call(mid_name)
+    if f_ax.dot(mid1 - wrist) < 0.0:
+        f_ax = -f_ax
+        p_ax = -p_ax
+    var s_ax := f_ax.cross(p_ax).normalized()
+    p_ax = s_ax.cross(f_ax).normalized()
+    var palm_len := wrist.distance_to(mid1)
+    var idx1: Vector3 = joint.call(hand_name + "Index1")
+    var pky1: Vector3 = joint.call(hand_name + "Pinky1")
+    var thb1: Vector3 = joint.call(hand_name + "Thumb1")
+    var thumb_sign := signf((thb1 - wrist).dot(s_ax))
+    if thumb_sign == 0.0:
+        thumb_sign = 1.0
+    var half_w := clampf(idx1.distance_to(pky1) * 0.5 + 0.010, 0.030, 0.040)
+    var acc := _hand_acc()
+    var nail_acc := _hand_acc()
+    # ---- palm solid: wrist (forearm ke andar) -> knuckle arc
+    var palm_prof := [
+        [-0.34, 0.72, 0.0170, 0.15], [-0.10, 0.80, 0.0160, 0.45],
+        [0.16, 0.90, 0.0155, 0.85], [0.42, 0.99, 0.0150, 1.0],
+        [0.68, 1.02, 0.0140, 0.75], [0.88, 1.00, 0.0128, 0.40],
+        [1.00, 0.94, 0.0115, 0.15], [1.07, 0.84, 0.0095, 0.0]]
+    var palm_rings: Array = []
+    for i in range(palm_prof.size()):
+        var pr: Array = palm_prof[i]
+        var t := float(pr[0])
+        var bw: Array = [[hand_bi, 1.0]]
+        if i == 0:
+            bw = [[fore_bi, 0.45], [hand_bi, 0.55]]
+        elif i == 1:
+            bw = [[fore_bi, 0.18], [hand_bi, 0.82]]
+        palm_rings.append({"c": wrist + f_ax * (t * palm_len)
+            + s_ax * (thumb_sign * 0.002 * float(pr[3])),
+            "s": s_ax, "p": p_ax, "hw": half_w * float(pr[1]),
+            "ht": float(pr[2]), "bw": bw,
+            "v": clampf(t, 0.0, 1.0), "thenar": float(pr[3]),
+            "thumb_sign": thumb_sign, "dorsal": 0.06})
+    _hand_loft(acc, palm_rings)
+    # ---- thenar mound: thumb base ki golai palm se juri hui
+    var th_dir := (thb1 - wrist).normalized()
+    var th_s := th_dir.cross(p_ax).normalized()
+    var th_p := th_s.cross(th_dir).normalized()
+    _hand_loft(acc, [
+        {"c": wrist + f_ax * 0.012 + s_ax * (thumb_sign * half_w * 0.42)
+            + p_ax * 0.004, "s": th_s, "p": th_p, "hw": 0.0155,
+            "ht": 0.0115, "bw": [[hand_bi, 0.8],
+            [int(bind_of[hand_name + "Thumb1"]), 0.2]], "v": 0.25,
+            "thenar": 0.6, "thumb_sign": thumb_sign},
+        {"c": wrist.lerp(thb1, 0.55) + p_ax * 0.003, "s": th_s,
+            "p": th_p, "hw": 0.0140, "ht": 0.0105,
+            "bw": [[hand_bi, 0.45],
+            [int(bind_of[hand_name + "Thumb1"]), 0.55]], "v": 0.45,
+            "thenar": 0.4, "thumb_sign": thumb_sign},
+        {"c": thb1, "s": th_s, "p": th_p, "hw": 0.0115, "ht": 0.0095,
+            "bw": [[int(bind_of[hand_name + "Thumb1"]), 1.0]], "v": 0.6}])
+    # ---- ungliyan + angutha
+    var base_pts := {}
     for finger in ["Index", "Middle", "Ring", "Pinky", "Thumb"]:
         var pts: Array = []
         var bis: Array = []
@@ -4144,56 +4350,143 @@ static func _add_hand_tube(merged: MeshInstance3D, character: int,
             bis.append(int(bind_of[fn]))
         if pts.size() < 3:
             continue
+        base_pts[finger] = pts[0]
+        var hw0: float = {"Thumb": 0.0102, "Index": 0.0084,
+            "Middle": 0.0089, "Ring": 0.0084, "Pinky": 0.0068}[finger]
+        var dir2: Vector3 = (pts[2] - pts[1]).normalized()
         var tip: Vector3 = pts[2] + (pts[2] - pts[1]) * 0.85
-        var points: Array = []
-        var radii: Array = []
-        var bws: Array = []
-        # child BE natural: per-finger thickness (pinky slim,
-        # middle fullest, thumb slimmer than BA club)
-        var r0: float = {"Thumb": 0.0090, "Index": 0.0081,
-            "Middle": 0.0088, "Ring": 0.0083,
-            "Pinky": 0.0067}[finger]  # BM pinky slim
-        for j in range(3):
-            points.append(pts[j])
-            radii.append(r0 * (1.06 - 0.15 * float(j)))  # BE knuckle
-            bws.append([[bis[j], 1.0]])
-            if j < 2:
-                points.append((pts[j] as Vector3).lerp(pts[j + 1], 0.5))
-                radii.append(r0 * (0.90 - 0.14 * float(j)))  # BE waist
-                bws.append([[bis[j], 0.5], [bis[j + 1], 0.5]])
-        points.append(tip)
-        radii.append(r0 * (0.56 if finger == "Thumb" else 0.46))  # BQ fingertip taper (BM 0.58/0.48)
-        bws.append([[bis[2], 1.0]])
-        _tube_into(acc, points, radii, bws, u, v, Vector2(0.92, 1.0))
-    var arrays := []
-    arrays.resize(Mesh.ARRAY_MAX)
-    arrays[Mesh.ARRAY_VERTEX] = acc["verts"]
-    arrays[Mesh.ARRAY_NORMAL] = acc["normals"]
-    arrays[Mesh.ARRAY_TEX_UV] = acc["uvs"]
-    arrays[Mesh.ARRAY_BONES] = acc["bones"]
-    arrays[Mesh.ARRAY_WEIGHTS] = acc["weights"]
-    arrays[Mesh.ARRAY_INDEX] = acc["indices"]
-    var mesh := ArrayMesh.new()
-    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+        # rings: [centre, hw factor, dorsal bump, bw, v]
+        var specs: Array = []
+        var d01: Vector3 = (pts[1] - pts[0]).normalized()
+        specs.append([pts[0] - d01 * 0.016, 1.22, 0.10,
+            [[hand_bi, 0.55], [bis[0], 0.45]], 0.78])
+        specs.append([pts[0], 1.14, 0.30, [[bis[0], 1.0]], 0.86])
+        specs.append([pts[0].lerp(pts[1], 0.45), 0.94, 0.05,
+            [[bis[0], 0.62], [bis[1], 0.38]], 0.30])
+        specs.append([pts[1], 0.90, 0.22,
+            [[bis[0], 0.25], [bis[1], 0.75]], 0.42])
+        specs.append([pts[1].lerp(pts[2], 0.48), 0.86, 0.04,
+            [[bis[1], 0.60], [bis[2], 0.40]], 0.58])
+        specs.append([pts[2], 0.82, 0.16,
+            [[bis[1], 0.22], [bis[2], 0.78]], 0.68])
+        specs.append([pts[2].lerp(tip, 0.45), 0.76, 0.02,
+            [[bis[2], 1.0]], 0.82])
+        specs.append([pts[2].lerp(tip, 0.78), 0.62, 0.0,
+            [[bis[2], 1.0]], 0.93])
+        specs.append([tip, 0.40, 0.0, [[bis[2], 1.0]], 1.0])
+        var rings: Array = []
+        for i in range(specs.size()):
+            var sp: Array = specs[i]
+            var c: Vector3 = sp[0]
+            var c_prev: Vector3 = specs[maxi(i - 1, 0)][0]
+            var c_next: Vector3 = specs[mini(i + 1, specs.size() - 1)][0]
+            var d := (c_next - c_prev).normalized()
+            var fs := d.cross(p_ax)
+            if fs.length() < 0.05:
+                fs = s_ax
+            fs = fs.normalized()
+            var fp := fs.cross(d).normalized()
+            rings.append({"c": c, "s": fs, "p": fp,
+                "hw": hw0 * float(sp[1]), "ht": hw0 * 0.84 * float(sp[1]),
+                "bw": sp[3], "v": float(sp[4]),
+                "dorsal": float(sp[2])})
+        var start0 := (acc["verts"] as PackedVector3Array).size()
+        _hand_loft(acc, rings)
+        var last_ring: Dictionary = rings[rings.size() - 1].duplicate()
+        last_ring["start"] = start0 + (rings.size() - 1) * 17
+        _hand_cap(acc, last_ring, dir2, 0.005)
+        var ns := dir2.cross(p_ax)
+        if ns.length() < 0.05:
+            ns = s_ax
+        ns = ns.normalized()
+        var np := ns.cross(dir2).normalized()
+        _nail_patch(nail_acc, pts[2], tip, dir2, ns, np, hw0 * 0.82,
+            hw0 * 0.84, [[bis[2], 1.0]])
+    # ---- webbing finger bases ke darmiyan
+    var order := ["Index", "Middle", "Ring", "Pinky"]
+    for i in range(order.size() - 1):
+        if not (base_pts.has(order[i]) and base_pts.has(order[i + 1])):
+            continue
+        var a: Vector3 = base_pts[order[i]]
+        var b: Vector3 = base_pts[order[i + 1]]
+        var quad := [a - f_ax * 0.020 - p_ax * 0.003,
+            b - f_ax * 0.020 - p_ax * 0.003,
+            b + f_ax * 0.010 - p_ax * 0.001,
+            a + f_ax * 0.010 - p_ax * 0.001]
+        var start := (acc["verts"] as PackedVector3Array).size()
+        for q in quad:
+            _hand_push(acc, q, -p_ax, Vector2(0.25, 0.9), [[hand_bi, 1.0]])
+        var indices: PackedInt32Array = acc["indices"]
+        indices.append_array([start, start + 1, start + 2,
+            start, start + 2, start + 3])
+        acc["indices"] = indices
     var mat_key: String = "Char%dHand" % character
-    var src_mat: StandardMaterial3D = mats.get(mat_key, null)
-    if src_mat:
-        var dup := src_mat.duplicate() as StandardMaterial3D
-        dup.resource_name = mat_key
-        dup.emission_enabled = true
-        dup.emission = Color(1.0, 0.25, 0.15)
-        dup.emission_energy_multiplier = 0.0
-        mesh.surface_set_material(0, dup)
-        applied.append(dup)
-    var mi := MeshInstance3D.new()
-    mi.name = "HandTube" + ("L" if side == "Left" else "R")
-    mi.mesh = mesh
-    mi.transform = merged.transform
-    mi.skin = merged.skin
-    mi.skeleton = merged.skeleton
-    mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-    mi.custom_aabb = merged.custom_aabb
-    skel.add_child(mi)
+    _hand_finish(merged, acc, nail_acc, mats.get(mat_key, null),
+        mats.get("CharNail", null), applied,
+        "HandMesh" + ("L" if side == "Left" else "R"))
+
+## Child CA nakhun chars 5-9 (GLB haath par nakhun nahi thay):
+## distal joint par curved patch, sirf LOD0 doori par.
+static func _add_nail_meshes(merged: MeshInstance3D,
+        mats: Dictionary, applied: Array) -> void:
+    var skel := merged.get_parent() as Skeleton3D
+    if skel == null or merged.skin == null:
+        return
+    var bind_of := {}
+    for bi in range(merged.skin.get_bind_count()):
+        bind_of[merged.skin.get_bind_name(bi)] = bi
+    for side in ["Left", "Right"]:
+        var hand_name: String = "mixamorig_" + side + "Hand"
+        if not bind_of.has(hand_name):
+            continue
+        var hand_bi := int(bind_of[hand_name])
+        var basis := merged.skin.get_bind_pose(hand_bi).affine_inverse() \
+            .basis.orthonormalized()
+        var f_ax := basis.y.normalized()
+        var p_ax := basis.z.normalized()
+        var wrist: Vector3 = merged.skin.get_bind_pose(hand_bi) \
+            .affine_inverse().origin
+        var mid_name: String = hand_name + "Middle1"
+        if bind_of.has(mid_name):
+            var mid1: Vector3 = merged.skin.get_bind_pose(
+                int(bind_of[mid_name])).affine_inverse().origin
+            if f_ax.dot(mid1 - wrist) < 0.0:
+                f_ax = -f_ax
+                p_ax = -p_ax
+        var nail_acc := _hand_acc()
+        for finger in ["Index", "Middle", "Ring", "Pinky", "Thumb"]:
+            var pts: Array = []
+            var bis: Array = []
+            for j in range(1, 4):
+                var fn: String = hand_name + str(finger) + str(j)
+                if not bind_of.has(fn):
+                    pts.clear()
+                    break
+                pts.append(merged.skin.get_bind_pose(int(bind_of[fn]))
+                    .affine_inverse().origin)
+                bis.append(int(bind_of[fn]))
+            if pts.size() < 3:
+                continue
+            var dir2: Vector3 = (pts[2] - pts[1]).normalized()
+            var tip: Vector3 = pts[2] + (pts[2] - pts[1]) * 0.85
+            var ns := dir2.cross(p_ax)
+            if ns.length() < 0.05:
+                continue
+            ns = ns.normalized()
+            var np := ns.cross(dir2).normalized()
+            var hw0: float = 0.0072 if finger == "Thumb" else 0.0058
+            _nail_patch(nail_acc, pts[2], tip, dir2, ns, np, hw0,
+                0.0062, [[bis[2], 1.0]], true)
+        var before := skel.get_child_count()
+        _hand_finish(merged, _hand_acc(), nail_acc, null,
+            mats.get("CharNail", null), applied,
+            "NailMesh" + ("L" if side == "Left" else "R"))
+        if skel.get_child_count() > before:
+            var mi := skel.get_child(skel.get_child_count() - 1) \
+                as MeshInstance3D
+            if mi:
+                mi.visibility_range_end = LOD1_BEGIN
+
 
 ## Collapse every visible skinned mesh (main body + equip variants:
 ## helmet/beard/hair/pads/...) into ONE skinned MeshInstance3D.
@@ -4215,7 +4508,8 @@ static func _merge_body(inst: Node, applied: Array,
         return null
     for old_name in ["PerfMergedBody", "PerfMergedBodyLOD1",
             "PerfMergedBodyLOD2", "ForearmTubeL", "ForearmTubeR",
-            "HandTubeL", "HandTubeR"]:
+            "HandTubeL", "HandTubeR", "HandMeshL", "HandMeshR",
+            "NailMeshL", "NailMeshR"]:
         var old := skel.get_node_or_null(old_name)
         if old:
             skel.remove_child(old)
@@ -4715,7 +5009,11 @@ class LifeRig:
                             # fore-grip without over-curling the base.
                             curl *= [1.28, 1.52, 1.78][joint - 1]  # BE final; BQ redistribution [1.18,1.50,1.95] stand 41mm magar lobby 44mm (BM 42) -- lobby regress, revert
                     elif side_name == "Left":
-                        curl *= 0.90  # fore-grip is fatter than pistol grip
+                        # CA finger wrap sweep (v71ca): 0.90 par tips
+                        # axis se Ind53/Mid27/Rin27mm (oopar rakhi
+                        # ungliyan); 1.00 par Ind~35/Mid~11/Rin~14
+                        # -- handguard lapet-ti hain, claw nahi.
+                        curl *= 1.00
                     # child AQ melee-wrap root cause: one curl
                     # axis for both hands. Mixamo finger bones are
                     # mirrored, so RIGHT on the right hand hyperextended
@@ -4732,8 +5030,23 @@ class LifeRig:
                         # stronger (handguard fatter, tip sat
                         # 40/54mm off axis); right AU tilt kept
                         var tilt := 0.62 if side_name == "Left" else 0.42  # BE; BI 0.58 + BM 0.66 reverted
-                        axis = (Vector3.FORWARD
-                            + Vector3.RIGHT * tilt).normalized()
+                        if side_name == "Left":
+                            # CA opposition sweep (v71ca, 48 combos
+                            # measured): sirf RIGHT tilt se thumb tip
+                            # axis se 42mm hawa mein tha. Axis mein
+                            # UP ka negative hissa thumb ko palm ke
+                            # paar oppose karta hai (asal opposition
+                            # roll): tilt 1.15 / up -0.12 tip ko
+                            # ~20mm par lata hai (handguard radius),
+                            # bend ~53deg barqarar. 9-13mm walay
+                            # combos tip ko guard ke andar ghusa
+                            # detay thay, is liye nahi liye.
+                            axis = (Vector3.FORWARD
+                                + Vector3.RIGHT * 1.15
+                                - Vector3.UP * 0.12).normalized()
+                        else:
+                            axis = (Vector3.FORWARD
+                                + Vector3.RIGHT * tilt).normalized()
                     if side_name == "Right":
                         axis = -axis
                     _fingers.append([b, curl, axis, side_name, finger])

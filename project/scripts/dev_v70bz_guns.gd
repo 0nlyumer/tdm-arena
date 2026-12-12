@@ -1,0 +1,275 @@
+extends Node
+# Child BZ: guns detailing pilot (P-47 bear + P-416 viper) proof harness.
+# Close crops dono sides + top + receiver/stock close + attach bare/full
+# + LOD attach-node check + stand grip distances.
+# Run: xvfb-run -a tools/godot --path project --resolution 1920x1080 \
+#   res://scenes/dev_v70bz_guns.tscn -- --tag=before|after
+var _tag := "after"
+var _cam: Camera3D
+var _fails := 0
+var IDS := ["bear", "viper"]
+# receiver/stock crop centres in model-local metres (x from stock end)
+var CROPS := {
+	"bear": {"recv": Vector3(0.40, 0.0, 0), "stock": Vector3(0.14, -0.03, 0),
+		"mag": Vector3(0.47, -0.12, 0)},
+	"viper": {"recv": Vector3(0.38, 0.0, 0), "stock": Vector3(0.13, -0.01, 0),
+		"mag": Vector3(0.44, -0.12, 0)},
+}
+
+func check(nm: String, ok: bool, detail := "") -> void:
+	print("[BZ] ", "PASS " if ok else "FAIL ", nm, " ", detail)
+	if not ok:
+		_fails += 1
+
+func start_match(_m: String, _map: Node3D = null, _i: Dictionary = {}) -> void: pass
+func show_lobby() -> void: pass
+
+func _wait(s: float) -> void:
+	await get_tree().create_timer(s).timeout
+
+func _shot(fname: String) -> void:
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	print("[BZ] shot ", fname, " err=", img.save_png(
+		"res://../screenshots".path_join(fname)))
+
+func _aabb(root: Node3D) -> AABB:
+	var result := AABB()
+	var first := true
+	var stack: Array = [[root, Transform3D.IDENTITY]]
+	while not stack.is_empty():
+		var item: Array = stack.pop_back()
+		var n: Node = item[0]
+		var xf: Transform3D = item[1]
+		if n is Node3D and n != root:
+			xf = xf * (n as Node3D).transform
+		if n is MeshInstance3D and (n as MeshInstance3D).visible:
+			var ab: AABB = xf * (n as MeshInstance3D).get_aabb()
+			result = ab if first else result.merge(ab)
+			first = false
+		for c in n.get_children():
+			stack.append([c, xf])
+	return result
+
+func _ready() -> void:
+	seed(70012)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--tag="):
+			_tag = a.trim_prefix("--tag=")
+	get_tree().create_timer(420.0).timeout.connect(func() -> void:
+		print("[BZ] WATCHDOG quit")
+		get_tree().quit(9))
+	var had_save := FileAccess.file_exists(GS.SAVE_PATH)
+	var original := FileAccess.get_file_as_bytes(GS.SAVE_PATH) \
+		if had_save else PackedByteArray()
+	GS.settings["tutorial_seen"] = true
+	GS.settings["fpp"] = false
+	GS.settings["aa"] = "Off"
+	GS.settings["graphics_tier"] = "Balanced"
+	GS.settings["shadows"] = true
+	GS.settings["fps_cap"] = 240
+	GS.settings["show_lobby_weapon"] = true
+	GS.profile["character"] = 1
+	GS.profile["coins"] = 50000
+	if GS.profile.has("inventory"):
+		GS.profile["inventory"]["equipped"]["gun_skin"] = "skin_factory"
+	GS.apply_graphics()
+	await _gun_shots()
+	if had_save:
+		var f := FileAccess.open(GS.SAVE_PATH, FileAccess.WRITE)
+		f.store_buffer(original)
+		f.close()
+	elif FileAccess.file_exists(GS.SAVE_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(GS.SAVE_PATH))
+	print("[BZ] DONE tag=", _tag, " fails=", _fails)
+	get_tree().quit(_fails)
+
+func _stage() -> Node3D:
+	var world := Node3D.new()
+	add_child(world)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-42, -32, 0)
+	sun.light_energy = 1.8
+	sun.shadow_enabled = false
+	world.add_child(sun)
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-18, 125, 0)
+	fill.light_energy = 0.6
+	world.add_child(fill)
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.80, 0.84, 0.90)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.74, 0.78, 0.84)
+	env.ambient_light_energy = 0.9
+	we.environment = env
+	world.add_child(we)
+	_cam = Camera3D.new()
+	_cam.fov = 32.0
+	world.add_child(_cam)
+	_cam.current = true
+	return world
+
+func _place_gun(world: Node3D, wid: String, variant: String) -> Array:
+	var data := Weapons.get_data(wid)
+	var packed = load(String(data["model"]))
+	var gun: Node3D = packed.instantiate()
+	var holder := Node3D.new()
+	holder.position = Vector3(0, 1.15, 0)
+	holder.add_child(gun)
+	world.add_child(holder)
+	var attach: Dictionary = {}
+	for slot in ["scope", "grip", "mag", "muzzle", "stock", "laser"]:
+		var opts: Array = Weapons.attachment_options(wid, slot)
+		attach[slot] = String(opts[-1]) if variant == "full" \
+			and not opts.is_empty() else "none"
+	Player._apply_attachment_meshes(gun, data, wid, attach)
+	await _wait(0.3)
+	var ab := _aabb(gun)
+	gun.position = -ab.get_center()
+	return [holder, gun, ab, data]
+
+func _gun_shots() -> void:
+	var world := _stage()
+	for wid in IDS:
+		# bare: armory visible side (+Z cam = Blender -Y), far side, top,
+		# receiver / stock+grip / mag close crops (visible side)
+		var placed := await _place_gun(world, wid, "bare")
+		var holder: Node3D = placed[0]
+		var ab: AABB = placed[2]
+		var data: Dictionary = placed[3]
+		print("[BZ] ARMORY ", wid, " ", data["name"],
+			" aabb=", ab.size.snapped(Vector3.ONE * 0.001),
+			" grip_frac=", data["grip_frac"], " fore_frac=", data["fore_frac"])
+		check(wid + " aabb sane", ab.size.x > 0.7 and ab.size.y < 0.45,
+			str(ab.size.snapped(Vector3.ONE * 0.001)))
+		var dist := maxf(ab.size.x, ab.size.y * 1.78) * 1.30
+		_cam.position = Vector3(0, 1.15, dist)
+		_cam.look_at(Vector3(0, 1.15, 0))
+		await _wait(0.25)
+		await _shot("v70bz-%s-armory-%s.png" % [_tag, wid])
+		_cam.position = Vector3(0, 1.15, -dist)
+		_cam.look_at(Vector3(0, 1.15, 0))
+		await _wait(0.25)
+		await _shot("v70bz-%s-farside-%s.png" % [_tag, wid])
+		_cam.position = Vector3(0, 1.15 + dist * 0.85, 0.001)
+		_cam.look_at(Vector3(0, 1.15, 0), Vector3(0, 0, -1))
+		await _wait(0.25)
+		await _shot("v70bz-%s-top-%s.png" % [_tag, wid])
+		# model-local (x, height) -> world: gun centred on holder
+		var centre := ab.get_center()
+		for crop in ["recv", "stock", "mag"]:
+			var c: Vector3 = CROPS[wid][crop]
+			var target := Vector3(c.x - centre.x, 1.15 + c.y - centre.y, 0)
+			_cam.position = target + Vector3(0.06, 0.03, 0.46)
+			_cam.look_at(target)
+			await _wait(0.25)
+			await _shot("v70bz-%s-close-%s-%s.png" % [_tag, crop, wid])
+		# far-side receiver close (both-sides detail proof)
+		var c2: Vector3 = CROPS[wid]["recv"]
+		var t2 := Vector3(c2.x - centre.x, 1.15 + c2.y - centre.y, 0)
+		_cam.position = t2 + Vector3(-0.06, 0.03, -0.46)
+		_cam.look_at(t2)
+		await _wait(0.25)
+		await _shot("v70bz-%s-close-recvfar-%s.png" % [_tag, wid])
+		holder.queue_free()
+		await _wait(0.2)
+		# attach bare vs full
+		for variant in ["bare", "full"]:
+			var p2 := await _place_gun(world, wid, variant)
+			var h2: Node3D = p2[0]
+			var g2: Node3D = p2[1]
+			var ab2: AABB = p2[2]
+			var vis: Array = []
+			var stack: Array = [g2]
+			while not stack.is_empty():
+				var n: Node = stack.pop_back()
+				if String(n.name).begins_with("attach_") and n is Node3D \
+						and (n as Node3D).visible:
+					vis.append(String(n.name))
+				for ch in n.get_children():
+					stack.append(ch)
+			print("[BZ] ATTACH ", wid, " ", variant, " visible=", vis,
+				" aabb=", ab2.size.snapped(Vector3.ONE * 0.001))
+			if variant == "bare":
+				check(wid + " attach bare hidden", vis.is_empty(), str(vis))
+			else:
+				check(wid + " attach full visible", vis.size() >= 4, str(vis))
+			var d2 := maxf(ab2.size.x, ab2.size.y * 1.78) * 1.30
+			_cam.position = Vector3(0, 1.15, d2)
+			_cam.look_at(Vector3(0, 1.15, 0))
+			await _wait(0.25)
+			await _shot("v70bz-%s-attach-%s-%s.png" % [_tag, variant, wid])
+			h2.queue_free()
+			await _wait(0.2)
+	# LOD attach-node retention
+	for wid in IDS:
+		for lvl in [1, 2]:
+			var path := Weapons.model_path(wid, lvl)
+			var packed = load(path)
+			check(wid + " lod" + str(lvl) + " loads", packed != null, path)
+			if packed == null:
+				continue
+			var g: Node3D = packed.instantiate()
+			world.add_child(g)
+			await _wait(0.15)
+			var names: Array = []
+			var stack: Array = [g]
+			while not stack.is_empty():
+				var n: Node = stack.pop_back()
+				names.append(String(n.name))
+				for ch in n.get_children():
+					stack.append(ch)
+			var has_attach := false
+			for nm in names:
+				if nm.begins_with("attach_"):
+					has_attach = true
+			print("[BZ] LOD ", wid, " lvl=", lvl, " aabb=",
+				_aabb(g).size.snapped(Vector3.ONE * 0.001),
+				" attach_node=", has_attach)
+			check(wid + " lod" + str(lvl) + " attach node", has_attach)
+			g.queue_free()
+			await _wait(0.15)
+	# stand held: grip distances exact fractions unchanged
+	var p := Player.new()
+	p.setup(1, "GunsBZ", "remote", 1, null)
+	p.position = Vector3(0, 0.05, 0)
+	p.rotation.y = PI
+	p.yaw = PI
+	p.pitch = 0.0
+	world.add_child(p)
+	await _wait(0.7)
+	p.carried = ["viper", "pistol"]
+	if p._label:
+		p._label.visible = false
+	for wid in IDS:
+		p.switch_weapon(wid)
+		await _wait(0.45)
+		p.set_physics_process(false)
+		p.sprinting = false
+		p.velocity = Vector3.ZERO
+		p.stance = "stand"
+		p.ads = false
+		for i in range(38):
+			p._animate(1.0 / 30.0, 0.0)
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var rh: Vector3 = (p._skel.global_transform
+			* p._skel.get_bone_global_pose(p._bone_rh)).origin
+		var lh: Vector3 = (p._skel.global_transform
+			* p._skel.get_bone_global_pose(p._bone_lh)).origin
+		var grip_w: Vector3 = p._gun_mount.global_position
+		var fore_w: Vector3 = p._gun_mount.global_transform \
+			* Vector3(0, Weapons.fore_y_off(wid), -p._fore_dist)
+		print("[BZ] STAND ", wid, " rh_grip=%.3f lh_fore=%.3f fore_dist=%.3f" % [
+			rh.distance_to(grip_w), lh.distance_to(fore_w), p._fore_dist])
+		check(wid + " rh on grip", rh.distance_to(grip_w) < 0.06,
+			"%.3f" % rh.distance_to(grip_w))
+		_cam.position = Vector3(0.62, 1.44, 3.15)
+		_cam.look_at(Vector3(0, 1.05, 0))
+		await _wait(0.22)
+		await _shot("v70bz-%s-stand-%s.png" % [_tag, wid])
+	p.queue_free()
+	await _wait(0.3)
