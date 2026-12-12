@@ -564,3 +564,8 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - Orange crescent fixed runtime blink lid tones, crown radial flow fringe irregular. Honest 90-92 gate NOT met.
 - Host fire-rate token bucket per weapon jitter burst, reload race fixes. LAN rate 21/21+16/16 regressions QA34 touch64 sim stuck0.
 - APK 85,885,000 code54 sha256 10277a46...
+
+## v5.5.0 (12 Dec 2026, ~10:20 PKT)
+- Fringe teeth temple patch eye arc reduced, single catchlight. Honest 91-92.5 gate NOT met.
+- Weapon-raise policing alternating bounded, shot origin 5m validation. LAN raise 18/18+11/11 regressions touch64 sim stuck0.
+- APK 85,987,400 code55 sha256 2a9d9e4e...

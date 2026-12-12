@@ -164,11 +164,52 @@ var _net_buzz_held := {}    # node name -> LMG granted this life (empty belt sti
 # dying cannot mint a fresh burst; erased only when the puppet
 # node is freed (peer left / replaced), so a reused node name
 # starts clean. Only otherwise-accepted shots consume a token:
-# frozen/bad-dir/reloading/empty rejects are checked first and
-# leave the bucket untouched.
+# frozen/bad-dir/reloading/empty/raise/origin rejects are checked
+# first and leave the bucket untouched.
 const NET_FIRE_BURST_WINDOW := 0.25  # s of jitter bunch absorbed
 var _net_fire_buckets := {}  # node name -> weapon -> {tokens, at_ms}
 var net_rate_rejects := 0  # QA/debug: fire-rate rejected guest shots
+# v5.5 LAN weapon-raise gate + shot-origin validation. The v5.4
+# bucket bounds each gun's RPM, but alternating two guns let each
+# fire at its own RPM with no raise between them (the local
+# _switch_until lock was never policed host-side). Now an accepted
+# guest switch that actually changes the held weapon arms a host
+# deadline: no shot from that puppet until switch_time*0.8 (the
+# same 80% raise unlock the guest enforces locally) minus a
+# latency grace, counted from when the host receives the switch
+# request. A legit first shot (held/buffered trigger fires at the
+# guest's raise end) reaches the host at raise-end plus one hop,
+# while the request reached it one hop after the switch, so the
+# hop cancels and the grace only has to absorb the guest's
+# switch-poll delay (one _process frame) plus hop jitter between
+# the two packets. 0.15 s covers both with margin and still
+# leaves a real gate on every class: SMG/pistol/melee 0.21 s,
+# AR 0.29 s, DMR/shotgun 0.33 s, crossbow 0.41 s, sniper 0.45 s,
+# LMG 0.57 s. Every switch re-arms, so alternating cannot beat
+# the raise; a same-weapon request arms nothing (no change, and
+# host-granted equips -- enemy-weapon drop, respawn/rematch
+# viper -- already hold the weapon when the guest's poll asks,
+# matching their instant local equip with no raise). Erased when
+# the puppet node is freed, like the fire buckets.
+const NET_RAISE_GRACE := 0.15  # s of poll/hop jitter absorbed
+var _net_raise_until_ms := {}  # node name -> msec first shot allowed
+var net_raise_rejects := 0  # QA/debug: raise-gate rejected shots
+# Shot origin: the guest claims its camera position, which in TPP
+# legitimately sits metres from the eye, so the bound is derived
+# from the camera rig, not guessed: spring arm 2.85 m hip +
+# shoulder/peek x offset up to 1.17 m puts the lens <=3.09 m from
+# the rig; the rig sits <=~0.95 m from eye_pos() (peek x 0.38,
+# camera_height setting up to +0.5 m the host never sees, stance
+# eye-glide lag between guest camera and host virtual eye); the
+# puppet position itself lags the shot by the 50 ms SyncPos
+# interval plus hop jitter (~0.75 m at slide speed). Sum ~4.8 m,
+# bound 5.0 m. That still kills the real cheat (origin teleported
+# across the map / behind the victim), and resolve_shot already
+# resets an origin with no LOS from the eye back to the eye, so
+# an in-bound origin cannot shoot through a wall the eye cannot
+# see past. ADS/FPP origins are far inside the bound.
+const NET_ORIGIN_MAX_DIST := 5.0  # m from puppet eye_pos()
+var net_origin_rejects := 0  # QA/debug: origin rejected shots
 var _next_drop_id := 1  # v4.2 enemy-weapon drop stable id (LAN sync)
 # v3.2 med-stock decision (researched, DAMAGE-MATH.md v3.1 note closed):
 # PUBG TDM (Mobile Warehouse 4v4-to-40 and PC Arcade 8v8) issues NO
@@ -508,6 +549,7 @@ func _free_player_now(p: Player) -> void:
     if p == null or not is_instance_valid(p):
         return
     _net_fire_buckets.erase(p.name)  # v5.4: name reuse starts clean
+    _net_raise_until_ms.erase(p.name)  # v5.5: same for raise gate
     if p.get_parent():
         p.get_parent().remove_child(p)
     p.free()
@@ -3236,7 +3278,19 @@ func net_weapon_request(weapon_id: String) -> void:
                 var was_reloading: bool = p.is_reloading() \
                     and weapon_id != p.weapon_id
                 var reload_wid: String = p.reload_weapon_id()
+                var prev_weapon: String = p.weapon_id
                 p.switch_weapon(weapon_id)
+                if p.weapon_id == weapon_id \
+                        and prev_weapon != weapon_id:
+                    # v5.5 raise gate (see NET_RAISE_GRACE): first
+                    # shot delayed by the raise unlock minus grace,
+                    # from host receipt of this switch. Only an
+                    # actual change arms it -- same-weapon asks and
+                    # host-granted equips already held arm nothing.
+                    _net_raise_until_ms[p.name] = \
+                        Time.get_ticks_msec() + int(round(
+                            (Weapons.switch_time(weapon_id) * 0.8
+                            - NET_RAISE_GRACE) * 1000.0))
                 rpc("net_player_weapon", p.name, weapon_id)
                 if was_reloading:
                     print("[NETTEST] RELOAD_CANCEL_SWITCH ", p.pname,
@@ -3966,6 +4020,11 @@ func _net_fire_take(p: Player, weapon_id: String) -> bool:
 ## included -- a flooded pan is still damage); excess shots are
 ## rejected as "fire_rate" with the same ammo correction, so the
 ## guest mag resyncs to the counted rounds instead of desyncing.
+## v5.5: before the token, a shot inside the weapon-raise gate
+## (armed by net_weapon_request) rejects as "raise" and a claimed
+## origin farther than NET_ORIGIN_MAX_DIST from the puppet eye
+## rejects as "origin" -- neither spends a token or a round, and
+## the ammo correction resyncs the guest mag the same way.
 @rpc("any_peer", "call_remote", "reliable")
 func net_shoot(origin: Vector3, dir: Vector3, weapon_id: String) -> void:
     if not Net.is_host:
@@ -3998,19 +4057,32 @@ func net_shoot(origin: Vector3, dir: Vector3, weapon_id: String) -> void:
         if reject == "" and not melee \
                 and _counted_ammo(p, weapon_id) <= 0:
             reject = "empty"
+        var now_ms := Time.get_ticks_msec()
+        var raise_left_ms := maxi(0,
+            int(_net_raise_until_ms.get(p.name, 0)) - now_ms)
+        var eye_dist := origin.distance_to(p.eye_pos()) \
+            if is_finite(origin.x) and is_finite(origin.y) \
+            and is_finite(origin.z) else 0.0
+        if reject == "" and raise_left_ms > 0:
+            reject = "raise"
+            net_raise_rejects += 1
+        if reject == "" and eye_dist > NET_ORIGIN_MAX_DIST:
+            reject = "origin"
+            net_origin_rejects += 1
         if reject == "" and not _net_fire_take(p, weapon_id):
             reject = "fire_rate"
             net_rate_rejects += 1
         if reject != "":
             net_shot_rejects += 1
-            var now_ms := Time.get_ticks_msec()
             if now_ms - int(_net_shot_reject_at.get(sender,
                     -1000)) >= 150:
                 _net_shot_reject_at[sender] = now_ms
                 print("[NETTEST] SHOT_REJECT ", p.pname, " ", weapon_id,
                     " reason=", reject, " counted=",
                     _counted_ammo(p, weapon_id), " reloading=",
-                    p.is_reloading())
+                    p.is_reloading(), " raise_left_ms=",
+                    raise_left_ms, " eye_dist=",
+                    snappedf(eye_dist, 0.01))
             if not melee:
                 _send_ammo_correction(p, weapon_id)
             return

@@ -760,13 +760,13 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char6Shoes": _mat(Color(0.55, 0.44, 0.36), 0.72, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
         "Char6Hair": _mat(Color(0.96, 0.94, 0.92), 0.90, _tex("res://assets/textures/vit_hair_shell6.png"), 1.0),
         "Char6Stubble": _mat(Color(0.42, 0.33, 0.28), 0.85, _tex("res://assets/textures/hair_strands.jpg"), 3.4),
-        "Char6EyeWhite": _mat(Color(0.78, 0.76, 0.74), 0.38, _tex("res://assets/textures/vit_sclera.png"), 1.0),
+        "Char6EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
         "Char6Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris6.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
-        "Char6Lid": _mat(Color(0.56, 0.46, 0.40), 0.74),  # v5.4 lower lid desaturated
-        "Char6UpLid": _mat(Color(0.92, 0.90, 0.88), 0.78, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.4 shadow gradient, orange crescent fix
+        "Char6Lid": _mat(Color(0.80, 0.78, 0.76), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.5 darker warm, pale lower arc
+        "Char6UpLid": _mat(Color(0.84, 0.82, 0.80), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.4 shadow gradient, orange crescent fix
         "Char6Lash": _mat(Color(0.05, 0.04, 0.03), 0.50),
-        "Char6Cornea": _mat(Color(1.0, 1.0, 1.0, 0.045), 0.06),
-        "Char6Pupil": _mat(Color(0.015, 0.012, 0.012), 0.22),
+        "Char6Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.14),
+        "Char6Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),  # v5.5 matte, no 2nd dot
         "Char7Skin": _mat(Color(0.94, 0.98, 1.03), 0.58, skin_tex, 1.6, 0.0, skin_n, 0.5),
         "Char7Mouth": _mat(Color(0.52, 0.29, 0.27), 0.48),
         "Char7Shirt": _mat(Color(1.0, 1.0, 1.05), 0.96, _tex("res://assets/textures/char_hoodie.jpg"), 2.6, 0.0, cloth_n, 0.9),
@@ -774,13 +774,13 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char7Shoes": _mat(Color(1.05, 1.05, 1.10), 0.82, _tex("res://assets/textures/char_sneaker_dark.jpg"), 2.4, 0.0, cloth_n, 0.4),
         "Char7Hair": _mat(Color(0.94, 0.92, 0.90), 0.92, _tex("res://assets/textures/vit_hair_shell7.png"), 1.0),
         "Char7Accent": _mat(Color(0.10, 0.10, 0.11), 0.9),
-        "Char7EyeWhite": _mat(Color(0.78, 0.76, 0.74), 0.38, _tex("res://assets/textures/vit_sclera.png"), 1.0),
+        "Char7EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
         "Char7Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris7.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
-        "Char7Lid": _mat(Color(0.52, 0.43, 0.38), 0.76),
-        "Char7UpLid": _mat(Color(0.88, 0.86, 0.84), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
+        "Char7Lid": _mat(Color(0.76, 0.74, 0.72), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
+        "Char7UpLid": _mat(Color(0.80, 0.78, 0.76), 0.82, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char7Lash": _mat(Color(0.05, 0.04, 0.03), 0.50),
-        "Char7Cornea": _mat(Color(1.0, 1.0, 1.0, 0.045), 0.06),
-        "Char7Pupil": _mat(Color(0.015, 0.012, 0.012), 0.22),
+        "Char7Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.14),
+        "Char7Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),  # v5.5 matte, no 2nd dot
         "Char8Skin": _mat(Color(1.05, 1.07, 1.11), 0.54, skin_tex, 1.6, 0.0, skin_n, 0.45),
         "Char8Mouth": _mat(Color(0.62, 0.35, 0.33), 0.46),
         "Char8Shirt": _mat(Color(0.42, 0.46, 0.35), 0.88, _tex("res://assets/textures/char_quilt.jpg"), 3.5, 0.0, cloth_n, 0.5),
@@ -790,13 +790,13 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char8Hair": _mat(Color(0.97, 0.95, 0.93), 0.88, _tex("res://assets/textures/vit_hair_shell8.png"), 1.0),
         "Char8Cap": _mat(Color(0.09, 0.09, 0.10), 0.94, null, 2.4, 0.0, cloth_n, 0.6),
         "Char8Accent": _mat(Color(0.16, 0.17, 0.16), 0.7),
-        "Char8EyeWhite": _mat(Color(0.78, 0.76, 0.74), 0.38, _tex("res://assets/textures/vit_sclera.png"), 1.0),
+        "Char8EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
         "Char8Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris8.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
-        "Char8Lid": _mat(Color(0.62, 0.52, 0.46), 0.72),
-        "Char8UpLid": _mat(Color(0.98, 0.96, 0.94), 0.76, _tex("res://assets/textures/vit_lid.png"), 1.0),
+        "Char8Lid": _mat(Color(0.84, 0.82, 0.80), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
+        "Char8UpLid": _mat(Color(0.88, 0.86, 0.84), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char8Lash": _mat(Color(0.05, 0.04, 0.03), 0.48),
-        "Char8Cornea": _mat(Color(1.0, 1.0, 1.0, 0.045), 0.06),
-        "Char8Pupil": _mat(Color(0.015, 0.012, 0.012), 0.22),
+        "Char8Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.14),
+        "Char8Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),  # v5.5 matte, no 2nd dot
         "Char9Skin": _mat(Color(1.03, 1.05, 1.09), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.5),
         "Char9Mouth": _mat(Color(0.58, 0.33, 0.31), 0.48),
         "Char9Shirt": _mat(Color(0.97, 0.97, 0.97), 0.94, _tex("res://assets/textures/char_check.jpg"), 4.0, 0.0, cloth_n, 0.6),
@@ -808,13 +808,13 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char9Legs": _mat(Color(0.62, 0.47, 0.38), 0.58, null, 1.2, 0.0, skin_n, 0.4),
         "Char9Gloves": _mat(Color(0.09, 0.09, 0.10), 0.85, null, 2.0, 0.0, cloth_n, 0.4),
         "Char9Accent": _mat(Color(0.09, 0.09, 0.10), 0.92, null, 2.4, 0.0, cloth_n, 0.6),
-        "Char9EyeWhite": _mat(Color(0.78, 0.76, 0.74), 0.38, _tex("res://assets/textures/vit_sclera.png"), 1.0),
+        "Char9EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
         "Char9Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris9.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
-        "Char9Lid": _mat(Color(0.57, 0.47, 0.41), 0.74),
-        "Char9UpLid": _mat(Color(0.93, 0.91, 0.89), 0.78, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.4 gradient: flat lid was the orange crescent
+        "Char9Lid": _mat(Color(0.81, 0.79, 0.77), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
+        "Char9UpLid": _mat(Color(0.85, 0.83, 0.81), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.4 gradient: flat lid was the orange crescent
         "Char9Lash": _mat(Color(0.05, 0.04, 0.03), 0.50),
-        "Char9Cornea": _mat(Color(1.0, 1.0, 1.0, 0.045), 0.06),
-        "Char9Pupil": _mat(Color(0.015, 0.012, 0.012), 0.22),
+        "Char9Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.14),
+        "Char9Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),  # v5.5 matte, no 2nd dot
         # v4.7 painted strand shell (CharNHair) + v4.4 strand cards (
         # scissor below) + cylindrical painted face per sheet4 char
         "Char6Cards": _mat(Color(0.62, 0.56, 0.50), 0.84, _tex("res://assets/textures/vit_hair_cards6.png"), 1.0),
@@ -860,7 +860,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         em.clearcoat = 0.0  # v5.4j diag tints proved cap is pure specular (albedo-invariant)
         em.clearcoat_roughness = 0.4
         em.metallic_specular = 0.0
-        em.roughness = 0.38
+        em.roughness = 0.65  # v5.5 single soft catchlight, no pupil split
         em.cull_mode = BaseMaterial3D.CULL_DISABLED
     for en in ["Char6EyeWhite", "Char6Iris", "Char7EyeWhite", "Char7Iris",
             "Char8EyeWhite", "Char8Iris", "Char9EyeWhite", "Char9Iris",
@@ -898,7 +898,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
             "Char7BeardCards"]:
         var hm := mats[hn] as StandardMaterial3D
         hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-        hm.alpha_scissor_threshold = 0.31 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") or hn.begins_with("Char9") else 0.42  # v5.4 wispier fringe tips (icicle teeth); v3.3 gaps 0.42
+        hm.alpha_scissor_threshold = 0.24 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") or hn.begins_with("Char9") else 0.42  # v5.5 solid-tip cards, fuller fringe (teeth); v3.3 gaps 0.42
         hm.cull_mode = BaseMaterial3D.CULL_DISABLED
     # v2.5 clothing slots: equipped shirt/pants/boots colour replaces
     # the painted sheet material (albedo texture dropped so the colour

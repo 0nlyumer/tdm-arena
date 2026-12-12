@@ -1,6 +1,6 @@
 {
-  "versionCode": 54,
-  "versionName": "5.4.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v5.4.0/TDM-Arena.apk",
-  "notes": "v5.4.0: orange crescent fixed runtime blink lid, crown/fringe honest 90-92% not 100, host fire-rate token bucket. LAN rate 21/21+16/16 regressions QA34 touch64 sim stuck0."
+  "versionCode": 55,
+  "versionName": "5.5.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v5.5.0/TDM-Arena.apk",
+  "notes": "v5.5.0: fringe teeth temple patch eye arc honest 91-92.5% not 100, weapon-raise policing shot origin validation LAN. Raise 18/18+11/11 regressions touch64 sim stuck0."
 }

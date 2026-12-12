@@ -12,6 +12,7 @@ extends Node
 #   --v09=host-reload|client-reload  v5.2 reload sync host-validated
 #   --v09=host-ammo|client-ammo      v5.3 host shot-counting ammo
 #   --v09=host-rate|client-rate      v5.4 host fire-rate token bucket
+#   --v09=host-raise|client-raise    v5.5 raise gate + origin check
 # Prints [V09] PASS/FAIL; exit code = failures. Save backed up/restored.
 
 const MatchScript := preload("res://scripts/match.gd")
@@ -74,6 +75,8 @@ func _ready() -> void:
 		"client-ammo": _client_ammo()
 		"host-rate": _host_rate()
 		"client-rate": _client_rate()
+		"host-raise": _host_raise()
+		"client-raise": _client_raise()
 		"host-crash": _host_crash()
 		"client-crash": _client_crash()
 		_: _finish()
@@ -2069,16 +2072,19 @@ func _host_rate() -> void:
 			int(g.ammo[g.melee_id]), m.net_rate_rejects])
 	var rejects_5: int = m.net_rate_rejects
 	# 6: drain viper, raw switch-cycle pistol->viper, flood again:
-	# per-weapon bucket is preserved, no fresh burst minted
+	# per-weapon bucket is preserved, no fresh burst minted. v5.5:
+	# the instant flood now hits the raise gate first (same ammo
+	# outcome, reject reason raise instead of fire_rate).
 	await _host_pad("6 switch cycle")
 	g = _guest()
 	check("host switch-cycle mints no fresh burst",
 		g.weapon_id == "viper"
 		and int(g.ammo["viper"]) >= 28
 		and int(g.ammo["viper"]) <= 29
-		and m.net_rate_rejects >= rejects_5 + 5,
-		"ammo=%d rate_rejects=%d" % [int(g.ammo["viper"]),
-			m.net_rate_rejects])
+		and m.net_rate_rejects + m.net_raise_rejects >= rejects_5 + 5,
+		"ammo=%d rate_rejects=%d raise_rejects=%d" % [
+			int(g.ammo["viper"]), m.net_rate_rejects,
+			m.net_raise_rejects])
 	await _wait(2.0)
 	m.exit_to_lobby()
 	await _wait_until(func(): return _lobby_shown, 10.0)
@@ -2175,6 +2181,204 @@ func _client_rate() -> void:
 		"weapon=%s ammo=%d" % [lp.weapon_id, int(lp.ammo["viper"])])
 	await _ready_pad()
 	check("returned to lobby after host leave (rate)",
+		await _wait_until(func(): return _lobby_shown, 40.0))
+	_finish()
+
+# ------------------------------------------- v5.5 raise + origin ----
+## Raise gate: accepted switch arms switch_time*0.8 - 0.15 s on the
+## host (viper 0.29 s, pistol 0.21 s). Origin bound: 5.0 m from the
+## puppet eye (TPP camera legitimately ~3.1 m out). Cheat stages
+## use raw RPCs; legit stages use the real trigger/camera path.
+func _host_raise() -> void:
+	if not _start_host():
+		_finish()
+		return
+	var prof_t := 0.0
+	var prof_ok := false
+	while prof_t < 120.0 and not prof_ok:
+		for p in m.players:
+			if p.mode == "bot":
+				p.frozen = true
+		var g0 := _guest()
+		prof_ok = g0 != null and g0.pname == "GuestAli"
+		if not prof_ok:
+			await _wait(0.5)
+			prof_t += 0.5
+	check("guest joined for raise", prof_ok)
+	if not prof_ok:
+		_finish()
+		return
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 20.0))
+	for p in m.players:
+		if p.mode == "bot":
+			p.frozen = true
+		p.invincible_until = Time.get_ticks_msec() / 1000.0 + 300.0
+	# 1: cheat alternating viper/pistol, shot instant after switch
+	await _host_pad("1 alternating")
+	var g := _guest()
+	check("host alternating instant shots raise-rejected, mags full",
+		g.weapon_id == "viper"
+		and int(g.ammo["viper"]) == g.mag_size("viper")
+		and int(g.ammo["pistol"]) == g.mag_size("pistol")
+		and m.net_raise_rejects >= 6 and m.net_shots_counted == 0
+		and m.net_rate_rejects == 0,
+		"viper=%d pistol=%d raise_rejects=%d counted=%d" % [
+			int(g.ammo["viper"]), int(g.ammo["pistol"]),
+			m.net_raise_rejects, m.net_shots_counted])
+	var raise_1: int = m.net_raise_rejects
+	# 2: legit switch back to viper, trigger held through the raise
+	await _host_pad("2 legit switch")
+	g = _guest()
+	var counted_2: int = m.net_shots_counted
+	check("host legit first shot after switch accepted, auto counted",
+		counted_2 >= 5 and m.net_raise_rejects == raise_1
+		and int(g.ammo["viper"]) == g.mag_size("viper") - counted_2,
+		"counted=%d raise_rejects=%d ammo=%d" % [counted_2,
+			m.net_raise_rejects, int(g.ammo["viper"])])
+	var ammo_2: int = int(g.ammo["viper"])
+	# 3: cheat far origin (30 m away, 10 m up)
+	await _host_pad("3 far origin")
+	g = _guest()
+	check("host far-origin shots rejected, ledger untouched",
+		m.net_origin_rejects >= 3
+		and m.net_shots_counted == counted_2
+		and int(g.ammo["viper"]) == ammo_2,
+		"origin_rejects=%d counted=%d ammo=%d" % [
+			m.net_origin_rejects, m.net_shots_counted,
+			int(g.ammo["viper"])])
+	var origin_3: int = m.net_origin_rejects
+	# 4: origin just inside the bound accepted, just outside rejected
+	await _host_pad("4 origin bound")
+	g = _guest()
+	check("host in-bound origin accepted, out-of-bound rejected",
+		m.net_shots_counted == counted_2 + 1
+		and m.net_origin_rejects == origin_3 + 1
+		and int(g.ammo["viper"]) == ammo_2 - 1,
+		"counted=%d origin_rejects=%d ammo=%d" % [
+			m.net_shots_counted, m.net_origin_rejects,
+			int(g.ammo["viper"])])
+	var counted_4: int = m.net_shots_counted
+	var ammo_4: int = int(g.ammo["viper"])
+	var origin_4: int = m.net_origin_rejects
+	# 5: legit ADS trigger, real camera origin
+	await _host_pad("5 legit ads")
+	g = _guest()
+	check("host legit ADS camera-origin shots accepted",
+		m.net_shots_counted > counted_4
+		and m.net_origin_rejects == origin_4
+		and m.net_raise_rejects == raise_1
+		and int(g.ammo["viper"]) == ammo_4
+			- (m.net_shots_counted - counted_4),
+		"counted=%d origin_rejects=%d raise_rejects=%d ammo=%d" % [
+			m.net_shots_counted, m.net_origin_rejects,
+			m.net_raise_rejects, int(g.ammo["viper"])])
+	await _wait(2.0)
+	m.exit_to_lobby()
+	await _wait_until(func(): return _lobby_shown, 10.0)
+	_finish()
+
+func _client_raise() -> void:
+	if not _start_client():
+		_finish()
+		return
+	check("roster 8", await _wait_roster(), "players=" + str(m.players.size()))
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 20.0))
+	await _wait(1.0)
+	var lp: Player = m.local_player
+	check("spawn mag full (raise)",
+		int(lp.ammo["viper"]) == lp.mag_size("viper"))
+	# 1: cheat alternating raw switch + instant shot, 3 pairs.
+	# Pairs spaced 0.25 s so each ammo correction lands (150 ms
+	# correction throttle); each shot still leaves in the same
+	# instant as its switch, deep inside the raise gate.
+	for i in range(3):
+		m.rpc_id(1, "net_weapon_request", "pistol")
+		m.rpc_id(1, "net_shoot",
+			lp.global_position + Vector3(0, 1.6, 0), Vector3.UP,
+			"pistol")
+		lp.ammo["pistol"] = maxi(0, int(lp.ammo["pistol"]) - 1)
+		await _wait(0.25)
+		m.rpc_id(1, "net_weapon_request", "viper")
+		m.rpc_id(1, "net_shoot",
+			lp.global_position + Vector3(0, 1.6, 0), Vector3.UP,
+			"viper")
+		lp.ammo["viper"] = maxi(0, int(lp.ammo["viper"]) - 1)
+		await _wait(0.25)
+	await _wait(0.8)
+	check("alternating instant shots corrected, mags full",
+		lp.weapon_id == "viper"
+		and int(lp.ammo["viper"]) == lp.mag_size("viper")
+		and int(lp.ammo["pistol"]) == lp.mag_size("pistol"),
+		"weapon=%s viper=%d pistol=%d" % [lp.weapon_id,
+			int(lp.ammo["viper"]), int(lp.ammo["pistol"])])
+	await _ready_pad()
+	# 2: legit switch, trigger held through the raise: first shot
+	# leaves at raise end and must not be eaten by the gate
+	lp.switch_weapon("pistol")
+	await _wait(1.0)
+	lp.pitch = 1.1  # skyward: no bot kills under the staging
+	var fired_before: int = lp.shots_fired
+	var ammo_before: int = int(lp.ammo["viper"])
+	lp.switch_weapon("viper")
+	lp.touch_fire = true
+	await _wait(1.2)
+	lp.touch_fire = false
+	await _wait(0.8)
+	lp.pitch = 0.0
+	var delta: int = lp.shots_fired - fired_before
+	check("legit switch + held trigger accepted, none corrected back",
+		delta >= 5 and int(lp.ammo["viper"]) == ammo_before - delta,
+		"delta=%d ammo=%d" % [delta, int(lp.ammo["viper"])])
+	await _ready_pad()
+	# 3: cheat far origin
+	var ammo_3: int = int(lp.ammo["viper"])
+	for i in range(3):
+		m.rpc_id(1, "net_shoot",
+			lp.global_position + Vector3(30, 10, 0), Vector3.UP,
+			"viper")
+		lp.ammo["viper"] = maxi(0, int(lp.ammo["viper"]) - 1)
+		await _wait(0.25)
+	await _wait(0.5)
+	check("far-origin shots corrected, mag restored",
+		int(lp.ammo["viper"]) == ammo_3,
+		"ammo=%d want=%d" % [int(lp.ammo["viper"]), ammo_3])
+	await _ready_pad()
+	# 4: inside the 5.0 m bound accepted, outside rejected
+	m.rpc_id(1, "net_shoot", lp.eye_pos() + Vector3(4.4, 0, 0),
+		Vector3.UP, "viper")
+	lp.ammo["viper"] = maxi(0, int(lp.ammo["viper"]) - 1)
+	await _wait(0.4)
+	check("in-bound origin accepted (mag -1)",
+		int(lp.ammo["viper"]) == ammo_3 - 1,
+		"ammo=%d" % int(lp.ammo["viper"]))
+	m.rpc_id(1, "net_shoot", lp.eye_pos() + Vector3(5.6, 0, 0),
+		Vector3.UP, "viper")
+	lp.ammo["viper"] = maxi(0, int(lp.ammo["viper"]) - 1)
+	await _wait(0.6)
+	check("out-of-bound origin corrected (mag back to -1)",
+		int(lp.ammo["viper"]) == ammo_3 - 1,
+		"ammo=%d" % int(lp.ammo["viper"]))
+	await _ready_pad()
+	# 5: legit ADS, real camera origin
+	lp.pitch = 1.1
+	lp.touch_ads = true
+	await _wait(0.8)
+	fired_before = lp.shots_fired
+	ammo_before = int(lp.ammo["viper"])
+	lp.touch_fire = true
+	await _wait(0.8)
+	lp.touch_fire = false
+	lp.touch_ads = false
+	await _wait(0.8)
+	lp.pitch = 0.0
+	delta = lp.shots_fired - fired_before
+	check("legit ADS shots accepted, none corrected back",
+		delta >= 4 and int(lp.ammo["viper"]) == ammo_before - delta,
+		"delta=%d ammo=%d" % [delta, int(lp.ammo["viper"])])
+	await _ready_pad()
+	check("returned to lobby after host leave (raise)",
 		await _wait_until(func(): return _lobby_shown, 40.0))
 	_finish()
 
