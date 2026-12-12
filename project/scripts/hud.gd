@@ -41,6 +41,7 @@ var _weapon_buttons := {}
 var _loadout_panel: PanelContainer  # v4.1 respawn-window loadout picker
 var _loadout_row: HBoxContainer
 var _loadout_sig := ""
+var _loadout_ids: Array = []  # AK: cached on picker show, not per-frame
 var _fps_label: Label
 var _pause_panel: PanelContainer
 var _countdown_label: Label
@@ -2202,14 +2203,19 @@ func _refresh_loadout_picker(p: Player) -> void:
 	if _loadout_panel.visible != show:
 		_loadout_panel.visible = show
 		_loadout_sig = ""
+		if show:
+			# AK perf: loadout_data() sanitizes+allocates; it cannot
+			# change mid-match, so resolve once per respawn window
+			# (was every _process frame while invincible).
+			var lo := GS.loadout_data()
+			_loadout_ids = []
+			for id in lo["primaries"]:
+				_loadout_ids.append(String(id))
+			_loadout_ids.append(String(lo["pistol"]))
+			_loadout_ids.append(String(lo["melee"]))
 	if not show:
 		return
-	var lo := GS.loadout_data()
-	var ids: Array = []
-	for id in lo["primaries"]:
-		ids.append(String(id))
-	ids.append(String(lo["pistol"]))
-	ids.append(String(lo["melee"]))
+	var ids: Array = _loadout_ids
 	var sig := ",".join(ids) + "|" + p.weapon_id
 	if sig == _loadout_sig:
 		return
@@ -2563,7 +2569,10 @@ func show_pickup_prompt(text: String) -> void:
 	_pickup_prompt.visible = text != ""
 
 func show_respawn(text: String) -> void:
-	_respawn_label.text = text
+	# AK perf: match.gd calls this every frame with a 1-decimal timer;
+	# only relayout when the visible string actually changes (10 Hz).
+	if _respawn_label.text != text:
+		_respawn_label.text = text
 	_respawn_label.visible = text != ""
 
 func show_countdown(text: String, sub := "") -> void:

@@ -837,7 +837,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char5Cards": _mat(Color(1.10, 1.02, 0.96), 0.66, _tex("res://assets/textures/vit_hair_cards5.png"), 1.0, 0.0, null, 0.7, true),
         "Char5Brow": _mat(Color(0.42, 0.24, 0.14), 0.80),
         "Char5EyeWhite": _mat(Color(0.62, 0.60, 0.58), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
-        "Char5Iris": _mat(Color(0.88, 0.84, 0.80), 0.60, _tex("res://assets/textures/vit_iris5.png"), 1.0),
+        "Char5Iris": _mat(Color(0.62, 0.78, 0.58), 0.60, _tex("res://assets/textures/vit_iris5.png"), 1.0),  # child AI green iris
         "Char5Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),
         "Char5Lid": _mat(Color(0.80, 0.70, 0.64), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char5Lash": _mat(Color(0.07, 0.045, 0.035), 0.50),
@@ -861,7 +861,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char6Hair": _mat(Color(0.96, 0.94, 0.92), 0.90, _tex("res://assets/textures/vit_hair_shell6.png"), 1.0),
         "Char6Stubble": _mat(Color(0.42, 0.33, 0.28), 0.85, _tex("res://assets/textures/hair_strands.jpg"), 3.4),
         "Char6EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
-        "Char6Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris6.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
+        "Char6Iris": _mat(Color(0.58, 0.44, 0.34), 0.65, _tex("res://assets/textures/vit_iris6.png"), 1.0),  # child AI brown iris  # v5.3 rougher/darker: pupil survives sun
         "Char6Lid": _mat(Color(0.92, 0.85, 0.80), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.5 darker warm, pale lower arc
         "Char6UpLid": _mat(Color(0.90, 0.88, 0.86), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.4 shadow gradient, orange crescent fix
         "Char6Lash": _mat(Color(0.17, 0.13, 0.11), 0.55),
@@ -875,7 +875,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char7Hair": _mat(Color(0.94, 0.92, 0.90), 0.92, _tex("res://assets/textures/vit_hair_shell7.png"), 1.0),
         "Char7Accent": _mat(Color(0.10, 0.10, 0.11), 0.9),
         "Char7EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
-        "Char7Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris7.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
+        "Char7Iris": _mat(Color(0.44, 0.33, 0.26), 0.65, _tex("res://assets/textures/vit_iris7.png"), 1.0),  # child AI dark brown iris  # v5.3 rougher/darker: pupil survives sun
         "Char7Lid": _mat(Color(0.89, 0.82, 0.77), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char7UpLid": _mat(Color(0.86, 0.84, 0.82), 0.82, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char7Lash": _mat(Color(0.15, 0.12, 0.10), 0.55),
@@ -891,7 +891,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char8Cap": _mat(Color(0.09, 0.09, 0.10), 0.94, null, 2.4, 0.0, cloth_n, 0.6),
         "Char8Accent": _mat(Color(0.16, 0.17, 0.16), 0.7),
         "Char8EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
-        "Char8Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris8.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
+        "Char8Iris": _mat(Color(0.48, 0.62, 0.44), 0.65, _tex("res://assets/textures/vit_iris8.png"), 1.0),  # child AI hazel-green iris  # v5.3 rougher/darker: pupil survives sun
         "Char8Lid": _mat(Color(0.95, 0.89, 0.85), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char8UpLid": _mat(Color(0.98, 0.95, 0.92), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char8Lash": _mat(Color(0.18, 0.14, 0.12), 0.52),
@@ -909,7 +909,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char9Gloves": _mat(Color(0.16, 0.16, 0.17), 0.78, null, 2.0, 0.0, cloth_n, 0.55),  # child AE: form reads, not black disc
         "Char9Accent": _mat(Color(0.14, 0.14, 0.15), 0.92, null, 2.4, 0.0, cloth_n, 0.7),  # child AE gaiter cloth
         "Char9EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
-        "Char9Iris": _mat(Color(0.62, 0.61, 0.60), 0.65, _tex("res://assets/textures/vit_iris9.png"), 1.0),  # v5.3 rougher/darker: pupil survives sun
+        "Char9Iris": _mat(Color(0.44, 0.54, 0.68), 0.65, _tex("res://assets/textures/vit_iris9.png"), 1.0),  # child AI blue-grey iris  # v5.3 rougher/darker: pupil survives sun
         "Char9Lid": _mat(Color(0.93, 0.86, 0.81), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
         "Char9UpLid": _mat(Color(0.91, 0.89, 0.87), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # v5.4 gradient: flat lid was the orange crescent
         "Char9Lash": _mat(Color(0.17, 0.13, 0.11), 0.55),
@@ -998,7 +998,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
             "Char7BeardCards"]:
         var hm := mats[hn] as StandardMaterial3D
         hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-        hm.alpha_scissor_threshold = 0.24 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") or hn.begins_with("Char9") else 0.42  # v5.5 solid-tip cards, fuller fringe (teeth); v3.3 gaps 0.42
+        hm.alpha_scissor_threshold = 0.10 if hn == "Char9Cards" else (0.18 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") else 0.42)  # child AI: semi-alpha card edges stay solid (char9 teeth)
         hm.cull_mode = BaseMaterial3D.CULL_DISABLED
     # child F Char5 reference: hi-res textures stay crisp at lobby
     # distance/grazing angles (aniso+mips), cards/tattoo alpha-scissor,
@@ -1229,8 +1229,11 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # only, and the lowest fringe band is levelled toward a
         # diagonal sweep line so card tips stop reading as teeth
         var teeth := 0.98 + 0.02 * sin(v.x * 22.0 + float(ch) * 2.3)
-        v.y += fringe * front * _gate_ss(1.96, 1.84, v.y) * teeth
-        if front > 0.4 and v.y < 1.90:
+        # child AI iter2: shell/scalp edge must NOT raise -- it is
+        # the solid fill behind the card gaps (teeth)
+        if "Cards" in name:
+            v.y += fringe * front * _gate_ss(1.96, 1.84, v.y) * teeth
+        if front > 0.4 and v.y < 1.945:
             # child AE: AA levelling (0.50/0.28) left char9 fringe
             # teeth. Cards now level hard to a wavy sweep line at
             # brow height (sheet: wavy fringe, not icicles); shell
@@ -1240,11 +1243,30 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             if ch == 9:
                 sweep_y = 1.866 + 0.006 * sin(v.x * 48.0 + 1.2) \
                     + 0.006 * _gate_ss(-0.09, 0.09, v.x)
-            var lvl := _gate_ss(1.905, 1.850, v.y) * front
-            if v.y < sweep_y:
-                v.y = lerpf(v.y, sweep_y, (0.92 if "Cards" in name else 0.75) * lvl)
-            elif v.y < sweep_y + 0.018:
-                v.y = lerpf(v.y, sweep_y + 0.018, 0.35 * lvl)
+            var lvl := _gate_ss(1.95, 1.87, v.y) * front
+            # child AI char9 teeth root cause: gaps between card
+            # quads showed forehead skin because the scalp edge
+            # sat ABOVE the card tips. Scalp now levels BELOW
+            # the sweep line so every card gap reads dark hair;
+            # shell follows close behind the cards.
+            if "Scalp" in name:
+                sweep_y -= 0.014
+            elif "Cards" not in name:
+                sweep_y -= 0.003
+            if "Cards" in name:
+                if v.y < sweep_y:
+                    v.y = lerpf(v.y, sweep_y, 0.92 * lvl)
+                elif v.y < sweep_y + 0.018:
+                    v.y = lerpf(v.y, sweep_y + 0.018, 0.35 * lvl)
+            else:
+                # solid shell/scalp edge pulled DOWN to just
+                # behind the card tips, pushed proud of the
+                # forehead skin so card gaps read hair
+                if v.y > sweep_y and v.y < sweep_y + 0.055:
+                    v.y = lerpf(v.y, sweep_y, 0.88 * lvl)
+                elif v.y <= sweep_y:
+                    v.y = lerpf(v.y, sweep_y, 0.90 * lvl)
+                v.z += 0.005 * front * _gate_ss(1.92, 1.86, v.y)
         # sides: edge drops to a tapered sideburn over the temple,
         # strongest at the front-side hairline corner
         var side := _gate_ss(0.050, 0.095, ax) * low
@@ -1357,6 +1379,48 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             + (1.0 - u * u) * arch - 0.0015 + drop
         v.z = 0.082 + (v.z - 0.082) * 1.15 - u * u * 0.0045
         return v
+    # ---- child AI faces identity: eye set/size + mouth width
+    # per sheet (all five shared one eye/mouth placement, so
+    # faces read as one family). 6 narrow/deep, 7 small/deep/low
+    # under the heavy brow, 8 large/wide/high, 9 slim set.
+    if ("Eye" in name or "Iris" in name or "Pupil" in name
+            or "Cornea" in name or "Lid" in name or "Lash" in name
+            or "Sock" in name or "Wet" in name) and "Eyelet" not in name:
+        var eye_s: float = {5: 1.0, 6: 0.92, 7: 0.88,
+            8: 1.10, 9: 0.96}[ch]
+        var eye_dx: float = {5: 0.0, 6: -0.001, 7: -0.002,
+            8: 0.002, 9: 0.001}[ch]
+        var eye_dy: float = {5: 0.0, 6: 0.0, 7: -0.002,
+            8: 0.002, 9: 0.0}[ch]
+        var eye_dz: float = {5: 0.0, 6: -0.003, 7: -0.004,
+            8: 0.001, 9: -0.001}[ch]
+        if "LoLid" in name:
+            v.y = 1.826 + (v.y - 1.826) * 0.52
+            v.z -= 0.0022
+        elif "LoLash" in name:
+            v.y = 1.824 + (v.y - 1.827) * 0.14
+            v.x *= 0.72
+            v.z -= 0.0045
+        elif "UpLid" in name:
+            v.y += 0.0035
+            v.z -= 0.0012
+        elif "Wet" in name:
+            v.y = 1.827 + (v.y - 1.827) * 0.58
+            v.z -= 0.0016
+        elif "UpLash" in name:
+            v.y = 1.832 + (v.y - 1.832) * 0.68
+        var ecx := 0.0375 * signf(v.x)
+        v.x = ecx + eye_dx * signf(v.x) + (v.x - ecx) * eye_s
+        v.y = 1.830 + eye_dy + (v.y - 1.830) * eye_s
+        v.z += eye_dz
+        return v
+    if "Mouth" in name or "Lip" in name:
+        var mouth_s: float = {5: 1.0, 6: 1.06, 7: 0.94,
+            8: 0.92, 9: 1.10}[ch]
+        v.x *= mouth_s
+        v.z += {5: 0.001, 6: 0.0, 7: -0.001, 8: 0.002,
+            9: -0.001}[ch]
+        return v
     # ---- eye ring: thin the lower lid/lash/wet shells
     if "LoLid" in name:
         v.y = 1.826 + (v.y - 1.826) * 0.52
@@ -1450,8 +1514,16 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # edge meets the pauldron inner edge, seat the top 6mm
         # down onto the trapezius, front/back ends merge down
         # into the tank.
-        var cx := 0.108 * signf(v.x)
-        v.x = cx + (v.x - cx) * 1.14
+        var cx := 0.110 * signf(v.x)
+        v.x = cx + (v.x - cx) * 1.28  # child AI wider: outer edge under pauldron
+        # child AI strap gap: strap weights Spine2/Shoulder,
+        # pauldron Shoulder/Arm, so idle pose pulled them apart
+        # at the bind touch point (x0.144). Outer-top corner now
+        # extends 24mm out + 10mm up UNDER the pauldron dome,
+        # so pose separation stays covered.
+        var under := _gate_ss(0.112, 0.144, ax) * _gate_ss(1.46, 1.56, v.y)
+        v.x += signf(v.x) * 0.024 * under
+        v.y += 0.010 * under
         # AE iter2: in idle pose the ribbon floated as a handle
         # above the trapezius (weight split spine/shoulder);
         # seat it 22mm down into the shoulder line
@@ -1510,7 +1582,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # shoulder, outer/front/back edges wrap down the deltoid
         # and tuck in, rim as a lower wider band.
         var rim := "Rim" in name
-        var px := 0.198
+        var px := 0.190  # child AI inboard: inner edge overlaps strap
         var pz := -0.086
         var ex := (v.x - px) / 0.068
         var ez2 := (v.z - pz) / 0.066
@@ -1518,12 +1590,18 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # AE iter2: first dome dropped 150mm at the rim corner
         # and read as a pointed cone in pose. Flatter crown,
         # edge-only drop, smaller footprint.
-        var dome := 1.598 - 0.052 * pow(r2, 1.25) \
-            - 0.016 * _gate_ss(0.20, 0.26, v.x)
-        v.y = dome + (v.y - 1.589) * 0.30 - (0.006 if rim else 0.0)
-        var wrap := 1.0 - 0.10 * _gate_ss(0.35, 1.2, r2)
-        v.x = px + (v.x - px) * (0.95 if rim else 0.92) * wrap
-        v.z = pz + (v.z - pz) * (0.93 if rim else 0.90) * wrap
+        # child AI pauldron rim: rim authored below the dome
+        # (y1.494 vs dome 1.538) hung as a dark wedge under the
+        # front edge. Dome sits lower/flatter on the deltoid,
+        # footprint wider; rim tucks INSIDE the dome footprint
+        # as a lower band only peeking at the edge.
+        var dome := 1.590 - 0.044 * pow(r2, 1.25) \
+            - 0.012 * _gate_ss(0.20, 0.26, v.x) \
+            + 0.020 * _gate_ss(pz, pz + 0.052, v.z) * clampf(r2, 0.0, 1.0)  # AI iter3 front edge up: dark wedge was dome underside
+        v.y = dome + (v.y - 1.589) * 0.30 - (0.004 if rim else 0.0)  # AI iter2 rim hugs dome
+        var wrap := 1.0 - 0.08 * _gate_ss(0.35, 1.2, r2)
+        v.x = px + (v.x - px) * (0.80 if rim else 1.04) * wrap
+        v.z = pz + (v.z - pz) * (0.78 if rim else 0.97) * wrap
         return v
     if ch == 5 and "Necklace" in name:
         # child W: cord loop -> V down the chest to the pendant
@@ -1678,8 +1756,8 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # so every face read as the same Vitruvian family member):
         # 5 soft female jaw, 6 square athletic, 7 wide heavy,
         # 8 narrow female chin + cheek, 9 slim long face
-        var jaw_k: float = {5: 0.075, 6: 0.018, 7: -0.030,
-            8: 0.095, 9: 0.055}[ch]
+        var jaw_k: float = {5: 0.085, 6: 0.010, 7: -0.045,
+            8: 0.110, 9: 0.070}[ch]  # child AI stronger jaw identity
         var cheek_k: float = {5: 0.010, 6: 0.022, 7: 0.038,
             8: 0.026, 9: -0.006}[ch]
         var chin_k: float = {5: 0.003, 6: 0.006, 7: 0.004,
@@ -2056,21 +2134,21 @@ static func _cyber_pack(pack: Node3D, level: int, led: Color) -> void:
     var cz := -0.03  # body centre z; back face below
     var back := cz - D * 0.5
     var carbon_tex := _tex("res://assets/textures/carbon_weave.png")
-    var carbon := _mat(Color(0.66, 0.68, 0.74), 0.46, carbon_tex, 3.5, 0.16)
-    var carbon_dark := _mat(Color(0.44, 0.46, 0.52), 0.50, carbon_tex, 3.5, 0.14)
+    var carbon := _mat(Color(0.60, 0.62, 0.68), 0.46, carbon_tex, 5.5, 0.16)  # AJ bareek weave
+    var carbon_dark := _mat(Color(0.42, 0.44, 0.50), 0.50, carbon_tex, 5.5, 0.14)
     var fabric := _mat(Color(0.055, 0.060, 0.070), 0.92)
     var panel := _mat(Color(0.035, 0.040, 0.048), 0.58, null, 2.0, 0.25)
     var strap := _mat(Color(0.075, 0.080, 0.090), 0.88)
     var glow := _mat(led, 0.12)
     glow.emission_enabled = true
     glow.emission = led
-    glow.emission_energy_multiplier = 1.55
+    glow.emission_energy_multiplier = 1.05  # child AJ: 1.55 par LED safed phat-ta tha
     var sys := _mat(Color.WHITE, 0.35,
         _tex("res://assets/textures/sys_online.png"), 1.0, 0.1)
     sys.emission_enabled = true
     sys.emission = Color.WHITE
     sys.emission_texture = _tex("res://assets/textures/sys_online.png")
-    sys.emission_energy_multiplier = 0.85
+    sys.emission_energy_multiplier = 0.55  # child AJ: panel parhna asaan
     sys.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
     sys.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
     # main rounded shell + top dome cap + LED zip ring
@@ -2184,14 +2262,14 @@ static func _cyber_pack(pack: Node3D, level: int, led: Color) -> void:
     # Spine2, so chest front is local z ~0.32 (vest pouches 0.20
     # world); straps sit proud of the vest without clipping pouches.
     for side in [-1.0, 1.0]:
-        _part(pack, _box(Vector3(0.072, 0.028, 0.34)),
+        _part(pack, _box(Vector3(0.060, 0.024, 0.34)),
             Vector3(side * 0.13, H * 0.44, 0.15), fabric,
             Vector3.ONE, Vector3(0.10, 0, 0))
-        _part(pack, _box(Vector3(0.072, 0.38, 0.030)),
+        _part(pack, _box(Vector3(0.060, 0.38, 0.026)),
             Vector3(side * 0.13, 0.03, 0.325), fabric,
             Vector3.ONE, Vector3(-0.10, 0, side * 0.04))
         _part(pack, _box(Vector3(0.007, 0.34, 0.007)),
-            Vector3(side * 0.168, 0.03, 0.338), glow,
+            Vector3(side * 0.162, 0.03, 0.338), glow,
             Vector3.ONE, Vector3(-0.10, 0, side * 0.04))
         _part(pack, _box(Vector3(0.050, 0.060, 0.018)),
             Vector3(side * 0.13, -0.13, 0.345), panel)
@@ -2201,6 +2279,105 @@ static func _cyber_pack(pack: Node3D, level: int, led: Color) -> void:
         Vector3(0.03, -0.02, 0.356), panel)
     _part(pack, _box(Vector3(0.024, 0.008, 0.022)),
         Vector3(0.03, -0.02, 0.356), glow)
+    # child AJ detail: zipper pulls, molle stitch lines, drain
+    # grommets, strap adjuster sliders, side reflective ticks
+    for side in [-1.0, 1.0]:
+        _part(pack, _box(Vector3(0.010, 0.045, 0.006)),
+            Vector3(side * W * 0.30, H * 0.30, back - 0.020), panel,
+            Vector3.ONE, Vector3(0, 0, side * 0.35))  # zip pull
+        _part(pack, _cyl(0.009, 0.006, 10),
+            Vector3(side * W * 0.32, -H * 0.475, back - 0.012), panel,
+            Vector3.ONE, Vector3(PI / 2.0, 0, 0))  # drain grommet
+        _part(pack, _box(Vector3(0.052, 0.040, 0.016)),
+            Vector3(side * 0.13, 0.14, 0.340), panel)  # strap adjuster
+        _part(pack, _box(Vector3(0.036, 0.008, 0.018)),
+            Vector3(side * 0.13, 0.14, 0.340), glow)
+        _part(pack, _box(Vector3(0.006, 0.050, 0.012)),
+            Vector3(side * (W * 0.5 + 0.010), -H * 0.28, cz + D * 0.30),
+            glow)  # side reflective tick
+    for r in range(rows):
+        var sy2 := -H * 0.06 - float(r) * (H * 0.085) + 0.014
+        _part(pack, _box(Vector3(W * 0.60, 0.003, 0.004)),
+            Vector3(0, sy2, back - 0.039), fabric)  # stitch line
+
+## Child AJ plate-carrier vest: bag pehne hue character par front
+## plate + mag pouches + cummerbund (pehle chars 1-9 par vest ka
+## koi visual hi nahi tha, sirf damage number tha; sheet look bina
+## bag ke waisa hi rehta hai). Bag A cyber family: carbon plate,
+## LED piping bag ke led rang ki. Holder Spine2 origin par hai,
+## front +z; bag chest straps (z~0.175) plate ke upar rehti hain,
+## pouches un se aage (z~0.21).
+static func _vest_carrier(skel: Skeleton3D, lk: Dictionary,
+        led: Color, cloth_n: Texture2D,
+        holders: Dictionary) -> void:
+    var vest := _attach(skel, "mixamorig_Spine2", "GearVest")
+    holders["vest"] = vest
+    var character := int(lk.get("character", 1))
+    var pw := 0.305 if character >= 5 else 0.335  # plate width
+    var carbon_tex := _tex("res://assets/textures/carbon_weave.png")
+    var plate := _mat(Color(0.30, 0.32, 0.36), 0.52, carbon_tex, 5.5, 0.14)
+    var fabric := _mat(Color(0.075, 0.082, 0.088), 0.92, null, 2.0, 0.0,
+        cloth_n, 0.5)
+    var pouch_mat := _mat(Color(0.11, 0.115, 0.12), 0.88, null, 2.0, 0.0,
+        cloth_n, 0.5)
+    var webbing := _mat(Color(0.16, 0.17, 0.18), 0.9, null, 2.0, 0.0,
+        cloth_n, 0.4)
+    var glow := _mat(led, 0.12)
+    glow.emission_enabled = true
+    glow.emission = led
+    glow.emission_energy_multiplier = 1.05
+    # front plate (rounded) + top edge LED piping + chest patch
+    _part(vest, _sphere(22, 16), Vector3(0, -0.045, 0.156), plate,
+        Vector3(pw, 0.37, 0.068))
+    _part(vest, _box(Vector3(pw * 0.84, 0.30, 0.020)),
+        Vector3(0, -0.040, 0.186), plate)  # flat strike face
+    _part(vest, _box(Vector3(pw * 0.72, 0.008, 0.008)),
+        Vector3(0, 0.118, 0.180), glow)
+    _part(vest, _box(Vector3(0.105, 0.052, 0.012)),
+        Vector3(0, 0.068, 0.198), fabric)  # admin / ID patch panel
+    _part(vest, _box(Vector3(0.070, 0.010, 0.014)),
+        Vector3(0, 0.068, 0.200), glow)
+    # molle rows on the plate belly
+    for r in range(3):
+        _part(vest, _box(Vector3(pw * 0.78, 0.020, 0.010)),
+            Vector3(0, 0.002 - r * 0.038, 0.198), webbing)
+    # three mag pouches with flaps + pull tabs
+    for i in range(3):
+        var x := -0.108 + float(i) * 0.108
+        _part(vest, _sphere(16, 12), Vector3(x, -0.148, 0.188),
+            pouch_mat, Vector3(0.092, 0.165, 0.062))
+        _part(vest, _box(Vector3(0.096, 0.048, 0.066)),
+            Vector3(x, -0.082, 0.190), fabric, Vector3.ONE,
+            Vector3(0.06, 0, 0))
+        _part(vest, _box(Vector3(0.026, 0.055, 0.010)),
+            Vector3(x, -0.115, 0.222), webbing)
+        _part(vest, _box(Vector3(0.030, 0.008, 0.012)),
+            Vector3(x, -0.205, 0.215), glow)
+    # side cummerbund wrapping to the bag + side pouches
+    for side in [-1.0, 1.0]:
+        _part(vest, _box(Vector3(0.030, 0.20, 0.24)),
+            Vector3(side * (pw * 0.5 + 0.012), -0.055, 0.045), fabric,
+            Vector3.ONE, Vector3(0, side * 0.12, 0))
+        for r in range(3):
+            _part(vest, _box(Vector3(0.012, 0.018, 0.20)),
+                Vector3(side * (pw * 0.5 + 0.030), 0.005 - r * 0.045,
+                    0.045), webbing)
+        _part(vest, _sphere(14, 10),
+            Vector3(side * (pw * 0.5 + 0.028), -0.165, 0.075),
+            pouch_mat, Vector3(0.055, 0.125, 0.105))
+        # shoulder pad over the bag strap line
+        _part(vest, _box(Vector3(0.062, 0.016, 0.150)),
+            Vector3(side * 0.13, 0.172, 0.055), fabric,
+            Vector3.ONE, Vector3(0.18, 0, side * 0.04))
+    # drag handle + chem light on the chest edge
+    _part(vest, _box(Vector3(0.090, 0.018, 0.014)),
+        Vector3(0, 0.145, 0.168), webbing)
+    var chem := _mat(led, 0.3)
+    chem.emission_enabled = true
+    chem.emission = led
+    chem.emission_energy_multiplier = 0.8
+    _part(vest, _cyl(0.007, 0.075, 8), Vector3(pw * 0.42, 0.030, 0.188),
+        chem, Vector3.ONE, Vector3(0, 0, 0.30))
 
 static func _attach_cosmetics(skel: Skeleton3D, head: Node3D,
         lk: Dictionary, cloth_n: Texture2D, backpack_color: Color,
@@ -2238,6 +2415,14 @@ static func _attach_cosmetics(skel: Skeleton3D, head: Node3D,
                     Vector3.ONE, Vector3(0, 0, side * 0.08))  # chin strap
                 _part(head, _sphere(10, 8), Vector3(side * 0.122, 0.180, 0.030),
                     hd, Vector3(0.018, 0.018, 0.018))  # rivet
+                _part(head, _sphere(10, 8), Vector3(side * 0.118, 0.180, -0.055),
+                    hd, Vector3(0.016, 0.016, 0.016))  # AJ rear rivet
+            # child AJ Lv1: chin cup + liner band + front stamp plate
+            _part(head, _sphere(14, 10), Vector3(0, 0.038, 0.085), hd,
+                Vector3(0.075, 0.038, 0.045))
+            _part(head, _box(Vector3(0.052, 0.020, 0.008)),
+                Vector3(0, 0.196, 0.132), ha, Vector3.ONE,
+                Vector3(0.42, 0, 0))
         elif helm_level == 2:
             # Lv2 ballistic: deep rounded dome, band, ear covers, rails
             _part(head, _sphere(26, 18), Vector3(0, 0.196, 0.004), hm,
@@ -2268,6 +2453,22 @@ static func _attach_cosmetics(skel: Skeleton3D, head: Node3D,
                     Vector3.ONE, Vector3(0.15, 0, side * 0.10))  # strap
             _part(head, _sphere(16, 12), Vector3(0, 0.172, -0.128), ha,
                 Vector3(0.150, 0.075, 0.045))  # rear counterweight pouch
+            # child AJ Lv2: velcro patch panel, ear-cover vents,
+            # chin buckle, bungee cords over the dome
+            _part(head, _box(Vector3(0.085, 0.045, 0.010)),
+                Vector3(0, 0.238, -0.105), hd, Vector3.ONE,
+                Vector3(-0.55, 0, 0))
+            for side in [-1.0, 1.0]:
+                for vi in range(3):
+                    _part(head, _box(Vector3(0.008, 0.010, 0.055)),
+                        Vector3(side * 0.130, 0.085 + vi * 0.022, 0.004),
+                        hd)
+                _part(head, _box(Vector3(0.010, 0.012, 0.150)),
+                    Vector3(side * 0.055, 0.292, 0.0), hd,
+                    Vector3.ONE, Vector3(0, 0, side * 0.10))
+            _part(head, _box(Vector3(0.040, 0.026, 0.018)),
+                Vector3(0.055, 0.045, 0.075), hd, Vector3.ONE,
+                Vector3(0.2, -0.4, 0))  # chin buckle
         elif helm_level == 3:
             # Lv3 fortress (Spetsnaz read): big shell, brow band, dark
             # visor slit, curved jaw guard (no chin block), rails
@@ -2304,6 +2505,27 @@ static func _attach_cosmetics(skel: Skeleton3D, head: Node3D,
                 Vector3(0.108, 0.058, 0.040))  # rounded chin guard
             _part(head, _sphere(16, 12), Vector3(0, 0.150, -0.136), ha,
                 Vector3(0.165, 0.085, 0.050))  # rear pouch
+            # child AJ Lv3: tinted visor glass, jaw vents, brow screws,
+            # side lamp + rear ID patch
+            var visor := _mat(Color(0.10, 0.22, 0.28), 0.10, null, 1.0, 0.55)
+            _part(head, _box(Vector3(0.138, 0.015, 0.006)),
+                Vector3(0, 0.160, 0.149), visor)
+            for side in [-1.0, 1.0]:
+                for vi in range(3):
+                    _part(head, _box(Vector3(0.030, 0.008, 0.008)),
+                        Vector3(side * 0.068, 0.052 + vi * 0.018, 0.118),
+                        hd, Vector3.ONE, Vector3(0, -side * 0.35, 0))
+                _part(head, _sphere(8, 6),
+                    Vector3(side * 0.085, 0.205, 0.118), hd,
+                    Vector3(0.014, 0.014, 0.014))  # brow screw
+            _part(head, _box(Vector3(0.030, 0.024, 0.040)),
+                Vector3(0.142, 0.185, 0.055), hd)  # side lamp body
+            _part(head, _box(Vector3(0.020, 0.016, 0.006)),
+                Vector3(0.142, 0.185, 0.078),
+                _mat(Color(0.95, 0.88, 0.62), 0.25))
+            _part(head, _box(Vector3(0.070, 0.038, 0.008)),
+                Vector3(0, 0.205, -0.148), hd, Vector3.ONE,
+                Vector3(-0.35, 0, 0))  # rear ID patch
         else:  # cap / boonie helmet items read as a soft cap
             _part(head, _sphere(20, 14), Vector3(0, 0.205, 0.0), hm,
                 Vector3(0.250, 0.142, 0.260))
@@ -2350,6 +2572,7 @@ static func _attach_cosmetics(skel: Skeleton3D, head: Node3D,
         pack.position = Vector3(0, -16.0, -15.0)  # cm in attachment space
         holders["pack"] = pack
         _cyber_pack(pack, pack_level, led)
+        _vest_carrier(skel, lk, led, cloth_n, holders)
     if String(lk.get("gloves_style", "none")) != "none":
         var gc: Color = lk.get("gloves_color", Color.GRAY)
         var gm := _mat(gc, 0.85, null, 2.0, 0.0, cloth_n, 0.4)
@@ -3179,7 +3402,7 @@ static func _add_hand_tube(merged: MeshInstance3D, character: int,
             [0.027, 0.032, 0.033, 0.027],  # child AF: palm patla
             [[[hand_bi, 1.0]], [[hand_bi, 1.0]], [[hand_bi, 1.0]],
                 [[hand_bi, 1.0]]],
-            u, v, Vector2(1.15, 0.55))
+            u, v, Vector2(0.55, 1.15))  # child AI: u=palm normal (thin), v=finger spread (wide); swapped read as a vertical sheet
     # fingers + thumb: joint tubes, midpoint rings blend adjacent bones
     for finger in ["Index", "Middle", "Ring", "Pinky", "Thumb"]:
         var pts: Array = []
@@ -3197,7 +3420,7 @@ static func _add_hand_tube(merged: MeshInstance3D, character: int,
         var points: Array = []
         var radii: Array = []
         var bws: Array = []
-        var r0: float = 0.0115 if finger == "Thumb" else 0.0092
+        var r0: float = 0.0105 if finger == "Thumb" else 0.0086  # child AI slimmer tube fingers
         for j in range(3):
             points.append(pts[j])
             radii.append(r0 * (1.0 - 0.13 * float(j)))
@@ -3209,7 +3432,7 @@ static func _add_hand_tube(merged: MeshInstance3D, character: int,
         points.append(tip)
         radii.append(r0 * 0.62)
         bws.append([[bis[2], 1.0]])
-        _tube_into(acc, points, radii, bws, u, v, Vector2(1.0, 0.92))
+        _tube_into(acc, points, radii, bws, u, v, Vector2(0.92, 1.0))
     var arrays := []
     arrays.resize(Mesh.ARRAY_MAX)
     arrays[Mesh.ARRAY_VERTEX] = acc["verts"]
@@ -3704,13 +3927,21 @@ class LifeRig:
                         continue
                     # v3.6 natural curl: proximal-led, distal loose,
                     # pinky wraps more, index less (was uniform claw)
-                    var curl: float = [0.44, 0.50, 0.26][joint - 1]
+                    # child AI tube-finger wrap: old sum 1.20 rad
+                    # x grip 0.8 x factor 1.4 = ~82deg total, so
+                    # tube fingers splayed beside the handle
+                    # instead of wrapping it (AF honest gap).
+                    # Sum now 1.95 rad -> ~130deg on a grip,
+                    # ~89deg ready, ~27deg hanging (factor 0.3).
+                    var curl: float = [0.85, 0.85, 0.45][joint - 1]
+                    if side_name == "Right":
+                        curl *= 1.22  # AI iter2: clip right fingers extended, left already curled
                     curl *= {"Index": 0.86, "Middle": 1.0, "Ring": 1.06,
                         "Pinky": 1.16}.get(finger, 1.0)
                     if side_name == "Right" and finger == "Index":
-                        curl = [0.18, 0.26, 0.14][joint - 1]  # trigger finger
+                        curl = [0.48, 0.55, 0.32][joint - 1]  # trigger finger, still wraps a melee handle (AI)
                     elif finger == "Thumb":
-                        curl = [0.30, 0.26, 0.12][joint - 1]
+                        curl = [0.42, 0.36, 0.18][joint - 1]  # child AI thumb closes over fingers
                     elif side_name == "Left":
                         curl *= 0.90  # fore-grip is fatter than pistol grip
                     _fingers.append([b, curl,

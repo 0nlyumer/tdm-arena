@@ -18,6 +18,8 @@ const SLATE := Color(0.55, 0.65, 0.78, 0.50)
 const WOOD := Color(0.85, 0.68, 0.40, 0.45)
 
 var match_ref: Node = null
+var _poly_cache := PackedVector2Array()  # AK perf: boundary poly per size
+var _poly_size := Vector2.ZERO
 var _shot_seen := {}
 var _shot_dots: Array = []  # {pos: Vector2 (world xz), age: float}
 
@@ -27,9 +29,12 @@ func _ready() -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.06, 0.09, 0.11, 0.78))
 	# v2.5: hexagon boundary polygon (map_builder BOUNDARY, x/z)
-	var poly := PackedVector2Array()
-	for v in BOUNDARY:
-		poly.append(_map(v))
+	if _poly_size != size:
+		_poly_size = size
+		_poly_cache = PackedVector2Array()
+		for v in BOUNDARY:
+			_poly_cache.append(_map(v))
+	var poly := _poly_cache
 	draw_colored_polygon(poly, Color(0.16, 0.20, 0.18, 0.55))
 	for i in range(poly.size()):
 		draw_line(poly[i], poly[(i + 1) % poly.size()],

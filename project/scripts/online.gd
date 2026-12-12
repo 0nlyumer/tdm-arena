@@ -181,32 +181,54 @@ func leave_room() -> void:
 	is_host = false
 	_pending_action = ""
 	_pending_code = ""
+	_pending_is_host = false
 	room_left.emit()
 
 # --- plugin signal handlers (only reachable with plugin + key) -------
 func _on_plugin_connected() -> void:
+	# AK bug: leave_room() during connect cleared the pending action,
+	# but this handler still created/joined the room afterwards.
+	if _pending_action == "" or _pending_code == "":
+		return
 	online_ready.emit()
+	var ok := true
 	match _pending_action:
 		"create":
 			# lobby name = room code, no password, private, 8 players
-			_plugin_call("lobby_create",
+			ok = _plugin_call("lobby_create",
 				[_pending_code, "", false, MAX_PLAYERS])
 		"join":
-			_plugin_call("lobby_join", [_pending_code, ""])
+			ok = _plugin_call("lobby_join", [_pending_code, ""])
 	_pending_action = ""
+	if not ok:
+		# AK: plugin API missing left room_code set forever, so every
+		# later CREATE/JOIN hit already_in_room until app restart.
+		_pending_code = ""
+		_pending_is_host = false
+		room_code = ""
+		is_host = false
 
 func _on_plugin_failed() -> void:
 	_pending_action = ""
 	_pending_code = ""
+	_pending_is_host = false
 	room_code = ""
 	is_host = false
 	online_failed.emit("connection_failed")
 
 func _on_lobby_created() -> void:
+	if _pending_code == "":
+		return  # AK: left while creating; do not resurrect the room
 	# creator joins its own lobby, then the room is live
-	_plugin_call("lobby_join", [_pending_code, ""])
+	if not _plugin_call("lobby_join", [_pending_code, ""]):
+		_pending_code = ""
+		_pending_is_host = false
+		room_code = ""
+		is_host = false
 
 func _on_lobby_joined() -> void:
+	if _pending_code == "":
+		return  # AK: left while joining; late signal must not revive it
 	room_code = _pending_code
 	is_host = _pending_is_host
 	room_joined.emit(room_code)
@@ -216,6 +238,9 @@ func _on_lobby_joined() -> void:
 func _on_lobby_left() -> void:
 	room_code = ""
 	is_host = false
+	_pending_action = ""
+	_pending_code = ""
+	_pending_is_host = false
 	room_left.emit()
 
 func _on_client_joined(peer_id: int) -> void:

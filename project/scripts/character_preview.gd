@@ -581,7 +581,20 @@ func _build_gun(wid: String) -> void:
 	else:
 		for slot in ["scope", "grip", "mag", "muzzle", "stock", "laser"]:
 			attach[slot] = GS.get_attachment(wid, slot)
-	var sig := wid + "|" + JSON.stringify(attach)
+	# child AJ: lobby preview par bhi poora weapon skin (pehle sirf
+	# legacy rang tint tha, armory/match se alag dikhta tha)
+	var finish := "factory"
+	if not remote_entry.is_empty():
+		var parsed := WeaponSkins.parse_item(
+			String(remote_entry.get("gun_skin", "")))
+		if parsed.size() == 2:
+			finish = String(parsed[1])
+		else:
+			finish = String(WeaponSkins.LEGACY_FINISH.get(
+				String(remote_entry.get("gun_skin", "")), "factory"))
+	else:
+		finish = GS.weapon_skin_equipped(wid)
+	var sig := wid + "|" + JSON.stringify(attach) + "|" + finish
 	if sig == _gun_attach_sig and _gun_weapon == wid:
 		return
 	_gun_weapon = wid
@@ -612,6 +625,7 @@ func _build_gun(wid: String) -> void:
 	_gun.add_child(orient)
 	# match wala hi attachment logic: optic swap samait exact meshes
 	Player._apply_attachment_meshes(gun, data, wid, attach)
+	WeaponSkins.apply(gun, finish)
 
 func apply_equipment() -> void:
 	if _preview_character() != _loaded_character:
@@ -628,9 +642,6 @@ func apply_equipment() -> void:
 			GS.OUTFITS.get(outfit_key, GS.OUTFITS["teal"]),
 			rpack, true, rlook)
 		_build_gun(_preview_weapon())
-		var rskin := InventoryData.get_item(
-			String(remote_entry.get("gun_skin", "skin_factory")))
-		_tint(_gun, rskin.get("color", Color.WHITE))
 		for n in find_children("LifeRig", "", true, false):
 			_life_rig = n
 		return
@@ -647,8 +658,6 @@ func apply_equipment() -> void:
 	var pack_color: Color = look.get("backpack_color", Color(0, 0, 0, 0))
 	CharacterLook.apply(_soldier, variant, GS.outfit_color(), pack_color, true, look)
 	_build_gun(_preview_weapon())
-	var skin := InventoryData.get_item(GS.inventory_equipped("gun_skin"))
-	_tint(_gun, skin.get("color", Color.WHITE))
 	for n in find_children("LifeRig", "", true, false):
 		_life_rig = n  # v3.6: rig is replaced on every apply
 

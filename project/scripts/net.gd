@@ -136,7 +136,30 @@ func host_game(p_room_name: String) -> int:
     print("[NET] Hosting room '", room_name, "' on port ", PORT, " local IPs: ", get_local_ips())
     return OK
 
+## AK bug: a mistyped IP tore down the live host/guest session first
+## (join_game leaves before create_client) and then hung 8 s -- the
+## room the player was hosting died from a typo. Validate first.
+static func valid_ipv4(ip: String) -> bool:
+    var parts := ip.strip_edges().split(".")
+    if parts.size() != 4:
+        return false
+    for part in parts:
+        if part.is_empty() or part.length() > 3 or not part.is_valid_int() \
+                or part.begins_with("+") or part.begins_with("-"):
+            return false
+        if part.length() > 1 and part.begins_with("0"):
+            return false  # "010" is octal-ambiguous; reject
+        var v := int(part)
+        if v < 0 or v > 255:
+            return false
+    return ip.strip_edges() not in ["0.0.0.0", "255.255.255.255"]
+
 func join_game(ip: String, is_reconnect := false) -> int:
+    ip = ip.strip_edges()
+    if not valid_ipv4(ip):
+        return ERR_INVALID_PARAMETER
+    if not is_reconnect and ip in get_local_ips():
+        return ERR_INVALID_PARAMETER  # apne hi room ko join nahi hota
     # Child AC: joining while hosting left _host_listen bound to
     # DISCOVERY_PORT, so start_discovery() could never bind again and
     # the room list stayed empty until app restart. Tear the old
@@ -490,8 +513,13 @@ func _process(delta: float) -> void:
             var data = JSON.parse_string(pkt.get_string_from_utf8())
             if data is Dictionary and data.get("game") == "depot_yard_tdm":
                 if data.has("pong"):
-                    if rooms.has(ip) and _ping_sent.has(ip):
-                        rooms[ip]["ping"] = Time.get_ticks_msec() - int(_ping_sent[ip])
+                    # AK: only accept the pong for the probe we sent --
+                    # a stale/spoofed pong showed a lying RTT column.
+                    if rooms.has(ip) and _ping_sent.has(ip) \
+                            and (data["pong"] is int or data["pong"] is float) \
+                            and int(data["pong"]) == int(_ping_sent[ip]):
+                        rooms[ip]["ping"] = clampi(
+                            Time.get_ticks_msec() - int(_ping_sent[ip]), 0, 9999)
                         _ping_sent.erase(ip)
                 elif rooms.has(ip) or rooms.size() < 32:
                     # cap: spoofed source IPs must not grow rooms forever

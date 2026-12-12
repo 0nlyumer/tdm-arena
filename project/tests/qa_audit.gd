@@ -519,7 +519,10 @@ func _run_match() -> void:
 	m.local_player.ammo["viper"] = 5
 	m.local_player.start_reload()
 	check("reload started", m.local_player.is_reloading())
-	m.local_player.switch_weapon("bear")
+	# AK: "bear" is only switchable inside the invincible respawn
+	# window (can_switch_to) -- on a slow/loaded run that window had
+	# expired and this check flaked. The carried sidearm always is.
+	m.local_player.switch_weapon(String(m.local_player.carried[1]))
 	check("switch cancels reload", not m.local_player.is_reloading())
 	m.local_player.switch_weapon("viper")
 	check("ammo not refilled by interrupted reload", int(m.local_player.ammo["viper"]) == 5)

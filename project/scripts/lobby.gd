@@ -2651,7 +2651,7 @@ func _process(delta: float) -> void:
 			var sig := ""
 			for ip in Net.rooms:
 				var info: Dictionary = Net.rooms[ip]
-				sig += ip + ":" + str(info["players"]) + ":" + str(info.get("ping", -1)) + ";"
+				sig += ip + ":" + String(info["name"]) + ":" + str(info["players"]) + ":" + str(info.get("ping", -1)) + ";"  # AK: name change bhi rebuild kare
 			if sig != _room_sig:
 				_room_sig = sig
 				_clear_children(_room_list)
@@ -2664,7 +2664,7 @@ func _process(delta: float) -> void:
 					var b := _mk_button(_room_list, String(info["name"]) + "  ·  " + str(info["players"]) + "/8 players" + ping_txt + "  ·  " + ip, 19)
 					var room_ip: String = ip
 					b.pressed.connect(func(): _join(room_ip))
-				_wire_clicks(self)
+				_wire_clicks(_room_list)  # AK perf: poora lobby tree scan nahi
 
 
 # ------------------------------------------------- credits / tutorial ----

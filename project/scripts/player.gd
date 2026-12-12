@@ -938,19 +938,27 @@ static func _apply_attachment_meshes(inst: Node3D, data: Dictionary,
         var show := false
         match String(a.get("slot", "")):
             "optic":
-                show = String(a.get("type", "")) == desired_optic
+                show = String(a.get("type", "")) == desired_optic \
+                    and String(sel.get("scope", "")) != "holo"
             "muzzle":
-                show = String(sel.get("muzzle", "none")) != "none"
+                # child AJ: compensator/brake/flash-hider ka apna mesh
+                # hai (neeche overlay) -- suppressor mesh sirf asal
+                # suppressor / choke par dikhe, har muzzle par nahi
+                show = String(sel.get("muzzle", "none")) in ["suppressor",
+                    "choke"]
             "mag":
                 show = String(sel.get("mag", "standard")) in ["extended",
-                    "ext_mag", "quickdraw", "ext_quickdraw"] \
+                    "ext_mag", "ext_quickdraw"] \
                     or String(sel.get("stock", "none")) == "bullet_loops"
             "grip":
-                show = String(sel.get("grip", "none")) != "none"
+                show = String(sel.get("grip", "none")) in ["vertical",
+                    "foregrip"]
             "laser":
                 show = bool(fx.get("laser", false))
         node.visible = show
-    if desired_optic != "" and desired_optic != "none" and desired_optic != fitted_optic:
+    _aj_attachment_detail(inst, data, wid, sel)
+    if desired_optic != "" and desired_optic != "none" and desired_optic != fitted_optic \
+            and String(sel.get("scope", "")) != "holo":
         var packed = load("res://assets/models_v07/attach_"
             + desired_optic + ".glb")
         if packed:
@@ -970,6 +978,286 @@ static func _apply_attachment_meshes(inst: Node3D, data: Dictionary,
                 scope_inst.position = ab.position + Vector3(
                     ab.size.x * 0.45, ab.size.y * 0.88, ab.size.z * 0.5)
             inst.add_child(scope_inst)
+
+
+## Child AJ distinct attachment detail: har type ka apna pehchan-wala
+## mesh (pehle compensator bhi suppressor dikhta tha, angled grip bhi
+## vertical, stock ka koi mesh hi nahi tha). Overlay parts fitted
+## attach_* node ke AABB se anchor hote hain (gun local: +x muzzle,
+## +y up), naam attach_aj_* taake LOD merge/LOD2-drop rules lagein,
+## material naam Gun* taake weapon skin roles sahi map hon.
+static func _aj_mat(mat_name: String, color: Color, rough := 0.55,
+        metal := 0.55) -> StandardMaterial3D:
+    var m := StandardMaterial3D.new()
+    m.resource_name = mat_name
+    m.albedo_color = color
+    m.roughness = rough
+    m.metallic = metal
+    return m
+
+static func _aj_part(inst: Node3D, part_name: String, mesh: Mesh,
+        pos: Vector3, mat: Material, rot := Vector3.ZERO) -> void:
+    var mi := MeshInstance3D.new()
+    mi.name = part_name
+    mi.mesh = mesh
+    mi.position = pos
+    mi.rotation = rot
+    mi.material_override = mat
+    mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    inst.add_child(mi)
+
+static func _aj_box(size: Vector3) -> BoxMesh:
+    var m := BoxMesh.new()
+    m.size = size
+    return m
+
+static func _aj_cyl_x(r: float, length: float, seg := 18) -> CylinderMesh:
+    var m := CylinderMesh.new()
+    m.top_radius = r
+    m.bottom_radius = r
+    m.height = length
+    m.radial_segments = seg
+    return m
+
+## Fitted attach node ka AABB gun-instance local space mein.
+static func _aj_anchor(inst: Node3D, mesh_name: String) -> AABB:
+    var node := inst.find_child(mesh_name, true, false) as Node3D
+    if node == null:
+        return AABB()
+    var xf := Transform3D.IDENTITY
+    var chain: Array = []
+    var n: Node = node
+    while n != null and n != inst:
+        chain.append(n)
+        n = n.get_parent()
+    chain.reverse()
+    for c in chain:
+        if c is Node3D:
+            xf = xf * (c as Node3D).transform
+    if node is MeshInstance3D and (node as MeshInstance3D).mesh:
+        return xf * (node as MeshInstance3D).get_aabb()
+    return AABB(xf.origin, Vector3.ZERO)
+
+static func _aj_attachment_detail(inst: Node3D, data: Dictionary,
+        wid: String, sel: Dictionary) -> void:
+    var dark := _aj_mat("GunMetalDark", Color(0.10, 0.105, 0.11), 0.48, 0.72)
+    var mid := _aj_mat("GunMetalMid", Color(0.24, 0.25, 0.26), 0.42, 0.78)
+    var poly := _aj_mat("GunPolymer", Color(0.13, 0.13, 0.135), 0.78, 0.08)
+    var rubber := _aj_mat("GunRubber", Color(0.05, 0.05, 0.055), 0.92, 0.0)
+    var brass := _aj_mat("GunBrass", Color(0.72, 0.52, 0.20), 0.35, 0.85)
+    var shell_red := _aj_mat("GunShellRed", Color(0.62, 0.10, 0.08), 0.55, 0.1)
+    var lens := _aj_mat("GunLensDark", Color(0.10, 0.28, 0.34), 0.12, 0.4)
+    var gun_ab := _model_aabb(inst)
+    var cz := gun_ab.get_center().z
+    # ---- muzzle types (anchor = fitted suppressor/choke AABB) ----
+    var muzzle := String(sel.get("muzzle", "none"))
+    if muzzle in ["compensator", "muzzle_brake", "flash_hider"]:
+        var ab := _aj_anchor(inst, "attach_suppressor")
+        if ab.size.x <= 0.0:
+            ab = _aj_anchor(inst, "attach_choke")
+        var tip_x := ab.position.x if ab.size.x > 0.0 \
+            else gun_ab.position.x + gun_ab.size.x - 0.02
+        var cy := ab.get_center().y if ab.size.x > 0.0 \
+            else gun_ab.position.y + gun_ab.size.y * 0.62
+        if muzzle == "compensator":
+            # chhota chaura body, upar 3 slots (gas upar, muzzle neeche)
+            _aj_part(inst, "attach_aj_comp", _aj_cyl_x(0.021, 0.058),
+                Vector3(tip_x + 0.020, cy, cz), dark,
+                Vector3(0, 0, PI / 2.0))
+            _aj_part(inst, "attach_aj_comp_ring", _aj_cyl_x(0.023, 0.010),
+                Vector3(tip_x - 0.004, cy, cz), mid,
+                Vector3(0, 0, PI / 2.0))
+            for i in range(3):
+                _aj_part(inst, "attach_aj_comp_slot",
+                    _aj_box(Vector3(0.009, 0.012, 0.030)),
+                    Vector3(tip_x + 0.006 + i * 0.015, cy + 0.018, cz),
+                    rubber)
+            _aj_part(inst, "attach_aj_comp_bore", _aj_cyl_x(0.007, 0.004),
+                Vector3(tip_x + 0.050, cy, cz), rubber,
+                Vector3(0, 0, PI / 2.0))
+        elif muzzle == "muzzle_brake":
+            # boxy brake, dono taraf bare ports
+            _aj_part(inst, "attach_aj_brake",
+                _aj_box(Vector3(0.068, 0.044, 0.044)),
+                Vector3(tip_x + 0.026, cy, cz), dark)
+            for i in range(2):
+                for side in [-1.0, 1.0]:
+                    _aj_part(inst, "attach_aj_brake_port",
+                        _aj_box(Vector3(0.016, 0.026, 0.006)),
+                        Vector3(tip_x + 0.012 + i * 0.028, cy,
+                            cz + side * 0.022), rubber)
+            _aj_part(inst, "attach_aj_brake_bore", _aj_cyl_x(0.008, 0.004),
+                Vector3(tip_x + 0.061, cy, cz), rubber,
+                Vector3(0, 0, PI / 2.0))
+        else:  # flash_hider: patla body + 4 prongs
+            _aj_part(inst, "attach_aj_flash", _aj_cyl_x(0.016, 0.040),
+                Vector3(tip_x + 0.014, cy, cz), dark,
+                Vector3(0, 0, PI / 2.0))
+            for i in range(4):
+                var ang := float(i) * PI / 2.0 + PI / 4.0
+                _aj_part(inst, "attach_aj_flash_prong",
+                    _aj_box(Vector3(0.030, 0.006, 0.006)),
+                    Vector3(tip_x + 0.048, cy + sin(ang) * 0.013,
+                        cz + cos(ang) * 0.013), dark)
+    # ---- grip types (anchor = fitted foregrip AABB top) ----
+    var grip := String(sel.get("grip", "none"))
+    if grip in ["angled", "thumb", "half", "light"]:
+        var gab := _aj_anchor(inst, "attach_foregrip")
+        var gx := gab.get_center().x if gab.size.x > 0.0 \
+            else gun_ab.position.x + gun_ab.size.x * 0.68
+        var gtop := gab.position.y + gab.size.y if gab.size.y > 0.0 \
+            else gun_ab.position.y + gun_ab.size.y * 0.42
+        match grip:
+            "angled":
+                _aj_part(inst, "attach_aj_grip_angled",
+                    _aj_box(Vector3(0.082, 0.038, 0.034)),
+                    Vector3(gx, gtop - 0.028, cz), poly,
+                    Vector3(0, 0, -0.62))
+                _aj_part(inst, "attach_aj_grip_angled_lip",
+                    _aj_box(Vector3(0.018, 0.052, 0.036)),
+                    Vector3(gx + 0.034, gtop - 0.040, cz), rubber,
+                    Vector3(0, 0, -0.62))
+            "thumb":
+                _aj_part(inst, "attach_aj_grip_thumb",
+                    _aj_box(Vector3(0.034, 0.062, 0.034)),
+                    Vector3(gx, gtop - 0.040, cz), poly,
+                    Vector3(0, 0, 0.18))
+                for side in [-1.0, 1.0]:
+                    _aj_part(inst, "attach_aj_grip_thumb_rest",
+                        _aj_box(Vector3(0.070, 0.014, 0.008)),
+                        Vector3(gx - 0.006, gtop - 0.018,
+                            cz + side * 0.024), rubber,
+                        Vector3(0, 0, 0.22))
+            "half":
+                _aj_part(inst, "attach_aj_grip_half",
+                    _aj_box(Vector3(0.040, 0.058, 0.036)),
+                    Vector3(gx, gtop - 0.036, cz), poly,
+                    Vector3(0, 0, 0.10))
+                for i in range(3):
+                    _aj_part(inst, "attach_aj_grip_half_rib",
+                        _aj_box(Vector3(0.044, 0.007, 0.039)),
+                        Vector3(gx + 0.002 - i * 0.002,
+                            gtop - 0.020 - i * 0.016, cz), rubber)
+            "light":
+                _aj_part(inst, "attach_aj_grip_light",
+                    _aj_box(Vector3(0.062, 0.028, 0.028)),
+                    Vector3(gx, gtop - 0.024, cz), poly,
+                    Vector3(0, 0, -0.78))
+                _aj_part(inst, "attach_aj_grip_light_cap",
+                    _aj_box(Vector3(0.016, 0.040, 0.030)),
+                    Vector3(gx + 0.024, gtop - 0.040, cz), rubber,
+                    Vector3(0, 0, -0.78))
+    # ---- mag: quickdraw tape band + pull loop (ext par bhi) ----
+    var mag := String(sel.get("mag", "standard"))
+    if mag in ["quickdraw", "ext_quickdraw"]:
+        var mab := _aj_anchor(inst, "attach_ext_mag")
+        if mab.size.y > 0.0:
+            var base_y := mab.position.y + (0.012 if mag == "ext_quickdraw"
+                else mab.size.y * 0.30)
+            var mx := mab.get_center().x + mab.size.x * 0.10
+            _aj_part(inst, "attach_aj_mag_tape",
+                _aj_box(Vector3(mab.size.x * 0.86, 0.026,
+                    mab.size.z + 0.008)),
+                Vector3(mx, base_y + 0.030, cz), rubber,
+                Vector3(0, 0, -0.10))
+            _aj_part(inst, "attach_aj_mag_plate",
+                _aj_box(Vector3(mab.size.x * 1.02, 0.012,
+                    mab.size.z + 0.012)),
+                Vector3(mx + 0.004, base_y, cz), poly,
+                Vector3(0, 0, -0.10))
+            var loop := TorusMesh.new()
+            loop.inner_radius = 0.016
+            loop.outer_radius = 0.021
+            loop.rings = 14
+            loop.ring_segments = 6
+            _aj_part(inst, "attach_aj_mag_loop", loop,
+                Vector3(mx + 0.006, base_y - 0.020, cz), rubber,
+                Vector3(PI / 2.0, 0, 0))
+    # ---- stock types (pehle koi mesh nahi tha) ----
+    var stock := String(sel.get("stock", "none"))
+    if stock in ["tactical", "cheek_pad", "bullet_loops"]:
+        var sx := gun_ab.position.x
+        var sy := gun_ab.position.y + gun_ab.size.y * 0.70
+        if stock == "tactical":
+            _aj_part(inst, "attach_aj_stock_riser",
+                _aj_box(Vector3(0.150, 0.026, 0.046)),
+                Vector3(sx + 0.105, sy + 0.016, cz), poly,
+                Vector3(0, 0, 0.05))
+            _aj_part(inst, "attach_aj_stock_pad",
+                _aj_box(Vector3(0.020, 0.115, 0.052)),
+                Vector3(sx + 0.006, sy - 0.045, cz), rubber)
+            _aj_part(inst, "attach_aj_stock_qd", _aj_cyl_x(0.009, 0.056),
+                Vector3(sx + 0.055, sy - 0.055, cz), mid,
+                Vector3(PI / 2.0, 0, 0))
+        elif stock == "cheek_pad":
+            _aj_part(inst, "attach_aj_stock_cheek",
+                _aj_box(Vector3(0.170, 0.034, 0.058)),
+                Vector3(sx + 0.115, sy + 0.014, cz), rubber,
+                Vector3(0, 0, 0.04))
+            for i in range(3):
+                _aj_part(inst, "attach_aj_stock_cheek_strap",
+                    _aj_box(Vector3(0.016, 0.075, 0.062)),
+                    Vector3(sx + 0.055 + i * 0.060, sy - 0.018, cz), poly)
+        else:  # bullet_loops: stock side par shell loops
+            for i in range(5):
+                var shx := sx + 0.045 + i * 0.034
+                _aj_part(inst, "attach_aj_loop_band",
+                    _aj_box(Vector3(0.020, 0.052, 0.006)),
+                    Vector3(shx, sy - 0.030, cz + 0.028), poly)
+                _aj_part(inst, "attach_aj_loop_shell",
+                    _aj_cyl_x(0.0095, 0.046, 12),
+                    Vector3(shx, sy - 0.028, cz + 0.036), shell_red)
+                _aj_part(inst, "attach_aj_loop_brass",
+                    _aj_cyl_x(0.0095, 0.014, 12),
+                    Vector3(shx, sy - 0.056, cz + 0.036), brass)
+    # ---- holo sight: boxy window, red-dot tube se alag pehchan ----
+    if String(sel.get("scope", "")) == "holo":
+        var oab := _aj_anchor(inst, "attach_red_dot")
+        var ox := oab.get_center().x if oab.size.x > 0.0 \
+            else gun_ab.position.x + gun_ab.size.x * 0.42
+        var oy := oab.get_center().y if oab.size.y > 0.0 \
+            else gun_ab.position.y + gun_ab.size.y * 0.86
+        _aj_part(inst, "attach_aj_holo_base",
+            _aj_box(Vector3(0.085, 0.020, 0.042)),
+            Vector3(ox, oy - 0.034, cz), dark)
+        for side in [-1.0, 1.0]:
+            _aj_part(inst, "attach_aj_holo_wall",
+                _aj_box(Vector3(0.072, 0.040, 0.007)),
+                Vector3(ox, oy - 0.008, cz + side * 0.020), dark)
+        _aj_part(inst, "attach_aj_holo_top",
+            _aj_box(Vector3(0.072, 0.008, 0.047)),
+            Vector3(ox, oy + 0.014, cz), dark)
+        _aj_part(inst, "attach_aj_holo_glass",
+            _aj_box(Vector3(0.004, 0.032, 0.034)),
+            Vector3(ox + 0.012, oy - 0.008, cz), lens)
+        _aj_part(inst, "attach_aj_holo_knob", _aj_cyl_x(0.011, 0.012),
+            Vector3(ox - 0.030, oy - 0.020, cz + 0.028), mid,
+            Vector3(PI / 2.0, 0, 0))
+    # ---- 3x/6x: magnification ring band (2x/4x mesh se pehchan) ----
+    if String(sel.get("scope", "")) in ["scope3", "scope6"]:
+        var sab := _aj_anchor(inst, "attach_scope_2x")
+        if sab.size.x <= 0.0:
+            sab = _aj_anchor(inst, "attach_scope_4x")
+        if sab.size.x > 0.0:
+            _aj_part(inst, "attach_aj_scope_magring",
+                _aj_cyl_x(sab.size.y * 0.54, 0.020, 20),
+                Vector3(sab.get_center().x - sab.size.x * 0.18,
+                    sab.get_center().y, cz), rubber,
+                Vector3(0, 0, PI / 2.0))
+    # ---- laser emitter lens (glow read) ----
+    if String(sel.get("laser", "none")) in ["laser", "on", "equipped"]:
+        var lab := _aj_anchor(inst, "attach_laser")
+        if lab.size.x > 0.0:
+            var emit := _aj_mat("GunLensDark", Color(0.85, 0.12, 0.08),
+                0.2, 0.2)
+            emit.emission_enabled = true
+            emit.emission = Color(1.0, 0.10, 0.06)
+            emit.emission_energy_multiplier = 1.6
+            _aj_part(inst, "attach_aj_laser_lens",
+                _aj_cyl_x(0.007, 0.005, 12),
+                Vector3(lab.position.x + lab.size.x + 0.001,
+                    lab.get_center().y, lab.get_center().z), emit,
+                Vector3(0, 0, PI / 2.0))
 
 func _equip_model() -> void:
     for c in _gun_kick.get_children():
