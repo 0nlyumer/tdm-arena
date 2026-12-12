@@ -11,11 +11,11 @@ exec(_src.split("\nBUILDERS =")[0])  # v36 helpers + v37 scope()/setup37()
 
 def setup38():
     setup37()
-    green_tex = make_tex("tex_green", (0.075, 0.115, 0.065), 0.25)
+    green_tex = make_tex("tex_green", (0.085, 0.125, 0.070), 0.25, camo=True)
     mat("GunGreen", None, 0.82, 0.0, green_tex)
     mat("GunGreenDark", (0.045, 0.07, 0.04), 0.85, 0.0)
-    mat("GunBeltBox", (0.045, 0.05, 0.04), 0.8, 0.0)
-    mat("GunReceiverGrey", (0.21, 0.22, 0.24), 0.46, 0.75)
+    mat("GunBeltBox", (0.035, 0.040, 0.032), 0.8, 0.0)
+    mat("GunReceiverGrey", (0.155, 0.165, 0.185), 0.46, 0.75)
 
 # ================= LONGSHOT (AWM proportions, 1.25 m) =================
 def build_longshot():
@@ -86,9 +86,11 @@ def build_longshot():
     cyl_x("barrel_shank", 0.575, 0.700, 0.021, M("GunMetalDark"), cz=0.028, verts=20)
     cyl_x("barrel", 0.690, 1.100, 0.0165, M("GunMetalDark"), cz=0.028, verts=20)
     cyl_x("barrel_tip", 1.095, 1.195, 0.0145, M("GunMetalDark"), cz=0.028, verts=20)
-    for i in range(4):  # fluting rings read
-        cyl_x("flute_ring", 0.760 + i * 0.085, 0.768 + i * 0.085, 0.0172,
-              M("GunMetalMid"), cz=0.028, verts=20)
+    for i in range(6):  # longitudinal barrel flutes (AWM heavy barrel)
+        ang = i * math.pi / 3
+        box("flute", 0.930, 0.028 + math.sin(ang) * 0.0155, 0.340,
+            0.005, 0.005, M("GunMetalMid"), cy=math.cos(ang) * 0.0155,
+            bevel=0.001)
     cyl_x("muzzle_brake", 1.188, 1.250, 0.023, M("GunMetalDark"), cz=0.028, verts=22)
     for i in range(3):
         cyl_x("brake_slot", 1.200 + i * 0.016, 1.208 + i * 0.016, 0.024,
@@ -112,8 +114,10 @@ def build_longshot():
 def build_buzzsaw():
     clear(); setup38()
     # solid stock + shoulder-rest flip piece + buttpad
-    prism("stock", [(0.014, 0.034), (0.255, 0.030), (0.268, -0.030),
-                    (0.150, -0.072), (0.014, -0.104)], 0.052, M("GunPolymer"))
+    prism("stock", [(0.014, 0.034), (0.120, 0.034), (0.200, 0.026),
+                    (0.255, 0.012), (0.268, -0.028), (0.210, -0.048),
+                    (0.140, -0.066), (0.070, -0.088), (0.014, -0.104)],
+          0.052, M("GunPolymer"))
     # cheek swell + wrist taper (real M249 stock is not a flat wedge)
     prism("stock_swell", [(0.020, 0.026), (0.150, 0.024), (0.190, -0.010),
                           (0.120, -0.058), (0.020, -0.080)], 0.058,
@@ -128,7 +132,7 @@ def build_buzzsaw():
     box("receiver_low", 0.420, -0.056, 0.300, 0.018, 0.060, M("GunMetalMid"))
     prism("feed_cover", [(0.285, 0.060), (0.575, 0.060), (0.590, 0.082),
                          (0.560, 0.090), (0.300, 0.090), (0.282, 0.078)],
-          0.060, M("GunMetalMid"))
+          0.060, M("GunMetalDark"))
     box("feed_latch", 0.292, 0.068, 0.018, 0.030, 0.040, M("GunMetalDark"))
     box("top_rail", 0.430, 0.094, 0.240, 0.010, 0.034, M("GunMetalDark"))
     for i in range(12):
@@ -151,8 +155,9 @@ def build_buzzsaw():
     box("rs_ear", 0.300, 0.122, 0.008, 0.026, 0.006, M("GunMetalDark"), cy=0.015)
     box("rs_ear", 0.300, 0.122, 0.008, 0.026, 0.006, M("GunMetalDark"), cy=-0.015)
     # grip + trigger
-    prism("grip", [(0.292, -0.045), (0.338, -0.048), (0.320, -0.152),
-                   (0.278, -0.140)], 0.036, M("GunPolymer"))
+    prism("grip", [(0.292, -0.045), (0.338, -0.048), (0.328, -0.100),
+                   (0.314, -0.152), (0.276, -0.138), (0.282, -0.095)],
+          0.037, M("GunPolymer"))
     box("grip_cap", 0.299, -0.149, 0.046, 0.010, 0.038, M("GunRubber"), rot_y=-0.28)
     trigger_group(0.345, 0.405, -0.055, -0.098)
     # BELT BOX under receiver (the M249 read — not a stick mag), wider
@@ -172,21 +177,21 @@ def build_buzzsaw():
         t = i / 7.0
         bx = 0.570 - 0.050 * t
         bz = -0.058 + 0.110 * t
-        box("belt_link", bx, bz, 0.022, 0.017, 0.011, M("GunMetalMid"),
+        box("belt_link", bx, bz, 0.018, 0.014, 0.010, M("GunMetalDark"),
             group="mag", cy=-0.050, rot_y=0.42, bevel=0.001)
-        cyl_x("belt_round", bx - 0.014, bx + 0.018, 0.006, M("GunBrass"),
-              "mag", cz=bz + 0.007, cy=-0.050, verts=10)
-        cyl_x("belt_tip", bx + 0.018, bx + 0.030, 0.0035, M("GunSteelBright"),
-              "mag", cz=bz + 0.007, cy=-0.050, verts=8)
+        cyl_x("belt_round", bx - 0.010, bx + 0.012, 0.005, M("GunBrass"),
+              "mag", cz=bz + 0.006, cy=-0.050, verts=10)
+        cyl_x("belt_tip", bx + 0.012, bx + 0.021, 0.003, M("GunSteelBright"),
+              "mag", cz=bz + 0.006, cy=-0.050, verts=8)
     # heat-shield handguard with slots + barrel/gas-tube pair
     box("heat_shield", 0.715, 0.008, 0.260, 0.088, 0.064, M("GunPolymer"))
     for sy in (0.033, -0.033):
         for i in range(5):
-            box("shield_slot", 0.625 + i * 0.046, 0.022, 0.028, 0.011, 0.004,
+            box("shield_slot", 0.625 + i * 0.046, 0.024, 0.024, 0.008, 0.004,
                 M("GunRubber"), cy=sy, bevel=0.001)
-            box("shield_slot", 0.625 + i * 0.046, -0.008, 0.028, 0.011, 0.004,
+            box("shield_slot", 0.648 + i * 0.046, -0.006, 0.024, 0.008, 0.004,
                 M("GunRubber"), cy=sy, bevel=0.001)
-    cyl_x("barrel", 0.575, 0.990, 0.013, M("GunMetalDark"), cz=0.028, verts=18)
+    cyl_x("barrel", 0.575, 0.990, 0.011, M("GunMetalDark"), cz=0.028, verts=18)
     cyl_x("gas_tube", 0.600, 0.875, 0.011, M("GunMetalMid"), cz=-0.020, verts=16)
     box("gas_block", 0.862, 0.010, 0.040, 0.085, 0.040, M("GunMetalDark"))
     cyl_x("gas_reg", 0.875, 0.905, 0.014, M("GunMetalMid"), cz=-0.020, verts=14)
@@ -196,10 +201,10 @@ def build_buzzsaw():
     box("fs_ear", 0.862, 0.078, 0.008, 0.034, 0.006, M("GunMetalDark"), cy=-0.015)
     cyl_z("fs_post", 0.862, 0.060, 0.092, 0.003, M("GunMetalMid"))
     # flash hider
-    cyl_x("flash_hider", 0.982, 1.035, 0.017, M("GunMetalDark"), cz=0.028, verts=18)
+    cyl_x("flash_hider", 0.982, 1.035, 0.015, M("GunMetalDark"), cz=0.028, verts=18)
     for i in range(3):
-        cyl_x("fh_slot", 0.992 + i * 0.014, 0.998 + i * 0.014, 0.018,
-              M("GunMetalMid"), cz=0.028, verts=18)
+        cyl_x("fh_slot", 0.992 + i * 0.014, 0.998 + i * 0.014, 0.016,
+              M("GunRubber"), cz=0.028, verts=18)
     cyl_x("bore", 1.033, 1.037, 0.007, M("GunRubber"), cz=0.028, verts=14)
     # heat-shield top vent holes row (real M249 tell)
     for i in range(7):
@@ -212,10 +217,12 @@ def build_buzzsaw():
     box("handle_post_r", 0.640, 0.076, 0.016, 0.056, 0.014, M("GunMetalDark"), cy=0.016)
     box("handle_post_f", 0.795, 0.072, 0.016, 0.052, 0.014, M("GunMetalDark"),
         cy=0.016, rot_y=0.30)
-    cyl_x("carry_handle", 0.632, 0.798, 0.0135, M("GunPolymer"), cz=0.106, cy=0.016, verts=16)
-    for i in range(5):  # handle finger grooves
-        cyl_x("handle_groove", 0.660 + i * 0.030, 0.666 + i * 0.030, 0.0145,
-              M("GunRubber"), cz=0.106, cy=0.016, verts=14)
+    box("carry_handle", 0.715, 0.108, 0.170, 0.027, 0.027,
+        M("GunPolymer"), cy=0.016, rot_y=0.16, bevel=0.008)
+    for i in range(5):  # handle finger grooves follow the tilt
+        box("handle_groove", 0.660 + i * 0.028, 0.117 - i * 0.0045,
+            0.006, 0.028, 0.028, M("GunRubber"), cy=0.016, rot_y=0.16,
+            bevel=0.001)
     # FOLDED bipod along the handguard underside (not deployed/tall)
     box("bipod_mount", 0.852, -0.038, 0.040, 0.030, 0.044, M("GunMetalDark"))
     for sy in (0.036, -0.036):

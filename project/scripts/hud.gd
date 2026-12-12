@@ -18,6 +18,7 @@ var _team_row_data := []
 var _team_panel_sb: StyleBoxFlat
 var _team_bar_bg_sb: StyleBoxFlat
 var _team_refresh_t := 0.0
+var _minimap_t := 0.0  # Child Y minimap redraw throttle
 var _grenade_badge: Label
 var _throw_toggle: Button  # v1.5 AUTO/UNDER/OVER pill on the frag button
 var _last_shot_seen := {}
@@ -2066,9 +2067,11 @@ func _process(delta: float) -> void:
 		var fov := cam.fov if cam else 72.0
 		var gap_px := clampf(tan(p.current_spread_rad()) * 360.0
 			/ tan(deg_to_rad(fov * 0.5)), 2.5, 34.0)
-		_crosshair.gap = lerpf(_crosshair.gap, gap_px,
+		var new_gap := lerpf(_crosshair.gap, gap_px,
 			clampf(delta * 18.0, 0.0, 1.0))
-		_crosshair.queue_redraw()
+		if absf(new_gap - _crosshair.gap) > 0.05:
+			_crosshair.gap = new_gap
+			_crosshair.queue_redraw()
 	if _ch_dot:
 		_ch_dot.visible = not scoped_now and p.alive
 		_ch_dot.modulate.a = clampf(1.0 - p.cam_orbit.length() * 2.2, 0.15, 1.0)
@@ -2102,7 +2105,13 @@ func _process(delta: float) -> void:
 				p.throw_underhand())
 	var mm: Control = get_meta("minimap")
 	if mm:
-		mm.queue_redraw()
+		# Child Y: minimap static geometry samet har frame redraw tha
+		# (~80 canvas draws 60x/s). Dots 6 m/s par 20 Hz mein <1 px
+		# hilte hain -- 20 Hz bilkul waisa parha jata hai.
+		_minimap_t -= delta
+		if _minimap_t <= 0.0:
+			_minimap_t = 0.05
+			mm.queue_redraw()
 	_update_scoreboard(delta)
 	_update_shield_pill(p)
 	_refresh_loadout_picker(p)

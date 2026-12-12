@@ -12,7 +12,7 @@ exec(_src.split("BUILDERS =")[0])  # helpers + export(); v36 builders unused
 def setup37():
     setup_mats()
     tan_tex = make_tex("tex_tan", (0.42, 0.33, 0.20), 0.22)
-    walnut_tex = make_tex("tex_walnut", (0.24, 0.12, 0.055), 0.2, wood=True)
+    walnut_tex = make_tex("tex_walnut", (0.20, 0.10, 0.045), 0.2, wood=True)
     mat("GunTan", None, 0.8, 0.0, tan_tex)
     mat("GunTanDark", (0.15, 0.11, 0.06), 0.82, 0.0)
     mat("GunWalnut", None, 0.62, 0.0, walnut_tex)
@@ -120,7 +120,7 @@ def build_marksman():
                     (0.540, -0.012), (0.890, -0.004), (0.928, -0.020),
                     (0.895, -0.046), (0.545, -0.066), (0.375, -0.074),
                     (0.315, -0.096), (0.255, -0.078), (0.105, -0.114),
-                    (0.012, -0.128)], 0.044, M("GunWood"))
+                    (0.012, -0.128)], 0.044, M("GunWalnut"))
     box("buttplate", 0.006, -0.062, 0.012, 0.140, 0.046, M("GunMetalDark"), rot_y=0.05)
     box("sling_slot", 0.150, -0.062, 0.055, 0.014, 0.004, M("GunRubber"), cy=0.023)
     box("sling_slot", 0.150, -0.062, 0.055, 0.014, 0.004, M("GunRubber"), cy=-0.023)
@@ -135,7 +135,7 @@ def build_marksman():
     cyl_x("muzzle", 1.088, 1.110, 0.013, M("GunMetalDark"), cz=0.012)
     # wood top handguard over most of the barrel
     prism("handguard", [(0.505, 0.034), (0.890, 0.030), (0.910, 0.008),
-                        (0.505, -0.002)], 0.038, M("GunWood"))
+                        (0.505, -0.002)], 0.038, M("GunWalnut"))
     # two barrel bands (frame around stock + barrel)
     for bx, top, bot in [(0.625, 0.036, -0.064), (0.865, 0.032, -0.052)]:
         box("band_top", bx, top, 0.015, 0.008, 0.050, M("GunMetalDark"))
@@ -170,6 +170,9 @@ def build_marksman():
     hood = bpy.context.active_object
     hood.name = "fs_hood"
     finish(hood, M("GunMetalDark"), "body", 0)
+    box("nose_cap", 0.918, -0.018, 0.018, 0.052, 0.046, M("GunMetalDark"))
+    box("bayonet_lug", 0.945, -0.016, 0.045, 0.012, 0.014, M("GunMetalDark"))
+    cyl_y("stock_disc", 0.185, -0.058, 0.013, 0.048, M("GunMetalMid"), verts=16)
     # scope mounts on receiver (bases stay with body) + long slim 4x scope.
     # Extended mag is INTERNAL: no attach_ext_mag mesh at all.
     for mx in (0.345, 0.455):

@@ -143,14 +143,14 @@ def detail_bear():
               cy=0.048 + i * 0.007, verts=12)
     # wood handguard finger grooves + gas-tube vents
     for sy in (0.027, -0.027):
-        for i in range(4):
-            box("hg_groove", 0.565 + i * 0.040, -0.016, 0.010, 0.030,
-                0.003, DK(), cy=sy, rot_y=0.25, bevel=0.0005)
+        for i in range(3):  # shallow scallops, not black slashes
+            box("hg_groove", 0.580 + i * 0.045, -0.028, 0.030, 0.004,
+                0.003, DK(), cy=sy, bevel=0.0005)
         vent_holes(0.560, 0.685, 0.034, sy * 0.78, 5, 0.0032)
     # stock sling swivel + buttplate screws + grip checkering
     box("sling_swivel", 0.075, -0.072, 0.030, 0.008, 0.006, MM(), rot_y=0.3)
     screw(0.006, 0.010, 0.020, 0.0035); screw(0.006, -0.075, 0.020, 0.0035)
-    grip_ribs(0.312, -0.030, -0.122, 0.018, rake=0.22, n=7)
+    grip_ribs(0.312, -0.034, -0.118, 0.019, rake=0.22, n=5)
     # rear-sight graduation ticks + front-sight hood ring + bayonet lug
     for i in range(5):
         box("rs_tick", 0.498 + i * 0.009, 0.066 + i * 0.0025, 0.003, 0.004,

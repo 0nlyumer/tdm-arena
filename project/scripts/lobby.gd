@@ -593,6 +593,17 @@ func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float, ba
 	vp.transparent_bg = true
 	vp.own_world_3d = true
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	# Child Y phone tier: lobby pehle har tier par full-res + shadow +
+	# glow tha (GS.apply_graphics sirf root viewport ko chhoota hai,
+	# SubViewport apna scale/MSAA rakhta hai). vp pehle hi 1280x720
+	# capped hai, is liye Balanced look waisa hi (scale 1.0); Smooth
+	# ko 0.65 scale, HD+ ko MSAA2 (static scene, 4x/8x fazool).
+	var ti := maxi(0, ["Smooth", "Balanced", "HD", "HDR", "Ultra HD"].find(
+		String(GS.settings.get("graphics_tier", "Balanced"))))
+	vp.scaling_3d_scale = 0.65 if ti == 0 else 1.0
+	vp.msaa_3d = Viewport.MSAA_2X if ti >= 2 else Viewport.MSAA_DISABLED
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if ti == 1 \
+		else Viewport.SCREEN_SPACE_AA_DISABLED
 	container.add_child(vp)
 	var cam := Camera3D.new()
 	if backdrop:
@@ -606,7 +617,8 @@ func _make_preview(parent: Control, ax: float, ay: float, w: float, h: float, ba
 	cam.look_at(Vector3(0.0, 0.92 if backdrop else 0.94, -4.0 if backdrop else 0.0))
 	if backdrop:
 		vp.transparent_bg = false  # panorama sky must fill the frame
-		LobbyWarehouse.build(vp)  # sky/sun/hero key/ACES/fog + yard
+		LobbyWarehouse.build(vp, ti,
+			bool(GS.settings.get("shadows", true)))  # sky/sun/hero key/ACES/fog + yard
 		var preview := Node3D.new()
 		preview.set_script(CharacterPreviewScript)
 		vp.add_child(preview)

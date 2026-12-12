@@ -94,10 +94,11 @@ func _draw() -> void:
 			if shot_at > float(_shot_seen.get(key, -99.0)):
 				_shot_seen[key] = shot_at
 				if now - shot_at < 0.25:
-					_shot_dots.append({"pos": Vector2(pl.global_position.x, pl.global_position.z), "age": 0.0})
+					_shot_dots.append({"pos": Vector2(pl.global_position.x, pl.global_position.z), "at": now})
 		for i in range(_shot_dots.size() - 1, -1, -1):
-			_shot_dots[i]["age"] = float(_shot_dots[i]["age"]) + get_process_delta_time()
-			var age := float(_shot_dots[i]["age"])
+			# Child Y: age wall-clock se (pehle har _draw par frame delta
+			# jama hota tha; redraw throttle ho to age galat ho jata)
+			var age := now - float(_shot_dots[i].get("at", now))
 			if age > 1.4:
 				_shot_dots.remove_at(i)
 				continue

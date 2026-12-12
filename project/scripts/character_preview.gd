@@ -142,13 +142,13 @@ func _process(delta: float) -> void:
 		var two_hand := bool(Weapons.hold_preset(_gun_weapon)["two_hand"]) \
 			and bool(GS.settings.get("show_lobby_weapon", true))
 		_life_rig.set("grip_left",
-			lerpf(1.0, 1.25 if two_hand else 0.30, _relaxed_w))
+			lerpf(1.0, 1.40 if two_hand else 0.30, _relaxed_w))
 		# child L: gun hidden -> right hand hangs loose too (was
 		# grip-claw 1.25 with no gun: muday hue haath)
 		var gun_on := bool(GS.settings.get("show_lobby_weapon", true))
 		# child Q: pistol/melee single-hand wrap firmer (ungliyan
 		# handle ke gird band, khuli nahi)
-		var r_curl := 1.25
+		var r_curl := 1.40
 		if String(Weapons.get_data(_gun_weapon).get("kind", "")) \
 				in ["Pistol", "Melee"]:
 			r_curl = 1.50

@@ -193,22 +193,67 @@ def build_pistol():
     laser(0.16, -0.012, 0.0)
     return "gun_pistol_world.glb"
 
-# ---- PUMP: pump shotgun (1.04 m) ----
+# ---- PUMP: P-1897 (Winchester 1897 proportions, 1.04 m) ----
+# Child X identity rebuild: EXPOSED HAMMER + corncob forend + walnut
+# semi-pistol wrist stock (NO separate pistol grip), open-top
+# receiver, takedown collar, brass bead. Length/AABB/grip+fore
+# fracs unchanged (grip x~0.36 wrist, fore x~0.71 corncob).
 def build_pump():
     clear(); setup_mats()
-    stock_prism(0.0, 0.34, 0.032, -0.072, 0.046, M("GunWood"))
-    box("receiver", 0.44, 0.018, 0.24, 0.068, 0.052, M("GunMetalDark"))
-    cyl_x("barrel", 0.54, 1.02, 0.014, M("GunMetalMid"), cz=0.032, verts=24)
-    cyl_x("tube", 0.54, 0.96, 0.012, M("GunMetalDark"), cz=-0.008, verts=20)
-    prism("pump", [(0.62, 0.012), (0.82, 0.012), (0.83, -0.038), (0.63, -0.040)], 0.052, M("GunWood"))
-    for i in range(6):
-        box("pump_rib", 0.65 + i*0.03, -0.014, 0.010, 0.056, 0.055, M("GunWood"), bevel=0.001)
-    grip_prism(0.36, -0.03)
-    trigger_group(0.40, 0.46, -0.035, -0.075)
-    box("sight", 0.98, 0.058, 0.010, 0.022, 0.010, M("GunMetalDark"))
-    cyl_x("choke", 1.00, 1.06, 0.017, M("GunMetalDark"), cz=0.032, group="attach_choke", verts=24)
-    for i in range(4):
-        cyl_z("shell", 0.10 + i*0.045, -0.055, -0.005, 0.011, M("GunWood"), group="attach_bullet_loops", cy=0.032, verts=12)
+    # walnut stock: comb, wrist swell, belly (one piece to receiver)
+    prism("stock", [(0.008, 0.030), (0.140, 0.032), (0.240, 0.024),
+                    (0.315, 0.010), (0.345, -0.014), (0.328, -0.052),
+                    (0.295, -0.074), (0.235, -0.070), (0.150, -0.068),
+                    (0.060, -0.066), (0.008, -0.062)], 0.046, M("GunWood"))
+    box("buttplate", 0.004, -0.018, 0.009, 0.102, 0.048, M("GunMetalDark"),
+        rot_y=0.06)
+    # receiver: slimmer, open top with bolt slide + EXPOSED HAMMER
+    box("receiver", 0.440, 0.014, 0.230, 0.062, 0.050, M("GunMetalDark"))
+    box("receiver_top", 0.455, 0.048, 0.180, 0.010, 0.036, M("GunMetalMid"))
+    box("bolt_slide", 0.400, 0.040, 0.090, 0.016, 0.030, M("GunSteelBright"))
+    prism("hammer", [(0.318, 0.020), (0.348, 0.024), (0.344, 0.052),
+                     (0.322, 0.068), (0.306, 0.060), (0.312, 0.036)],
+          0.016, M("GunMetalDark"))
+    box("hammer_spur", 0.314, 0.066, 0.026, 0.010, 0.020, M("GunMetalMid"),
+        rot_y=0.5)
+    for i in range(3):  # spur checkering
+        box("spur_rib", 0.306 + i * 0.008, 0.068 - i * 0.003, 0.003,
+            0.008, 0.021, M("GunRubber"), rot_y=0.5, bevel=0.0005)
+    cyl_y("hammer_pin", 0.332, 0.026, 0.007, 0.054, M("GunMetalMid"),
+          verts=12)
+    box("eject_port", 0.475, 0.028, 0.080, 0.026, 0.004, M("GunRubber"),
+        cy=-0.026)
+    trigger_group(0.355, 0.425, -0.020, -0.068)
+    # barrel + magazine tube + takedown collar
+    cyl_x("barrel", 0.545, 1.020, 0.0135, M("GunMetalMid"), cz=0.034, verts=24)
+    cyl_x("tube", 0.545, 0.965, 0.0115, M("GunMetalDark"), cz=-0.006, verts=20)
+    cyl_x("takedown_collar", 0.545, 0.575, 0.020, M("GunMetalDark"),
+          cz=0.014, verts=18)
+    cyl_x("tube_cap", 0.945, 0.968, 0.014, M("GunMetalMid"), cz=-0.006,
+          verts=16)
+    # CORNCOB forend: walnut sleeve, many thin ribs around tube
+    prism("pump", [(0.615, 0.014), (0.815, 0.014), (0.828, -0.010),
+                   (0.815, -0.036), (0.630, -0.038), (0.612, -0.012)],
+          0.054, M("GunWood"))
+    for i in range(11):
+        box("corncob_rib", 0.635 + i * 0.017, -0.012, 0.008, 0.056,
+            0.058, M("GunWood"), bevel=0.002)
+    for sy in (0.018, -0.018):  # action bars receiver -> forend
+        box("action_bar", 0.575, 0.002, 0.090, 0.007, 0.004,
+            M("GunSteelBright"), cy=sy)
+    cyl_z("bead", 0.995, 0.048, 0.058, 0.0035, M("GunBrass"))
+    cyl_x("muzzle_bore", 1.018, 1.022, 0.008, M("GunRubber"), cz=0.034,
+          verts=14)
+    cyl_x("choke", 1.000, 1.055, 0.0165, M("GunMetalDark"), cz=0.034,
+          group="attach_choke", verts=24)
+    for i in range(4):  # shell loops: red hull + brass head
+        sx = 0.085 + i * 0.045
+        cyl_z("shell_body", sx, -0.058, -0.018, 0.0105, M("GunShellRed"),
+              group="attach_bullet_loops", cy=0.032, verts=12)
+        cyl_z("shell_brass", sx, -0.018, -0.006, 0.011, M("GunBrass"),
+              group="attach_bullet_loops", cy=0.032, verts=12)
+        box("loop_strap", sx, -0.036, 0.026, 0.014, 0.006, M("GunRubber"),
+            group="attach_bullet_loops", cy=0.040, bevel=0.001)
     return "gun_pump_world.glb"
 
 # ---- CROSSBOW (0.85 m) ----

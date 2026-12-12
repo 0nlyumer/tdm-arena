@@ -10,13 +10,29 @@ const NEUTRAL := {"corrugated": "container_neutral", "asphalt": "asphalt_neutral
 	"metal_roof": "roof_neutral"}
 
 var _world: Node3D
+# Child Y phone tier: placement/design FINAL lock hai, sirf render cost
+# tier se bandha hai. Default ti=2 (HD) = purana look bilkul waisa.
+var _ti := 2
+var _shadows := true
 
-static func build(vp: SubViewport) -> void:
+static func build(vp: SubViewport, ti := 2, shadows := true) -> void:
 	var b = load("res://scripts/lobby_warehouse.gd").new()
+	b._ti = ti
+	b._shadows = shadows
 	b._world = Node3D.new()
 	b._world.name = "WarehouseBackdrop"
 	vp.add_child(b._world)
 	b._opt1_warehouse()
+
+## Far/thin dressing shadow pass se bahar: fog mein 40 m+ ke saaye
+## parhe nahi jate, lekin har caster shadow atlas mein dobara draw
+## hota tha (crane/skyline/chimney/container rails).
+func _cast_off(root: Node) -> void:
+	if root is MeshInstance3D:
+		(root as MeshInstance3D).cast_shadow = \
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for c in root.get_children():
+		_cast_off(c)
 
 # ---------------------------------------------------------------- helpers
 func _tex(path: String) -> Texture2D:
@@ -162,14 +178,18 @@ func _setup_env(sky_file: String, sky_rot_y: float, sun_rot: Vector3,
 	sun.rotation_degrees = sun_rot
 	sun.light_color = sun_col
 	sun.light_energy = sun_energy
-	sun.shadow_enabled = true
+	# Child Y: Smooth par shadow band (match tier jaisa), shadows
+	# setting bhi lobby mein lage (pehle lobby hamesha shadow on tha).
+	sun.shadow_enabled = _ti > 0 and _shadows
 	sun.shadow_blur = 2.2
 	sun.shadow_bias = 0.05
 	sun.shadow_normal_bias = 0.8
 	sun.shadow_opacity = 0.96
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_blend_splits = true
-	sun.directional_shadow_max_distance = 160.0
+	# Hero 3 m par hai, yard fog 38 m se; 160 m shadow far skyline ko
+	# bhi atlas mein kheenchta tha. Balanced 55 / HD 80 / HDR+ purana.
+	sun.directional_shadow_max_distance = [40.0, 55.0, 80.0, 160.0, 160.0][_ti]
 	sun.directional_shadow_split_1 = 0.06
 	sun.directional_shadow_split_2 = 0.18
 	sun.directional_shadow_split_3 = 0.45
@@ -201,7 +221,7 @@ func _setup_env(sky_file: String, sky_rot_y: float, sun_rot: Vector3,
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = exposure
 	env.tonemap_white = 1.15
-	env.glow_enabled = true
+	env.glow_enabled = _ti > 0  # Smooth: bloom mip passes band
 	env.glow_intensity = 0.35
 	env.glow_strength = 0.7
 	env.glow_bloom = 0.03
@@ -293,16 +313,20 @@ func _container(parent: Node, pos: Vector3, rot_y: float, tint: Color) -> void:
 	var rail := _mat("rusted_metal", tint * 0.72, Vector3(4, 1, 1))
 	for sx in [-6.02, 6.02]:
 		for sz in [-1.16, 1.16]:
-			_box(c, Vector3(sx, 0, sz), Vector3(0.16, 2.62, 0.16), rail)
+			_box(c, Vector3(sx, 0, sz), Vector3(0.16, 2.62, 0.16), rail,
+				Vector3.ZERO, false)
 	for sy in [-1.24, 1.24]:
-		_box(c, Vector3(0, sy, 1.18), Vector3(12.2, 0.14, 0.1), rail)
-		_box(c, Vector3(0, sy, -1.18), Vector3(12.2, 0.14, 0.1), rail)
+		_box(c, Vector3(0, sy, 1.18), Vector3(12.2, 0.14, 0.1), rail,
+			Vector3.ZERO, false)
+		_box(c, Vector3(0, sy, -1.18), Vector3(12.2, 0.14, 0.1), rail,
+			Vector3.ZERO, false)
 	# door end (+x) with existing door texture
 	var dm := StandardMaterial3D.new()
 	dm.albedo_texture = _tex("res://assets/textures/container_door.png")
 	dm.albedo_color = tint * 1.25
 	dm.roughness = 0.85
-	_box(c, Vector3(6.12, 0, 0), Vector3(0.06, 2.5, 2.34), dm)
+	_box(c, Vector3(6.12, 0, 0), Vector3(0.06, 2.5, 2.34), dm,
+		Vector3.ZERO, false)
 	_blob(parent, Vector3(pos.x, 0.0, pos.z), Vector2(13.4, 3.6), 0.55, -rot_y)
 
 func _opt1_warehouse() -> void:
@@ -339,9 +363,11 @@ func _opt1_warehouse() -> void:
 	door_mat.roughness = 0.8
 	door_mat.metallic = 0.25
 	for dx in [-11.0, -3.6, 3.8, 11.2]:
-		_box(wh, Vector3(dx, 2.6, 7.06), Vector3(5.4, 5.2, 0.12), door_mat)
+		_box(wh, Vector3(dx, 2.6, 7.06), Vector3(5.4, 5.2, 0.12), door_mat,
+			Vector3.ZERO, false)
 		_box(wh, Vector3(dx, 5.45, 7.3), Vector3(5.8, 0.18, 0.7),
-			_mat("rusted_metal", Color(0.4, 0.36, 0.33), Vector3(3, 1, 1)))
+			_mat("rusted_metal", Color(0.4, 0.36, 0.33), Vector3(3, 1, 1)),
+			Vector3.ZERO, false)
 	# lit office windows strip high on facade
 	var win := _emissive(Color(0.92, 0.68, 0.42), 0.5)
 	for i in range(9):
@@ -387,6 +413,7 @@ func _opt1_warehouse() -> void:
 	_beam(cr, Vector3(4, 20.5, 1.6), Vector3(4, 13.5, 1.6), 0.05, crane_mat)
 	_box(cr, Vector3(4, 12.2, 1.6), Vector3(6.1, 2.6, 2.44),
 		_mat("corrugated", Color(0.66, 0.56, 0.50), Vector3(3, 1.3, 1)))
+	_cast_off(cr)  # 88 m door silhouette: shadow kabhi nahi parha gaya
 
 	# ---- distant industrial skyline silhouettes in fog
 	for spec in [[-52, -105, 26, 15], [-24, -118, 34, 11], [18, -112, 28, 17],
@@ -395,8 +422,10 @@ func _opt1_warehouse() -> void:
 			Vector3(spec[2], spec[3], 12), 0.0, Color(0.52, 0.48, 0.46), 0.55)
 	# chimneys with warning lights
 	for cx in [-38.0, 34.0]:
-		_cyl(w, Vector3(cx, 17, -108), 1.3, 34, _mat("brick", Color(0.55, 0.46, 0.42),
-			Vector3(3, 10, 1)), Vector3.ZERO, 14)
+		var chim := _cyl(w, Vector3(cx, 17, -108), 1.3, 34,
+			_mat("brick", Color(0.55, 0.46, 0.42), Vector3(3, 10, 1)),
+			Vector3.ZERO, 14)
+		chim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var warn := MeshInstance3D.new()
 		var sph := SphereMesh.new()
 		sph.radius = 0.45
@@ -404,15 +433,17 @@ func _opt1_warehouse() -> void:
 		warn.mesh = sph
 		warn.position = Vector3(cx, 34.6, -108)
 		warn.material_override = _emissive(Color(1, 0.16, 0.1), 3.0)
+		warn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		w.add_child(warn)
 
 	# ---- light poles (emissive heads + 2 real omnis)
 	var pole_mat := _mat("rusted_metal", Color(0.34, 0.35, 0.36), Vector3(1, 3, 1))
 	for spec in [[-6.8, -9.0, true], [7.2, -17.0, true], [-9.5, -30.0, false],
 			[11.0, -44.0, false]]:
-		_cyl(w, Vector3(spec[0], 3.6, spec[1]), 0.09, 7.2, pole_mat)
+		var pole := _cyl(w, Vector3(spec[0], 3.6, spec[1]), 0.09, 7.2, pole_mat)
+		pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_box(w, Vector3(spec[0] + (0.7 if spec[0] < 0 else -0.7), 7.15, spec[1]),
-			Vector3(1.5, 0.1, 0.1), pole_mat)
+			Vector3(1.5, 0.1, 0.1), pole_mat, Vector3.ZERO, false)
 		var hx: float = spec[0] + (1.35 if spec[0] < 0 else -1.35)
 		_box(w, Vector3(hx, 7.05, spec[1]), Vector3(0.62, 0.14, 0.3),
 			_emissive(Color(1.0, 0.8, 0.52), 2.6), Vector3.ZERO, false)
@@ -461,7 +492,9 @@ func _opt1_warehouse() -> void:
 	fp.rotation.y = deg_to_rad(18)
 	for i in range(6):
 		var fx := -22.0 + i * 3.8
-		_cyl(w, Vector3(fx, 1.3, -21 - (fx + 13) * 0.32), 0.045, 2.6, pole_mat)
+		var post := _cyl(w, Vector3(fx, 1.3, -21 - (fx + 13) * 0.32),
+			0.045, 2.6, pole_mat)
+		post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _building(parent: Node, pos: Vector3, size: Vector3, rot_y: float,
 		tint: Color, emit_energy: float) -> void:
@@ -476,9 +509,10 @@ func _building(parent: Node, pos: Vector3, size: Vector3, rot_y: float,
 	m.metallic_specular = 0.0
 	m.uv1_scale = Vector3(maxf(size.x, size.z) / 11.0, size.y / 20.0, 1)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	_box(parent, pos, size, m, Vector3(0, rot_y, 0))
+	_box(parent, pos, size, m, Vector3(0, rot_y, 0), false)
 	# roof slab + parapet cap so tops don't read as flat boxes
 	_box(parent, pos + Vector3(0, size.y / 2.0 + 0.25, 0),
 		Vector3(size.x + 0.5, 0.5, size.z + 0.5),
-		_mat("concrete", tint * 0.8, Vector3(4, 1, 1)), Vector3(0, rot_y, 0))
+		_mat("concrete", tint * 0.8, Vector3(4, 1, 1)), Vector3(0, rot_y, 0),
+		false)
 

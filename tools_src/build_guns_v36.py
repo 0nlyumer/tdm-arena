@@ -15,38 +15,77 @@ def clear():
     PARTS.clear()
 
 # ---------- procedural textures (own, painted in code) ----------
-def make_tex(name, base, vary, wood=False):
-    # child Q surface pass: 256px, laminated wood grain bands, blued
-    # metal blotch + scratch wear, polymer stipple (own painted tex)
-    S = 256
+def _vnoise_grid(n, seed):
+    rng = random.Random(seed)
+    return [[rng.random() for _ in range(n)] for _ in range(n)]
+
+def _vnoise(grid, u, v):
+    n = len(grid)
+    x, y = u * n, v * n
+    x0, y0 = int(x) % n, int(y) % n
+    x1, y1 = (x0 + 1) % n, (y0 + 1) % n
+    fx, fy = x - int(x), y - int(y)
+    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy)
+    a = grid[y0][x0] * (1 - fx) + grid[y0][x1] * fx
+    b = grid[y1][x0] * (1 - fx) + grid[y1][x1] * fx
+    return a * (1 - fy) + b * fy
+
+def make_tex(name, base, vary, wood=False, camo=False):
+    # child X surface pass: 512px value-noise (per-pixel random read as
+    # sandpaper), long wood grain + laminate bands, blued-metal blotch
+    # + sparse scratch wear, polymer stipple, AWM green camo blotch.
+    # Own painted texture, no external assets.
+    S = 512
     img = bpy.data.images.new(name, S, S)
-    px = []
+    _seed = sum((i + 1) * ord(c) for i, c in enumerate(name))
+    g1 = _vnoise_grid(8, _seed)
+    g2 = _vnoise_grid(32, _seed * 7 + 1)
+    g3 = _vnoise_grid(128, _seed * 13 + 2)
+    px = [0.0] * (S * S * 4)
     for y in range(S):
+        v = y / S
         for x in range(S):
-            n = random.random() * vary
+            u = x / S
+            lo = _vnoise(g1, u, v)
+            mid = _vnoise(g2, u, v)
+            hi = _vnoise(g3, u, v)
             if wood:
-                # long grain streaks + laminate light/dark bands + knots
-                g = 0.5 + 0.5 * math.sin(y * 0.32 + 5.0 * math.sin(x * 0.020)
-                                         + 1.6 * math.sin(y * 0.045 + x * 0.006))
-                band = 0.5 + 0.5 * math.sin(y * 0.055 + 2.0 * math.sin(x * 0.010))
-                knot = max(0.0, 1.0 - ((x - 70) ** 2 + (y - 170) ** 2) / 900.0)
-                f = 0.80 + 0.20 * g + 0.12 * band - 0.22 * knot \
-                    + (random.random() - 0.5) * 0.07
-                r = base[0] * f * (1.0 + 0.10 * band)
+                # grain runs along U: streak noise stretched in U,
+                # thin dark grain lines warped by low-freq noise
+                streak = _vnoise(g2, u * 0.25, v * 3.0)
+                line = 0.5 + 0.5 * math.sin(v * 220.0 + lo * 14.0
+                                            + streak * 6.0)
+                band = 0.5 + 0.5 * math.sin(v * 34.0 + lo * 3.0)
+                f = (0.82 + 0.16 * streak + 0.07 * band
+                     - 0.13 * max(0.0, line - 0.82) * 5.0
+                     + (hi - 0.5) * 0.05)
+                r = base[0] * f * (1.0 + 0.08 * band)
                 gg = base[1] * f
-                b = base[2] * f * (1.0 - 0.12 * band)
-            else:
-                blotch = 0.5 + 0.5 * math.sin(x * 0.045 + 3.0 * math.sin(y * 0.03)) \
-                    * math.sin(y * 0.05 + 2.0 * math.sin(x * 0.025))
-                f = 1.0 - vary / 2 + n + (blotch - 0.5) * 0.16
-                if (x * 7 + y * 13) % 211 == 0:
-                    f *= 1.45  # bright scratch / edge wear
-                if (x * 11 - y * 5) % 337 == 0:
-                    f *= 0.62  # dark scuff
-                if (x % 6 == 0 and y % 6 == 0):
-                    f *= 0.88  # stipple / cast texture read
+                b = base[2] * f * (1.0 - 0.10 * band)
+            elif camo:
+                blotch = lo * 0.65 + mid * 0.35
+                if blotch > 0.58:
+                    f = 0.72 + (hi - 0.5) * 0.08   # dark green patch
+                elif blotch < 0.40:
+                    f = 1.18 + (hi - 0.5) * 0.08   # pale sage patch
+                else:
+                    f = 0.96 + (hi - 0.5) * 0.08
                 r, gg, b = base[0] * f, base[1] * f, base[2] * f
-            px += [min(r, 1), min(gg, 1), min(b, 1), 1.0]
+            else:
+                f = (1.0 - vary * 0.28 + (lo - 0.5) * vary * 0.55
+                     + (mid - 0.5) * vary * 0.30 + (hi - 0.5) * 0.07)
+                if (x + 2 * y) % 613 == 0:
+                    f *= 1.5    # sparse bright scratch / edge wear
+                if (3 * x - y) % 887 == 0:
+                    f *= 0.6    # dark scuff
+                if (x % 5 == 0 and (y + (x // 5) % 2 * 2) % 5 == 0):
+                    f *= 0.92   # stipple / cast read
+                r, gg, b = base[0] * f, base[1] * f, base[2] * f
+            i = (y * S + x) * 4
+            px[i] = min(max(r, 0.0), 1.0)
+            px[i + 1] = min(max(gg, 0.0), 1.0)
+            px[i + 2] = min(max(b, 0.0), 1.0)
+            px[i + 3] = 1.0
     img.pixels = px
     img.pack()
     return img
@@ -77,7 +116,8 @@ def setup_mats():
     MATS.clear()
     metal_tex = make_tex("tex_metal", (0.16, 0.17, 0.19), 0.35)
     poly_tex = make_tex("tex_poly", (0.10, 0.10, 0.11), 0.30)
-    wood_tex = make_tex("tex_wood", (0.33, 0.175, 0.080), 0.2, wood=True)
+    wood_tex = make_tex("tex_wood", (0.27, 0.135, 0.062), 0.2, wood=True)
+    bake_tex = make_tex("tex_bakelite", (0.135, 0.052, 0.028), 0.2, wood=True)
     mat("GunMetalDark", None, 0.42, 0.85, metal_tex)
     mat("GunMetalMid", (0.12, 0.13, 0.15), 0.5, 0.8)
     # bright worn steel: bolt carriers, M249 grey receiver, SKS bayonet
@@ -85,7 +125,9 @@ def setup_mats():
     mat("GunPolymer", None, 0.82, 0.0, poly_tex)
     mat("GunPolymerGrey", (0.20, 0.21, 0.22), 0.85, 0.0)
     mat("GunWood", None, 0.62, 0.0, wood_tex)
-    mat("GunBakelite", (0.17, 0.065, 0.030), 0.55, 0.0)
+    mat("GunBakelite", None, 0.5, 0.0, bake_tex)
+    mat("GunShellRed", (0.42, 0.05, 0.04), 0.55, 0.0)
+    mat("GunBrass", (0.45, 0.32, 0.12), 0.35, 0.9)
     mat("GunMagSteel", (0.075, 0.08, 0.09), 0.48, 0.75)
     mat("GunRubber", (0.05, 0.05, 0.06), 0.95, 0.0)
     mat("GunLensRed", (0.25, 0.02, 0.02), 0.25, 0.0, emit=(1, 0.08, 0.05))
@@ -117,7 +159,7 @@ def finish(obj, material, group="body", bevel=0.0025):
         for li in poly.loop_indices:
             v = mw @ me.vertices[me.loops[li].vertex_index].co
             a, b = [v[i] for i in range(3) if i != ax]
-            uv[li].uv = (a * 6.0, b * 6.0)
+            uv[li].uv = (a * 4.0, b * 4.0)
     PARTS.append((obj, group))
     return obj
 
@@ -275,20 +317,24 @@ def build_viper():
 # ================= BEAR (AKM proportions, 0.88 m) =================
 def build_bear():
     clear(); setup_mats()
-    prism("stock", [(0.010, 0.022), (0.165, 0.028), (0.252, 0.006), (0.252, -0.034),
-                    (0.17, -0.052), (0.12, -0.064), (0.010, -0.090)], 0.045, M("GunWood"))
+    # child X: AKM stock curve — comb drop, wrist neck, belly swell
+    prism("stock", [(0.010, 0.022), (0.090, 0.026), (0.165, 0.026),
+                    (0.215, 0.014), (0.252, 0.004), (0.252, -0.030),
+                    (0.205, -0.040), (0.155, -0.050), (0.105, -0.066),
+                    (0.055, -0.082), (0.010, -0.090)], 0.045, M("GunWood"))
     box("buttplate", 0.005, -0.034, 0.010, 0.116, 0.047, M("GunMetalDark"))
     box("receiver", 0.390, 0.008, 0.285, 0.056, 0.050, M("GunMetalDark"))
-    box("dust_cover", 0.392, 0.042, 0.260, 0.020, 0.046, M("GunMetalMid"))
+    box("dust_cover", 0.392, 0.042, 0.260, 0.020, 0.046, M("GunMetalDark"))
     box("eject_port", 0.465, 0.020, 0.070, 0.024, 0.004, M("GunRubber"), cy=0.026)
     # long selector lever (right side tell)
     cyl_y("selector_pivot", 0.355, 0.008, 0.011, 0.056, M("GunMetalMid"))
-    box("selector", 0.408, 0.014, 0.125, 0.016, 0.005, M("GunMetalMid"), cy=0.029, rot_y=-0.10)
+    box("selector", 0.412, 0.010, 0.125, 0.015, 0.006, M("GunMetalDark"), cy=-0.030, rot_y=-0.22)
     cyl_y("charging", 0.495, 0.012, 0.008, 0.045, M("GunMetalMid"), cy=0.038)
     box("mag_release", 0.405, -0.045, 0.016, 0.030, 0.012, M("GunMetalMid"))
     # grip + trigger
-    prism("grip", [(0.298, -0.008), (0.340, -0.013), (0.324, -0.138), (0.286, -0.126)],
-          0.034, M("GunBakelite"))
+    prism("grip", [(0.298, -0.008), (0.340, -0.013), (0.332, -0.070),
+                   (0.324, -0.138), (0.296, -0.132), (0.290, -0.070)],
+          0.036, M("GunBakelite"))
     prism("magwell", [(0.408, -0.012), (0.472, -0.012), (0.468, -0.058), (0.416, -0.058)],
           0.040, M("GunMetalDark"))
     trigger_group(0.345, 0.400, -0.018, -0.078)
@@ -304,9 +350,9 @@ def build_bear():
     cyl_x("barrel", 0.70, 0.862, 0.0105, M("GunMetalMid"))
     cyl_x("cleaning_rod", 0.545, 0.848, 0.0035, M("GunMetalMid"), cz=-0.027, verts=8)
     # tall front sight with ears + slant muzzle
-    box("fs_base", 0.840, 0.018, 0.034, 0.038, 0.030, M("GunMetalDark"))
-    box("fs_ear", 0.842, 0.062, 0.010, 0.052, 0.006, M("GunMetalDark"), cy=0.015)
-    box("fs_ear", 0.842, 0.062, 0.010, 0.052, 0.006, M("GunMetalDark"), cy=-0.015)
+    box("fs_base", 0.840, 0.014, 0.030, 0.030, 0.026, M("GunMetalDark"))
+    box("fs_ear", 0.842, 0.058, 0.008, 0.046, 0.005, M("GunMetalDark"), cy=0.014)
+    box("fs_ear", 0.842, 0.058, 0.008, 0.046, 0.005, M("GunMetalDark"), cy=-0.014)
     cyl_z("fs_post", 0.842, 0.038, 0.090, 0.0032, M("GunMetalMid"))
     cyl_x("muzzle", 0.855, 0.880, 0.0135, M("GunMetalDark"))
     box("muzzle_slant", 0.878, 0.004, 0.010, 0.026, 0.026, M("GunMetalMid"), rot_y=0.5)
@@ -363,14 +409,16 @@ def build_wasp():
     for sy in (0.029, -0.029):
         # two long stamped ribs (the Uzi receiver tell)
         for rz in (0.026, 0.002):
-            box("recv_rib", 0.225, rz, 0.300, 0.009, 0.005,
-                M("GunMetalMid"), cy=sy, bevel=0.0015)
+            box("recv_rib", 0.225, rz, 0.300, 0.007, 0.004,
+                M("GunRubber"), cy=sy, bevel=0.0015)
+            box("recv_rib_hi", 0.225, rz + 0.006, 0.300, 0.003, 0.003,
+                M("GunMetalMid"), cy=sy, bevel=0.0008)
         # selector plate + detent marks
         box("sel_plate", 0.195, -0.045, 0.110, 0.024, 0.004,
             M("GunPolymer"), cy=sy * 0.86, bevel=0.002)
         for i in range(3):
-            box("sel_mark", 0.165 + i * 0.026, -0.045, 0.009, 0.010,
-                0.003, M("GunSteelBright"), cy=sy * 0.90, bevel=0.0004)
+            box("sel_mark", 0.165 + i * 0.026, -0.045, 0.006, 0.007,
+                0.003, M("GunPolymerGrey"), cy=sy * 0.90, bevel=0.0004)
     box("eject_port", 0.300, 0.028, 0.060, 0.024, 0.004, M("GunRubber"),
         cy=0.029)
     box("bolt_face", 0.302, 0.028, 0.040, 0.016, 0.003,
@@ -393,8 +441,8 @@ def build_wasp():
                              (0.213, -0.152), (0.180, -0.148)], 0.004,
               M("GunRubber"), cy=sy)
         for i in range(7):
-            box("grip_rib", 0.197, -0.082 - i * 0.011, 0.036, 0.0035,
-                0.003, M("GunMetalDark"), cy=sy * 1.04, bevel=0.0005)
+            box("grip_rib", 0.197, -0.082 - i * 0.011, 0.034, 0.0025,
+                0.003, M("GunRubber"), cy=sy * 1.04, bevel=0.0005)
     box("grip_safety", 0.164, -0.105, 0.010, 0.080, 0.028,
         M("GunPolymerGrey"), rot_y=0.04)
     prism("mag", [(0.182, -0.060), (0.214, -0.060), (0.212, -0.232),
@@ -412,14 +460,14 @@ def build_wasp():
     box("trigger", 0.272, -0.078, 0.009, 0.052, 0.008, M("GunMetalMid"),
         rot_y=0.42)
     # fore handguard under front receiver (support hand)
-    prism("fore_panel", [(0.335, -0.040), (0.398, -0.040), (0.394, -0.092),
-                         (0.340, -0.088)], 0.046, M("GunPolymer"))
-    for i in range(3):
-        box("fore_rib", 0.348 + i * 0.018, -0.066, 0.007, 0.046, 0.050,
+    prism("fore_panel", [(0.330, -0.036), (0.400, -0.036), (0.396, -0.086),
+                         (0.336, -0.082)], 0.048, M("GunPolymer"))
+    for i in range(4):
+        box("fore_rib", 0.344 + i * 0.015, -0.062, 0.005, 0.042, 0.050,
             M("GunRubber"), bevel=0.0008)
     # folding stock FOLDED down: twin struts + hanging buttplate
-    for sy in (0.019, -0.019):
-        box("stock_strut", 0.155, -0.082, 0.240, 0.011, 0.008,
+    for sy in (0.031, -0.031):  # outboard: struts pass BESIDE grip
+        box("stock_strut", 0.155, -0.080, 0.240, 0.010, 0.007,
             M("GunMetalMid"), cy=sy, rot_y=0.10)
     box("stock_hinge", 0.038, -0.062, 0.026, 0.040, 0.048,
         M("GunMetalDark"))

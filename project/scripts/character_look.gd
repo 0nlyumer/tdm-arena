@@ -818,15 +818,19 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         # tank + lace corset + tan ripped pants + copper bob, own
         # 2048/1024 painted textures; separate rewearable shells,
         # shirt/pants/shoes slots still recolour)
-        "Char5Skin": _mat(Color(0.90, 0.86, 0.84), 0.54, _tex("res://assets/textures/vit_skin5.png"), 1.6, 0.0, skin_n, 0.45),
-        "Char5Face": _mat(Color(0.74, 0.69, 0.68), 0.52, _tex("res://assets/textures/vit_face5.png"), 1.0, 0.0, skin_n, 0.26),
+        # child W: clean pale skin (was brown-mottle chest bib),
+        # normal calmed so chest/arms/hands read one skin tone
+        "Char5Skin": _mat(Color(1.06, 1.00, 0.96), 0.54, _tex("res://assets/textures/vit_skin5.png"), 1.0, 0.0, skin_n, 0.18),
+        "Char5Face": _mat(Color(0.98, 0.94, 0.92), 0.52, _tex("res://assets/textures/vit_face5.png"), 1.0, 0.0, skin_n, 0.20),
         "Char5Mouth": _mat(Color(0.47, 0.25, 0.23), 0.42),
         "Char5Shirt": _mat(Color(0.88, 0.86, 0.83), 0.92, _tex("res://assets/textures/vit_tank5.png"), 1.0, 0.0, cloth_n, 0.55),
         "Char5Pants": _mat(Color(0.52, 0.47, 0.42), 0.94, _tex("res://assets/textures/vit_pants5.png"), 1.0, 0.0, cloth_n, 0.6),
         "Char5Shoes": _mat(Color(0.52, 0.42, 0.34), 0.68, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
-        "Char5Hair": _mat(Color(0.68, 0.60, 0.56), 0.74, _tex("res://assets/textures/vit_hair_shell5.png"), 1.0),
-        "Char5Cards": _mat(Color(0.78, 0.68, 0.62), 0.72, _tex("res://assets/textures/vit_hair_cards5.png"), 1.0, 0.0, null, 0.7, true),
-        "Char5Brow": _mat(Color(0.30, 0.18, 0.11), 0.80),
+        # child W: bright copper bob (reference) — tint no longer
+        # multiplies the copper texture down to dark brown
+        "Char5Hair": _mat(Color(1.08, 1.00, 0.94), 0.68, _tex("res://assets/textures/vit_hair_shell5.png"), 1.0),
+        "Char5Cards": _mat(Color(1.10, 1.02, 0.96), 0.66, _tex("res://assets/textures/vit_hair_cards5.png"), 1.0, 0.0, null, 0.7, true),
+        "Char5Brow": _mat(Color(0.42, 0.24, 0.14), 0.80),
         "Char5EyeWhite": _mat(Color(0.62, 0.60, 0.58), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
         "Char5Iris": _mat(Color(0.88, 0.84, 0.80), 0.60, _tex("res://assets/textures/vit_iris5.png"), 1.0),
         "Char5Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),
@@ -837,7 +841,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char5Sleeve": _mat(Color(0.74, 0.76, 0.79), 0.92, _tex("res://assets/textures/vit_sleeve5.png"), 1.0, 0.0, cloth_n, 0.55),
         "Char5Wrap": _mat(Color(0.58, 0.64, 0.72), 0.92, _tex("res://assets/textures/vit_sleeve5.png"), 1.0, 0.0, cloth_n, 0.55),
         "Char5Leather": _mat(Color(0.52, 0.40, 0.32), 0.66, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
-        "Char5Dark": _mat(Color(0.15, 0.12, 0.10), 0.58),
+        "Char5Dark": _mat(Color(0.30, 0.23, 0.18), 0.62),  # child W: pauldron leather, not black disc
         "Char5Belt": _mat(Color(0.58, 0.50, 0.41), 0.70, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
         "Char5Metal": _mat(Color(0.62, 0.54, 0.44), 0.38, null, 1.0, 0.55),
         "Char5Cord": _mat(Color(0.52, 0.36, 0.24), 0.85),
@@ -1008,7 +1012,8 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
     for c5 in ["Char5Cards", "Char5Tattoo"]:
         var c5m := mats[c5] as StandardMaterial3D
         c5m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-        c5m.alpha_scissor_threshold = 0.30
+        # child W: tattoo edge was jagged at 0.30; cards fuller at 0.24
+        c5m.alpha_scissor_threshold = 0.24 if c5 == "Char5Cards" else 0.16
     for c5 in ["Char5Shirt", "Char5Corset", "Char5Belt"]:
         (mats[c5] as StandardMaterial3D).cull_mode = \
             BaseMaterial3D.CULL_BACK
@@ -1150,7 +1155,10 @@ static func _fix_proportions(skel: Skeleton3D) -> void:
                 or nm.begins_with("Pinky") or nm.begins_with("Thumb"):
             skel.set_bone_pose_scale(bone_name, Vector3.ONE * 0.85)
 
-# ---------------- character gate deform (child P) ----------------
+# ---------------- character gate deform (child P + W) ----------------
+# Child W (after v5.8, sheet 93-94.5, gate NOT met, char5 weakest):
+# side hairline bald patch, char9 icicle fringe, char5 chest patch
+# + necklace/pauldron, hands/fingers/joints, toe-box, char9 legs.
 # Bind-pose vertex sculpt for chars 5-9, applied before the body
 # merge (LOD0 + LOD1/2 share it via the two call sites). Position-
 # only functions, so decimated LOD copies deform identically and
@@ -1177,29 +1185,43 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         mat_name: String) -> Vector3:
     var ax := absf(v.x)
     # ---- hair shell / cards / scalp / temple (sheet4 fringe+crown)
+    # child W: child P raised the side edge + tapered it inward,
+    # which opened a bald temple strip in side view, and the high-
+    # frequency fringe teeth read as icicles (char9). Now the side
+    # edge drops into a sideburn, the scalp underlay expands so any
+    # card gap reads hair, and fringe tips vary gently by clump.
     if ch >= 6 and ("Hair" in name or "Cards" in name
             or "Scalp" in name or "Temple" in name) \
             and not ("Beard" in name):
-        var fringe: float = {6: 0.027, 7: 0.030, 8: 0.014, 9: 0.020}[ch]
-        var side_r: float = {6: 0.027, 7: 0.031, 8: 0.015, 9: 0.019}[ch]
-        var amp: float = {6: 0.0027, 7: 0.0052, 8: 0.0016, 9: 0.0038}[ch]
+        var fringe: float = {6: 0.024, 7: 0.027, 8: 0.012, 9: 0.014}[ch]
+        var side_dn: float = {6: 0.013, 7: 0.011, 8: 0.015, 9: 0.015}[ch]
+        var amp: float = {6: 0.0024, 7: 0.0046, 8: 0.0014, 9: 0.0030}[ch]
         if "Cards" in name:
-            fringe *= 1.05; side_r *= 1.05; amp *= 0.7
+            # card tips hang below the shell edge (overlap, no gap)
+            fringe *= 0.55; side_dn *= 1.15; amp *= 0.7
         if "Scalp" in name:
-            fringe *= 0.92; side_r *= 1.12; amp *= 0.3
+            fringe *= 0.80; side_dn *= 1.35; amp *= 0.3
         var front := _gate_ss(0.0, 0.05, v.z)
         var low := _gate_ss(1.94, 1.72, v.y)
-        # fringe: raise the front edge above the brows, irregular
-        # clump tips instead of a straight bowl line
-        var teeth := 0.72 + 0.28 * sin(v.x * 135.0 + float(ch) * 2.3) \
-            + 0.14 * sin(v.x * 57.0 - float(ch))
+        # fringe: raise the front edge above the brows, gentle clump
+        # variation only (no icicle teeth)
+        var teeth := 0.90 + 0.10 * sin(v.x * 64.0 + float(ch) * 2.3) \
+            + 0.05 * sin(v.x * 29.0 - float(ch))
         v.y += fringe * front * _gate_ss(1.96, 1.84, v.y) * teeth
-        # sides: short tapered crop (6/7), medium wave (9)
-        var side := _gate_ss(0.055, 0.10, ax) * low * (1.0 - front * 0.45)
-        v.y += side_r * side
-        # taper lower hair into the head (no straight side panels)
-        v.x *= 1.0 - 0.10 * low * _gate_ss(0.04, 0.09, ax)
-        v.z = -0.03 + (v.z + 0.03) * (1.0 - 0.11 * low)
+        # sides: edge drops to a tapered sideburn over the temple,
+        # strongest at the front-side hairline corner
+        var side := _gate_ss(0.050, 0.095, ax) * low
+        var temple := side * _gate_ss(-0.06, 0.045, v.z)
+        v.y -= side_dn * (side * 0.75 + temple * 0.55)
+        # keep the side panel just outside the head (no bald strip);
+        # scalp underlay expands a touch more than shell/cards
+        var out_k := 0.055 if "Scalp" in name else 0.028
+        v.x *= 1.0 + out_k * low * _gate_ss(0.04, 0.09, ax)
+        v.z = -0.03 + (v.z + 0.03) * (1.0 - 0.04 * low)
+        # back panel: bottom edge tucks up/in (no straight slab)
+        var back := _gate_ss(-0.07, -0.13, v.z) * low
+        v.y += 0.030 * back * _gate_ss(1.86, 1.74, v.y)
+        v.z += 0.010 * back
         # crown clumps: radial displacement, stronger on top
         var rel := v - Vector3(0, 1.83, -0.03)
         var ang := atan2(v.z + 0.03, v.x)
@@ -1215,19 +1237,29 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         if ch == 9:  # wavy fringe sweep
             v.x += sin(v.y * 30.0) * 0.004 * front
         return v
-    if ch == 5 and ("Hair" in name or "Scalp" in name):
-        # side-part auburn bob: part on -x, fringe sweeps to +x and
-        # stays longer there; part side tucks back behind the ear
+    if ch == 5 and ("Hair" in name or "Scalp" in name \
+            or "Cards" in name):
+        # side-part copper bob (reference): part on -x, fringe sweeps
+        # to +x and stays longer there; pointed jaw-length tips curve
+        # forward, part side tucks back behind the ear. Child W:
+        # cards now deform with the shell (they hung as a separate
+        # helmet layer), tips drop/point, side panel stays out.
         var front5 := _gate_ss(0.0, 0.045, v.z)
         var low5 := _gate_ss(1.94, 1.72, v.y)
         var k := 0.85 if "Scalp" in name else 1.0
+        if "Cards" in name:
+            k = 1.06
         v.y += k * front5 * low5 \
-            * (0.046 - 0.036 * _gate_ss(-0.08, 0.09, v.x))
-        v.x += k * front5 * _gate_ss(1.80, 1.95, v.y) * 0.013
+            * (0.052 - 0.042 * _gate_ss(-0.08, 0.09, v.x))
+        v.x += k * front5 * _gate_ss(1.80, 1.95, v.y) * 0.018
         var tuck := _gate_ss(-0.05, -0.105, v.x) * low5
         v.z -= 0.022 * tuck
-        v.x *= 1.0 - 0.13 * low5 * _gate_ss(0.04, 0.09, ax)
-        v.z += low5 * front5 * 0.009  # jaw tips curve forward
+        # pointed tips: front-side bottom corners drop and taper in
+        var tip5 := _gate_ss(0.055, 0.10, ax) * _gate_ss(1.84, 1.70, v.y)
+        v.y -= 0.020 * tip5 * (0.45 + 0.55 * front5)
+        v.x *= 1.0 - 0.16 * tip5
+        v.x *= 1.0 - 0.05 * low5 * _gate_ss(0.04, 0.09, ax)
+        v.z += low5 * front5 * 0.012  # jaw tips curve forward
         var rel5 := v - Vector3(0, 1.83, -0.03)
         if rel5.length() > 0.01:
             var ang5 := atan2(v.z + 0.03, v.x)
@@ -1237,12 +1269,13 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             v.y = 1.955 + (v.y - 1.955) * 0.80
         return v
     # ---- brows: arched, tapered ends (was a flat slab)
+    # child W: keep more thickness (thin straight brows read drawn-on)
     if "Brow" in name:
         var u := clampf((ax - 0.040) / 0.030, -1.2, 1.2)
-        v.x = signf(v.x) * (0.040 + (ax - 0.040) * 0.88)
-        v.y = 1.855 + (v.y - 1.855) * (1.0 - 0.68 * absf(u)) \
-            + (1.0 - u * u) * 0.0042
-        v.z -= u * u * 0.0045
+        v.x = signf(v.x) * (0.038 + (ax - 0.040) * 0.92)
+        v.y = 1.855 + (v.y - 1.855) * (1.35 - 0.75 * absf(u)) \
+            + (1.0 - u * u) * 0.0042 - 0.0015
+        v.z = 0.082 + (v.z - 0.082) * 1.15 - u * u * 0.0045
         return v
     # ---- eye ring: thin the lower lid/lash/wet shells
     if "LoLid" in name:
@@ -1250,9 +1283,10 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         v.z -= 0.0022
         return v
     if "LoLash" in name:
-        v.y = 1.827 + (v.y - 1.827) * 0.34
-        v.x *= 0.88
-        v.z -= 0.0012
+        # child W: dotted lower-lash ring (char9) thinned further
+        v.y = 1.827 + (v.y - 1.827) * 0.20
+        v.x *= 0.84
+        v.z -= 0.0024
         return v
     if "Wet" in name:
         v.y = 1.827 + (v.y - 1.827) * 0.58
@@ -1291,9 +1325,12 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             * exp(-pow((v.y - 1.435) / 0.070, 2.0))
         v.z += 0.017 * bust * front
         v.z -= 0.006 * exp(-pow((v.y - 1.355) / 0.030, 2.0)) * front
-        # scoop neckline: front centre dips, sides rise to straps
-        v.y -= 0.058 * _gate_ss(1.49, 1.58, v.y) \
-            * (1.0 - _gate_ss(0.02, 0.11, ax)) * _gate_ss(-0.01, 0.06, v.z)
+        # scoop neckline: smooth V, centre dips to the pendant,
+        # sides rise to the straps (reference); child W narrower
+        # dip so no wide skin bib shows above the tank edge
+        v.y -= 0.064 * _gate_ss(1.49, 1.58, v.y) \
+            * (1.0 - _gate_ss(0.015, 0.085, ax)) \
+            * _gate_ss(-0.01, 0.06, v.z)
         # armhole tuck
         var arm := _gate_ss(0.115, 0.165, ax) * _gate_ss(1.44, 1.56, v.y)
         v.x *= 1.0 - 0.07 * arm
@@ -1316,99 +1353,222 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         v.y += 0.018 * _gate_ss(1.56, 1.49, v.y)
         return v
     if ch == 5 and name == "Char5Corset":
-        v.y = 1.251 + (v.y - 1.251) * 0.79
-        v.x *= 0.93 - 0.045 * exp(-pow((v.y - 1.251) / 0.045, 2.0))
+        v.y = 1.284 + (v.y - 1.251) * 0.79
+        v.x *= 0.93 - 0.045 * exp(-pow((v.y - 1.284) / 0.045, 2.0))
         v.z = -0.035 + (v.z + 0.035) * 0.94
         if v.z > 0.055:
             v.z = 0.055 + (v.z - 0.055) * 0.78
         return v
     if ch == 5 and ("Lace" in name or "Eyelet" in name):
-        v.y = 1.251 + (v.y - 1.251) * 0.79
+        v.y = 1.284 + (v.y - 1.251) * 0.79
         v.x *= 0.87
         v.z += 0.0035
         return v
     if ch == 5 and ("Sleeve" in name or "Wrap" in name):
         var s := _gate_profile(ax, [[0.20, 1.0], [0.40, 0.94],
             [0.58, 0.86]])
+        # child W: wrap/sleeve fold rings + tapered top edge
+        # (was a straight cut cylinder over the forearm)
+        s *= 1.0 + 0.035 * sin(ax * 95.0)
         var cy := 1.36 - 0.38 * maxf(ax - 0.20, 0.0)
         v.y = cy + (v.y - cy) * s
         v.z = -0.06 + (v.z + 0.06) * s
         return v
     if ch == 5 and "Pauldron" in name:
-        v.y = 1.575 + (v.y - 1.575) * 0.70
-        v.x = 0.20 + (v.x - 0.20) * 0.90
+        # child W: wrap the cap down over the deltoid (was a flat
+        # black disc floating horizontal on the shoulder)
+        var ox := _gate_ss(0.17, 0.26, v.x)
+        var ez := _gate_ss(0.045, 0.062, absf(v.z + 0.086))
+        v.y = 1.572 + (v.y - 1.575) * 0.62 - 0.078 * ox - 0.028 * ez
+        v.x = 0.195 + (v.x - 0.195) * 0.92
+        v.z = -0.082 + (v.z + 0.086) * 0.94
         return v
-    if ch == 5 and "Glove" in name and "Cuff" not in name:
-        v.y = 1.17 + (v.y - 1.17) * 0.86
+    if ch == 5 and "Necklace" in name:
+        # child W: cord loop -> V down the chest to the pendant
+        # (was a horizontal ring floating at the neck)
+        var fr := _gate_ss(-0.045, 0.005, v.z)
+        var dip := fr * (1.0 - _gate_ss(0.0, 0.085, ax))
+        v.y -= 0.115 * dip
+        v.z += 0.072 * dip + 0.018 * fr
+        v.x *= 0.88 - 0.10 * dip
+        v.y -= 0.020 * fr * _gate_ss(0.03, 0.085, ax)
+        return v
+    if ch == 5 and "Pendant" in name:
+        # child W: flat ring on the tank -> vertical ring facing
+        # front at the scoop point (reference)
+        var py := 1.498 + (v.z - 0.079) * 0.92
+        var pz := 0.094 + (v.y - 1.516) * 0.55
+        v.y = py
+        v.z = pz
+        v.x *= 0.88
+        return v
+    if ch == 5 and "UpperArm" in name:
+        # deltoid swell, taper toward the elbow (joint read)
+        var cy2 := 1.50 - 0.42 * maxf(ax - 0.16, 0.0)
+        var as2 := _gate_profile(ax, [[0.14, 1.06], [0.24, 1.02],
+            [0.34, 0.92], [0.40, 0.86]])
+        v.y = cy2 + (v.y - cy2) * as2
+        v.z = -0.087 + (v.z + 0.087) * as2
+        return v
+    if ch == 5 and "Tattoo" in name:
+        # sit on the deltoid, follow its taper
+        var cy3 := 1.50 - 0.42 * maxf(ax - 0.16, 0.0)
+        v.y = cy3 + (v.y - cy3) * 0.98
+        v.x = 0.145 + (v.x - 0.145) * 0.94
+        return v
+    if ch == 5 and "Glove" in name:
+        # child W: cuff was a black disc at the wrist in side view
+        if "Cuff" in name:
+            v.y = 1.188 + (v.y - 1.188) * 0.80
+            v.z = -0.038 + (v.z + 0.038) * 0.80
+        else:
+            v.y = 1.17 + (v.y - 1.17) * 0.84
+            v.z = -0.028 + (v.z + 0.028) * 0.88
+        return v
+    if ch == 9 and "Glove" in name:
+        # child W: oversized mitten disc -> fitted glove
+        var gx := 0.585 * signf(v.x)
+        v.x = gx + (v.x - gx) * 0.90
+        v.y = 1.145 + (v.y - 1.145) * 0.62
+        v.z = -0.032 + (v.z + 0.032) * 0.64
         return v
     # ---- boots / shoes / soles (all chars): real boot foot
     if "BootTop" in name or (ch >= 6 and "Boot" in name):
         var cxb := 0.152 * signf(v.x)
         v.y = 0.045 + (v.y - 0.071) * 1.09
         var bs := _gate_profile(v.y, [[0.04, 0.84], [0.14, 0.90],
-            [0.24, 0.97], [0.31, 1.05]])
+            [0.24, 0.97], [0.31, 1.06]])
         v.x = cxb + (v.x - cxb) * bs
         v.z = -0.052 + (v.z + 0.052) * bs + 0.018
+        # child W: shaft top flares a touch, front tongue rises
+        if v.y > 0.24:
+            v.y += 0.012 * _gate_ss(0.0, 0.05, v.z)
         return v
     if "Toe" in name or "Sole" in name:
+        # child W: toe cap was a flat pale disc detached from the
+        # shoe; now a raised vamp/toe-box meeting the sole, front
+        # pulled back and rounded, sole shortened to match
         var cxt := 0.186 * signf(v.x)
-        if v.z > 0.10:
-            v.z = 0.10 + (v.z - 0.10) * 0.82
-            v.x = cxt + (v.x - cxt) * 1.10
+        if "Toe" in name:
+            if v.z > 0.06:
+                var tf := _gate_ss(0.06, 0.18, v.z)
+                v.y += 0.020 * (1.0 - tf) * _gate_ss(0.01, 0.045, v.y)
+                v.y -= 0.010 * tf * tf
+                v.x = cxt + (v.x - cxt) * (1.06 - 0.20 * tf)
+            if v.z > 0.115:
+                v.z = 0.115 + (v.z - 0.115) * 0.72
+        else:
+            if v.z > 0.10:
+                v.z = 0.10 + (v.z - 0.10) * 0.78
+                v.x = cxt + (v.x - cxt) * 1.04
         if v.y < 0.012:
             v.y = maxf(v.y, 0.0) * 0.35
         return v
-    # ---- body: hands/fingers, joints, char5 boot foot + ankle
+    # ---- head: jaw taper + chin (child W; eyes/brows separate,
+    # only the lower face moves so seating is untouched)
+    if "Head" in name:
+        if v.y < 1.76 and ax > 0.045:
+            var jt := _gate_ss(1.76, 1.66, v.y) \
+                * _gate_ss(0.045, 0.085, ax)
+            v.x *= 1.0 - 0.055 * jt
+        if v.y > 1.66 and v.y < 1.72 and ax < 0.035 and v.z > 0.03:
+            v.z += 0.004  # chin forward
+        return v
+    # ---- body: chest, hands/fingers, joints, feet + ankle
     if "Body" in name:
-        if ax > 0.50 and v.y > 1.00 and v.y < 1.34 and absf(v.z) < 0.14:
-            # shorter, tapered fingers; wider palm
-            var fx := 0.50 + (ax - 0.50) * 0.90
+        # child W char5 chest patch: the front chest surface hung
+        # in front of the tank scoop as a mottled bib. Below the
+        # neckline curve it now sits behind the tank; the visible
+        # upper chest/neck keeps its shape (clean skin texture).
+        if ch == 5 and v.y > 1.28 and v.y < 1.62 and ax < 0.17 \
+                and v.z > -0.01:
+            var neck_y := 1.565 - 0.052 \
+                * (1.0 - _gate_ss(0.015, 0.10, ax))
+            var under := _gate_ss(neck_y + 0.012, neck_y - 0.05, v.y)
+            v.z -= 0.034 * under * _gate_ss(-0.01, 0.05, v.z)
+            return v
+        # neck/traps: widen the neck base into the shoulders
+        if v.y > 1.52 and v.y < 1.70 and ax > 0.03 and ax < 0.20:
+            var tr := exp(-pow((v.y - 1.575) / 0.055, 2.0)) \
+                * _gate_ss(0.03, 0.10, ax)
+            v.x *= 1.0 + 0.10 * tr
+            v.y -= 0.008 * tr
+            return v
+        if ax > 0.48 and v.y > 1.00 and v.y < 1.34 and absf(v.z) < 0.14:
+            # wrist taper, thicker palm, knuckle swell, fingers
+            # shorter + tapered + slight natural curl forward
+            var fx := 0.48 + (ax - 0.48) * 0.88
             v.x = signf(v.x) * fx
             var palm := _gate_ss(0.62, 0.54, ax)
-            v.z = -0.03 + (v.z + 0.03) * (1.0 + 0.07 * palm)
+            var wrist := 1.0 - 0.10 \
+                * exp(-pow((ax - 0.515) / 0.028, 2.0))
+            var knuckle := 1.0 + 0.06 \
+                * exp(-pow((ax - 0.585) / 0.030, 2.0))
+            var tip_t := _gate_ss(0.57, 0.69, ax)
+            v.z = -0.03 + (v.z + 0.03) \
+                * (1.0 + 0.10 * palm) * wrist * knuckle \
+                * (1.0 - 0.20 * tip_t)
             v.y = 1.165 + (v.y - 1.165) \
-                * (1.0 - 0.16 * _gate_ss(0.57, 0.68, ax))
+                * (1.0 - 0.20 * tip_t) * wrist * knuckle
+            v.z += 0.016 * tip_t * tip_t  # finger curl
+            v.y -= 0.006 * tip_t
             return v
-        if ax > 0.36 and ax < 0.48 and v.y > 1.24 and v.y < 1.48:
-            # elbow taper (joint read, no tube arm)
-            var ecy := 1.36 - 0.30 * (ax - 0.36)
-            var es := 1.0 - 0.05 * exp(-pow((ax - 0.42) / 0.035, 2.0))
-            v.y = ecy + (v.y - ecy) * es
-            v.z = -0.055 + (v.z + 0.055) * es
+        if ax > 0.14 and ax < 0.52 and v.y > 1.18 and v.y < 1.66:
+            # shoulder deltoid swell, elbow taper, forearm muscle
+            var acy := 1.52 - 0.40 * maxf(ax - 0.16, 0.0)
+            var a_s := 1.0 \
+                + 0.07 * exp(-pow((ax - 0.22) / 0.055, 2.0)) \
+                - 0.07 * exp(-pow((ax - 0.42) / 0.035, 2.0)) \
+                + 0.05 * exp(-pow((ax - 0.475) / 0.040, 2.0))
+            v.y = acy + (v.y - acy) * a_s
+            v.z = -0.062 + (v.z + 0.062) * a_s
             return v
-        if v.y > 0.48 and v.y < 0.68 and ax > 0.05 and ax < 0.24:
-            # knee taper
+        if v.y > 0.40 and v.y < 0.78 and ax > 0.05 and ax < 0.24:
+            # knee taper + patella front, calf swell below
             var kcx := 0.145 * signf(v.x)
-            var ks := 1.0 - 0.05 * exp(-pow((v.y - 0.575) / 0.045, 2.0))
+            var ks := 1.0 - 0.06 * exp(-pow((v.y - 0.575) / 0.045, 2.0)) \
+                + 0.07 * exp(-pow((v.y - 0.44) / 0.070, 2.0))
             v.x = kcx + (v.x - kcx) * ks
             v.z = -0.045 + (v.z + 0.045) * ks
+            if v.z > 0.0:
+                v.z += 0.008 * exp(-pow((v.y - 0.575) / 0.040, 2.0))
             return v
         if ch == 5 and mat_name == "Char5Shoes" and v.y < 0.10:
-            # bare-foot mesh -> boot foot: toe box, vamp, flat sole
+            # bare-foot mesh -> boot foot. Child W: individual toe
+            # bumps merged into one rounded toe-box (toes poked out
+            # of the boot front), vamp cap smooth, flat sole.
             var cxf := 0.186 * signf(v.x)
             v.x = cxf + (v.x - cxf) * 1.07
-            if v.z > 0.07:
-                v.z = 0.07 + (v.z - 0.07) * 0.56
-                v.x = cxf + (v.x - cxf) * 0.92
+            if v.z > 0.055:
+                var tf2 := _gate_ss(0.055, 0.14, v.z)
+                v.z = 0.055 + (v.z - 0.055) * 0.36
+                v.x = cxf + (v.x - cxf) * (1.0 - 0.46 * tf2)
+                # cap the top into a smooth toe-box dome
+                var cap_y := 0.058 - 0.034 * tf2
+                if v.y > cap_y:
+                    v.y = cap_y + (v.y - cap_y) * 0.30
                 if v.y > 0.018:
-                    v.y += 0.020 * _gate_ss(0.02, 0.13, v.z)
-            if v.z > -0.03 and v.z < 0.07 and v.y > 0.035:
+                    v.y += 0.012 * (1.0 - tf2)
+            if v.z > -0.03 and v.z < 0.055 and v.y > 0.035:
                 v.y += 0.030  # vamp rises to meet the boot shaft
             if v.z < -0.075:
                 v.z = -0.075 + (v.z + 0.075) * 0.72  # heel block
             if v.y < 0.012:
                 v.y = maxf(v.y, 0.0) * 0.35
             return v
-        if ch == 5 and v.y < 0.16 and ax > 0.08:
-            # ankle tucks inside the shaft (no skin gap)
+        if v.y < 0.18 and ax > 0.08 and v.y > 0.02:
+            # ankle taper tucks inside boot/shoe (no skin gap)
             var cxa := 0.16 * signf(v.x)
-            v.x = cxa + (v.x - cxa) * 0.88
-            v.z = -0.04 + (v.z + 0.04) * 0.88
+            var ank := 0.88 if ch == 5 else 0.92
+            v.x = cxa + (v.x - cxa) * ank
+            v.z = -0.04 + (v.z + 0.04) * ank
             return v
     if ch >= 6 and ("Calf" in name or "Thigh" in name):
+        # child W: char9 legs were sticks; fuller thigh/calf,
+        # ankle stays slim
         var ccx := 0.135 * signf(v.x)
-        var cs := _gate_profile(v.y, [[0.08, 0.86], [0.30, 1.02],
-            [0.55, 0.92], [0.75, 1.04], [0.99, 0.96]])
+        var cs := _gate_profile(v.y, [[0.08, 1.00], [0.30, 1.30],
+            [0.55, 1.12], [0.75, 1.26], [0.99, 1.12]])
         v.x = ccx + (v.x - ccx) * cs
         v.z = -0.05 + (v.z + 0.05) * cs
         return v
@@ -1452,7 +1612,10 @@ static func _gate_deform(mi: MeshInstance3D, ch: int) -> void:
             clean[slot] = arrays[slot]
         arrays = clean
         arrays[Mesh.ARRAY_VERTEX] = moved
-        if any and arrays[Mesh.ARRAY_NORMAL] != null:
+        # child W: head keeps authored normals (recomputed
+        # smooth normals darkened every face brown)
+        if any and "Head" not in name \
+                and arrays[Mesh.ARRAY_NORMAL] != null:
             # smooth normals from the deformed triangles
             var normals := PackedVector3Array()
             normals.resize(verts.size())

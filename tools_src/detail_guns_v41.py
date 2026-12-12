@@ -108,7 +108,6 @@ def detail_marksman():
               verts=14)                            # stock crossbolt disc
         screw(0.625, -0.014, sy + (0.003 if sy > 0 else -0.003), 0.0035)
         screw(0.865, -0.010, sy + (0.003 if sy > 0 else -0.003), 0.0035)
-        checkering(0.620, 0.820, -0.032, sy * 0.96, n=8, h=0.038)
         panel(0.520, 0.885, 0.020, sy * 0.82)      # handguard seam
     pin(0.360, -0.002, 0.023, 0.0032)
     # floorplate screws + trigger-guard screws
@@ -205,6 +204,12 @@ def detail_longshot():
     muzzle_slots(1.196, 1.242, 0.023, cz=0.028)
     sling_stud(0.700, -0.068); sling_stud(0.120, -0.136)
     turret_knurl(0.470, 0.105, "attach_scope_8x", r=0.0155)
+    for rx in (0.585, 0.610):  # objective bell rings
+        cyl_x("obj_ring", rx, rx + 0.008, 0.0335, DK(),
+              "attach_scope_8x", cz=0.105, verts=20)
+    for sy in (0.024, -0.024):  # thumbhole edge trim
+        panel(0.185, 0.285, -0.010, sy)
+        panel(0.185, 0.285, -0.082, sy)
 
 # ================= BUZZSAW (M249) =================
 def detail_buzzsaw():
@@ -236,7 +241,7 @@ def detail_buzzsaw():
     for i in range(7):
         cyl_x("handle_rib", 0.652 + i * 0.022, 0.656 + i * 0.022, 0.014,
               DK(), cz=0.108, cy=0.016, verts=14)
-    grip_ribs(0.308, -0.060, -0.135, 0.019, rake=0.24, n=6, w=0.038)
+    grip_ribs(0.305, -0.062, -0.138, 0.020, rake=0.26, n=6, w=0.038)
     for sy in (0.027, -0.027):
         panel(0.030, 0.240, -0.030, sy)
         vents(0.620, 0.810, 0.038, sy * 1.22, n=5, r=0.0032)
@@ -378,34 +383,25 @@ def detail_pistol():
     mag_witness([(0.052, -0.168)], 0.018, "attach_ext_mag")
     cyl_x("muzzle_bore", 0.223, 0.227, 0.004, DK(), cz=0.035, verts=12)
 
-# ================= PUMP (P-12) =================
+# ================= PUMP (P-1897) =================
 def detail_pump():
-    for sy in (0.027, -0.027):
-        screw(0.345, 0.038, sy); screw(0.535, 0.038, sy)
-        screw(0.345, -0.002, sy)
-        panel(0.325, 0.555, -0.012, sy)
-        checkering(0.640, 0.800, -0.014, sy, n=7, h=0.042)
-        checkering(0.060, 0.200, -0.025, sy * 0.90, n=6, h=0.045)
-    pin(0.400, 0.005, 0.026, 0.0035); pin(0.500, 0.005, 0.026, 0.0035)
-    # ejection port + carrier + action bars
-    box("eject_port", 0.470, 0.032, 0.075, 0.026, 0.003, DK(), cy=-0.027)
-    box("carrier", 0.440, -0.022, 0.060, 0.010, 0.030, MM())
-    for sy in (0.020, -0.020):
-        box("action_bar", 0.585, -0.002, 0.110, 0.008, 0.004, MM(), cy=sy)
-    # mag-tube cap knurl + barrel rib + bead + safety
-    for i in range(3):
-        cyl_x("tube_knurl", 0.938 + i * 0.008, 0.941 + i * 0.008, 0.013,
-              DK(), cz=-0.008, verts=16)
-    box("barrel_rib", 0.780, 0.048, 0.460, 0.004, 0.010, MD(), bevel=0.0005)
-    cyl_z("bead", 0.985, 0.058, 0.068, 0.0035, MM())
-    cyl_y("safety", 0.380, -0.018, 0.006, 0.058, MD(), verts=12)
-    grip_ribs(0.348, -0.050, -0.125, 0.018, n=6)
-    cyl_x("muzzle_bore", 1.018, 1.022, 0.008, DK(), cz=0.032, verts=14)
-    for i in range(3):
-        cyl_x("choke_knurl", 1.010 + i * 0.014, 1.014 + i * 0.014, 0.0175,
-              DK(), "attach_choke", cz=0.032, verts=18)
-    butt_ribs(0.001, -0.062, 0.022, 0.048)
-    sling_stud(0.900, -0.024); sling_stud(0.100, -0.075)
+    # child X 1897 coords: hammer receiver, corncob forend, wrist stock
+    for sy in (0.026, -0.026):
+        screw(0.365, 0.030, sy); screw(0.525, 0.030, sy)
+        screw(0.365, -0.004, sy)
+        panel(0.340, 0.545, -0.012, sy)
+    pin(0.420, 0.002, 0.025, 0.0035); pin(0.505, 0.002, 0.025, 0.0035)
+    box("carrier", 0.440, -0.020, 0.070, 0.010, 0.032, MM())
+    box("action_release", 0.395, -0.026, 0.018, 0.014, 0.008, MM(),
+        cy=-0.027)
+    for i in range(3):  # mag-tube cap knurl
+        cyl_x("tube_knurl", 0.946 + i * 0.007, 0.949 + i * 0.007, 0.015,
+              DK(), cz=-0.006, verts=16)
+    for i in range(3):  # choke knurl (attach)
+        cyl_x("choke_knurl", 1.008 + i * 0.014, 1.012 + i * 0.014, 0.0175,
+              DK(), "attach_choke", cz=0.034, verts=18)
+    butt_ribs(0.001, -0.058, 0.022, 0.046)
+    sling_stud(0.900, -0.022); sling_stud(0.110, -0.078)
 
 # ================= CROSSBOW (XB-1) =================
 def detail_crossbow():

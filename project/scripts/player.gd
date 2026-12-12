@@ -504,6 +504,7 @@ var _life_rig: Node = null  # CharacterLook.LifeRig (idle life + cloth sway)
 var _upper: Node = null  # CharacterLook.UpperBodyLayer (v0.7.0 reload/throw)
 var foot_ik_enabled := true  # guarded foot IK toggle (also GS "foot_ik")
 var _foot_ik := {}  # side -> {ik, target, bone, amount}
+var _foot_ik_frame := 0  # Child Y: raycast alternate frames
 var _grenade_held := false
 var _crawl_accum := 0.0
 
@@ -1331,6 +1332,7 @@ static func prewarm_caches(host: Node3D) -> int:
 func _lod_collect_body() -> void:
     _lod_jitter = float(absi(hash(pname + str(team))) % 100) / 100.0 \
         * 1.6 - 0.8
+    _lod_check_t = 0.12 * float(absi(hash(pname + "lod")) % 100) / 100.0
     _lod_body = [null, null, null]
     if _skel:
         var names := ["PerfMergedBody", "PerfMergedBodyLOD1",
@@ -2631,12 +2633,12 @@ func _align_gun_hands(delta: float, speed: float, firing: bool,
         # v5.7 carry grip wrap: firmer finger curl on grip hands
         # (right index stays loose on trigger per LifeRig spec);
         # single-hand classes: left hangs with natural curl
-        var r_curl := 1.50 if kind0 in ["Pistol", "Melee"] else 1.20
+        var r_curl := 1.50 if kind0 in ["Pistol", "Melee"] else 1.38
         _life_rig.set("grip_right", lerpf(1.0, r_curl, cw))
         _life_rig.set("grip_left", lerpf(1.0,
-            1.20 if bool(preset["two_hand"]) else 0.30, cw))
+            1.38 if bool(preset["two_hand"]) else 0.30, cw))
     _wrist_r_w = 0.0 if throwing else maxf(cw,
-        0.88 if kind0 in ["Pistol", "Melee"] else 0.55) \
+        0.88 if kind0 in ["Pistol", "Melee"] else 0.72) \
         if alive and stance != "prone" else 0.0
     _wrist_l_w = _ik_amount if bool(preset["two_hand"]) \
         and not reloading and not throwing else 0.0
@@ -4240,7 +4242,12 @@ func _bot_move(delta: float) -> void:
     var now := Time.get_ticks_msec() / 1000.0
     _bot_perceive_t -= delta
     if _bot_perceive_t <= 0.0:
-        _bot_perceive_t = clampf(0.15 / bot_difficulty, 0.07, 0.32)
+        # Child Y: phase per bot (name hash) -- pehle 7 bots aik hi
+        # physics frame mein 28 tak LOS raycast karte thay, phone par
+        # har 0.15 s aik frame spike. Cadence wahi, phase alag.
+        var period := clampf(0.15 / bot_difficulty, 0.07, 0.32)
+        _bot_perceive_t = period * (0.85
+            + 0.3 * float(absi(hash(pname)) % 100) / 100.0)
         _bot_perceive(now)
     var move_dir := Vector3.ZERO
     var speed := 4.9
@@ -4830,13 +4837,19 @@ func _update_foot_ik(delta: float, speed: float) -> void:
         return
     var wanted := _foot_ik_wanted(speed)
     var space := get_world_3d().direct_space_state if is_inside_tree() else null
+    # Child Y: khara banda har frame 2 raycast karta tha; plant target
+    # 30 Hz par bhi waisa hi lagta hai (amount lerp har frame chalta
+    # hai). Phase name-hash se, taake squad aik frame mein na mare.
+    _foot_ik_frame += 1
+    var probe := (_foot_ik_frame + absi(hash(pname)) % 2) % 2 == 0
     for side in _foot_ik:
         var spec: Dictionary = _foot_ik[side]
         var ik: SkeletonIK3D = spec["ik"]
         var amount: float = spec["amount"]
-        var target_pos := Vector3.ZERO
-        var have_target := false
-        if wanted and space:
+        var target_pos: Vector3 = spec.get("cached_pos", Vector3.ZERO)
+        var have_target: bool = wanted and bool(spec.get("cached_ok", false))
+        if wanted and space and probe:
+            have_target = false
             var foot_world: Vector3 = (_skel.global_transform
                 * _skel.get_bone_global_pose(int(spec["bone"]))).origin
             # only plant a foot the clip has near the ground
@@ -4854,6 +4867,9 @@ func _update_foot_ik(delta: float, speed: float) -> void:
                     var dy := target_pos.y - foot_world.y
                     if absf(dy) > 0.03 and absf(dy) < 0.38:
                         have_target = true
+        if probe or not wanted:
+            spec["cached_pos"] = target_pos
+            spec["cached_ok"] = have_target
         var goal := 0.70 if have_target else 0.0
         amount = lerpf(amount, goal, clampf(delta * 7.0, 0.0, 1.0))
         if amount < 0.01:

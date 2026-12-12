@@ -1,0 +1,216 @@
+extends Node3D
+# Child W character gate round (after v5.8): chars 5-9 big proof shots + clip
+# foot-plant audit + rewearable-slot proof. No save writes (direct
+# CharacterLook.apply with explicit look dicts).
+# Run: xvfb-run -a tools/godot --path project \
+#   res://scenes/dev_v59w_chars.tscn --resolution 1920x1080 -- v59w
+var _cam: Camera3D
+var _prefix := "v59w"
+
+func _ready() -> void:
+	seed(5905)
+	get_tree().create_timer(280.0).timeout.connect(func() -> void:
+		print("[W] WATCHDOG"); get_tree().quit(9))
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 0: _prefix = args[0]
+	_stage()
+	await _run()
+	print("[W] DONE")
+	get_tree().quit(0)
+
+func _stage() -> void:
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.58, 0.63, 0.70)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.74, 0.79, 0.85)
+	env.ambient_light_energy = 0.5
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.03
+	env.adjustment_contrast = 1.05
+	we.environment = env
+	add_child(we)
+	for spec in [[Vector3(-42, -32, 0), 1.5, Color(1, 0.95, 0.87), true],
+			[Vector3(-25, 130, 0), 0.55, Color(1, 0.86, 0.66), false],
+			[Vector3(-15, 45, 0), 0.22, Color(0.74, 0.82, 0.94), false]]:
+		var l := DirectionalLight3D.new()
+		l.rotation_degrees = spec[0]; l.light_energy = spec[1]
+		l.light_color = spec[2]; l.shadow_enabled = spec[3]
+		add_child(l)
+	# TRUE floor y=0 with a red datum line at sole level
+	var ground := MeshInstance3D.new()
+	var plane := PlaneMesh.new(); plane.size = Vector2(40, 40)
+	ground.mesh = plane
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color(0.42, 0.41, 0.39); gm.roughness = 0.95
+	ground.material_override = gm
+	add_child(ground)
+	var datum := MeshInstance3D.new()
+	var db := BoxMesh.new(); db.size = Vector3(3.0, 0.004, 0.012)
+	datum.mesh = db
+	var dm := StandardMaterial3D.new()
+	dm.albedo_color = Color(0.85, 0.12, 0.10); dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	datum.material_override = dm
+	datum.position = Vector3(0, 0.002, 0.55)
+	add_child(datum)
+	_cam = Camera3D.new(); _cam.fov = 40.0
+	add_child(_cam)
+
+func _wait(s: float) -> void: await get_tree().create_timer(s).timeout
+
+func _shot(n: String) -> void:
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	print("[W] shot ", n, " err=", img.save_png(
+		"res://../screenshots/" + _prefix + "-" + n + ".png"))
+
+func _spawn(ch: int, extra := {}) -> Node3D:
+	var inst: Node3D = load(CharacterLook.model_path(ch)).instantiate()
+	add_child(inst)
+	var look := {"character": ch, "helmet_style": "none",
+		"backpack_style": "none", "gloves_style": "none",
+		"mask_style": "none", "cap_style": "none"}
+	for k in extra: look[k] = extra[k]
+	CharacterLook.apply(inst, "woodland", Color(0.35, 0.4, 0.3),
+		Color(0, 0, 0, 0), false, look)
+	for n in inst.find_children("*", "MeshInstance3D", true, false):
+		(n as MeshInstance3D).custom_aabb = AABB(
+			Vector3(-400, -400, -400), Vector3(800, 800, 800))
+	return inst
+
+func _anim_of(inst: Node) -> AnimationPlayer:
+	for n in inst.find_children("*", "AnimationPlayer", true, false):
+		return n
+	return null
+
+func _skel_of(inst: Node) -> Skeleton3D:
+	for n in inst.find_children("*", "Skeleton3D", true, false):
+		return n
+	return null
+
+func _bone_y(skel: Skeleton3D, bn: String) -> float:
+	var b := skel.find_bone(bn)
+	if b < 0: return -99.0
+	return (skel.global_transform * skel.get_bone_global_pose(b)).origin.y
+
+func _pose(inst: Node3D, clip: String, phase: float) -> void:
+	var anim := _anim_of(inst)
+	if anim and anim.has_animation(clip):
+		anim.play(clip)
+		anim.seek(anim.get_animation(clip).length * phase, true)
+		anim.advance(0.0)
+
+func _audit(inst: Node3D, ch: int) -> void:
+	var anim := _anim_of(inst)
+	var skel := _skel_of(inst)
+	for clip in ["idle", "ready_idle", "walk", "ready_walk", "run",
+			"ready_run", "sprint", "ready_sprint", "crouch_idle",
+			"ready_crouch_idle", "crouch_walk", "ready_crouch_walk",
+			"prone_idle"]:
+		if not anim or not anim.has_animation(clip):
+			print("[W] CLIP char", ch, " ", clip, " MISSING")
+			continue
+		anim.play(clip)
+		var length: float = anim.get_animation(clip).length
+		var min_toe := 99.0; var min_ankle := 99.0; var min_hips := 99.0
+		for k in range(25):
+			anim.seek(length * k / 24.0, true)
+			anim.advance(0.0)
+			min_toe = minf(min_toe, minf(
+				_bone_y(skel, "mixamorig_LeftToeBase"),
+				_bone_y(skel, "mixamorig_RightToeBase")))
+			min_ankle = minf(min_ankle, minf(
+				_bone_y(skel, "mixamorig_LeftFoot"),
+				_bone_y(skel, "mixamorig_RightFoot")))
+			min_hips = minf(min_hips, _bone_y(skel, "mixamorig_Hips"))
+		print("[W] CLIP char%d %s min_toe_y=%.3f min_ankle_y=%.3f min_hips_y=%.3f"
+			% [ch, clip, min_toe, min_ankle, min_hips])
+
+func _run() -> void:
+	var chars := [5, 6, 7, 8, 9]
+	var cargs := OS.get_cmdline_user_args()
+	if cargs.size() > 1:
+		chars = []
+		for a in cargs[1].split(","):
+			chars.append(int(a))
+	for ch in chars:
+		var inst := _spawn(ch)
+		await _wait(0.18)
+		_pose(inst, "idle", 0.25)
+		await _wait(0.12)
+		# full front 3/4
+		inst.rotation.y = -0.32
+		_cam.fov = 38.0
+		_cam.position = Vector3(0, 1.08, 3.35)
+		_cam.look_at(Vector3(0, 0.92, 0))
+		await _wait(0.10); await _shot("char%d-full" % ch)
+		# side
+		inst.rotation.y = PI / 2.0
+		_cam.position = Vector3(0, 1.02, 3.35)
+		_cam.look_at(Vector3(0, 0.90, 0))
+		await _wait(0.10); await _shot("char%d-side" % ch)
+		# face big
+		inst.rotation.y = -0.30
+		_cam.fov = 15.0
+		_cam.position = Vector3(0, 1.70, 1.85)
+		_cam.look_at(Vector3(0, 1.66, 0))
+		await _wait(0.10); await _shot("char%d-face" % ch)
+		# side hairline closeup (bald patch / icicle proof)
+		inst.rotation.y = PI / 2.0 - 0.35
+		_cam.fov = 16.0
+		_cam.position = Vector3(0, 1.74, 1.55)
+		_cam.look_at(Vector3(0, 1.70, 0))
+		await _wait(0.10); await _shot("char%d-hairline" % ch)
+		# feet side big, datum line visible
+		inst.rotation.y = PI / 2.0
+		_cam.fov = 30.0
+		_cam.position = Vector3(0, 0.30, 1.55)
+		_cam.look_at(Vector3(0, 0.13, 0))
+		await _wait(0.10); await _shot("char%d-feet" % ch)
+		if ch == 5:
+			inst.rotation.y = -0.25
+			_cam.fov = 26.0
+			_cam.position = Vector3(0, 1.36, 1.65)
+			_cam.look_at(Vector3(0, 1.26, 0))
+			await _wait(0.10); await _shot("char5-chest")
+			_cam.fov = 30.0
+			_cam.position = Vector3(0, 0.95, 2.0)
+			_cam.look_at(Vector3(0, 0.84, 0))
+			await _wait(0.10); await _shot("char5-hands")
+			inst.rotation.y = PI - 0.3
+			_cam.fov = 38.0
+			_cam.position = Vector3(0, 1.08, 3.35)
+			_cam.look_at(Vector3(0, 0.92, 0))
+			await _wait(0.10); await _shot("char5-back")
+		# clip audit + action side shots (char5 + one sheet4)
+		if ch in [5, 6]:
+			_audit(inst, ch)
+			inst.rotation.y = PI / 2.0
+			_cam.fov = 40.0
+			_cam.position = Vector3(0, 0.95, 3.5)
+			_cam.look_at(Vector3(0, 0.82, 0))
+			for clip in ["ready_walk", "ready_run", "ready_crouch_idle"]:
+				_pose(inst, clip, 0.35)
+				await _wait(0.12)
+				await _shot("char%d-%s-side" % [ch, clip])
+		remove_child(inst); inst.free()
+		await _wait(0.08)
+	# rewearable slots: same geometry, recoloured shirt/pants/boots
+	for spec in [[5, Color(0.55, 0.10, 0.14), Color(0.08, 0.32, 0.34),
+			Color(0.62, 0.48, 0.30)],
+			[8, Color(0.10, 0.16, 0.45), Color(0.30, 0.30, 0.32),
+			Color(0.12, 0.12, 0.13)]]:
+		var inst2 := _spawn(spec[0], {"shirt_color": spec[1],
+			"pants_color": spec[2], "boots_color": spec[3]})
+		await _wait(0.18)
+		_pose(inst2, "idle", 0.25)
+		inst2.rotation.y = -0.32
+		_cam.fov = 38.0
+		_cam.position = Vector3(0, 1.08, 3.35)
+		_cam.look_at(Vector3(0, 0.92, 0))
+		await _wait(0.12)
+		await _shot("char%d-rewear" % spec[0])
+		remove_child(inst2); inst2.free()
