@@ -556,6 +556,50 @@ func _free_player_now(p: Player) -> void:
         return
     _net_fire_buckets.erase(p.name)  # v5.4: name reuse starts clean
     _net_raise_until_ms.erase(p.name)  # v5.5: same for raise gate
+    # Child BO freed-instance fix: immediate free se pehle har jagah
+    # se reference scrub karo. BL LAN flake mein guest join par
+    # replaced bot free hua, lekin woh kisi victim ke
+    # recent_damagers (6 s assist window) mein tha -- aglay _kill
+    # par typed assign `var helper: Player = e["player"]` ne
+    # "previously freed instance" SCRIPT ERROR diya (is_instance_
+    # valid check us ke BAAD tha, kabhi chala hi nahi). Wohi stale
+    # ref grenade/fire-zone thrower, bot target, killcam, aim
+    # cache aur emote dict mein bhi reh sakta tha. Grenade/fire
+    # dict mein thrower ka naam/team snapshot hai, is liye thrower
+    # null karne par bhi kill credit/feed/score sahi rehta hai.
+    var pid := p.get_instance_id()
+    players.erase(p)  # BO: caller bhool jaye to bhi freed ref na rahe
+    if local_player == p:
+        local_player = null
+    for q in players:
+        if q != p:
+            q.recent_damagers.erase(pid)
+            if q._bot_target == p:
+                q._bot_target = null
+    for g in _grenades:
+        if g.get("thrower") == p:
+            g["thrower"] = null
+    for z in _fire_zones:
+        if z.get("thrower") == p:
+            z["thrower"] = null
+    if _killcam_killer == p:
+        _killcam_killer = null
+    if _aim_cache_target == p:
+        _aim_cache_target = null
+    if hud and hud.has_method("_stop_emote"):
+        hud._stop_emote(pid)
+    _life_first_dmg.erase(pid)
+    # Name-keyed sync ledgers bhi saaf: same-name naya player purani
+    # sig se pehli broadcast miss kar sakta tha, stale sane-pos par
+    # teleport ho sakta tha, purana death stamp dead-man's frag
+    # gate khol sakta tha.
+    for ledger in [_net_weapon_sent, _net_stance_sent,
+            _net_stance_seq, _net_slide_since, _net_slide_max_speed,
+            _net_slide_cd_until, _net_aim_sent, _net_aim_sent_at,
+            _net_aim_seq, _net_ads_fast_accum, _net_ads_cd_until,
+            _net_reload_sent, _net_reload_weapon, _net_reload_seq,
+            _net_buzz_held, _net_sane_pos, _died_at_ms]:
+        ledger.erase(p.name)
     if p.get_parent():
         p.get_parent().remove_child(p)
     p.free()
@@ -1017,7 +1061,11 @@ func _raycast(origin: Vector3, dir: Vector3, max_dist: float, exclude: Player) -
     return space.intersect_ray(query)
 
 func _apply_damage(victim: Player, dmg: float, attacker: Player, weapon_id: String,
-        headshot: bool, zone := "torso") -> void:
+        headshot: bool, zone := "torso", attacker_name := "",
+        attacker_team := -1) -> void:
+    # Child BO: attacker null ho sakta hai (grenade/fire thrower
+    # match chhor gaya / replaced bot free ho gaya) -- naam/team
+    # snapshot se kill credit phir bhi sahi team ko jata hai.
     if match_over or countdown_active or not victim.alive or victim.is_invincible():
         return
     var dealt := minf(dmg, maxf(0.0, victim.health))
@@ -1075,7 +1123,8 @@ func _apply_damage(victim: Player, dmg: float, attacker: Player, weapon_id: Stri
     if Net.is_online:
         rpc("net_player_state", victim.name, victim.health, victim.alive, victim.global_position)
     if victim.health <= 0.0:
-        _kill(victim, attacker, weapon_id, headshot)
+        _kill(victim, attacker, weapon_id, headshot,
+            attacker_name, attacker_team)
 
 var _dmg_numbers: Array = []  # {node, until}
 
@@ -1159,7 +1208,17 @@ func _note_kill_banner(local_killer: bool, killer_name: String,
     if _streak_count >= 2:
         print("[MATCH] banner streak x", _streak_count)
 
-func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) -> void:
+func _kill(victim: Player, attacker: Player, weapon_id: String,
+        headshot: bool, attacker_name := "", attacker_team := -1) -> void:
+    # Child BO: attacker null = thrower ja chuka hai; snapshot
+    # naam/team istemal karo, warna "?" aur death suicide-scoring
+    # (doosri team ko point) -- pehle yahan attacker.team par
+    # crash hota tha agar freed thrower ki frag kill karti.
+    var atk_name := attacker.pname if attacker else \
+        (attacker_name if attacker_name != "" else "?")
+    var atk_team := attacker.team if attacker else attacker_team
+    if atk_team < 0 or atk_team > 1:
+        atk_team = 1 - victim.team
     if _life_first_dmg.has(victim.get_instance_id()):
         var ttk: float = Time.get_ticks_msec() / 1000.0 \
             - float(_life_first_dmg[victim.get_instance_id()])
@@ -1173,20 +1232,25 @@ func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) 
     _died_at_ms[victim.name] = Time.get_ticks_msec()
     victim.health = 0.0
     victim.deaths += 1
-    var suicide := attacker == victim or attacker.team == victim.team
+    var suicide := attacker == victim or atk_team == victim.team
     if suicide:
         score[1 - victim.team] += 1  # own-team kill points the other team
     else:
-        attacker.kills += 1
-        if headshot:
-            attacker.headshots += 1
-        score[attacker.team] += 1
+        if attacker:
+            attacker.kills += 1
+            if headshot:
+                attacker.headshots += 1
+        score[atk_team] += 1
     # assists: anyone else who dealt >=20 dmg in the last 6 s
     if not suicide:
         var now_k := Time.get_ticks_msec() / 1000.0
         for key in victim.recent_damagers:
             var e: Dictionary = victim.recent_damagers[key]
-            var helper: Player = e["player"]
+            # Child BO: untyped rakho -- typed assign freed instance
+            # par is_instance_valid se pehle hi SCRIPT ERROR deta hai
+            # (BL flake). _free_player_now scrub bhi karta hai, ye
+            # doosri hifazat hai.
+            var helper = e["player"]
             if helper != attacker and is_instance_valid(helper) \
                     and float(e["dmg"]) >= 20.0 and now_k - float(e["at"]) < 6.0:
                 helper.assists += 1
@@ -1196,32 +1260,32 @@ func _kill(victim: Player, attacker: Player, weapon_id: String, headshot: bool) 
     victim.set_deferred("collision_layer", 0)
     var wname: String = "P-Frag Grenade" if weapon_id == "grenade" \
         else String(Weapons.get_data(weapon_id)["name"])
-    var feed := attacker.pname + "  [" + wname + (" ☠HS" if headshot else "") + "]  " + victim.pname
+    var feed := atk_name + "  [" + wname + (" ☠HS" if headshot else "") + "]  " + victim.pname
     if hud.has_method("add_kill_entry"):
-        hud.add_kill_entry(attacker.pname, attacker.team, wname,
+        hud.add_kill_entry(atk_name, atk_team, wname,
             victim.pname, victim.team, headshot,
             attacker == local_player, victim == local_player)
     else:
         hud.add_killfeed(feed,
-            Player.TEAM_COLORS[attacker.team].lightened(0.35), "kill")
-    _note_kill_banner(attacker == local_player, attacker.pname,
-        attacker.team, suicide)
+            Player.TEAM_COLORS[atk_team].lightened(0.35), "kill")
+    _note_kill_banner(attacker == local_player, atk_name,
+        atk_team, suicide)
     hud.set_score(score[0], score[1])
     print("[MATCH] kill ", feed, " | score ", score[0], "-", score[1])
     if Net.is_online:
-        rpc("net_kill", attacker.pname, victim.pname, wname, headshot, attacker.team, score[0], score[1], attacker.name, victim.name)
+        rpc("net_kill", atk_name, victim.pname, wname, headshot, atk_team, score[0], score[1], attacker.name if attacker else "", victim.name)
         _broadcast_stats()
         rpc("net_player_state", victim.name, 0.0, false, victim.global_position)
     if victim == local_player:
         _streak_count = 0  # v2.0: death breaks the streak (sfx mirror)
-        _respawn_base = "ELIMINATED by " + attacker.pname + " — respawn in "
+        _respawn_base = "ELIMINATED by " + atk_name + " — respawn in "
         _respawn_deadline = Time.get_ticks_msec() / 1000.0 + RESPAWN_TIME
         hud.show_respawn(_respawn_base + "2.5s")
         Sfx.play("eliminated", -7.0)
         if not suicide:
             _start_killcam(attacker, wname, headshot)
     # v1.2 barks: killer bot calls it, victim's bot teammates react
-    if attacker.mode == "bot" and not suicide:
+    if attacker and attacker.mode == "bot" and not suicide:
         _bot_bark(attacker, "bark_down", "Down!")
     elif victim.mode == "bot" and victim.team == local_team and not suicide:
         for p in players:
@@ -1443,8 +1507,13 @@ func _visual_grenade(origin: Vector3, dir: Vector3, thrower: Player,
         node.add_child(inst)
     add_child(node)
     node.global_position = origin
+    # Child BO: thrower naam/team snapshot -- thrower fuse ke
+    # dauran free ho jaye (guest leave / bot replace) to bhi
+    # explosion ka team-damage rule aur kill credit sahi rahe.
     _grenades.append({"node": node, "vel": dir * 17.0, "fuse": fuse,
-        "thrower": thrower, "gtype": gtype})
+        "thrower": thrower, "gtype": gtype,
+        "thrower_name": thrower.pname if thrower else "",
+        "thrower_team": thrower.team if thrower else -1})
 
 func _update_grenades(delta: float) -> void:
     # substep at <=1/60 s so a 17 m/s grenade cannot tunnel through a
@@ -1470,7 +1539,7 @@ func _update_grenades(delta: float) -> void:
             var to := from + vel * sub
             var space := get_world_3d().direct_space_state
             var query := PhysicsRayQueryParameters3D.create(from, to, 1 | 2)
-            var thrower: Player = g["thrower"]
+            var thrower = g["thrower"]  # BO: untyped, freed-safe
             if thrower and is_instance_valid(thrower):
                 query.exclude = [thrower.get_rid()]  # never bounce off own body
             var hit := space.intersect_ray(query)
@@ -1510,8 +1579,11 @@ func _update_grenades(delta: float) -> void:
                             -24.0 + minf(6.0, roll_speed), randf_range(0.62, 0.72))
             g["vel"] = vel
             if float(g["fuse"]) <= 0.0:
-                _explode(node.global_position, g["thrower"],
-                    String(g.get("gtype", "frag")))
+                _explode(node.global_position,
+                    thrower if is_instance_valid(thrower) else null,
+                    String(g.get("gtype", "frag")),
+                    String(g.get("thrower_name", "")),
+                    int(g.get("thrower_team", -1)))
                 node.queue_free()
                 _grenades.erase(g)
 
@@ -1557,14 +1629,24 @@ func _update_grenade_zones(delta: float) -> void:
                 randf_range(-1.2, 1.2), 0.25, randf_range(-1.2, 1.2)),
                 1.5, "molotov")
             if is_authority():
+                var z_thrower = z["thrower"]  # BO: untyped, freed-safe
+                if not is_instance_valid(z_thrower):
+                    z_thrower = null
+                var z_team := int(z.get("thrower_team", -1))
                 for p in players:
                     if p.alive and p.global_position.distance_to(z["pos"]) < 2.6:
-                        if z["thrower"] and p != z["thrower"] \
-                                and p.team == z["thrower"].team:
-                            continue
-                        _apply_damage(p, 7.0, z["thrower"], "grenade", false)
+                        if p != z_thrower and z_team >= 0 \
+                                and p.team == z_team:
+                            continue  # no team damage, thrower gaya ho tab bhi
+                        _apply_damage(p, 7.0, z_thrower, "grenade",
+                            false, "torso",
+                            String(z.get("thrower_name", "")), z_team)
 
-func _explode(pos: Vector3, thrower: Player, gtype := "frag") -> void:
+func _explode(pos: Vector3, thrower: Player, gtype := "frag",
+        thrower_name := "", thrower_team := -1) -> void:
+    if thrower:
+        thrower_name = thrower.pname
+        thrower_team = thrower.team
     if gtype == "smoke":
         Sfx.play_at("grenade_smoke", pos, 0.0)
         var cloud := FxEffects.smoke_cloud(self,
@@ -1601,6 +1683,7 @@ func _explode(pos: Vector3, thrower: Player, gtype := "frag") -> void:
         Sfx.play_at("grenade_molotov", pos, 1.0)
         Sfx.play_at("molotov_crackle", pos, -3.0)
         _fire_zones.append({"pos": pos, "thrower": thrower, "tick": 0.0,
+            "thrower_name": thrower_name, "thrower_team": thrower_team,
             "until": Time.get_ticks_msec() / 1000.0 + 7.0})
         print("[MATCH] molotov at ", pos.round())
         return
@@ -1611,7 +1694,7 @@ func _explode(pos: Vector3, thrower: Player, gtype := "frag") -> void:
         var d := pos.distance_to(local_player.global_position)
         if d < 16.0:
             local_player.add_shake(clampf(1.0 - d / 16.0, 0.0, 0.8))
-    print("[MATCH] grenade exploded at ", pos.round(), " by ", thrower.pname if thrower else "?")
+    print("[MATCH] grenade exploded at ", pos.round(), " by ", thrower_name if thrower_name != "" else "?")
     if not is_authority():
         return
     for p in players:
@@ -1624,8 +1707,9 @@ func _explode(pos: Vector3, thrower: Player, gtype := "frag") -> void:
         # (single chest ray let a prone player behind low cover take full
         # damage, and a standing player behind a crate take none).
         if dist < Weapons.GRENADE_MAX_R:
-            if thrower and p != thrower and p.team == thrower.team:
-                continue  # no team damage
+            if p != thrower and thrower_team >= 0 \
+                    and p.team == thrower_team:
+                continue  # no team damage, thrower gaya ho tab bhi
             var top: float = p.stance_top()
             var exposed := 0
             for frac in [0.18, 0.55, 0.92]:
@@ -1638,7 +1722,8 @@ func _explode(pos: Vector3, thrower: Player, gtype := "frag") -> void:
                 * (0.35 + 0.65 * float(exposed) / 3.0)
             if p == thrower:
                 dmg *= Weapons.GRENADE_SELF_MULT
-            _apply_damage(p, dmg, thrower, "grenade", false)
+            _apply_damage(p, dmg, thrower, "grenade", false,
+                "torso", thrower_name, thrower_team)
 
 @rpc("any_peer", "call_remote", "reliable")
 func net_grenade(origin: Vector3, dir: Vector3, fuse := Weapons.GRENADE_FUSE) -> void:

@@ -908,7 +908,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         # shirt/pants/shoes slots still recolour)
         # child W: clean pale skin (was brown-mottle chest bib),
         # normal calmed so chest/arms/hands read one skin tone
-        "Char5Skin": _mat(Color(1.03, 0.99, 0.95), 0.54, _tex("res://assets/textures/vit_skin5.png"), 1.0, 0.0, skin_n, 0.18),  # child BI tone-match face (neck tan patch, BE jawside)
+        "Char5Skin": _mat(Color(1.01, 0.97, 0.93), 0.54, _tex("res://assets/textures/vit_skin5.png"), 1.0, 0.0, skin_n, 0.18),  # child BI tone-match face (neck tan patch, BE jawside)
         "Char5Face": _mat(Color(0.99, 0.94, 0.90), 0.52, _tex("res://assets/textures/vit_face5.png"), 1.0, 0.0, skin_n, 0.20),
         "Char5Mouth": _mat(Color(0.47, 0.25, 0.23), 0.42),
         "Char5Shirt": _mat(Color(0.88, 0.86, 0.83), 0.92, _tex("res://assets/textures/vit_tank5.png"), 1.0, 0.0, cloth_n, 0.55),
@@ -986,7 +986,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char9Shirt2": _mat(Color(1.0, 1.0, 1.0), 0.94, _tex("res://assets/textures/char_tee_black.jpg"), 2.6, 0.0, cloth_n, 0.7),
         "Char9Pants": _mat(Color(0.57, 0.53, 0.44), 0.94, _tex("res://assets/textures/char_khaki.jpg"), 2.4, 0.0, cloth_n, 0.9),
         "Char9Shoes": _mat(Color(1.0, 1.0, 1.0), 0.82, _tex("res://assets/textures/char_sneaker_white.jpg"), 2.4, 0.0, cloth_n, 0.4),
-        "Char9Hair": _mat(Color(0.96, 0.94, 0.92), 0.88, _tex("res://assets/textures/vit_hair_shell9.png"), 1.0),
+        "Char9Hair": _mat(Color(1.15, 1.10, 1.05), 0.95, _tex("res://assets/textures/vit_hair_shell9.png"), 1.0),
         "Char9Stubble": _mat(Color(0.48, 0.39, 0.33), 0.85, _tex("res://assets/textures/hair_strands.jpg"), 3.4),
         "Char9Legs": _mat(Color(0.80, 0.64, 0.54), 0.58, null, 1.2, 0.0, skin_n, 0.4),  # child AA skin match
         "Char9Gloves": _mat(Color(0.16, 0.16, 0.17), 0.78, null, 2.0, 0.0, cloth_n, 0.55),  # child AE: form reads, not black disc
@@ -1003,7 +1003,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char6Cards": _mat(Color(0.62, 0.56, 0.50), 0.84, _tex("res://assets/textures/vit_hair_cards6.png"), 1.0, 0.0, null, 0.7, true),
         "Char7Cards": _mat(Color(0.60, 0.55, 0.50), 0.88, _tex("res://assets/textures/vit_hair_cards7.png"), 1.0, 0.0, null, 0.7, true),
         "Char8Cards": _mat(Color(0.66, 0.60, 0.54), 0.82, _tex("res://assets/textures/vit_hair_cards8.png"), 1.0, 0.0, null, 0.7, true),
-        "Char9Cards": _mat(Color(0.80, 0.74, 0.68), 0.84, _tex("res://assets/textures/vit_hair_cards9.png"), 1.0, 0.0, null, 0.7, true),  # BI: BE tint crushed cards to black slabs
+        "Char9Cards": _mat(Color(0.88, 0.82, 0.76), 0.84, _tex("res://assets/textures/vit_hair_cards9.png"), 1.0, 0.0, null, 0.7, true),  # BI: BE tint crushed cards to black slabs
         "Char7BeardCards": _mat(Color(0.55, 0.50, 0.46), 0.92, _tex("res://assets/textures/vit_beard_cards7.png"), 1.0, 0.0, null, 0.7, true),
         "Char6Face": _mat(Color(0.88, 0.90, 0.93), 0.54, _tex("res://assets/textures/vit_face6.png"), 1.0, 0.0, skin_n, 0.28),
         "Char7Face": _mat(Color(0.86, 0.88, 0.91), 0.56, _tex("res://assets/textures/vit_face7.png"), 1.0, 0.0, skin_n, 0.28),
@@ -1085,7 +1085,8 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         # alpha cuts fine strands, not a solid block edge
         # child AU: char9 finer strand cut 0.34 -> 0.40
         # child BA: 0.40 -> 0.46, 6px clumps cut as strands
-        hm.alpha_scissor_threshold = 0.58 if hn == "Char9Cards" else (0.18 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") else 0.42)  # BI scissor with v0.16 separation
+        # BM: 0.58 cut strand tips, left chunk cores -> 0.50
+        hm.alpha_scissor_threshold = 0.50 if hn == "Char9Cards" else (0.18 if hn.begins_with("Char6") or hn.begins_with("Char7") or hn.begins_with("Char8") else 0.42)  # BI scissor with v0.16 separation
         hm.cull_mode = BaseMaterial3D.CULL_DISABLED
     # child F Char5 reference: hi-res textures stay crisp at lobby
     # distance/grazing angles (aniso+mips), cards/tattoo alpha-scissor,
@@ -1449,11 +1450,16 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
                     # groove deeper/finer, plus a tangential
                     # strand jitter so straight strip edges break
                     # sideways, not only radially.
-                    v -= rel9.normalized() * (0.011 * edge + 0.009 * crown)  # BI iter2
-                    v += rel9.normalized() * 0.0022 \
-                        * sin(ang * 210.0 + v.y * 80.0)
+                    # BM crown blotch/chunky: BI groove 210freq on
+                    # sparse card verts aliased into chunky spikes
+                    # and the dark shell showed through as a black
+                    # blotch. Seat deeper, groove/jitter shallower
+                    # + lower freq (strand read, no spike alias).
+                    v -= rel9.normalized() * (0.011 * edge + 0.012 * crown)
+                    v += rel9.normalized() * 0.0014 \
+                        * sin(ang * 160.0 + v.y * 60.0)
                     var tang := Vector3(-sin(ang), 0.0, cos(ang))
-                    v += tang * 0.0018 * sin(ang * 150.0 + v.y * 55.0) \
+                    v += tang * 0.0012 * sin(ang * 120.0 + v.y * 42.0) \
                         * (0.4 + 0.6 * crown)
                 # side/back tips taper + scalloped bottom (no slab edge)
                 v.x *= 1.0 - 0.13 * edge * _gate_ss(1.84, 1.72, v.y) \
@@ -1513,7 +1519,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             var groove_calm := 1.0 - 0.7 * front5 * _gate_ss(1.93, 1.86, v.y)
             # child BI: BE groove read as wood grain on the bob;
             # finer + shallower strand displacement
-            v += rel5.normalized() * (sin(ang5 * 72.0 + v.y * 14.0) * 0.0015
+            v += rel5.normalized() * (sin(ang5 * 84.0 + v.y * 14.0) * 0.0018
                 + sin(ang5 * 17.0 - v.y * 6.0) * 0.0016) * k * groove_calm
         if v.y > 1.955:
             v.y = 1.955 + (v.y - 1.955) * 0.80
@@ -1954,7 +1960,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
                 var tf := _gate_ss(0.06, 0.18, v.z)
                 v.y += 0.020 * (1.0 - tf) * _gate_ss(0.01, 0.045, v.y)
                 v.y -= 0.010 * tf * tf
-                v.x = cxt + (v.x - cxt) * (1.05 - 0.30 * tf)  # BI toe bevel
+                v.x = cxt + (v.x - cxt) * (1.04 - 0.33 * tf)  # BM toe bevel
             if v.z > 0.115:
                 v.z = 0.115 + (v.z - 0.115) * 0.72
         else:
@@ -2084,6 +2090,22 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
                 8: 0.004, 9: -0.002}[ch]
             v.y += tip_dy * exp(-pow(ax / 0.016, 2.0)) \
                 * exp(-pow((v.y - 1.788) / 0.022, 2.0))
+        # BM identity pass 9: forehead width + nasolabial/cheek
+        # hollow + chin cleft strength per sheet (pass 8 did chin
+        # width/jaw height/nose tip; upper face still one family).
+        var fore_w: float = {5: 0.97, 6: 1.03, 7: 1.06,
+            8: 0.94, 9: 0.96}[ch]
+        v.x *= lerpf(1.0, fore_w, exp(-pow((v.y - 1.885) / 0.038, 2.0))
+            * _gate_ss(0.035, 0.080, ax))
+        if v.z > 0.02:
+            var hollow_k: float = {5: 0.001, 6: 0.0025, 7: -0.001,
+                8: 0.002, 9: 0.003}[ch]
+            v.z -= hollow_k * exp(-pow((ax - 0.045) / 0.020, 2.0)) \
+                * exp(-pow((v.y - 1.755) / 0.028, 2.0))
+            var cleft_k: float = {5: 0.0, 6: 0.0018, 7: 0.0012,
+                8: 0.0, 9: 0.0008}[ch]
+            v.z -= cleft_k * exp(-pow(ax / 0.008, 2.0)) \
+                * exp(-pow((v.y - 1.682) / 0.014, 2.0))
         return v
     # ---- body: chest, hands/fingers, joints, feet + ankle
     if "Body" in name:
@@ -2099,8 +2121,11 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             v.z -= 0.004 * exp(-pow(ax / 0.018, 2.0)) \
                 * exp(-pow((v.y - 1.47) / 0.09, 2.0))
             # child BI clavicle groove above the pec swell
-            v.z -= 0.003 * exp(-pow((ax - 0.085) / 0.045, 2.0)) \
-                * exp(-pow((v.y - 1.545) / 0.020, 2.0))
+            v.z -= 0.0035 * exp(-pow((ax - 0.085) / 0.045, 2.0)) \
+                * exp(-pow((v.y - 1.545) / 0.020, 2.0))  # BM clavicle
+            # BM lower-pec edge shadow line (natural chest read)
+            v.z -= 0.0025 * exp(-pow((ax - 0.075) / 0.050, 2.0)) \
+                * exp(-pow((v.y - 1.395) / 0.018, 2.0))
         # child W char5 chest patch: the front chest surface hung
         # in front of the tank scoop as a mottled bib. Below the
         # neckline curve it now sits behind the tank; the visible
@@ -2163,18 +2188,22 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             # return). Soft radial clamp of the upper ring into
             # the neck radius so the seam hides under the head
             # mesh (smooth in r + wide y band = no torn ring).
-            var ring_k := _gate_ss(1.495, 1.555, v.y) \
-                * _gate_ss(0.030, 0.052, ax) \
-                * (1.0 - _gate_ss(0.085, 0.115, ax))  # BI iter3
+            # BM iter2: BI ring gate excluded front-centre verts
+            # (ax>30mm), so the tan collar front never moved.
+            # Centre included now; skirt flare tried + reverted
+            # (pale jagged flare worse in jawside shot).
+            var ring_k := _gate_ss(1.48, 1.56, v.y) \
+                * (1.0 - _gate_ss(0.085, 0.115, ax))
             var rel_r := Vector2(v.x, v.z + 0.02)
             var r_r := rel_r.length()
-            if r_r > 0.046 and ring_k > 0.0:
+            # BM: ring tucks under the head skirt (r38mm, -20mm)
+            if r_r > 0.042 and ring_k > 0.0:
                 var r_rn := lerpf(r_r,
-                    0.046 + (r_r - 0.046) * 0.25, 0.95 * ring_k)
+                    0.042 + (r_r - 0.042) * 0.20, 0.97 * ring_k)
                 rel_r *= r_rn / r_r
                 v.x = rel_r.x
                 v.z = rel_r.y - 0.02
-                v.y -= 0.008 * ring_k
+                v.y -= 0.020 * ring_k
             return v
         # neck/traps: widen the neck base into the shoulders
         if v.y > 1.52 and v.y < 1.70 and ax > 0.03 and ax < 0.20:
@@ -2217,7 +2246,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             var knuckle := 1.0 + 0.09 \
                 * exp(-pow((ax - 0.595) / 0.030, 2.0))
             var tip_t := _gate_ss(0.58, 0.69, ax)
-            var hs := wrist * knuckle * (1.0 - 0.23 * tip_t)  # BI
+            var hs := wrist * knuckle * (1.0 - 0.25 * tip_t)  # BM body-hand tip
             v.z = hc.y + (v.z - hc.y) * hs * (1.0 + 0.08 * palm)
             v.y = hc.x + (v.y - hc.x) * hs
             v.z += 0.014 * tip_t * tip_t  # finger curl forward
@@ -2229,7 +2258,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             # 0.42 as W assumed)
             var ac := _gate_arm_c(ax, ch)
             var a_s := 1.0 \
-                + 0.08 * exp(-pow((ax - 0.215) / 0.055, 2.0)) \
+                + 0.085 * exp(-pow((ax - 0.215) / 0.055, 2.0)) \
                 - 0.11 * exp(-pow((ax - 0.355) / 0.030, 2.0)) \
                 + 0.07 * exp(-pow((ax - 0.43) / 0.045, 2.0)) \
                 - 0.06 * exp(-pow((ax - 0.53) / 0.03, 2.0))  # BE joints
@@ -2244,7 +2273,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             v.x = kcx + (v.x - kcx) * ks
             v.z = -0.045 + (v.z + 0.045) * ks
             if v.z > 0.0:
-                v.z += 0.011 * exp(-pow((v.y - 0.575) / 0.038, 2.0))  # BI patella
+                v.z += 0.012 * exp(-pow((v.y - 0.575) / 0.036, 2.0))  # BM patella
             return v
         if ch == 5 and mat_name == "Char5Shoes" and v.y < 0.10:
             # bare-foot mesh -> boot foot. Child W: individual toe
@@ -2689,6 +2718,17 @@ static func _cyber_pack(pack: Node3D, level: int, led: Color) -> void:
         _part(pack, _box(Vector3(0.012, 0.010, 0.006)),
             Vector3(-W * 0.32 + i * W * 0.08, H * 0.295, back - 0.012),
             panel)
+    # child BN bag polish: lid zip pulls + side compression buckles
+    for side in [-1.0, 1.0]:
+        _part(pack, _box(Vector3(0.008, 0.040, 0.006)),
+            Vector3(side * W * 0.18, H * 0.265, back - 0.016), glow,
+            Vector3.ONE, Vector3(0, 0, side * 0.30))  # zip pull tab
+        _part(pack, _box(Vector3(0.012, 0.052, 0.040)),
+            Vector3(side * (W * 0.5 + 0.012), -H * 0.05, cz + D * 0.10),
+            panel)  # compression buckle
+        _part(pack, _box(Vector3(0.014, 0.010, 0.026)),
+            Vector3(side * (W * 0.5 + 0.012), -H * 0.05, cz + D * 0.10),
+            glow)
     for i in range(5):  # bottom skid ribs
         _part(pack, _box(Vector3(W * 0.50, 0.010, 0.014)),
             Vector3(0, -H * 0.505, cz - D * 0.30 + i * D * 0.15), panel)
@@ -2889,6 +2929,15 @@ static func _vest_carrier(skel: Skeleton3D, lk: Dictionary,
             _part(vest, _box(Vector3(0.056, 0.004, 0.006)),
                 Vector3(x, -0.040 + rib * 0.007, 0.218 + pouch_z),
                 webbing)  # mag baseplate ribs
+    # child BN vest polish: plate top piping + pouch drain grommets
+    for seg in range(5):
+        _part(vest, _box(Vector3(pw * 0.16, 0.006, 0.006)),
+            Vector3((seg - 2) * pw * 0.17, 0.104, 0.190 - abs(seg - 2) * 0.010),
+            accent, Vector3.ONE, Vector3(0, (seg - 2) * -0.22, 0))
+    for x in pouch_xs:
+        _part(vest, _cyl(0.006, 0.006, 10),
+            Vector3(x, -0.118, 0.222 + pouch_z), accent,
+            Vector3.ONE, Vector3(PI / 2.0, 0, 0))  # drain grommet
     if vest_level >= 3:
         # gardan guard + groin flap: Lv3 silhouette alag parhta hai
         _part(vest, _sphere(18, 10), Vector3(0, 0.178, 0.118), plate,
@@ -2964,6 +3013,16 @@ static func _attach_cosmetics(skel: Skeleton3D, head: Node3D,
                 _part(head, _box(Vector3(0.020, 0.030, 0.026)),
                     Vector3(side * 0.104, 0.062, 0.018), ha,
                     Vector3.ONE, Vector3(0, 0, side * 0.08))
+                _part(head, _sphere(8, 6),
+                    Vector3(side * 0.018, 0.200, 0.134), hd,
+                    Vector3(0.010, 0.010, 0.010))  # BN stamp screw
+            var brim_edge := TorusMesh.new()  # BN rolled brim edge
+            brim_edge.inner_radius = 0.140
+            brim_edge.outer_radius = 0.150
+            brim_edge.rings = 28
+            brim_edge.ring_segments = 8
+            _part(head, brim_edge, Vector3(0, 0.162, 0.004), hd,
+                Vector3(1.0, 0.30, 1.06))
         elif helm_level == 2:
             # Lv2 ballistic: deep rounded dome, band, ear covers, rails
             _part(head, _sphere(26, 18), Vector3(0, 0.196, 0.004), hm,
@@ -3033,6 +3092,17 @@ static func _attach_cosmetics(skel: Skeleton3D, head: Node3D,
                 Vector3(-0.15, 0, 0))  # pouch strap
             _part(head, _sphere(14, 10), Vector3(0, 0.030, 0.082), hd,
                 Vector3(0.080, 0.040, 0.048))  # chin pad
+            # child BN Lv2: band stitch segments + rail screw dots
+            for seg in range(7):
+                var ba := (seg - 3) * 0.42
+                _part(head, _box(Vector3(0.020, 0.004, 0.004)),
+                    Vector3(sin(ba) * 0.144, 0.146, 0.006 + cos(ba) * 0.150),
+                    ha, Vector3.ONE, Vector3(0, ba, 0))
+            for side in [-1.0, 1.0]:
+                for rz in [-0.040, 0.052]:
+                    _part(head, _sphere(8, 6),
+                        Vector3(side * 0.131, 0.190, rz), ha,
+                        Vector3(0.010, 0.010, 0.010))  # rail screw
         elif helm_level == 3:
             # Lv3 fortress (Spetsnaz read): big shell, brow band, dark
             # visor slit, curved jaw guard (no chin block), rails
@@ -3110,6 +3180,13 @@ static func _attach_cosmetics(skel: Skeleton3D, head: Node3D,
                 Vector3(-0.30, 0, 0))  # rear pouch flap
             _part(head, _box(Vector3(0.012, 0.010, 0.020)),
                 Vector3(0.158, 0.185, 0.055), ha)  # lamp switch
+            # child BN Lv3: brow edge strip + chin-guard vent slots
+            _part(head, _box(Vector3(0.170, 0.006, 0.010)),
+                Vector3(0, 0.214, 0.132), hd, Vector3.ONE,
+                Vector3(0.35, 0, 0))
+            for vi in range(3):
+                _part(head, _box(Vector3(0.040, 0.006, 0.006)),
+                    Vector3(0, 0.020 + vi * 0.016, 0.122), hd)
         else:  # cap / boonie helmet items read as a soft cap
             _part(head, _sphere(20, 14), Vector3(0, 0.205, 0.0), hm,
                 Vector3(0.250, 0.142, 0.260))
@@ -3993,7 +4070,7 @@ static func _add_hand_tube(merged: MeshInstance3D, character: int,
         _tube_into(acc,
             [wrist - palm_dir * 0.025, wrist + palm_dir * 0.01,
                 wrist.lerp(mid1, 0.55), wrist.lerp(mid1, 0.92)],
-            [0.025, 0.030, 0.031, 0.025],  # child BI palm taper
+            [0.024, 0.029, 0.030, 0.024],  # BM palm taper (BI 25/30/31/25)
             [[[hand_bi, 1.0]], [[hand_bi, 1.0]], [[hand_bi, 1.0]],
                 [[hand_bi, 1.0]]],
             u, v, Vector2(0.55, 1.15))  # child AI: u=palm normal (thin), v=finger spread (wide); swapped read as a vertical sheet
@@ -4018,7 +4095,7 @@ static func _add_hand_tube(merged: MeshInstance3D, character: int,
         # middle fullest, thumb slimmer than BA club)
         var r0: float = {"Thumb": 0.0094, "Index": 0.0083,
             "Middle": 0.0088, "Ring": 0.0083,
-            "Pinky": 0.0069}[finger]  # child BI
+            "Pinky": 0.0067}[finger]  # BM pinky slim
         for j in range(3):
             points.append(pts[j])
             radii.append(r0 * (1.06 - 0.15 * float(j)))  # BE knuckle
@@ -4028,7 +4105,7 @@ static func _add_hand_tube(merged: MeshInstance3D, character: int,
                 radii.append(r0 * (0.90 - 0.14 * float(j)))  # BE waist
                 bws.append([[bis[j], 0.5], [bis[j + 1], 0.5]])
         points.append(tip)
-        radii.append(r0 * (0.62 if finger == "Thumb" else 0.52))  # BI fingertip
+        radii.append(r0 * (0.58 if finger == "Thumb" else 0.48))  # BM fingertip taper
         bws.append([[bis[2], 1.0]])
         _tube_into(acc, points, radii, bws, u, v, Vector2(0.92, 1.0))
     var arrays := []
@@ -4579,7 +4656,7 @@ class LifeRig:
                             # stand 44mm / lobby 41mm. Proximal less,
                             # distal more opposition -- tip wraps the
                             # fore-grip without over-curling the base.
-                            curl *= [1.28, 1.52, 1.78][joint - 1]  # BE final; BI sweep stand42/lobby44 no gain, reverted
+                            curl *= [1.28, 1.52, 1.78][joint - 1]  # BE final; BI down stand42/lobby44, BM up stand44/72deg, both no gain, reverted
                     elif side_name == "Left":
                         curl *= 0.90  # fore-grip is fatter than pistol grip
                     # child AQ melee-wrap root cause: one curl
@@ -4597,7 +4674,7 @@ class LifeRig:
                         # child BA: left thumb opposition tilt
                         # stronger (handguard fatter, tip sat
                         # 40/54mm off axis); right AU tilt kept
-                        var tilt := 0.62 if side_name == "Left" else 0.42  # BE; BI 0.58 reverted
+                        var tilt := 0.62 if side_name == "Left" else 0.42  # BE; BI 0.58 + BM 0.66 reverted
                         axis = (Vector3.FORWARD
                             + Vector3.RIGHT * tilt).normalized()
                     if side_name == "Right":

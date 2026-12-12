@@ -111,7 +111,7 @@ func _draw() -> void:
 		for pl in match_ref.players:
 			if pl.team == match_ref.local_team or not pl.alive:
 				continue
-			var shot_at := float(pl.get("_last_shot_at"))
+			var shot_at: float = pl._last_shot_at  # BO perf: string get() har draw tha
 			var key: int = pl.get_instance_id()
 			if shot_at > float(_shot_seen.get(key, -99.0)):
 				_shot_seen[key] = shot_at

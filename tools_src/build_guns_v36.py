@@ -440,6 +440,37 @@ def build_bear():
                 box("mag_spine", mx + dx, mz, 0.004, 0.026, 0.002,
                     M("GunDetailDark"), group="mag", cy=sy, rot_y=ma,
                     bevel=0.0006)
+    # BN weakest-gun detail: dust-cover ribs, rivet row, selector
+    # detent arc (visible side), grip checkering, handguard vents,
+    # soft stepped cheek swell (sharp panel outline nahi)
+    for sy in (0.0235, -0.0235):
+        prism("cheek", [(0.030, 0.008), (0.085, 0.016), (0.150, 0.012),
+                        (0.185, -0.006), (0.170, -0.034), (0.100, -0.048),
+                        (0.045, -0.038), (0.028, -0.014)],
+              0.0025, M("GunWood"), cy=sy * 0.97, bevel=0.0012)
+        prism("cheek2", [(0.055, 0.002), (0.105, 0.008), (0.155, 0.002),
+                         (0.168, -0.018), (0.120, -0.034), (0.070, -0.030),
+                         (0.052, -0.014)],
+              0.0025, M("GunWood"), cy=sy * 1.03, bevel=0.0012)
+        for vx in (0.575, 0.615, 0.655):  # handguard vent slots
+            box("hg_vent", vx, -0.020, 0.024, 0.007, 0.002,
+                M("GunDetailDark"), cy=sy * 1.16, bevel=0.0008)
+        for i in range(5):  # grip checkering lines
+            box("grip_check", 0.313, -0.045 - i * 0.016, 0.030, 0.003,
+                0.002, M("GunDetailDark"), cy=sy * 0.76, rot_y=0.10,
+                bevel=0.0005)
+    for i in range(4):  # dust-cover stiffening ribs
+        box("cover_rib", 0.310 + i * 0.058, 0.050, 0.030, 0.006, 0.046,
+            M("GunMetalMid"), bevel=0.001)
+    for rx in (0.285, 0.330, 0.500):  # receiver rivets, visible side
+        cyl_y("recv_rivet", rx, -0.012, 0.0035, 0.052,
+              M("GunMetalMid"), verts=10)
+    for i, ang in enumerate((-0.5, 0.0, 0.5)):  # selector detent arc
+        box("sel_detent", 0.355 + 0.030 * (i - 1), 0.030 - abs(i - 1) * 0.006,
+            0.004, 0.008, 0.002, M("GunMetalMid"), cy=0.0255,
+            rot_y=ang, bevel=0.0005)
+    box("mag_paddle", 0.405, -0.062, 0.020, 0.014, 0.008,
+        M("GunMetalMid"), rot_y=0.25)  # mag-release paddle
     # attachments
     box("rail_adapter", 0.420, 0.056, 0.150, 0.009, 0.034, M("GunMetalDark"), group="attach_red_dot")
     red_dot(0.420, 0.060)
@@ -482,10 +513,13 @@ def build_wasp():
                   M("GunMetalMid"), verts=10)
         # selector plate + detent marks
         box("sel_plate", 0.195, -0.045, 0.110, 0.024, 0.004,
-            M("GunMetalDark"), cy=sy * 0.86, bevel=0.002)
+            M("GunMetalDark"), cy=sy * 0.93, bevel=0.002)  # BN proud
         for i in range(3):
-            box("sel_mark", 0.165 + i * 0.026, -0.045, 0.004, 0.005,
-                0.002, M("GunMetalMid"), cy=sy * 0.845, bevel=0.0004)  # BJ flush engraved
+            box("sel_mark", 0.165 + i * 0.026, -0.045, 0.005, 0.008,
+                0.002, M("GunSteelBright"), cy=sy * 0.985,
+                bevel=0.0004)  # BN marks plate se bahar, parhe jayen
+        box("sel_lever", 0.198, -0.045, 0.030, 0.010, 0.006,
+            M("GunMetalMid"), cy=sy * 0.99, bevel=0.001)  # thumb lever
     # BJ stamped receiver depth: channel shadow over each rib, vertical
     # stiffening bridges between ribs, panel seams, cover edge highlight
     for sy in (0.0285, -0.0285):

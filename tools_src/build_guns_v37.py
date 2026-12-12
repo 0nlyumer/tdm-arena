@@ -164,8 +164,28 @@ def build_marksman():
     box("receiver", 0.395, 0.008, 0.190, 0.052, 0.046, M("GunMetalDark"))
     cyl_x("receiver_top", 0.305, 0.490, 0.020, M("GunMetalDark"),
           cz=0.030, verts=18)  # BF gol top, slab nahi
+    # BN: ejection port visible side par (pehle far side tha) +
+    # receiver stamped panel dono taraf + soft cheek swell
     box("eject_port", 0.420, 0.016, 0.070, 0.022, 0.003,
-        M("GunDetailDark"), cy=-0.024, bevel=0.001)
+        M("GunRubber"), cy=0.024, bevel=0.001)
+    box("eject_bolt", 0.415, 0.016, 0.044, 0.012, 0.003,
+        M("GunSteelBright"), cy=0.025)
+    box("eject_frame", 0.420, 0.029, 0.076, 0.003, 0.003,
+        M("GunMetalMid"), cy=0.024, bevel=0.0008)
+    for sy in (0.0235, -0.0235):
+        box("recv_recess", 0.395, -0.002, 0.150, 0.026, 0.002,
+            M("GunDetailDark"), cy=sy, bevel=0.001)
+        box("recv_frame_b", 0.395, -0.017, 0.160, 0.003, 0.003,
+            M("GunMetalMid"), cy=sy, bevel=0.0008)
+        prism("cheek", [(0.035, -0.018), (0.095, -0.010), (0.165, -0.016),
+                        (0.205, -0.036), (0.190, -0.068), (0.120, -0.088),
+                        (0.055, -0.078), (0.034, -0.048)],
+              0.0025, M("GunWalnut"), cy=sy * 0.97, bevel=0.0012)
+        prism("cheek2", [(0.065, -0.026), (0.125, -0.022), (0.175, -0.036),
+                         (0.172, -0.062), (0.115, -0.074), (0.072, -0.060)],
+              0.0025, M("GunWalnut"), cy=sy * 1.03, bevel=0.0012)
+        box("hg_groove", 0.700, 0.014, 0.300, 0.003, 0.002,
+            M("GunDetailDark"), cy=sy * 0.82, bevel=0.0005)
     for px in (0.330, 0.470):
         cyl_y("recv_pin", px, -0.006, 0.0035, 0.050, M("GunMetalMid"), verts=10)
     cyl_x("receiver_ring", 0.465, 0.495, 0.026, M("GunMetalDark"), cz=0.012, verts=18)
@@ -187,6 +207,9 @@ def build_marksman():
     # internal magazine: flush floorplate only, barely proud of the stock
     prism("floorplate", [(0.375, -0.058), (0.472, -0.058), (0.468, -0.078),
                          (0.382, -0.080)], 0.036, M("GunMetalDark"))
+    for sx2 in (0.392, 0.455):  # BN floorplate screws
+        cyl_z("floor_screw", sx2, -0.082, -0.074, 0.0035,
+              M("GunMetalMid"), verts=10)
     trigger_group(0.312, 0.372, -0.052, -0.092)
     # turned-down bolt handle with round knob (reload tell)
     cyl_x("bolt_body", 0.285, 0.360, 0.017, M("GunMetalMid"), cz=0.014, verts=16)

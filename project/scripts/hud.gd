@@ -1693,10 +1693,11 @@ func _stop_emote(id: int, restore := true) -> void:
 	var st: Dictionary = _emotes[id]
 	_emotes.erase(id)
 	if not bool(st.get("remote", false)) and match_ref \
+			and is_instance_valid(st["player"]) \
 			and match_ref.has_method("net_emote_notify"):
 		# LAN cancel relay (fire/move/damage/death/end all land here)
 		match_ref.net_emote_notify(st["player"], String(st["style"]), false)
-	var p: Player = st["player"]
+	var p = st["player"]  # BO: untyped, freed-safe (typed assign pehle error deta tha)
 	if not is_instance_valid(p):
 		return
 	if bool(st["bot"]) and not (match_ref and match_ref.countdown_active):
@@ -1714,12 +1715,12 @@ func emote_active(p: Player) -> bool:
 	return p != null and _emotes.has(p.get_instance_id())
 
 func _update_emotes(delta: float, local: Player) -> void:
-	if match_ref == null:
-		return
+	if match_ref == null or _emotes.is_empty():
+		return  # BO perf: keys() copy har frame, emote ho ya na ho
 	# advance + cancel checks (fire/move/damage/death/ADS/stance/jump)
 	for id in _emotes.keys():
 		var st: Dictionary = _emotes[id]
-		var p: Player = st["player"]
+		var p = st["player"]  # BO: untyped, freed-safe
 		if not is_instance_valid(p) or not p.alive:
 			_stop_emote(id)
 			continue
@@ -1727,7 +1728,7 @@ func _update_emotes(delta: float, local: Player) -> void:
 		var gun: Node3D = p.get("_gun_mount")
 		if gun:
 			gun.visible = false  # also pre_draw; physics re-shows it
-		var cancel := float(st["t"]) >= float(st["dur"]) \
+		var cancel: bool = float(st["t"]) >= float(st["dur"]) \
 			or p.health < float(st["health0"]) - 0.5 \
 			or p.last_damage_time > float(st["dmg0"]) + 0.01 \
 			or p.stance != "stand" or p.ads
@@ -1790,7 +1791,7 @@ func _emote_bone(st: Dictionary, skel: Skeleton3D, bone_name: String,
 func _apply_emotes() -> void:
 	for id in _emotes:
 		var st: Dictionary = _emotes[id]
-		var p: Player = st["player"]
+		var p = st["player"]  # BO: untyped, freed-safe
 		if not is_instance_valid(p) or not p.alive:
 			continue
 		var gun: Node3D = p.get("_gun_mount")
@@ -2247,7 +2248,7 @@ func _poll_gunfire(p: Player) -> void:
 	for pl in match_ref.players:
 		if pl == p or pl.team == match_ref.local_team or not pl.alive:
 			continue
-		var shot_at := float(pl.get("_last_shot_at"))
+		var shot_at: float = pl._last_shot_at  # BO perf: string get() har frame tha
 		var key: int = pl.get_instance_id()
 		if shot_at > float(_last_shot_seen.get(key, -99.0)):
 			_last_shot_seen[key] = shot_at

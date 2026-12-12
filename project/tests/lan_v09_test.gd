@@ -779,12 +779,34 @@ func _flood_shots(n: int, wid := "viper") -> void:
 	lp.ammo[wid] = maxi(0, int(lp.ammo[wid]) - n)
 
 ## v5.3 client ready pad (peek signal the host waits on).
+## Child BO flake fix: guest pad ke dauran mar jaye to host peek
+## reject karta hai (alive=false) aur respawn peek reset kar deta
+## hai -- pad host ko kabhi dikhta hi nahi, host 60 s wait karke
+## cascade FAIL deta tha (BL bk rerun: guest centre par Raptor se
+## mara, AIM_REJECT peek=1 alive=false). Ab zinda honay ka wait +
+## hold ke dauran maut par dobara pad; host ne pehla peek dekh
+## liya ho to doosra hold us ke pad-clear wait (30 s) ke andar
+## khatam ho jata hai.
 func _ready_pad() -> void:
 	var lp: Player = m.local_player
-	lp.peek = 1.0
-	await _wait(3.0)
-	lp.peek = 0.0
-	await _wait(1.5)
+	for attempt in range(6):
+		await _wait_until(func(): return is_instance_valid(lp) \
+			and lp.alive, 20.0)
+		lp.peek = 1.0
+		var held := 0.0
+		var died := false
+		while held < 3.0:
+			await _wait(0.25)
+			held += 0.25
+			if not is_instance_valid(lp) or not lp.alive:
+				died = true
+				break
+			lp.peek = 1.0  # respawn/correction reset se bachao
+		lp.peek = 0.0
+		await _wait(1.5)
+		if not died:
+			return
+		info("ready pad retry, guest died during hold")
 
 func _eye_h(p: Player) -> float:
 	return p.eye_pos().y - p.global_position.y
@@ -1733,6 +1755,16 @@ func _client_reload() -> void:
 
 
 # ------------------------------------------------- v5.3 ammo counting ----
+## Child BO: bk/bg staging mein bots zinda guest ko maar dete thay
+## (bk guest centre khara hota hai) aur ready pad kabhi register
+## nahi hota tha. GO ke baad bots freeze -- profile/NaN checks ko
+## bot combat nahi chahiye. Guest invincible NAHI kar sakte: bk
+## gear-window invincibility par khul jata hai, test ulta ho jata.
+func _freeze_bots() -> void:
+	for p in m.players:
+		if p.mode == "bot":
+			p.frozen = true
+
 func _host_pad(label: String) -> void:
 	check("guest ready pad " + label, await _wait_until(func():
 		var gg := _guest()
@@ -2625,6 +2657,8 @@ func _host_bg() -> void:
 		_finish()
 		return
 	check("guest joined for bg", await _wait_guest_profile())
+	await _wait_until(func(): return not m.countdown_active, 30.0)
+	_freeze_bots()
 	await _host_pad("1 malformed")
 	var entry: Variant = null
 	for k in Net.lobby_roster:
@@ -2699,6 +2733,8 @@ func _host_bk() -> void:
 		_finish()
 		return
 	check("guest joined for bk", await _wait_guest_profile())
+	await _wait_until(func(): return not m.countdown_active, 30.0)
+	_freeze_bots()
 	await _host_pad("1 bk attack")
 	var g := _guest()
 	check("mid-match melee nahi badla", g != null and g.melee_id == "machete",
@@ -2719,10 +2755,46 @@ func _host_bk() -> void:
 		all_finite = all_finite and is_finite(p.global_position.x) \
 			and is_finite(p.global_position.z)
 	check("koi player NaN nahi hua", all_finite)
+	_freeze_bots()
 	await _host_pad("2 bk legit")
 	g = _guest()
 	check("legit profile ke baad bhi melee machete",
 		g != null and g.melee_id == "machete")
+	# Child BO freed-instance regression (BL flake): helper bot ko
+	# guest ke recent_damagers mein daal kar free karo -- scrub se
+	# entry gayab honi chahiye aur agla kill SCRIPT ERROR ke
+	# baghair score dena chahiye. Phir grenade thrower free karke
+	# fuse khatam karo -- snapshot credit, koi crash nahi.
+	var helper: Player = null
+	var killer: Player = null
+	for p in m.players:
+		if p.mode == "bot" and p.team == 1 and helper == null:
+			helper = p
+		elif p.mode == "bot" and p.team == 0 and killer == null:
+			killer = p
+	if g and helper and killer:
+		g.recent_damagers[helper.get_instance_id()] = \
+			{"player": helper, "dmg": 50.0,
+			"at": Time.get_ticks_msec() / 1000.0}
+		var helper_id := helper.get_instance_id()
+		m._free_player_now(helper)
+		check("BO freed helper recent_damagers se scrub",
+			not g.recent_damagers.has(helper_id))
+		g.invincible_until = 0.0
+		g.health = 10.0
+		var score0: int = m.score[0]
+		m._apply_damage(g, 999.0, killer, "viper", false)
+		check("BO kill freed helper ke baad score diya",
+			not g.alive and m.score[0] == score0 + 1,
+			"score=%s" % str(m.score))
+		m._visual_grenade(Vector3(38.0, 5.0, 22.0), Vector3.ZERO,
+			killer, 0.05)
+		m._free_player_now(killer)
+		await _wait(1.5)
+		check("BO freed thrower grenade explode hua",
+			m._grenades.is_empty())
+	else:
+		check("BO freed-instance staging mili", false)
 	await _wait(2.0)
 	m.exit_to_lobby()
 	await _wait_until(func(): return _lobby_shown, 10.0)
