@@ -8,9 +8,9 @@ extends RefCounted
 # the boot/updater code must stay APK-baked so a bad pack can never brick
 # the update path itself.
 
-const BAKED_VERSION_CODE := 59
-const BAKED_VERSION_NAME := "5.9.0"
-const BAKED_CONTENT_VERSION := 2  # v5.9 APK mein content v2 + AA/AB/AC round + delta updater sab baked hai; content v2 dobara download NA ho, agla content v3 delta-from-2 chhota hoga
+const BAKED_VERSION_CODE := 60
+const BAKED_VERSION_NAME := "5.10.0"
+const BAKED_CONTENT_VERSION := 7  # v5.10 APK mein content v7 + AX background updater (background download, auto-resume, countdown restart) sab baked hai; content v7 dobara download NA ho, agla content v8 delta-from-7 background mein hoga
 
 const VERSION_URL := "https://raw.githubusercontent.com/0nlyumer/tdm-arena/main/version.json"
 # Downloads are accepted ONLY from our own GitHub releases over HTTPS,
