@@ -5,12 +5,12 @@
   "apkSize": 110037195,
   "apkSha256": "6660c75746f33e5d969e22d92fbce0c98ace738cdb7fdd61d6f38486e0411b1a",
   "notes": "v5.7.0: pehla in-game content-update APK (PUBG-style download bar, restart, baghair reinstall aage ke content updates) - is dafa APK install lazmi hai. Map reference exact placement (containers 10, warehouse 19x11, pergola/logs/slides), gun hold/size theek + P- naam, sniper kandha/LMG stick grips, red-shirt AKM posture, char5 COPPER outfit + hands/chest/hair/feet fix, lobby stance, perf + textures APK bug fix. Honest: sheet4 chars 92-93.5% - 100% gate abhi nahi; lobby background selection pending.",
-  "requiresApkUpdate": true,
-  "contentVersion": 0,
-  "contentPckUrl": "",
-  "contentSize": 0,
-  "contentSha256": "",
-  "contentNotes": "",
+  "requiresApkUpdate": false,
+  "contentVersion": 1,
+  "contentPckUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/content-v1/content_v1.pck",
+  "contentSize": 89803504,
+  "contentSha256": "bc0c46cbda05b0890eef4a2272bac39b4eeaaf4eaba85cdceaa005a55c5518a0",
+  "contentNotes": "Content v1: characters 5-9 behtar face/hair/outfit + foot plant, kamzor guns (P-Uzi/P-249/P-47/P-SKS) asal jaisi shakal + finger wrap, map/lobby roshni aur backdrop theek (crane/containers wapas), body gayab hone wala cull bug fix. Baghair reinstall - download ke baad restart.",
   "minApkVersionCode": 57,
   "contentMandatory": false
 }
