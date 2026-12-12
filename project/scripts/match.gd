@@ -89,6 +89,16 @@ var _local_weapon_sent := ""
 var _net_stance_sent := {}   # node name -> "stance|slide" last broadcast
 var _local_stance_sent := ""  # guest: own sig last sent to host
 var _local_stance_seq := 0    # guest: request sequence (stale-echo guard)
+# Child BS: host 40 ms rate-drop par correction nahi bhejta tha aur
+# guest sig sent mark kar chuka hota tha -- rapid toggle (prone->
+# crouch <40 ms) host par hamesha ke liye purani stance par atka
+# rehta tha. Guest ab unacked request 250 ms par dobara bhejta hai
+# (max 4); host echo/correction/ack seq se ack hota hai. Correction-
+# revert is liye nahi: stance toggle hai, revert user ka crouch
+# kha jata. Retry guest-throttled hai, amplification nahi.
+var _local_stance_acked_seq := 0  # guest: last seq host ne confirm kiya
+var _local_stance_sent_at := 0    # guest: msec of last (re)send
+var _local_stance_retries := 0    # guest: resends for current seq
 var _net_stance_seq := {}     # host: node name -> last accepted guest seq
 var _net_slide_since := {}   # node name -> msec host accepted the slide
 var _net_slide_max_speed := {}  # node name -> fastest replicated speed
@@ -652,9 +662,14 @@ func _physics_process(_delta: float) -> void:
     # poison phailta tha. Remote pos sane hadd se bahar ho to
     # aakhri sane pos wapas; legit arena |x|<=41 |z|<=25 hai,
     # hadd us se oopar hai taake spawn/roof/jump kabhi na katay.
+    # Child BT: guard sirf remote par tha -- guest ki apni body
+    # NaN velocity se khud poison ho kar har frame NaN position
+    # replicate karti rehti thi, host sanitize (physics) aur
+    # synchronizer (20 Hz) ki race load par haar jati thi (BK pair
+    # 2x fail). Ab har player: NaN/absurd pos aakhri sane par,
+    # velocity zero, remote speed sample reset -- self-heal bhi,
+    # host defense bhi.
     for p in players:
-        if p.mode != "remote":
-            continue
         var pos: Vector3 = p.global_position
         if is_finite(pos.x) and is_finite(pos.y) and is_finite(pos.z) \
                 and absf(pos.x) <= 60.0 and absf(pos.z) <= 40.0 \
@@ -664,6 +679,12 @@ func _physics_process(_delta: float) -> void:
             net_pos_sanitized += 1
             p.global_position = _net_sane_pos.get(p.name,
                 _pick_spawn(p.team))
+            p.velocity = Vector3.ZERO
+            p._remote_prev_valid = false
+            p._remote_speed = 0.0
+        if not (is_finite(p.velocity.x) and is_finite(p.velocity.y)
+                and is_finite(p.velocity.z)):
+            p.velocity = Vector3.ZERO
         if not (is_finite(p.rotation.x) and is_finite(p.rotation.y)
                 and is_finite(p.rotation.z)):
             p.rotation = Vector3(0.0,
@@ -3422,6 +3443,8 @@ func net_roster(roster: Array, s0: int, s1: int, target: int,
         _free_player_now(p)
     local_player = null
     _local_stance_sent = ""
+    _local_stance_acked_seq = _local_stance_seq  # BS: purana retry band
+    _local_stance_retries = 0
     _local_aim_sent = ""
     for entry in roster:
         var is_me: bool = int(entry["peer"]) == multiplayer.get_unique_id()
@@ -3730,6 +3753,22 @@ func _sync_stance() -> void:
             if sig != _local_stance_sent:
                 _local_stance_sent = sig
                 _local_stance_seq += 1
+                _local_stance_sent_at = Time.get_ticks_msec()
+                _local_stance_retries = 0
+                rpc_id(1, "net_stance_request", local_player.stance,
+                    local_player.sliding, _local_stance_seq)
+            elif _local_stance_acked_seq < _local_stance_seq \
+                    and _local_stance_retries < 4 \
+                    and Time.get_ticks_msec() - _local_stance_sent_at \
+                        >= 250:
+                # BS: request rate-drop hua hoga (ya echo nahi aaya);
+                # wohi seq dobara -- host seq ledger overwrite hi
+                # karta hai, duplicate accept idempotent hai.
+                _local_stance_retries += 1
+                _local_stance_sent_at = Time.get_ticks_msec()
+                print("[NETTEST] STANCE_RESEND seq=",
+                    _local_stance_seq, " try=", _local_stance_retries,
+                    " stance=", local_player.stance)
                 rpc_id(1, "net_stance_request", local_player.stance,
                     local_player.sliding, _local_stance_seq)
         return
@@ -3807,6 +3846,12 @@ func net_stance_request(new_stance: String, new_sliding: bool,
         print("[NETTEST] STANCE ", p.pname, " -> ", p.stance,
             " slide=", p.sliding, " capsule=",
             snappedf(p.capsule_target_height(), 0.01))
+        if String(_net_stance_sent.get(p.name, "")) == _stance_sig(p):
+            # BS: sig pehle se broadcast hai, _sync_stance echo nahi
+            # bhejega -- sender ko direct ack (1:1) taake guest ka
+            # unacked-retry bekaar na chale.
+            rpc_id(sender, "net_player_stance", p.name, p.stance,
+                p.sliding, seq)
         return
 
 @rpc("authority", "call_remote", "reliable")
@@ -3830,6 +3875,10 @@ func net_player_stance(node_name: String, new_stance: String,
             var changed: bool = p.apply_remote_stance(new_stance,
                 new_sliding and new_stance == "crouch")
             if p == local_player:
+                # BS: host ne is seq tak confirm kar diya (echo,
+                # correction ya no-change ack) -- retry band.
+                if seq > _local_stance_acked_seq:
+                    _local_stance_acked_seq = seq
                 # host correction on our own body: remember what the
                 # host believes; if local headroom reverted us, the
                 # poll re-sends our actual stance and it converges

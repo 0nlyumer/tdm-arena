@@ -151,26 +151,27 @@ def build_kite():
     cyl_y("stock_bolt", 0.150, -0.045, 0.008, 0.048, M("GunMetalMid"),
           verts=14)
     cyl_y("charging", 0.545, 0.042, 0.009, 0.040, M("GunMetalMid"),
-          cy=0.040, verts=12)
+          cy=-0.040, verts=12)  # BR visible -Y
     box("receiver_cover", 0.345, 0.046, 0.090, 0.022, 0.042,
         M("GunMetalDark"))
     # BJ stock groove lines + cheek swell + receiver stamped panel
     for sy in (0.0235, -0.0235):
-        box("stock_groove", 0.170, -0.018, 0.260, 0.003, 0.002,
-            M("GunBakelite"), cy=sy, rot_y=0.03, bevel=0.0005)
-        box("stock_groove2", 0.170, -0.062, 0.240, 0.003, 0.002,
+        box("stock_groove", 0.292, -0.020, 0.090, 0.003, 0.002,
+            M("GunBakelite"), cy=sy, rot_y=0.03, bevel=0.0005)  # BR cheek se bahar
+        box("stock_groove2", 0.288, -0.064, 0.085, 0.003, 0.002,
             M("GunBakelite"), cy=sy, rot_y=-0.02, bevel=0.0005)
         box("fore_groove", 0.680, -0.028, 0.300, 0.003, 0.002,
             M("GunBakelite"), cy=sy, bevel=0.0005)
         # BN cheek: do stepped gol layer, sharp panel outline khatam
-        prism("cheek", [(0.040, -0.016), (0.095, -0.008), (0.165, -0.010),
-                        (0.225, -0.022), (0.238, -0.048), (0.205, -0.070),
-                        (0.130, -0.080), (0.065, -0.070), (0.042, -0.042)],
-              0.0025, M("GunWood"), cy=sy * 0.99, bevel=0.0012)
-        prism("cheek2", [(0.070, -0.020), (0.130, -0.016), (0.190, -0.026),
-                         (0.205, -0.048), (0.165, -0.064), (0.100, -0.066),
-                         (0.072, -0.046)],
-              0.0025, M("GunWood"), cy=sy * 1.05, bevel=0.0012)
+        prism("cheek", [(0.046, -0.022), (0.085, -0.012), (0.140, -0.010),
+                        (0.195, -0.016), (0.230, -0.032), (0.232, -0.052),
+                        (0.198, -0.070), (0.138, -0.078), (0.082, -0.068),
+                        (0.050, -0.044)],
+              0.0016, M("GunWood"), cy=sy * 0.99, bevel=0.0022)  # BR
+        prism("cheek2", [(0.090, -0.024), (0.140, -0.020), (0.185, -0.030),
+                         (0.192, -0.050), (0.152, -0.062), (0.108, -0.056),
+                         (0.086, -0.040)],
+              0.0016, M("GunWood"), cy=sy * 1.03, bevel=0.0022)
         box("recv_recess", 0.460, 0.018, 0.200, 0.034, 0.002,
             M("GunDetailDark"), cy=sy * 0.96, bevel=0.001)
         box("recv_frame_t", 0.460, 0.037, 0.210, 0.004, 0.003,
@@ -178,9 +179,9 @@ def build_kite():
         box("recv_frame_b", 0.460, -0.001, 0.210, 0.004, 0.003,
             M("GunMetalMid"), cy=sy * 0.96, bevel=0.0008)
     box("eject_port", 0.500, 0.026, 0.070, 0.018, 0.003,
-        M("GunRubber"), cy=0.0235)  # BJ visible-side port
+        M("GunRubber"), cy=-0.0235)  # BR asal visible -Y
     box("eject_bolt", 0.495, 0.026, 0.046, 0.010, 0.003,
-        M("GunSteelBright"), cy=0.0240)
+        M("GunSteelBright"), cy=-0.0240)
     # leaf rear sight on barrel block
     box("rs_block", 0.605, 0.048, 0.045, 0.026, 0.036, M("GunMetalDark"))
     box("rs_leaf", 0.595, 0.066, 0.060, 0.007, 0.020, M("GunMetalMid"),
@@ -494,33 +495,34 @@ def build_pump():
     cyl_y("hammer_pin", 0.332, 0.026, 0.007, 0.054, M("GunMetalMid"),
           verts=12)
     box("eject_port", 0.475, 0.028, 0.080, 0.026, 0.004, M("GunRubber"),
-        cy=0.026)  # BJ visible side (pehle galat side tha)
+        cy=-0.026)  # BR asal visible -Y (BN tak far side tha)
     box("eject_bolt", 0.468, 0.028, 0.052, 0.016, 0.004,
-        M("GunSteelBright"), cy=0.0265)
+        M("GunSteelBright"), cy=-0.0265)
     box("eject_frame_t", 0.475, 0.043, 0.086, 0.004, 0.003,
-        M("GunSteelBright"), cy=0.026, bevel=0.0008)
+        M("GunSteelBright"), cy=-0.026, bevel=0.0008)
     box("eject_frame_b", 0.475, 0.013, 0.086, 0.004, 0.003,
-        M("GunSteelBright"), cy=0.026, bevel=0.0008)  # BN contrast
+        M("GunSteelBright"), cy=-0.026, bevel=0.0008)
     cyl_y("eject_shell", 0.500, 0.028, 0.007, 0.005,
-          M("GunBrass"), cy=0.027, verts=14)  # port mein shell rim
+          M("GunBrass"), cy=-0.027, verts=14)  # port mein shell rim
     for sy in (0.0245, -0.0245):
         # BJ stamped receiver panel + stock grooves/cheek
         box("recv_recess", 0.410, 0.002, 0.130, 0.038, 0.002,
             M("GunDetailDark"), cy=sy, bevel=0.001)
         box("recv_frame_b", 0.410, -0.019, 0.140, 0.004, 0.003,
             M("GunMetalMid"), cy=sy, bevel=0.0008)
-        box("stock_groove", 0.150, -0.006, 0.230, 0.003, 0.002,
-            M("GunBakelite"), cy=sy * 0.96, rot_y=0.02, bevel=0.0005)
-        box("stock_groove2", 0.150, -0.048, 0.210, 0.003, 0.002,
+        box("stock_groove", 0.268, -0.010, 0.085, 0.003, 0.002,
+            M("GunBakelite"), cy=sy * 0.96, rot_y=0.02, bevel=0.0005)  # BR cheek se bahar
+        box("stock_groove2", 0.262, -0.050, 0.080, 0.003, 0.002,
             M("GunBakelite"), cy=sy * 0.96, bevel=0.0005)
-        prism("cheek", [(0.032, -0.008), (0.085, 0.000), (0.155, -0.002),
-                        (0.208, -0.014), (0.220, -0.036), (0.190, -0.054),
-                        (0.115, -0.060), (0.055, -0.052), (0.034, -0.030)],
-              0.0025, M("GunWood"), cy=sy * 0.96, bevel=0.0012)
-        prism("cheek2", [(0.062, -0.014), (0.120, -0.010), (0.175, -0.018),
-                         (0.190, -0.036), (0.150, -0.048), (0.090, -0.048),
-                         (0.064, -0.032)],
-              0.0025, M("GunWood"), cy=sy * 1.02, bevel=0.0012)
+        prism("cheek", [(0.038, -0.014), (0.078, -0.004), (0.135, -0.002),
+                        (0.190, -0.010), (0.216, -0.026), (0.212, -0.044),
+                        (0.178, -0.056), (0.118, -0.058), (0.068, -0.048),
+                        (0.040, -0.030)],
+              0.0016, M("GunWood"), cy=sy * 0.97, bevel=0.0022)  # BR
+        prism("cheek2", [(0.082, -0.016), (0.128, -0.012), (0.168, -0.020),
+                         (0.180, -0.036), (0.148, -0.046), (0.104, -0.042),
+                         (0.080, -0.028)],
+              0.0016, M("GunWood"), cy=sy * 1.01, bevel=0.0022)
     trigger_group(0.355, 0.425, -0.020, -0.068)
     box("tg_rear", 0.357, -0.044, 0.007, 0.048, 0.010, M("GunMetalDark"),
         rot_y=-0.12)
@@ -562,11 +564,11 @@ def build_pump():
     for i in range(4):  # shell loops: red hull + brass head
         sx = 0.085 + i * 0.045
         cyl_z("shell_body", sx, -0.058, -0.018, 0.0105, M("GunShellRed"),
-              group="attach_bullet_loops", cy=0.032, verts=12)
+              group="attach_bullet_loops", cy=-0.032, verts=12)  # BR visible -Y
         cyl_z("shell_brass", sx, -0.018, -0.006, 0.011, M("GunBrass"),
-              group="attach_bullet_loops", cy=0.032, verts=12)
+              group="attach_bullet_loops", cy=-0.032, verts=12)
         box("loop_strap", sx, -0.036, 0.026, 0.014, 0.006, M("GunRubber"),
-            group="attach_bullet_loops", cy=0.040, bevel=0.001)
+            group="attach_bullet_loops", cy=-0.040, bevel=0.001)
     return "gun_pump_world.glb"
 
 # ---- CROSSBOW: P-Crossbow compound (0.88 m) ----

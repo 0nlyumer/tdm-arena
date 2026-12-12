@@ -365,9 +365,9 @@ def build_bear():
                     (0.055, -0.082), (0.010, -0.090)], 0.045, M("GunWood"))
     box("buttplate", 0.005, -0.034, 0.010, 0.116, 0.047, M("GunMetalDark"))
     for sy in (0.0235, -0.0235):  # BF stock groove lines (flat wedge nahi)
-        box("stock_groove", 0.105, -0.004, 0.110, 0.003, 0.002,
-            M("GunDetailDark"), cy=sy, rot_y=0.05, bevel=0.0008)
-        box("stock_groove2", 0.095, -0.030, 0.090, 0.003, 0.002,
+        box("stock_groove", 0.212, -0.006, 0.062, 0.003, 0.002,
+            M("GunDetailDark"), cy=sy, rot_y=0.05, bevel=0.0008)  # BR cheek se bahar
+        box("stock_groove2", 0.205, -0.032, 0.058, 0.003, 0.002,
             M("GunDetailDark"), cy=sy, rot_y=0.18, bevel=0.0008)
     box("receiver", 0.390, 0.006, 0.285, 0.052, 0.048, M("GunMetalDark"))
     for sy in (0.025, -0.025):  # BF stamped receiver: recessed lambi ribs
@@ -379,12 +379,12 @@ def build_bear():
     prism("dust_cover", [(0.262, 0.030), (0.270, 0.048), (0.300, 0.054),
                          (0.500, 0.054), (0.522, 0.046), (0.522, 0.030)],
           0.044, M("GunMetalDark"))  # AV rounded cover, not a slab
-    box("eject_port", 0.465, 0.020, 0.070, 0.024, 0.004, M("GunRubber"), cy=0.026)
+    box("eject_port", 0.465, 0.020, 0.070, 0.024, 0.004, M("GunRubber"), cy=-0.026)  # BR visible -Y
     # long selector lever (right side tell)
     cyl_y("selector_pivot", 0.355, 0.008, 0.011, 0.056, M("GunMetalMid"))
     box("selector", 0.410, 0.012, 0.118, 0.011, 0.004, M("GunMetalDark"), cy=-0.028, rot_y=-0.20)
     box("selector_tab", 0.462, 0.024, 0.020, 0.016, 0.010, M("GunMetalDark"), cy=-0.028, rot_y=-0.20)
-    cyl_y("charging", 0.495, 0.012, 0.008, 0.045, M("GunMetalMid"), cy=0.038)
+    cyl_y("charging", 0.495, 0.012, 0.008, 0.045, M("GunMetalMid"), cy=-0.038)  # BR visible -Y
     box("mag_release", 0.405, -0.045, 0.016, 0.030, 0.012, M("GunMetalMid"))
     # grip + trigger
     prism("grip", [(0.300, -0.008), (0.340, -0.013), (0.336, -0.055),
@@ -420,9 +420,9 @@ def build_bear():
     box("rs_leaf", 0.514, 0.066, 0.050, 0.006, 0.020, M("GunMetalDark"), rot_y=-0.14)
     # silver bolt carrier showing in the ejection port (real AKM tell)
     box("bolt_carrier", 0.468, 0.020, 0.062, 0.018, 0.004,
-        M("GunSteelBright"), cy=0.027)
+        M("GunSteelBright"), cy=-0.027)  # BR visible -Y (pehle far side)
     box("carrier_rail", 0.420, 0.032, 0.150, 0.006, 0.003,
-        M("GunSteelBright"), cy=0.026)
+        M("GunSteelBright"), cy=-0.026)
     # palm-swell lower handguard + upper wood over gas tube
     prism("hg_swell", [(0.552, -0.010), (0.688, -0.010), (0.694, -0.034),
                        (0.660, -0.045), (0.578, -0.045), (0.554, -0.032)],
@@ -444,14 +444,15 @@ def build_bear():
     # detent arc (visible side), grip checkering, handguard vents,
     # soft stepped cheek swell (sharp panel outline nahi)
     for sy in (0.0235, -0.0235):
-        prism("cheek", [(0.030, 0.008), (0.085, 0.016), (0.150, 0.012),
-                        (0.185, -0.006), (0.170, -0.034), (0.100, -0.048),
-                        (0.045, -0.038), (0.028, -0.014)],
-              0.0025, M("GunWood"), cy=sy * 0.97, bevel=0.0012)
-        prism("cheek2", [(0.055, 0.002), (0.105, 0.008), (0.155, 0.002),
-                         (0.168, -0.018), (0.120, -0.034), (0.070, -0.030),
-                         (0.052, -0.014)],
-              0.0025, M("GunWood"), cy=sy * 1.03, bevel=0.0012)
+        prism("cheek", [(0.034, 0.002), (0.062, 0.012), (0.105, 0.016),
+                        (0.148, 0.012), (0.178, -0.002), (0.184, -0.020),
+                        (0.168, -0.038), (0.128, -0.048), (0.082, -0.046),
+                        (0.048, -0.034), (0.032, -0.016)],
+              0.0016, M("GunWood"), cy=sy * 0.98, bevel=0.0022)  # BR patli/gol
+        prism("cheek2", [(0.068, -0.002), (0.105, 0.004), (0.140, 0.000),
+                         (0.156, -0.014), (0.146, -0.030), (0.112, -0.036),
+                         (0.080, -0.028), (0.064, -0.014)],
+              0.0016, M("GunWood"), cy=sy * 1.02, bevel=0.0022)
         for vx in (0.575, 0.615, 0.655):  # handguard vent slots
             box("hg_vent", vx, -0.020, 0.024, 0.007, 0.002,
                 M("GunDetailDark"), cy=sy * 1.16, bevel=0.0008)
@@ -460,15 +461,20 @@ def build_bear():
                 0.002, M("GunDetailDark"), cy=sy * 0.76, rot_y=0.10,
                 bevel=0.0005)
     for i in range(4):  # dust-cover stiffening ribs
-        box("cover_rib", 0.310 + i * 0.058, 0.050, 0.030, 0.006, 0.046,
-            M("GunMetalMid"), bevel=0.001)
+        box("cover_rib", 0.310 + i * 0.058, 0.050, 0.030, 0.005, 0.046,
+            M("GunMetalDark"), bevel=0.001)  # BR grey slot read nahi
     for rx in (0.285, 0.330, 0.500):  # receiver rivets, visible side
         cyl_y("recv_rivet", rx, -0.012, 0.0035, 0.052,
               M("GunMetalMid"), verts=10)
     for i, ang in enumerate((-0.5, 0.0, 0.5)):  # selector detent arc
         box("sel_detent", 0.355 + 0.030 * (i - 1), 0.030 - abs(i - 1) * 0.006,
-            0.004, 0.008, 0.002, M("GunMetalMid"), cy=0.0255,
+            0.004, 0.008, 0.002, M("GunSteelBright"), cy=-0.0255,  # BR visible -Y
             rot_y=ang, bevel=0.0005)
+    for sy in (0.025, -0.025):  # BR receiver recess frame dono taraf
+        box("recv_recess", 0.345, -0.004, 0.130, 0.024, 0.002,
+            M("GunDetailDark"), cy=sy, bevel=0.001)
+        box("recv_frame_t", 0.345, 0.009, 0.138, 0.003, 0.003,
+            M("GunMetalMid"), cy=sy, bevel=0.0008)
     box("mag_paddle", 0.405, -0.062, 0.020, 0.014, 0.008,
         M("GunMetalMid"), rot_y=0.25)  # mag-release paddle
     # attachments
@@ -537,11 +543,11 @@ def build_wasp():
         box("lower_step", 0.210, -0.030, 0.330, 0.004, 0.002,
             M("GunMetalMid"), cy=sy * 0.90, bevel=0.0005)
     box("eject_port", 0.300, 0.028, 0.060, 0.024, 0.004, M("GunRubber"),
-        cy=0.029)
+        cy=-0.029)  # BR visible -Y (pehle far side)
     box("bolt_face", 0.302, 0.028, 0.040, 0.016, 0.003,
-        M("GunSteelBright"), cy=0.029)
+        M("GunSteelBright"), cy=-0.029)
     box("eject_lip", 0.300, 0.042, 0.064, 0.004, 0.003,
-        M("GunMetalMid"), cy=0.029)
+        M("GunMetalMid"), cy=-0.029)
     # barrel nut (knurled) + short compensator with top slots
     cyl_x("barrel_nut", 0.398, 0.434, 0.024, M("GunMetalDark"), verts=18)
     for i in range(4):

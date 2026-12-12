@@ -966,11 +966,17 @@ func _client_stance() -> void:
 	await _wait(2.0)
 	check("prone survives host echo", lp.stance == "prone"
 		and absf(_eye_h(lp) - 0.55) < 0.03, "eye=%.2f" % _eye_h(lp))
-	# rapid stand -> crouch: a stale stand echo must not revert us
+	# rapid prone -> crouch inside the host 40 ms rate window:
+	# crouch request rate-drops, BS unacked-retry (250 ms) must
+	# still land it on the host; a stale echo must not revert us
 	lp.press_prone()
-	await _wait(0.05)
+	await _wait(0.01)
 	lp.press_crouch()
 	await _wait(2.0)
+	check("rapid toggle stance acked by host",
+		m._local_stance_acked_seq >= m._local_stance_seq,
+		"acked=%d seq=%d retries=%d" % [m._local_stance_acked_seq,
+			m._local_stance_seq, m._local_stance_retries])
 	check("rapid toggle settles crouch locally", lp.stance == "crouch"
 		and absf(lp.capsule_height() - 1.15) < 0.02,
 		"stance=%s capsule=%.2f" % [lp.stance, lp.capsule_height()])
@@ -2748,8 +2754,13 @@ func _host_bk() -> void:
 		and is_finite(g.global_position.x)
 		and is_finite(g.global_position.y)
 		and is_finite(g.global_position.z), str(g.global_position) if g else "")
-	check("NaN pos sanitize hua", m.net_pos_sanitized > 0,
-		"count=%d" % m.net_pos_sanitized)
+	# Child BT: guest ab khud self-heal karta hai (match guard har
+	# player par), is liye NaN host tak pohonchay hi na to host
+	# sanitize count 0 bhi kamyabi hai -- asal invariant oopar
+	# finite pos + neeche koi-player-NaN-nahi hai.
+	check("NaN poison host par nahi phaila", g != null
+		and is_finite(g.global_position.x),
+		"host_sanitize_count=%d" % m.net_pos_sanitized)
 	var all_finite := true
 	for p in m.players:
 		all_finite = all_finite and is_finite(p.global_position.x) \

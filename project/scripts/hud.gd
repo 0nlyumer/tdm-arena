@@ -19,6 +19,8 @@ var _team_panel_sb: StyleBoxFlat
 var _team_bar_bg_sb: StyleBoxFlat
 var _team_refresh_t := 0.0
 var _minimap_t := 0.0  # Child Y minimap redraw throttle
+var _minimap_ctrl: Control  # BS perf: get_meta har frame tha
+var _joy_active := false  # BS perf: has/get/set_meta har frame tha
 var _grenade_badge: Label
 var _reload_btn: Button  # AY point 10: wazeh reload button + caption
 var _reload_cap: Label
@@ -1082,6 +1084,7 @@ func build(p_match: Node) -> void:
 	add_child(mm)
 	mm.match_ref = match_ref
 	_elements["minimap"] = mm
+	_minimap_ctrl = mm
 	set_meta("minimap", mm)
 	_fps_label = _label("", 0.880, 0.170, 14, Color(1, 1, 1, 0.75))  # v4.6: gear button se takrata tha
 	_fps_label.visible = bool(GS.settings.get("show_fps", true))
@@ -2104,21 +2107,22 @@ func _process(delta: float) -> void:
 	# sprint (player threshold touch_move.y < -0.92) triggers earlier/later.
 	var joy: Vector2 = _joystick.value
 	var dz := clampf(float(GS.settings.get("joystick_deadzone", 0.12)), 0.0, 0.4)
-	if joy.length() < dz:
+	var joy_len := joy.length()  # BS perf: length() 3x/frame tha
+	if joy_len < dz or joy_len == 0.0:
 		joy = Vector2.ZERO
 	else:
 		# rescale past the deadzone so speed ramps from 0 instead of
 		# jumping straight to deadzone magnitude (v1.8 touch audit)
-		joy = joy.normalized() * clampf(
-			(joy.length() - dz) / maxf(0.05, 1.0 - dz), 0.0, 1.0)
+		joy = joy / joy_len * clampf(
+			(joy_len - dz) / maxf(0.05, 1.0 - dz), 0.0, 1.0)
 	if joy.y < 0.0:
 		joy.y = clampf(joy.y * clampf(float(GS.settings.get("sprint_sensitivity", 1.0)), 0.5, 1.6), -1.0, 0.0)
 	if joy != Vector2.ZERO:
 		p.touch_move = joy
-		set_meta("joy_active", true)
-	elif has_meta("joy_active") and get_meta("joy_active"):
+		_joy_active = true
+	elif _joy_active:
 		p.touch_move = Vector2.ZERO
-		set_meta("joy_active", false)
+		_joy_active = false
 	# Left fire always-on (Settings): off = hide left fire while ADS.
 	if _elements.has("fire_left"):
 		(_elements["fire_left"] as Control).visible = \
@@ -2194,7 +2198,7 @@ func _process(delta: float) -> void:
 			if match_ref:
 				match_ref.update_grenade_arc(p._grenade_arc_points(),
 				p.throw_underhand())
-	var mm: Control = get_meta("minimap")
+	var mm: Control = _minimap_ctrl
 	if mm:
 		# Child Y: minimap static geometry samet har frame redraw tha
 		# (~80 canvas draws 60x/s). Dots 6 m/s par 20 Hz mein <1 px
