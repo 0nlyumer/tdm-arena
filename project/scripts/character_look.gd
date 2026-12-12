@@ -760,9 +760,11 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char6Shoes": _mat(Color(0.55, 0.44, 0.36), 0.72, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
         "Char6Hair": _mat(Color(0.96, 0.94, 0.92), 0.90, _tex("res://assets/textures/vit_hair_shell6.png"), 1.0),
         "Char6Stubble": _mat(Color(0.42, 0.33, 0.28), 0.85, _tex("res://assets/textures/hair_strands.jpg"), 3.4),
-        "Char6EyeWhite": _mat(Color(0.92, 0.90, 0.86), 0.12),
-        "Char6Iris": _mat(Color(0.30, 0.19, 0.11), 0.10),
-        "Char6Cornea": _mat(Color(1.0, 1.0, 1.0, 0.15), 0.05),
+        "Char6EyeWhite": _mat(Color(0.94, 0.92, 0.90), 0.14, _tex("res://assets/textures/vit_sclera.png"), 1.0),
+        "Char6Iris": _mat(Color(1.0, 1.0, 1.0), 0.14, _tex("res://assets/textures/vit_iris6.png"), 1.0),
+        "Char6Lid": _mat(Color(0.62, 0.45, 0.36), 0.58),
+        "Char6Lash": _mat(Color(0.05, 0.04, 0.03), 0.50),
+        "Char6Cornea": _mat(Color(1.0, 1.0, 1.0, 0.06), 0.06),
         "Char7Skin": _mat(Color(0.94, 0.98, 1.03), 0.58, skin_tex, 1.6, 0.0, skin_n, 0.5),
         "Char7Mouth": _mat(Color(0.52, 0.29, 0.27), 0.48),
         "Char7Shirt": _mat(Color(1.0, 1.0, 1.05), 0.96, _tex("res://assets/textures/char_hoodie.jpg"), 2.6, 0.0, cloth_n, 0.9),
@@ -770,9 +772,11 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char7Shoes": _mat(Color(1.05, 1.05, 1.10), 0.82, _tex("res://assets/textures/char_sneaker_dark.jpg"), 2.4, 0.0, cloth_n, 0.4),
         "Char7Hair": _mat(Color(0.94, 0.92, 0.90), 0.92, _tex("res://assets/textures/vit_hair_shell7.png"), 1.0),
         "Char7Accent": _mat(Color(0.10, 0.10, 0.11), 0.9),
-        "Char7EyeWhite": _mat(Color(0.90, 0.88, 0.84), 0.12),
-        "Char7Iris": _mat(Color(0.20, 0.13, 0.08), 0.10),
-        "Char7Cornea": _mat(Color(1.0, 1.0, 1.0, 0.15), 0.05),
+        "Char7EyeWhite": _mat(Color(0.92, 0.90, 0.88), 0.14, _tex("res://assets/textures/vit_sclera.png"), 1.0),
+        "Char7Iris": _mat(Color(1.0, 1.0, 1.0), 0.14, _tex("res://assets/textures/vit_iris7.png"), 1.0),
+        "Char7Lid": _mat(Color(0.58, 0.42, 0.34), 0.60),
+        "Char7Lash": _mat(Color(0.05, 0.04, 0.03), 0.50),
+        "Char7Cornea": _mat(Color(1.0, 1.0, 1.0, 0.06), 0.06),
         "Char8Skin": _mat(Color(1.05, 1.07, 1.11), 0.54, skin_tex, 1.6, 0.0, skin_n, 0.45),
         "Char8Mouth": _mat(Color(0.62, 0.35, 0.33), 0.46),
         "Char8Shirt": _mat(Color(0.42, 0.46, 0.35), 0.88, _tex("res://assets/textures/char_quilt.jpg"), 3.5, 0.0, cloth_n, 0.5),
@@ -782,9 +786,11 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char8Hair": _mat(Color(0.97, 0.95, 0.93), 0.88, _tex("res://assets/textures/vit_hair_shell8.png"), 1.0),
         "Char8Cap": _mat(Color(0.09, 0.09, 0.10), 0.94, null, 2.4, 0.0, cloth_n, 0.6),
         "Char8Accent": _mat(Color(0.16, 0.17, 0.16), 0.7),
-        "Char8EyeWhite": _mat(Color(0.93, 0.91, 0.87), 0.12),
-        "Char8Iris": _mat(Color(0.34, 0.22, 0.14), 0.10),
-        "Char8Cornea": _mat(Color(1.0, 1.0, 1.0, 0.15), 0.05),
+        "Char8EyeWhite": _mat(Color(0.95, 0.93, 0.91), 0.14, _tex("res://assets/textures/vit_sclera.png"), 1.0),
+        "Char8Iris": _mat(Color(1.0, 1.0, 1.0), 0.14, _tex("res://assets/textures/vit_iris8.png"), 1.0),
+        "Char8Lid": _mat(Color(0.68, 0.50, 0.40), 0.56),
+        "Char8Lash": _mat(Color(0.05, 0.04, 0.03), 0.48),
+        "Char8Cornea": _mat(Color(1.0, 1.0, 1.0, 0.06), 0.06),
         "Char9Skin": _mat(Color(1.03, 1.05, 1.09), 0.56, skin_tex, 1.6, 0.0, skin_n, 0.5),
         "Char9Mouth": _mat(Color(0.58, 0.33, 0.31), 0.48),
         "Char9Shirt": _mat(Color(0.97, 0.97, 0.97), 0.94, _tex("res://assets/textures/char_check.jpg"), 4.0, 0.0, cloth_n, 0.6),
@@ -796,9 +802,11 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char9Legs": _mat(Color(0.62, 0.47, 0.38), 0.58, null, 1.2, 0.0, skin_n, 0.4),
         "Char9Gloves": _mat(Color(0.09, 0.09, 0.10), 0.85, null, 2.0, 0.0, cloth_n, 0.4),
         "Char9Accent": _mat(Color(0.09, 0.09, 0.10), 0.92, null, 2.4, 0.0, cloth_n, 0.6),
-        "Char9EyeWhite": _mat(Color(0.92, 0.90, 0.86), 0.12),
-        "Char9Iris": _mat(Color(0.40, 0.27, 0.16), 0.10),
-        "Char9Cornea": _mat(Color(1.0, 1.0, 1.0, 0.15), 0.05),
+        "Char9EyeWhite": _mat(Color(0.94, 0.92, 0.90), 0.14, _tex("res://assets/textures/vit_sclera.png"), 1.0),
+        "Char9Iris": _mat(Color(1.0, 1.0, 1.0), 0.14, _tex("res://assets/textures/vit_iris9.png"), 1.0),
+        "Char9Lid": _mat(Color(0.64, 0.47, 0.38), 0.58),
+        "Char9Lash": _mat(Color(0.05, 0.04, 0.03), 0.50),
+        "Char9Cornea": _mat(Color(1.0, 1.0, 1.0, 0.06), 0.06),
         # v4.7 painted strand shell (CharNHair) + v4.4 strand cards (
         # scissor below) + cylindrical painted face per sheet4 char
         "Char6Cards": _mat(Color(0.62, 0.56, 0.50), 0.84, _tex("res://assets/textures/vit_hair_cards6.png"), 1.0),
@@ -834,6 +842,23 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
             "Char8Cornea", "Char9Cornea"]:
         (mats[cn] as StandardMaterial3D).transparency = \
             BaseMaterial3D.TRANSPARENCY_ALPHA
+    # v5.2 wet eye: clearcoat + full specular on globe/iris/cornea so
+    # the domed cornea throws a moving highlight; lid/lash double-sided
+    for en in ["Char6Cornea", "Char7Cornea", "Char8Cornea", "Char9Cornea"]:
+        var em := mats[en] as StandardMaterial3D
+        em.clearcoat_enabled = true
+        em.clearcoat = 0.7
+        em.clearcoat_roughness = 0.06
+        em.metallic_specular = 0.5
+        em.cull_mode = BaseMaterial3D.CULL_DISABLED
+    for en in ["Char6EyeWhite", "Char6Iris", "Char7EyeWhite", "Char7Iris",
+            "Char8EyeWhite", "Char8Iris", "Char9EyeWhite", "Char9Iris"]:
+        (mats[en] as StandardMaterial3D).cull_mode = \
+            BaseMaterial3D.CULL_DISABLED
+    for ln in ["Char6Lid", "Char6Lash", "Char7Lid", "Char7Lash",
+            "Char8Lid", "Char8Lash", "Char9Lid", "Char9Lash"]:
+        (mats[ln] as StandardMaterial3D).cull_mode = \
+            BaseMaterial3D.CULL_DISABLED
     for hn in ["Char1MhHair", "Char2MhHair", "Char3MhHair", "Char4MhHair",
             "Char1MhCards", "Char2MhCards", "Char3MhCards", "Char4MhCards",
             "Char6Cards", "Char7Cards", "Char8Cards", "Char9Cards",

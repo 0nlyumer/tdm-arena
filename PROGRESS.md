@@ -549,3 +549,8 @@ Omer tested v2.2.0 on phone: (1) tap anywhere = fire, scope stuck; (2) mid-match
 - Distinct head/eye geometry per char, fringe silhouettes split. Honest 87-90 gate NOT met.
 - LAN ADS/peek sync host-validated speed policing, scope glint real ADS. LAN 30/30+26/26 stance regression, QA34 touch64 sim stuck0.
 - APK 85,413,960 code51 sha256 0768ad0a...
+
+## v5.2.0 (12 Dec 2026, ~07:50 PKT)
+- Iris/cornea domed, lid wrap, sclera veins, char8 eye proportion, hair strands finer. Honest 88-90 gate NOT met.
+- LAN reload sync host-derived duration, ADS-while-reloading rejected, switch-cancel. LAN reload 34/34+29/29 regressions green QA34 touch64 sim stuck0.
+- APK 85,602,376 code52 sha256 b1f8a123...

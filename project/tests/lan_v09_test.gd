@@ -9,6 +9,7 @@ extends Node
 #   --v09=host-lobby|client-lobby    v4.2 dost lobby roster + drop + loadout
 #   --v09=host-stance|client-stance  v5.0 stance/slide sync host-validated
 #   --v09=host-aim|client-aim        v5.1 ADS/peek sync host-validated
+#   --v09=host-reload|client-reload  v5.2 reload sync host-validated
 # Prints [V09] PASS/FAIL; exit code = failures. Save backed up/restored.
 
 const MatchScript := preload("res://scripts/match.gd")
@@ -65,6 +66,8 @@ func _ready() -> void:
 		"client-stance": _client_stance()
 		"host-aim": _host_aim()
 		"client-aim": _client_aim()
+		"host-reload": _host_reload()
+		"client-reload": _client_reload()
 		"host-crash": _host_crash()
 		"client-crash": _client_crash()
 		_: _finish()
@@ -1317,6 +1320,354 @@ func _client_aim() -> void:
 		func(): return lp.alive and not lp.ads \
 			and absf(lp.peek) < 0.01, 30.0))
 	check("returned to lobby after host leave (aim)",
+		await _wait_until(func(): return _lobby_shown, 40.0))
+	_finish()
+
+# ------------------------------------------------- v5.2 reload sync ----
+func _host_reload() -> void:
+	if not _start_host():
+		_finish()
+		return
+	var prof_t := 0.0
+	var prof_ok := false
+	while prof_t < 120.0 and not prof_ok:
+		for p in m.players:
+			if p.mode == "bot":
+				p.frozen = true
+		var g0 := _guest()
+		prof_ok = g0 != null and g0.pname == "GuestAli"
+		if not prof_ok:
+			await _wait(0.5)
+			prof_t += 0.5
+	check("guest joined for reload", prof_ok)
+	if not prof_ok:
+		_finish()
+		return
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 20.0))
+	for p in m.players:
+		if p.mode == "bot":
+			p.frozen = true
+	var g := _guest()
+	g.invincible_until = Time.get_ticks_msec() / 1000.0 + 300.0
+	# A: guest ADS, then reload -> puppet reload visual, ADS dropped,
+	# host-derived duration; completion -> held ADS re-engages
+	check("guest ads before reload", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.ads, 30.0))
+	check("guest reload start on host", await _wait_fine(func():
+		var gg := _guest()
+		return gg != null and gg.is_reloading(), 30.0))
+	await _wait(0.5)
+	g = _guest()
+	check("host puppet reloading viper ammo_left 10, ads dropped",
+		g.is_reloading() and g.reload_weapon_id() == "viper" \
+		and g.reload_ammo_left() == 10 and not g.ads \
+		and g.reload_remaining() > 0.0 \
+		and g.reload_remaining() <= 2.6,
+		"wid=%s left=%d rem=%.2f ads=%s" % [g.reload_weapon_id(),
+			g.reload_ammo_left(), g.reload_remaining(), g.ads])
+	check("host puppet reload visual (clip/prop)",
+		g._anim.current_animation == "reload" \
+		or g.reload_prop_visible(),
+		"clip=%s prop=%s phase=%.2f" % [g._anim.current_animation,
+			g.reload_prop_visible(), g.reload_phase()])
+	check("guest reload end on host", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and not gg.is_reloading(), 30.0))
+	check("held ads re-engages after reload end", await _wait_until(
+		func():
+			var gg := _guest()
+			return gg != null and gg.ads and not gg.is_reloading(),
+		30.0))
+	check("guest ads off after reload", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and not gg.ads, 30.0))
+	# B: cheat ADS requests mid-reload rejected; switch cancels reload
+	check("guest reload again (switch-cancel stage)",
+		await _wait_fine(func():
+			var gg := _guest()
+			return gg != null and gg.is_reloading() \
+				and gg.reload_ammo_left() == 0, 30.0))
+	await _wait(0.6)  # raw ADS requests arrive inside this window
+	g = _guest()
+	check("ads while reloading rejected on host",
+		g.is_reloading() and not g.ads,
+		"reloading=%s ads=%s rem=%.2f" % [g.is_reloading(), g.ads,
+			g.reload_remaining()])
+	check("switch mid-reload cancels on host", await _wait_until(
+		func():
+			var gg := _guest()
+			return gg != null and gg.weapon_id == "pistol" \
+				and not gg.is_reloading(), 30.0))
+	check("switch back to viper, no reload resurrection",
+		await _wait_until(func():
+			var gg := _guest()
+			return gg != null and gg.weapon_id == "viper" \
+				and not gg.is_reloading(), 30.0))
+	# C: invalid starts (wrong gun / full mag / melee / sliding)
+	await _wait(2.5)  # bear + full-mag raw starts inside this window
+	g = _guest()
+	check("wrong-gun + full-mag reload rejected on host",
+		not g.is_reloading() and g.weapon_id == "viper")
+	check("guest melee out", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.weapon_id == gg.melee_id, 30.0))
+	await _wait(1.5)  # raw melee reload start inside this window
+	g = _guest()
+	check("melee reload rejected on host", not g.is_reloading() \
+		and g.weapon_id == g.melee_id)
+	check("guest viper back (reload invalids)", await _wait_until(
+		func():
+			var gg := _guest()
+			return gg != null and gg.weapon_id == "viper", 30.0))
+	check("fake slide seen on host (reload)", await _wait_fine(func():
+		var gg := _guest()
+		return gg != null and gg.sliding, 30.0))
+	await _wait(1.5)
+	g = _guest()
+	check("reload while sliding rejected + slide ended",
+		not g.is_reloading() and not g.sliding \
+		and g.stance in ["crouch", "stand"],
+		"reloading=%s slide=%s stance=%s" % [g.is_reloading(),
+			g.sliding, g.stance])
+	check("guest stand after slide (reload)", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.stance == "stand", 30.0))
+	# D: ready pad (peek), then request flood settles not reloading
+	check("guest ready signal peekR (reload)", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and gg.peek > 0.9, 30.0))
+	check("guest ready signal clear (reload)", await _wait_until(func():
+		var gg := _guest()
+		return gg != null and absf(gg.peek) < 0.01, 30.0))
+	await _wait(5.0)  # flood + settle end inside this window
+	g = _guest()
+	check("reload flood settles not reloading on host",
+		not g.is_reloading() and g.weapon_id == "viper")
+	# E: ready pad, host human reload -> guest; bot-node reload
+	check("guest ready signal peekR 2 (reload)", await _wait_until(
+		func():
+			var gg := _guest()
+			return gg != null and gg.peek > 0.9, 30.0))
+	check("guest ready signal clear 2 (reload)", await _wait_until(
+		func():
+			var gg := _guest()
+			return gg != null and absf(gg.peek) < 0.01, 30.0))
+	m.local_player.ammo[m.local_player.weapon_id] = 8
+	m.local_player.press_reload()
+	check("host human reloading locally", m.local_player.is_reloading())
+	await _wait(4.0)  # guest sees start + natural end
+	check("host human reload ended locally",
+		not m.local_player.is_reloading())
+	var bot: Player = null
+	for p in m.players:
+		if p.team == 0 and p.mode == "bot":
+			bot = p
+			break
+	bot.mode = "remote"
+	bot.apply_remote_reload(true, bot.weapon_id, 3.5, 5)
+	await _wait(4.5)
+	bot.apply_remote_reload(false, bot.weapon_id)
+	bot.mode = "bot"
+	bot.frozen = true
+	await _wait(1.5)
+	# F: death while reloading clears; respawn reset syncs
+	check("guest ready signal peekR 3 (reload)", await _wait_until(
+		func():
+			var gg := _guest()
+			return gg != null and gg.peek > 0.9, 30.0))
+	check("guest ready signal clear 3 (reload)", await _wait_until(
+		func():
+			var gg := _guest()
+			return gg != null and absf(gg.peek) < 0.01, 30.0))
+	check("guest reloading before death", await _wait_fine(func():
+		var gg := _guest()
+		return gg != null and gg.is_reloading() \
+			and gg.reload_ammo_left() == 3 and gg.alive, 60.0))
+	g = _guest()
+	g.invincible_until = 0.0
+	g.health = 100.0
+	m._apply_damage(g, 200.0, m.local_player, "viper", false)
+	check("guest died reloading", not g.alive)
+	check("death clears reload on host puppet", await _wait_until(
+		func():
+			var gg := _guest()
+			return gg != null and not gg.is_reloading(), 15.0))
+	check("respawn reload reset synced to host", await _wait_until(
+		func():
+			var gg := _guest()
+			return gg != null and gg.alive \
+				and not gg.is_reloading(), 30.0))
+	await _wait(4.0)  # client respawn check lands before lobby exit
+	m.exit_to_lobby()
+	await _wait_until(func(): return _lobby_shown, 10.0)
+	_finish()
+
+func _client_reload() -> void:
+	if not _start_client():
+		_finish()
+		return
+	check("roster 8", await _wait_roster(), "players=" + str(m.players.size()))
+	check("countdown done", await _wait_until(
+		func(): return not m.countdown_active, 20.0))
+	await _wait(1.0)
+	var lp: Player = m.local_player
+	# A: ADS held, reload drops it, completion refills + ADS returns
+	lp.touch_ads = true
+	check("local ads before reload", await _wait_until(
+		func(): return lp.ads and lp.ads_blend() > 0.8, 10.0))
+	await _wait(1.5)
+	lp.ammo["viper"] = 10
+	lp.press_reload()
+	check("local reload started", lp.is_reloading() \
+		and lp.reload_weapon_id() == "viper")
+	await _wait(1.0)  # host applies + echoes; must not restart/cancel
+	check("reload survives host echo, ads down, mag not yet refilled",
+		lp.is_reloading() and not lp.ads \
+		and int(lp.ammo["viper"]) == 10,
+		"rem=%.2f ads=%s ammo=%d" % [lp.reload_remaining(), lp.ads,
+			int(lp.ammo["viper"])])
+	check("local reload completes", await _wait_until(
+		func(): return not lp.is_reloading(), 10.0))
+	check("mag refilled with chamber round",
+		int(lp.ammo["viper"]) == lp.mag_size("viper") + 1,
+		"ammo=%d mag=%d" % [int(lp.ammo["viper"]),
+			lp.mag_size("viper")])
+	check("held ads re-engages after reload", await _wait_until(
+		func(): return lp.ads and lp.ads_blend() > 0.8, 10.0))
+	await _wait(1.5)
+	lp.touch_ads = false
+	await _wait(1.5)
+	# B: cheat ADS mid-reload; switch cancels, mag NOT refilled
+	lp.ammo["viper"] = 0  # empty reload: longer host sample window
+	lp.press_reload()
+	check("local reload again", lp.is_reloading())
+	await _wait(0.3)
+	for i in range(3):
+		m.rpc_id(1, "net_aim_request", true, 0.0, m._local_aim_seq)
+		await _wait(0.2)
+	check("ads stays down during reload (cheat requests)",
+		lp.is_reloading() and not lp.ads)
+	lp.switch_weapon("pistol")
+	check("switch cancels reload, mag not refilled",
+		not lp.is_reloading() and lp.weapon_id == "pistol" \
+		and int(lp.ammo["viper"]) == 0,
+		"weapon=%s ammo=%d" % [lp.weapon_id, int(lp.ammo["viper"])])
+	await _wait(2.0)
+	lp.switch_weapon("viper")
+	await _wait(1.0)
+	check("back on viper, ammo still 0, not reloading",
+		lp.weapon_id == "viper" and not lp.is_reloading() \
+		and int(lp.ammo["viper"]) == 0)
+	# C: invalid raw starts -> host correction, local untouched
+	m.rpc_id(1, "net_reload_request", true, "bear", 5,
+		m._local_reload_seq)
+	await _wait(1.0)
+	check("wrong-gun reload corrected (not reloading)",
+		not lp.is_reloading() and lp.weapon_id == "viper")
+	m.rpc_id(1, "net_reload_request", true, "viper",
+		lp.mag_size("viper"), m._local_reload_seq)
+	await _wait(1.0)
+	check("full-mag reload corrected (not reloading)",
+		not lp.is_reloading())
+	lp.melee_id = "machete"  # loadout melee (host puppet has it via profile)
+	lp.switch_weapon(lp.melee_id)
+	await _wait(1.5)
+	m.rpc_id(1, "net_reload_request", true, lp.melee_id, 0,
+		m._local_reload_seq)
+	await _wait(1.0)
+	check("melee reload corrected (not reloading)",
+		not lp.is_reloading() and lp.weapon_id == lp.melee_id,
+		"weapon=%s melee=%s" % [lp.weapon_id, lp.melee_id])
+	lp.switch_weapon("viper")
+	await _wait(1.5)
+	m.rpc_id(1, "net_stance_request", "crouch", true,
+		m._local_stance_seq)
+	m.rpc_id(1, "net_reload_request", true, "viper", 5,
+		m._local_reload_seq)
+	await _wait(1.5)
+	check("reload while sliding corrected off",
+		not lp.is_reloading() and not lp.sliding \
+		and lp.stance in ["crouch", "stand"],
+		"reloading=%s slide=%s stance=%s" % [lp.is_reloading(),
+			lp.sliding, lp.stance])
+	await _wait(1.5)  # host slide cooldown clears
+	if lp.stance == "crouch":
+		lp.press_crouch()  # stand
+	await _wait(1.5)
+	check("stand after fake slide (reload)", lp.stance == "stand")
+	# D: ready pad, then flood of raw start/end (rate limit)
+	lp.peek = 1.0
+	await _wait(3.0)
+	lp.peek = 0.0
+	await _wait(1.5)
+	for i in range(30):
+		if i % 2 == 0:
+			m.rpc_id(1, "net_reload_request", true, "viper", 5,
+				m._local_reload_seq)
+		else:
+			m.rpc_id(1, "net_reload_request", false, "", -1,
+				m._local_reload_seq)
+	await _wait(1.0)
+	m.rpc_id(1, "net_reload_request", false, "", -1,
+		m._local_reload_seq)
+	await _wait(2.0)
+	check("flood settles not reloading locally",
+		not lp.is_reloading() and lp.weapon_id == "viper")
+	# E: ready pad, host human + bot-node reload on our screen
+	lp.peek = 1.0
+	await _wait(3.0)
+	lp.peek = 0.0
+	await _wait(1.5)
+	var host_p: Player = null
+	for p in m.players:
+		if p.team == 0 and p.pname == "HostOmer":
+			host_p = p
+	check("host reload on client", await _wait_fine(func():
+		return host_p != null and host_p.is_reloading(), 60.0))
+	await _wait(0.4)
+	check("host puppet reload visual on client",
+		host_p.is_reloading() \
+		and (host_p._anim.current_animation == "reload" \
+			or host_p.reload_prop_visible()),
+		"clip=%s prop=%s rem=%.2f" % [
+			host_p._anim.current_animation,
+			host_p.reload_prop_visible(),
+			host_p.reload_remaining()])
+	check("host reload end on client", await _wait_until(func():
+		return is_instance_valid(host_p) \
+			and not host_p.is_reloading(), 30.0))
+	check("bot reload on client", await _wait_fine(func():
+		for p in m.players:
+			if p.team == 0 and p.mode == "remote" \
+					and p.pname != "HostOmer" and p.is_reloading():
+				return true
+		return false, 60.0))
+	check("bot reload cleared on client", await _wait_until(func():
+		for p in m.players:
+			if p.team == 0 and p.pname != "HostOmer" \
+					and p.is_reloading():
+				return false
+		return true, 30.0))
+	# F: death while reloading (host staged), respawn reset
+	lp.peek = 1.0
+	await _wait(4.0)
+	lp.peek = 0.0
+	await _wait(1.5)
+	lp.ammo["viper"] = 3
+	lp.press_reload()
+	check("reloading before death", lp.is_reloading() \
+		or not lp.alive)
+	check("died (host staged, reload)", await _wait_until(
+		func(): return not lp.alive, 60.0))
+	check("death clears reload locally", await _wait_until(
+		func(): return not lp.is_reloading(), 15.0))
+	check("respawned reload reset", await _wait_until(
+		func(): return is_instance_valid(lp) and lp.alive \
+			and not lp.is_reloading() \
+			and int(lp.ammo["viper"]) >= lp.mag_size("viper"), 30.0))
+	check("returned to lobby after host leave (reload)",
 		await _wait_until(func(): return _lobby_shown, 40.0))
 	_finish()
 

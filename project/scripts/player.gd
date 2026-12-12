@@ -333,6 +333,7 @@ var _shoot_cooldown := 0.0
 var _reload_until := 0.0
 var _reload_started := 0.0
 var _reload_ammo_left := -1  # rounds in gun when reload began
+var _reload_weapon_id := ""  # gun being reloaded (v5.2 LAN sync)
 var _reload_capacity := 0    # rounds after (mag + chamber bonus)
 var _reload_prop: MeshInstance3D = null  # visible mag/shell in hand
 var _reload_prop_kind := ""
@@ -1511,6 +1512,9 @@ func reset_loadout_carry() -> void:
 func _force_weapon(id: String) -> void:
     weapon_id = id
     _reload_until = 0.0
+    _reload_weapon_id = ""
+    _reload_ammo_left = -1
+    _hide_reload_prop()
     _equip_total = Weapons.switch_time(id)
     _equip_t = _equip_total
     _equip_model()
@@ -1549,7 +1553,8 @@ func switch_weapon(id: String) -> void:
             and id in GS.loadout_primaries():
         carried[0] = id  # respawn window mein selected badla
     weapon_id = id
-    _reload_until = 0.0
+    _reload_until = 0.0  # switch cancels reload, mag NOT refilled
+    _reload_weapon_id = ""
     _reload_ammo_left = -1
     _hide_reload_prop()
     _equip_total = Weapons.switch_time(id)
@@ -1652,6 +1657,9 @@ func on_damaged(attacker: Player, headshot: bool) -> void:
 func on_death(attacker: Player) -> void:
     _cancel_vault()
     _end_slide(false)
+    _reload_until = 0.0  # death cancels reload (no dead refill)
+    _reload_weapon_id = ""
+    _reload_ammo_left = -1
     _hide_reload_prop()
     if _upper:
         _upper.stop()
@@ -1744,6 +1752,7 @@ func on_respawn() -> void:
     _burst_index = 0
     _bloom = 0.0
     _reload_until = 0.0
+    _reload_weapon_id = ""
     _reload_ammo_left = -1
     _hide_reload_prop()
     _end_slide(false)
@@ -1818,6 +1827,7 @@ func _physics_process(delta: float) -> void:
         ammo[weapon_id] = _reload_capacity if _reload_capacity > 0 \
             else mag_size(weapon_id)
         _reload_until = 0.0
+        _reload_weapon_id = ""
         _reload_ammo_left = -1
         _hide_reload_prop()
         _reload_sprint_hold = false  # sprint may resume if still pushed
@@ -3205,6 +3215,89 @@ func apply_remote_aim(new_ads: bool, new_peek: float) -> bool:
 func peek_smooth() -> float:
     return _peek_smooth
 
+## v5.2 LAN reload sync state (host puppet + client remotes + host
+## correction on the guest's own body). Accessors for match.gd poll.
+func reload_weapon_id() -> String:
+    return _reload_weapon_id if is_reloading() else ""
+
+func reload_ammo_left() -> int:
+    return _reload_ammo_left if is_reloading() else -1
+
+func reload_remaining() -> float:
+    return maxf(0.0, _reload_until
+        - Time.get_ticks_msec() / 1000.0) if is_reloading() else 0.0
+
+func reload_phase() -> float:
+    if not is_reloading():
+        return 0.0
+    var total := maxf(0.1, _reload_until - _reload_started)
+    return clampf((Time.get_ticks_msec() / 1000.0 - _reload_started)
+        / total, 0.0, 1.0)
+
+## Reload prop visibility (QA harness + debug).
+func reload_prop_visible() -> bool:
+    return _reload_prop != null and _reload_prop.visible
+
+## Start/end the replicated reload visual. Start sets the same
+## timers/prop/upper-body layer a local start_reload would (so the
+## normal _animate path plays the reload clip + mag prop travel and
+## ADS stays down), with the HOST-derived duration -- a guest never
+## claims its own reload length. A start for a gun that is not held
+## is refused (stale start racing a weapon switch must not resurrect
+## a reload on the new gun); a duplicate start for the held gun is a
+## no-op (first start wins, echoes never restart the clip). End is
+## cancel semantics: timers/prop/clip clear, magazine NOT refilled
+## (natural completion refills locally before the end is sent).
+## An end naming a different gun than the one reloading is stale
+## (switch + fresh reload already happened) and is refused.
+## Returns true if changed.
+func apply_remote_reload(reloading: bool, wid: String,
+        duration := 0.0, ammo_left := -1) -> bool:
+    if reloading:
+        if not Weapons.DATA.has(wid) or wid != weapon_id:
+            return false
+        if String(Weapons.get_data(wid).get("kind", "")) == "Melee":
+            return false  # melee never reloads (host validates too)
+        if is_reloading() and _reload_weapon_id == wid:
+            return false
+        if not alive:
+            return false
+        var now := Time.get_ticks_msec() / 1000.0
+        var dur := clampf(duration, 0.1, 9.0)
+        ads = false  # gun goes down for the reload (local rule)
+        _reload_weapon_id = wid
+        _reload_ammo_left = clampi(ammo_left, 0, mag_size(wid))
+        _reload_capacity = Weapons.reload_capacity(wid,
+            attach_selection(wid), _reload_ammo_left)
+        _reload_started = now
+        _reload_until = now + dur
+        _set_reload_prop(String(
+            Weapons.get_data(wid).get("kind", "AR")))
+        if _upper and (stance != "stand"
+                or Vector2(velocity.x, velocity.z).length() > 0.6):
+            _upper.play(String(_clips.get("Reload", "reload")),
+                dur, 0.0, _upper_spine_weight())
+        if mode != "human":
+            Sfx.play_at(String(Weapons.get_data(wid).get(
+                "reload_sound", "reload")), global_position, -4.0)
+        return true
+    if wid != "" and is_reloading() and _reload_weapon_id != wid:
+        return false  # stale end for the previous gun
+    if not is_reloading() and _reload_until <= 0.0:
+        return false
+    _reload_until = 0.0
+    _reload_started = 0.0
+    _reload_weapon_id = ""
+    _reload_ammo_left = -1
+    _reload_sprint_hold = false
+    _hide_reload_prop()
+    if _upper and _upper.active_clip() \
+            == String(_clips.get("Reload", "reload")):
+        _upper.stop()
+    if mode == "human" and match_ref:
+        match_ref.on_hud_weapon()
+    return true
+
 # ---------------- player-player separation (no mixing/overlap) ----------------
 const BODY_RADIUS := 0.35
 const MIN_BODY_DIST := 0.72  # 2*radius + 2 cm breathing room
@@ -3813,6 +3906,7 @@ func cancel_reload() -> void:
     _reload_sprint_hold = false
     _reload_until = 0.0
     _reload_started = 0.0
+    _reload_weapon_id = ""
     _reload_ammo_left = -1
     _hide_reload_prop()
     if _upper and _upper.active_clip() == String(_clips.get("Reload", "reload")):
@@ -3853,6 +3947,7 @@ func start_reload() -> void:
         return
     # v3.1 exact timings: tactical vs empty, per-shell shotgun,
     # extended mag slower / ext-quickdraw -30%, chamber +1 (AR/SMG)
+    _reload_weapon_id = weapon_id
     _reload_ammo_left = int(ammo[weapon_id])
     _reload_capacity = Weapons.reload_capacity(weapon_id,
         attach_selection(weapon_id), _reload_ammo_left)
@@ -3888,6 +3983,7 @@ func start_reload() -> void:
 func refill_current_mag() -> void:
     ammo[weapon_id] = mag_size(weapon_id)
     _reload_until = 0.0
+    _reload_weapon_id = ""
     _reload_ammo_left = -1
     _hide_reload_prop()
     if mode == "human" and match_ref:

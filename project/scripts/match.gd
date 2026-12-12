@@ -115,6 +115,21 @@ const NET_AIM_HOST_MS := 25    # host min interval between requests/peer
 const NET_AIM_BCAST_MS := 33   # host min interval between broadcasts/player
 const NET_ADS_MAX_SPEED := 3.4  # ADS move cap is 2.35 (scoped 1.6)
 const NET_ADS_SPEED_GRACE := 0.60  # s over cap before force-end
+# v5.2 LAN reload sync: same shape as stance/aim. Guest requests
+# start/end, host validates (alive/weapon/ammo/slide, rate limit),
+# derives the duration itself from weapon+attachments+ammo_left
+# (guest never claims its own reload length) and broadcasts; host
+# human + bots broadcast on change (poll in _sync_reload). Weapon
+# switch during reload is legal and cancels it (local rule, mag
+# NOT refilled); ADS while reloading is rejected host-side.
+var _net_reload_sent := {}   # node name -> reload sig last broadcast
+var _net_reload_weapon := {} # node name -> gun of last broadcast
+var _local_reload_sent := "" # guest: own sig last sent to host
+var _local_reload_seq := 0   # guest: request sequence (stale guard)
+var _net_reload_seq := {}    # host: node name -> last accepted seq
+var _net_reload_req_at := {} # host: peer id -> msec last request
+var _net_reload_corr_at := {} # host: peer id -> msec last correction
+const NET_RELOAD_HOST_MS := 25  # host min interval between requests
 var _next_drop_id := 1  # v4.2 enemy-weapon drop stable id (LAN sync)
 # v3.2 med-stock decision (researched, DAMAGE-MATH.md v3.1 note closed):
 # PUBG TDM (Mobile Warehouse 4v4-to-40 and PC Arcade 8v8) issues NO
@@ -2228,6 +2243,10 @@ func _process(delta: float) -> void:
             and local_player.weapon_id != _local_weapon_sent:
         _local_weapon_sent = local_player.weapon_id
         rpc_id(1, "net_weapon_request", _local_weapon_sent)
+    # reload before aim: a reload-end + buffered-ADS pair leaving in
+    # the same frame must reach the host in that order, or the ADS
+    # request hits a still-reloading puppet and is rejected
+    _sync_reload()
     _sync_stance()
     _sync_aim()
     _team_list_t -= delta
@@ -2478,6 +2497,11 @@ func _lan_rematch() -> void:
     _net_aim_corr_at.clear()
     _net_ads_fast_accum.clear()
     _net_ads_cd_until.clear()
+    _net_reload_sent.clear()
+    _net_reload_weapon.clear()
+    _net_reload_seq.clear()
+    _net_reload_req_at.clear()
+    _net_reload_corr_at.clear()
     for g in _grenades:
         if is_instance_valid(g["node"]):
             (g["node"] as Node).queue_free()
@@ -3156,8 +3180,24 @@ func net_weapon_request(weapon_id: String) -> void:
                         and not p.net_loadout.is_empty() \
                         and weapon_id in p.net_loadout["primaries"]:
                     p.carried[0] = weapon_id
+                # v5.2 switch-during-reload rule (mirrors local):
+                # switching is legal mid-reload and CANCELS it, mag
+                # not refilled. Broadcast the reload end with the
+                # weapon change so no screen keeps the old gun's
+                # reload visual running on the new gun.
+                var was_reloading: bool = p.is_reloading() \
+                    and weapon_id != p.weapon_id
+                var reload_wid: String = p.reload_weapon_id()
                 p.switch_weapon(weapon_id)
                 rpc("net_player_weapon", p.name, weapon_id)
+                if was_reloading:
+                    print("[NETTEST] RELOAD_CANCEL_SWITCH ", p.pname,
+                        " ", reload_wid, " -> ", weapon_id)
+                    _net_reload_sent[p.name] = "0"
+                    _net_reload_weapon[p.name] = reload_wid
+                    rpc("net_player_reload", p.name, false,
+                        reload_wid, 0.0, -1,
+                        int(_net_reload_seq.get(p.name, 0)))
             else:
                 print("[NETTEST] WEAPON_REJECT ", p.pname, " -> ",
                     weapon_id, " carried=", p.carried)
@@ -3345,6 +3385,10 @@ func _sync_aim() -> void:
         if _aim_poll_last_ms > 0 else 0.0
     _aim_poll_last_ms = now
     for p in players:
+        if p.is_reloading() and p.ads:
+            # reload start drops ADS (guest puppets get this in
+            # apply_remote_reload; host human/bots land here)
+            p.apply_remote_aim(false, p.peek)
         if not p.alive and (p.ads or p.peek != 0.0):
             # corpses do not aim or lean; the broadcast below also
             # corrects the owner (respawn resets aim anyway)
@@ -3407,6 +3451,10 @@ func net_aim_request(new_ads: bool, new_peek: float, seq := 0) -> void:
             ok = false  # dead bodies do not aim or lean
         if ok and new_ads and p.sliding:
             ok = false  # slide drops ADS locally; same rule here
+        if ok and new_ads and p.is_reloading():
+            ok = false  # v5.2: no ADS while reloading (local rule;
+            # a press during reload buffers owner-side and engages
+            # after the reload end, which is sent before the aim)
         if ok and new_ads and (countdown_active or match_over):
             ok = false  # frozen countdown / finished match: no ADS
         if ok and new_ads and now \
@@ -3422,7 +3470,8 @@ func net_aim_request(new_ads: bool, new_peek: float, seq := 0) -> void:
         if not ok:
             print("[NETTEST] AIM_REJECT ", p.pname, " ads=", new_ads,
                 " peek=", snappedf(new_peek, 0.01), " alive=", p.alive,
-                " sliding=", p.sliding, " weapon=", p.weapon_id)
+                " sliding=", p.sliding, " reloading=", p.is_reloading(),
+                " weapon=", p.weapon_id)
             _net_aim_corr_at[sender] = now
             rpc_id(sender, "net_player_aim", p.name, p.ads,
                 _aim_peek_q(p.peek), seq)
@@ -3473,6 +3522,167 @@ func net_player_aim(node_name: String, new_ads: bool,
                     " peek=", snappedf(p.peek, 0.01))
             return
 
+## v5.2 LAN reload sync. Guest reload start/end goes to the host
+## (net_reload_request, sender-owned puppet only); the host
+## validates and derives the duration from the validated weapon +
+## sanitized attachments + claimed ammo_left, applies it to the
+## puppet (reload clip/prop via Player.apply_remote_reload, ADS
+## dropped), and the _sync_reload poll broadcasts start/end to
+## everyone (net_player_reload) -- also covering the host human,
+## bots, death/respawn clears and natural completion (the puppet
+## timer expires host-side even if the guest never sends the end,
+## so a withheld end cannot stretch the reload). End is cancel
+## semantics (sprint/slide/vault/switch/death): accepted any time,
+## magazine not refilled. A weapon switch mid-reload stays legal
+## and cancels (see net_weapon_request); ADS mid-reload is
+## rejected in net_aim_request.
+func _reload_sig(p: Player) -> String:
+    if not p.is_reloading():
+        return "0"
+    return "1|" + p.reload_weapon_id() + "|" \
+        + str(p.reload_ammo_left())
+
+func _send_reload_state(peer_id: int, p: Player, seq: int) -> void:
+    rpc_id(peer_id, "net_player_reload", p.name, p.is_reloading(),
+        p.reload_weapon_id(), p.reload_remaining(),
+        p.reload_ammo_left(), seq)
+
+func _sync_reload() -> void:
+    if not Net.is_online:
+        return
+    if not Net.is_host:
+        if local_player and is_instance_valid(local_player):
+            var sig := _reload_sig(local_player)
+            if sig != _local_reload_sent:
+                _local_reload_sent = sig
+                _local_reload_seq += 1
+                rpc_id(1, "net_reload_request",
+                    local_player.is_reloading(),
+                    local_player.reload_weapon_id(),
+                    local_player.reload_ammo_left(),
+                    _local_reload_seq)
+        return
+    for p in players:
+        if not p.alive and p.is_reloading():
+            p.apply_remote_reload(false, p.reload_weapon_id())
+        var sig2 := _reload_sig(p)
+        if String(_net_reload_sent.get(p.name, "")) != sig2:
+            _net_reload_sent[p.name] = sig2
+            if p.is_reloading():
+                _net_reload_weapon[p.name] = p.reload_weapon_id()
+                # held gun first: a bot/host switch + instant reload
+                # must not land on screens still showing the old gun
+                # (receiver refuses a start for a gun not held)
+                if String(_net_weapon_sent.get(p.name, "")) \
+                        != p.weapon_id:
+                    _net_weapon_sent[p.name] = p.weapon_id
+                    rpc("net_player_weapon", p.name, p.weapon_id)
+                rpc("net_player_reload", p.name, true,
+                    p.reload_weapon_id(), p.reload_remaining(),
+                    p.reload_ammo_left(),
+                    int(_net_reload_seq.get(p.name, 0)))
+            else:
+                rpc("net_player_reload", p.name, false,
+                    String(_net_reload_weapon.get(p.name, "")), 0.0,
+                    -1, int(_net_reload_seq.get(p.name, 0)))
+
+@rpc("any_peer", "call_remote", "reliable")
+func net_reload_request(reloading: bool, weapon_id: String,
+        ammo_left: int, seq := 0) -> void:
+    if not Net.is_host:
+        return
+    var sender := multiplayer.get_remote_sender_id()
+    for p in players:
+        if p.peer_id != sender or p.mode != "remote":
+            continue
+        var now := Time.get_ticks_msec()
+        if now - int(_net_reload_req_at.get(sender, -1000)) \
+                < NET_RELOAD_HOST_MS:
+            if now - int(_net_reload_corr_at.get(sender, -1000)) \
+                    >= 150:
+                _net_reload_corr_at[sender] = now
+                print("[NETTEST] RELOAD_RATE_DROP ", p.pname)
+                _send_reload_state(sender, p, seq)
+            return
+        _net_reload_req_at[sender] = now
+        if not reloading:
+            # end/cancel: always legal (completion, sprint, slide,
+            # vault, switch, death all land here), never refills
+            _net_reload_seq[p.name] = seq
+            if p.apply_remote_reload(false, p.reload_weapon_id()):
+                print("[NETTEST] RELOAD_END ", p.pname, " ",
+                    p.weapon_id)
+            return
+        var ok: bool = Weapons.DATA.has(weapon_id) \
+            and weapon_id == p.weapon_id
+        if ok and String(Weapons.get_data(weapon_id).get(
+                "kind", "")) == "Melee":
+            ok = false  # melee never reloads locally (mag = ammo)
+        if ok and (ammo_left < 0
+                or ammo_left >= p.mag_size(weapon_id)):
+            ok = false  # reload only from a non-full magazine
+        if ok and not p.alive:
+            ok = false  # dead bodies do not reload
+        if ok and p.sliding:
+            ok = false  # slide cancels/queues reload locally
+        if ok and (countdown_active or match_over):
+            ok = false  # frozen countdown / finished match
+        if ok and p.is_reloading() \
+                and p.reload_weapon_id() != weapon_id:
+            ok = false  # finish/cancel/switch out of this one first
+        if not ok:
+            print("[NETTEST] RELOAD_REJECT ", p.pname, " -> ",
+                weapon_id, " ammo_left=", ammo_left, " alive=",
+                p.alive, " sliding=", p.sliding, " held=",
+                p.weapon_id, " reloading=", p.is_reloading())
+            _net_reload_corr_at[sender] = now
+            _send_reload_state(sender, p, seq)
+            return
+        _net_reload_seq[p.name] = seq
+        if p.is_reloading():
+            return  # duplicate start: first start wins, no restart
+        # host-derived duration: weapon + sanitized attachments +
+        # ammo state; the guest cannot claim a shorter reload
+        var dur := Weapons.reload_time(weapon_id,
+            p.attach_selection(weapon_id), ammo_left)
+        p.apply_remote_reload(true, weapon_id, dur, ammo_left)
+        print("[NETTEST] RELOAD ", p.pname, " ", weapon_id,
+            " ammo_left=", ammo_left, " dur=", snappedf(dur, 0.01))
+        return
+
+@rpc("authority", "call_remote", "reliable")
+func net_player_reload(node_name: String, reloading: bool,
+        weapon_id: String, duration: float, ammo_left: int,
+        seq := 0) -> void:
+    if reloading and (not Weapons.DATA.has(weapon_id)
+            or not is_finite(duration) or duration <= 0.0
+            or duration > 9.0):
+        return
+    for p in players:
+        if p.name == node_name:
+            if p == local_player and seq > 0 \
+                    and seq < _local_reload_seq:
+                return  # stale echo: a newer reload change is sent
+            if p == local_player:
+                var incoming := ("1|" + weapon_id + "|"
+                    + str(ammo_left)) if reloading else "0"
+                if incoming != _reload_sig(p) \
+                        and _reload_sig(p) != _local_reload_sent:
+                    return  # echo vs unsent newer local change; the
+                    # poll sends it and a real correction then lands
+            var changed: bool = p.apply_remote_reload(reloading,
+                weapon_id, duration, ammo_left)
+            if p == local_player:
+                # host correction on our own body: remember what the
+                # host believes; the poll re-sends any difference
+                _local_reload_sent = _reload_sig(p)
+            if changed and (p.mode == "remote" or p == local_player):
+                print("[NETTEST] RELOAD_APPLY ", p.pname,
+                    " reloading=", p.is_reloading(), " weapon=",
+                    p.weapon_id, " remaining=",
+                    snappedf(p.reload_remaining(), 0.01))
+            return
+
 ## v2.1 sync gating acks: guest built its roster / a spawned player,
 ## so the host can show that peer the synchronizers (see
 ## _set_sync_visibility). Sender-validated against live peers.
@@ -3491,6 +3701,10 @@ func net_roster_ready() -> void:
             # v5.1 late joiner/reconnect: current ADS/peek of everyone
             rpc_id(sender, "net_player_aim", p.name, p.ads,
                 _aim_peek_q(p.peek), int(_net_aim_seq.get(p.name, 0)))
+            # v5.2 late joiner/reconnect: reload in progress (with
+            # remaining time) or explicitly not reloading
+            _send_reload_state(sender, p,
+                int(_net_reload_seq.get(p.name, 0)))
         print("[NETTEST] SYNC_ON peer=", sender, " (roster)")
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -3507,6 +3721,8 @@ func net_spawn_ready(node_name: String) -> void:
                 rpc_id(sender, "net_player_aim", p.name, p.ads,
                     _aim_peek_q(p.peek),
                     int(_net_aim_seq.get(p.name, 0)))
+                _send_reload_state(sender, p,
+                    int(_net_reload_seq.get(p.name, 0)))
                 print("[NETTEST] SYNC_ON peer=", sender, " node=", node_name)
 
 @rpc("authority", "call_remote", "reliable")
@@ -3570,6 +3786,15 @@ func net_player_state(node_name: String, hp: float, is_alive: bool, pos: Vector3
                 p.visible = true
                 p.collision_layer = 2
                 p.global_position = pos
+                # v5.2: mirror host _respawn loadout reset -- guest
+                # local ammo/grenades were never refilled, so a
+                # death-cancelled reload respawned with the old mag
+                for id in Weapons.DATA:
+                    p.ammo[id] = 0 if id == "buzzsaw" \
+                        else p.mag_size(id)
+                if p.weapon_id == "buzzsaw":
+                    p.switch_weapon("viper")
+                p.grenades = Weapons.GRENADE_COUNT
                 p.on_respawn()
                 if p == local_player:
                     _end_killcam()

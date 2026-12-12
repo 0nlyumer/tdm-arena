@@ -1,6 +1,6 @@
 {
-  "versionCode": 51,
-  "versionName": "5.1.0",
-  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v5.1.0/TDM-Arena.apk",
-  "notes": "v5.1.0: distinct head/eye geometry honest 87-90% not 100, LAN ADS/peek sync host-validated. LAN 30/30+26/26 stance 23/23+27/27 QA34 touch64 sim stuck0."
+  "versionCode": 52,
+  "versionName": "5.2.0",
+  "apkUrl": "https://github.com/0nlyumer/tdm-arena/releases/download/v5.2.0/TDM-Arena.apk",
+  "notes": "v5.2.0: iris/cornea domed lid wrap honest 88-90% not 100, LAN reload sync host-derived duration ADS-while-reloading rejected. LAN reload 34/34+29/29 QA34 touch64 sim stuck0."
 }
