@@ -82,7 +82,8 @@ def build_longshot():
     recess_panel(0.500, 0.035, 0.085, 0.024, -0.0285)  # eject frame
     box("eject_port", 0.500, 0.035, 0.075, 0.017, 0.004, M("GunRubber"), cy=-0.029)
     box("eject_bolt", 0.495, 0.035, 0.050, 0.010, 0.003,
-        M("GunSteelBright"), cy=-0.030)
+        M("GunBoltSilver"), cy=-0.030)
+    bolt_detail(0.495, 0.035, 0.050, 0.010, -0.030)  # CV wear/groove
     decal("longshot_name", 0.490, 0.000, 0.155, 0.015, -0.0305, atlas="cb")
     decal("longshot_cal", 0.470, 0.000, 0.120, 0.014, 0.0305, atlas="cb")
     cyl_x("bolt_body", 0.360, 0.440, 0.018, M("GunMetalMid"), cz=0.030, verts=16)
@@ -166,7 +167,7 @@ def build_buzzsaw():
                      (0.175, -0.004, 0.016, 0.027)], M("GunPolymer"))
     for sy in (0.0260, -0.0260):  # stamped side recess + stiffening ribs
         recess_panel(0.100, -0.052, 0.090, 0.028, sy,
-                     inner=M("GunDetailDark"), frame=M("GunPolymer"))
+                     inner=M("GunRecessInner"), frame=M("GunPolymer"))
         for i in range(3):
             box("stock_rib", 0.098, -0.044 - i * 0.011, 0.070, 0.004,
                 0.002, M("GunPolymer"), cy=sy * 1.03, rot_y=0.10,
@@ -235,7 +236,8 @@ def build_buzzsaw():
     recess_panel(0.470, 0.018, 0.080, 0.032, -0.0355)  # CG eject frame
     box("eject_port", 0.470, 0.018, 0.070, 0.024, 0.004, M("GunRubber"), cy=-0.036)
     box("eject_bolt", 0.465, 0.018, 0.045, 0.014, 0.003,
-        M("GunSteelBright"), cy=-0.037)
+        M("GunBoltSilver"), cy=-0.037)
+    bolt_detail(0.465, 0.018, 0.045, 0.014, -0.037)  # CV wear/groove
     decal("buzzsaw_sel", 0.330, -0.055, 0.070, 0.010, -0.0345, atlas="cb")
     decal("serial", 0.470, -0.055, 0.070, 0.010, 0.0345, atlas="cb")
     cyl_y("charging", 0.545, -0.018, 0.009, 0.040, M("GunMetalMid"), cy=-0.048)
@@ -255,7 +257,7 @@ def build_buzzsaw():
                     (-0.152, 0.295, 0.019, 0.018)], M("GunPolymer"))
     for sy in (0.0195, -0.0195):
         recess_panel(0.303, -0.098, 0.026, 0.070, sy,
-                     inner=M("GunDetailDark"), frame=M("GunPolymer"))
+                     inner=M("GunRecessInner"), frame=M("GunPolymer"))
     box("grip_cap", 0.299, -0.149, 0.046, 0.010, 0.038, M("GunRubber"), rot_y=-0.28)
     trigger_group(0.345, 0.405, -0.055, -0.098)
     # BELT BOX under receiver (the M249 read — not a stick mag), wider

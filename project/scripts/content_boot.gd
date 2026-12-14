@@ -20,6 +20,7 @@ const Cfg := preload("res://scripts/update_config.gd")
 
 func _init() -> void:
 	Engine.set_meta("tdm_content_version", Cfg.BAKED_CONTENT_VERSION)
+	Engine.set_meta("tdm_boot_error", "")
 	var active := Cfg.read_active()
 	if active.is_empty():
 		return
@@ -31,10 +32,12 @@ func _init() -> void:
 	if version <= Cfg.BAKED_CONTENT_VERSION or apk_code != Cfg.BAKED_VERSION_CODE:
 		print("[CONTENT] ignoring stale/invalid active pack v", version,
 			" (apk ", apk_code, " vs baked ", Cfg.BAKED_VERSION_CODE, ")")
+		_quarantine("stale", version)
 		return
 	var chain := _chain_of(active)
 	if chain.is_empty():
 		print("[CONTENT] active.json has no usable pack chain")
+		_quarantine("chain", version)
 		return
 	# Verify the WHOLE chain first: mounting a base and then finding
 	# its delta corrupt would silently run an older version than
@@ -45,6 +48,10 @@ func _init() -> void:
 	for link in chain:
 		var checked := _verify_link(link)
 		if checked.is_empty():
+			# Child DU: never re-hash/re-fail the same bad pack every
+			# boot, and never brick: quarantine the record, play baked,
+			# updater forces a full re-download for this version.
+			_quarantine("verify", version)
 			return
 		verified.append(checked)
 	var mounted_version := Cfg.BAKED_CONTENT_VERSION
@@ -56,8 +63,20 @@ func _init() -> void:
 		else:
 			print("[CONTENT] load_resource_pack failed: ", link["path"],
 				" -- staying on content v", mounted_version)
+			# SHA was fine but mount failed: retrying the same delta
+			# would loop forever. Record it; updater forces FULL.
+			# active.json stays (earlier links are mounted + playable).
+			_record_boot_error("mount", version)
 			break
 	Engine.set_meta("tdm_content_version", mounted_version)
+	if mounted_version == version:
+		# Clean boot on the claimed version: clear any old error and
+		# remember size+mtime per link so the next boot can skip the
+		# full SHA-256 pass over a ~150 MB pack (child DU: that hash
+		# froze every launch; size+mtime change re-triggers it).
+		DirAccess.remove_absolute(
+			ProjectSettings.globalize_path(Cfg.BOOT_ERROR_JSON))
+		_stamp_link_mtimes(active, verified)
 
 
 ## Normalise active.json into an ordered link list. New form:
@@ -72,7 +91,9 @@ func _chain_of(active: Dictionary) -> Array:
 				return []
 			out.append({"pckFile": String(p.get("pckFile", "")),
 				"sha256": String(p.get("sha256", "")).to_lower(),
-				"version": int(p.get("version", 0))})
+				"version": int(p.get("version", 0)),
+				"size": int(p.get("size", 0)),
+				"mtime": int(p.get("mtime", 0))})
 		# Chain must end at the claimed version and only move forward.
 		if int(out[out.size() - 1]["version"]) != int(active.get("contentVersion", 0)):
 			return []
@@ -84,7 +105,9 @@ func _chain_of(active: Dictionary) -> Array:
 		return out
 	return [{"pckFile": String(active.get("pckFile", "")),
 		"sha256": String(active.get("sha256", "")).to_lower(),
-		"version": int(active.get("contentVersion", 0))}]
+		"version": int(active.get("contentVersion", 0)),
+		"size": int(active.get("size", 0)),
+		"mtime": int(active.get("mtime", 0))}]
 
 
 ## One link: bare file name inside user://updates, exists, size in
@@ -110,8 +133,50 @@ func _verify_link(link: Dictionary) -> Dictionary:
 	if size <= 0 or size > Cfg.MAX_CONTENT_BYTES:
 		print("[CONTENT] active pack size out of bounds: ", size)
 		return {}
+	var mtime := int(FileAccess.get_modified_time(path))
+	var known_size := int(link.get("size", 0))
+	var known_mtime := int(link.get("mtime", 0))
+	if known_size == size and known_mtime == mtime and known_mtime > 0:
+		# Same file that was SHA-verified at install / last boot.
+		return {"path": path, "version": int(link.get("version", 0)),
+			"size": size, "mtime": mtime}
 	if Cfg.sha256_of_file(path) != sha:
 		print("[CONTENT] active pack SHA-256 mismatch, not mounting: ", path)
 		return {}
 	return {"path": path, "version": int(link.get("version", 0)),
-		"size": size}
+		"size": size, "mtime": mtime}
+
+
+## Child DU: move a bad active.json aside (never delete evidence, never
+## re-fail it every boot) and record why, for the updater/UI.
+func _quarantine(reason: String, version: int) -> void:
+	var bad := Cfg.UPDATES_DIR + "/active.bad.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(bad))
+	DirAccess.rename_absolute(
+		ProjectSettings.globalize_path(Cfg.ACTIVE_JSON),
+		ProjectSettings.globalize_path(bad))
+	_record_boot_error(reason, version)
+
+
+func _record_boot_error(reason: String, version: int) -> void:
+	Engine.set_meta("tdm_boot_error", reason)
+	Cfg.write_json_file(Cfg.BOOT_ERROR_JSON, {
+		"reason": reason, "contentVersion": version,
+		"apkVersionCode": Cfg.BAKED_VERSION_CODE,
+		"at": Time.get_datetime_string_from_system()})
+
+
+func _stamp_link_mtimes(active: Dictionary, verified: Array) -> void:
+	var packs = active.get("packs", [])
+	var changed := false
+	if packs is Array and packs.size() == verified.size():
+		for i in packs.size():
+			if packs[i] is Dictionary and \
+					(int(packs[i].get("size", 0)) != int(verified[i]["size"]) \
+					or int(packs[i].get("mtime", 0)) != int(verified[i]["mtime"])):
+				packs[i]["size"] = int(verified[i]["size"])
+				packs[i]["mtime"] = int(verified[i]["mtime"])
+				changed = true
+		if changed:
+			active["packs"] = packs
+			Cfg.write_json_file(Cfg.ACTIVE_JSON, active)

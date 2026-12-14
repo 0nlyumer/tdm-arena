@@ -26,24 +26,71 @@ def setup37():
     mat("GunShellRed", (0.42, 0.05, 0.04), 0.55, 0.0)
 
 def scope(cx, rail_z, length, r_tube, r_obj, group):
-    """Long slim scope tube on two ring mounts; centre x=cx."""
+    """CM: v37 scope CI detail par (pehle simple tube tha) — objective
+    bell loft, lens depth, eyecup ribs, mag knurl, turret knurl+cap,
+    windage caps, parallax, ring torx, decal. Extents pehle exact:
+    x cx-L/2-0.018 .. cx+L/2+0.010, top cz+r_tube+0.018, width 0.052."""
     cz = rail_z + 0.032
-    cyl_x("scope_tube", cx - length / 2, cx + length / 2, r_tube,
-          M("GunMetalDark"), group, cz=cz, verts=20)
-    cyl_x("scope_objective", cx + length / 2 - 0.035, cx + length / 2 + 0.008,
-          r_obj, M("GunMetalDark"), group, cz=cz, verts=20)
-    cyl_x("scope_lens", cx + length / 2 + 0.007, cx + length / 2 + 0.010,
-          r_obj * 0.82, M("GunLensDark"), group, cz=cz, verts=20)
-    cyl_x("scope_ocular", cx - length / 2 - 0.018, cx - length / 2 + 0.012,
-          r_tube * 1.25, M("GunRubber"), group, cz=cz, verts=18)
-    cyl_z("scope_turret_top", cx, cz + r_tube - 0.004, cz + r_tube + 0.018,
-          0.013, M("GunMetalMid"), group)
-    cyl_y("scope_turret_side", cx, cz, 0.013, 0.052, M("GunMetalMid"), group)
-    for mx in (cx - length * 0.30, cx + length * 0.30):
+    top = cz + r_tube + 0.018
+    cyl_x_open("scope_tube", cx - length / 2, cx + length / 2, r_tube,
+          M("GunMetalDark"), group, cz=cz, verts=28)  # DS hidden caps funding
+    loft_x("scope_obj", [(cx + length / 2 - 0.045, cz, r_tube * 0.99, r_tube * 0.99),  # DW bell rear tube andar tuck
+                         (cx + length / 2 - 0.018, cz, r_obj * 0.92, r_obj * 0.92),
+                         (cx + length / 2 + 0.002, cz, r_obj, r_obj)],
+           M("GunMetalDark"), group, seg=28, exp=0.98, caps="none")  # DS bell caps chhupay, sleeve funding
+    cyl_x_open("scope_obj_ring", cx + length / 2 + 0.002, cx + length / 2 + 0.008,
+          r_obj, M("GunBandTex"), group, cz=cz, verts=28)  # EH obj ring textured matte grey rim khatam
+    cyl_x_open("scope_obj_sleeve", cx + length / 2 + 0.002, cx + length / 2 + 0.008,
+          r_obj * 0.965, M("GunDetailDark"), group, cz=cz, verts=28)  # DS ring inner tunnel dark, stripes khatam
+    cyl_x_cap1("scope_lens_recess", cx + length / 2 + 0.004, cx + length / 2 + 0.009,
+          r_obj * 0.88, M("GunDetailDark"), group, cz=cz, verts=28, cap_at="x2")  # DS sirf visible cap
+    # DB objective convex lens, seg18 loft -4 tris, extent exact
+    loft_x("scope_lens", [(cx + length / 2 + 0.006, cz, r_obj * 0.78, r_obj * 0.78),
+                          (cx + length / 2 + 0.0082, cz, r_obj * 0.80, r_obj * 0.80),
+                          (cx + length / 2 + 0.010, cz, r_obj * 0.62, r_obj * 0.62)],
+           M("GunLensDark"), group, seg=20, exp=0.98)  # DN lens seg
+    lens_glint(cx + length / 2 + 0.010, cz, r_obj * 0.80, group)  # DD
+    # DY eyecup open (z-fight speckle khatam), rear lens recessed,
+    # cap bachat se verts wapas net 0 (attach jaisa)
+    cyl_x_open("scope_eye", cx - length / 2 - 0.018, cx - length / 2 + 0.012,
+          r_tube * 1.25, M("GunEyecup"), group, cz=cz, verts=24)
+    for i in range(3):
+        xx = cx - length / 2 - 0.014 + i * 0.009
+        cyl_x("scope_eye_rib", xx, xx + 0.0035, r_tube * 1.30,
+              M("GunBandMatte"), group, cz=cz, verts=18)  # EF rib flat grey khatam + dome funding
+    scope_rear_lens(cx - length / 2 - 0.014, cx - length / 2 - 0.011,
+          r_tube * 0.95, group, cz=cz)  # EB convex + inner ring
+    knurl_ring_x(cx - length / 2 + 0.028, r_tube * 1.14, group, cz=cz,
+                 n=18, w=0.014, verts=24)  # DY mag base verts wapas
+    cyl_z_open("scope_turret", cx, cz + r_tube - 0.004, top - 0.003, 0.013,
+          M("GunMetalMid"), group, verts=20)  # DW knurl dhaka funding
+    for i in range(16):
+        a = i * math.pi / 8
+        box("scope_turret_knurl", cx + math.cos(a) * 0.0135,
+            (cz + r_tube + top) / 2 - 0.002, 0.0028, 0.013, 0.0028,
+            M("GunMetalDark"), group, cy=math.sin(a) * 0.0135, bevel=0)
+    cyl_z_cap1("scope_turret_cap", cx, top - 0.003, top - 0.0002, 0.010,
+          M("GunMetalKnob"), group, verts=20)  # DY verts wapas  # DW neechay cap chhupa funding
+    turret_tick(cx, top, group)  # ED coplanar z-fight khatam
+    cyl_y_open("scope_wind", cx, cz, 0.012, 0.046, M("GunMetalMid"), group, verts=11)  # DY verts wapas  # DW funding
+    for sy in (0.023, -0.023):
+        knob_y("scope_wind_cap", cx, cz, 0.0135, 0.006, M("GunMetalKnob"),
+              group, cy=sy)  # DS knurl daant + bevel step, flat disc khatam
+    knob_y("scope_parallax", cx, cz, 0.012, 0.012,
+          M("GunMetalKnob"), group, cy=0.020)  # DS far-side only, knurl, layered read bara
+    # DW front ring bell slope se hata kar seedhi tube par (scallop)
+    for mx in (cx - length * 0.30,
+               cx + min(length * 0.30, length / 2 - 0.055)):
         box("scope_mount", mx, rail_z + 0.010, 0.020, 0.024, 0.034,
             M("GunMetalDark"), group)
         cyl_x("scope_ring", mx - 0.008, mx + 0.008, r_tube + 0.004,
-              M("GunMetalMid"), group, cz=cz, verts=18)
+              M("GunBandTex"), group, cz=cz, verts=24)  # EH band textured silver arc khatam
+        box("scope_ring_base", mx, rail_z + 0.002, 0.026, 0.006, 0.040,
+            M("GunMetalMid"), group)
+        for sy in (0.018, -0.018):
+            screw_torx(mx, rail_z + 0.010, sy, 0.0032, group)
+    decal("made", cx - length * 0.165, cz, min(0.044, length * 0.16), 0.009,
+          -(r_tube + 0.0012), group, atlas="cb")
 
 # ================= FALCON (SCAR-L proportions, 0.89 m) =================
 # Child AB: real SCAR FDE is famously TWO-TONE (light upper, darker
@@ -84,7 +131,8 @@ def build_falcon():
                  inner=M("GunDetailDark"), frame=M("GunTanDark"))
     box("eject_port", 0.455, 0.042, 0.072, 0.021, 0.004, M("GunRubber"), cy=-0.029)
     box("eject_bolt", 0.450, 0.042, 0.048, 0.012, 0.003,
-        M("GunSteelBright"), cy=-0.030)
+        M("GunBoltSilver"), cy=-0.030)
+    bolt_detail(0.450, 0.042, 0.048, 0.012, -0.030)  # CV wear/groove
     decal("falcon_name", 0.345, 0.038, 0.125, 0.015, -0.0305, atlas="cb")  # selector se nahi chhupta
     decal("falcon_cal", 0.345, 0.038, 0.085, 0.013, 0.0305, atlas="cb")
     decal("serial", 0.465, -0.018, 0.070, 0.011, 0.0275, atlas="cb")
@@ -110,7 +158,7 @@ def build_falcon():
                     (-0.148, 0.290, 0.021, 0.0175)], M("GunPolymer"))
     for sy in (0.0185, -0.0185):  # grip recess panels
         recess_panel(0.308, -0.095, 0.026, 0.070, sy,
-                     inner=M("GunDetailDark"), frame=M("GunPolymer"))
+                     inner=M("GunRecessInner"), frame=M("GunPolymer"))
     box("grip_cap", 0.301, -0.145, 0.046, 0.010, 0.037, M("GunRubber"), rot_y=-0.28)
     trigger_group(0.350, 0.408, -0.050, -0.090)
     # short railed handguard: CC loft (box slab khatam) + vent holes
@@ -216,7 +264,8 @@ def build_marksman():
     box("eject_port", 0.420, 0.016, 0.062, 0.016, 0.003,
         M("GunRubber"), cy=-0.024, bevel=0.001)
     box("eject_bolt", 0.415, 0.016, 0.044, 0.010, 0.003,
-        M("GunSteelBright"), cy=-0.025)
+        M("GunBoltSilver"), cy=-0.025)
+    bolt_detail(0.415, 0.016, 0.044, 0.010, -0.025)  # CV wear/groove
     box("extractor", 0.442, 0.020, 0.012, 0.004, 0.003,
         M("GunMetalMid"), cy=-0.0255, bevel=0.0005)
     for sy in (0.0235, -0.0235):

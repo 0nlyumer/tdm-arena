@@ -361,7 +361,9 @@ def detail_crossbow():
         panel(0.240, 0.720, 0.002, sy)
         panel(0.040, 0.280, -0.025, sy)            # stock texture line
     rail_grooves(0.300, 0.700, 0.042, 0.016)
-    grip_ribs(0.308, -0.045, -0.118, 0.018, n=6)
+    # CV: ribs grip centre par (cx 0.308 peechay tha, kinare spike
+    # ban kar bahar nikaltay thay); w 0.034->0.030, rake grip lean jitna
+    grip_ribs(0.322, -0.045, -0.118, 0.018, rake=0.16, n=6, w=0.030)
     for i in range(4):
         box("quiver_rib", 0.210 + i * 0.060, -0.088, 0.008, 0.046, 0.056,
             DK(), "attach_quiver", bevel=0.0005)

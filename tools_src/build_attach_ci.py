@@ -21,38 +21,92 @@ def build_scope(name, length, width, height):
     cz = top - 0.040
     r_obj = width / 2
     r = r_obj / 1.45
-    cyl_x("scope_tube", -length/2, length/2, r, M("GunMetalDark"), g, cz=cz, verts=28)
-    loft_x("scope_obj", [(length/2 - 0.055, cz, r * 1.02, r * 1.02),
-                         (length/2 - 0.028, cz, r * 1.32, r * 1.32),
+    cyl_x_open("scope_tube", -length/2, length/2, r, M("GunMetalDark"), g, cz=cz, verts=28)  # DS hidden caps funding
+    # DW bell chhoti scope par aagay: front ring band bell slope ko
+    # kaat raha tha (scallop) — bell band ke baad shuru, rear kinara
+    # tube andar tuck (hollow/scallop dono khatam), tris wahi
+    _bo, _bm = {"scope_2x": (0.028, 0.014), "scope_4x": (0.038, 0.019),
+                "scope_8x": (0.048, 0.024)}[name]
+    loft_x("scope_obj", [(length/2 - _bo, cz, r * 0.99, r * 0.99),
+                         (length/2 - _bm, cz, r * 1.32, r * 1.32),
                          (length/2 - 0.006, cz, r_obj, r_obj)],
-           M("GunMetalDark"), g, seg=24, exp=0.98)
-    cyl_x("scope_obj_ring", length/2 - 0.008, length/2, r_obj, M("GunMetalMid"), g, cz=cz, verts=28)
-    cyl_x("scope_lens_recess", length/2 - 0.006, length/2 - 0.002, r_obj * 0.88, M("GunDetailDark"), g, cz=cz, verts=28)
-    cyl_x("scope_lens", length/2 - 0.004, length/2 - 0.001, r_obj * 0.78, M("GunLensDark"), g, cz=cz, verts=28)
-    cyl_x("scope_eye", -length/2, -length/2 + 0.045, r * 1.25, M("GunRubber"), g, cz=cz, verts=24)
+           M("GunMetalDark"), g, seg=28, exp=0.98, caps="none")  # DS bell caps chhupay, sleeve funding
+    cyl_x_open("scope_obj_ring", length/2 - 0.008, length/2, r_obj, M("GunBandTex"), g, cz=cz, verts=28)  # ED obj ring matte grey rim khatam, lens/glint nazar
+    cyl_x_open("scope_obj_sleeve", length/2 - 0.008, length/2, r_obj * 0.965, M("GunDetailDark"), g, cz=cz, verts=28)  # DS ring inner tunnel dark
+    cyl_x_cap1("scope_lens_recess", length/2 - 0.006, length/2 - 0.002, r_obj * 0.88, M("GunDetailDark"), g, cz=cz, verts=28, cap_at="x2")  # DS sirf visible cap
+    # DB objective convex lens (flat disc nahi), seg18 loft -4 tris,
+    # front extent length/2-0.001 exact pehle jaisa
+    loft_x("scope_lens", [(length/2 - 0.004, cz, r_obj * 0.78, r_obj * 0.78),
+                          (length/2 - 0.0022, cz, r_obj * 0.80, r_obj * 0.80),
+                          (length/2 - 0.001, cz, r_obj * 0.62, r_obj * 0.62)],
+           M("GunLensDark"), g, seg=20, exp=0.98)  # DN lens seg
+    lens_glint(length/2 - 0.001, cz, r_obj * 0.80, g)  # DD refraction
+    # DY eyecup open (cap rear lens se z-fight speckle tha): andar
+    # wall double-sided, rear lens 4mm recessed depth ke saath.
+    # Cap bachat 21 = rear lens 20->24 (+12) + mag base 23->24 (+4)
+    # + turret cap 19->20 (+3) + wind tube 10->11 (+2), net 0 —
+    # DW vert tradeoff wapas (item4 check: faceting halki thi)
+    cyl_x_open("scope_eye", -length/2, -length/2 + 0.045, r * 1.25, M("GunEyecup"), g, cz=cz, verts=24)
     for i in range(3):
         xx = -length/2 + 0.008 + i * 0.013
-        cyl_x("scope_eye_rib", xx, xx + 0.004, r * 1.30, M("GunDetailDark"), g, cz=cz, verts=24)
-    cyl_x("scope_lens_rear", -length/2, -length/2 + 0.003, r * 0.95, M("GunLensDark"), g, cz=cz, verts=24)
-    knurl_ring_x(-length/2 + 0.058, r * 1.12, g, cz=cz, n=18, w=0.016)
-    cyl_z("scope_turret", 0, cz + r * 0.6, top, 0.013, M("GunMetalMid"), g, verts=24)
+        cyl_x("scope_eye_rib", xx, xx + 0.004, r * 1.30, M("GunBandMatte"), g, cz=cz, verts=17)  # EF rib flat grey khatam + dome funding
+    scope_rear_lens(-length/2 + 0.004, -length/2 + 0.007, r * 0.95, g, cz=cz)  # EB convex + inner ring
+    # CZ decal zone: mag ring eyecup se chipka + patla, turret/
+    # windage halka aagay (asal scopes jaisa), windage cap chhota —
+    # tube par saaf zone bara, AABB/mount bases exact pehle jaisay.
+    knurl_ring_x(-length/2 + (0.0485 if name == "scope_2x" else 0.050), r * 1.12, g, cz=cz, n=18, w=(0.010 if name == "scope_2x" else 0.012), verts=24)  # DY mag base verts wapas (DN 2x mag ring peechay+patla: band tuck 3.5mm -> 1mm gap, decal 26.2 exact
+    # DD 4x: turret halka aagay taake rear ring aagay aanay ke baad
+    # decal zone bacha rahay (47.6->35.7mm, pura text ab bhi saaf)
+    tx = length * (0.10 if name == "scope_4x" else
+                    0.14 if name == "scope_2x" else 0.07)  # DI 2x turret halka aur aagay, decal bara
+    cyl_z_open("scope_turret", tx, cz + r * 0.6, top, 0.013, M("GunMetalMid"), g, verts=20)  # DW knurl dhaka funding
     for i in range(16):
         a = i * math.pi / 8
-        box("scope_turret_knurl", math.cos(a) * 0.0135, top - 0.010,
+        box("scope_turret_knurl", tx + math.cos(a) * 0.0135, top - 0.010,
             0.0028, 0.016, 0.0028, M("GunMetalDark"), g,
             cy=math.sin(a) * 0.0135, bevel=0.0004)
-    cyl_z("scope_turret_cap", 0, top - 0.003, top, 0.010, M("GunMetalDark"), g, verts=20)
-    cyl_y("scope_wind", 0, cz, 0.012, width - 0.004, M("GunMetalMid"), g, verts=20)
+    cyl_z_cap1("scope_turret_cap", tx, top - 0.003, top - 0.0002, 0.010, M("GunMetalKnob"), g, verts=20)  # DY verts wapas  # DW neechay cap chhupa funding
+    turret_tick(tx, top, g)  # ED coplanar z-fight khatam
+    cyl_y_open("scope_wind", tx, cz, 0.0105, width - 0.004, M("GunMetalMid"), g, verts=11)  # DY verts wapas  # DW funding
     for sy in (width/2 - 0.005, -(width/2 - 0.005)):
-        cyl_y("scope_wind_cap", 0, cz, 0.0135, 0.006, M("GunMetalDark"), g, cy=sy, verts=20)
-    cyl_y("scope_parallax", 0.045, cz, 0.011, width - 0.012, M("GunMetalMid"), g, verts=18)
-    for dx in (-length * 0.27, length * 0.27):
-        box("scope_ring", dx, (cz - 0.007) / 2, 0.018, cz + 0.007, 0.036, M("GunMetalDark"), g)
-        cyl_x("scope_ring_band", dx - 0.009, dx + 0.009, r * 1.14, M("GunMetalMid"), g, cz=cz, verts=24)
-        box("scope_ring_base", dx, -0.0035, 0.026, 0.007, 0.042, M("GunMetalMid"), g)
+        knob_y("scope_wind_cap", tx, cz, 0.012, 0.006, M("GunMetalKnob"), g, cy=sy)  # DS knurl flat disc khatam
+    knob_y("scope_parallax", tx, cz, 0.0115, 0.012, M("GunMetalKnob"), g, cy=width/2 - 0.006)  # DS far-side only knurl, AABB exact
+    # DB 8x squeezed fix: rear ring band mag-ring se overlap karta
+    # tha (-79..-61 vs mag -86..-74). 8x par rear ring aagay
+    # (-66..-48, mag se 8mm saaf gap), AABB/mount height exact.
+    # DD 4x ring overlap: rear band (-66..-48) mag ring (-62..-50)
+    # ke andar chhupa tha. 4x rear ring aagay + patla (centre -38,
+    # band -46..-30, mag se 4mm saaf gap), AABB/mount height exact.
+    # DF 2x ring chhupa: rear band (-56..-36) eyecup/mag ring ke
+    # andar tha. 2x rear ring aagay + patla (centre -21, band
+    # -29..-13, mag se sirf 0.5mm tuck), turret aagay (tx 0.13L)
+    # taake decal 24.8->19.5mm par bhi pura parhay. AABB exact.
+    # DI 2x decal chhota: rear ring aur patla (14->10mm, centre
+    # -21->-24, band -30..-18, mag se 1.5mm tuck) + turret tx
+    # 0.13->0.14L — decal zone 19.5->26.2mm (CZ 24.8 se bhi bara),
+    # band phir bhi eyecup se alag tube par saaf. AABB exact.
+    # DK 2x ring chaura (10->12mm, centre -24->-25, band r*1.22):
+    # decal zone exact 26.2mm, band presence wapas, AABB exact.
+    _rear_dx = (-0.057 if name == "scope_8x" else
+                -0.038 if name == "scope_4x" else
+                -0.025 if name == "scope_2x" else -length * 0.27)
+    _rear_rw = (0.012 if name == "scope_2x" else
+                0.014 if name == "scope_4x" else 0.018)
+    for dx in (_rear_dx, length * 0.27):
+        _rw = _rear_rw if dx == _rear_dx else 0.018
+        box("scope_ring", dx, (cz - 0.007) / 2, _rw, cz + 0.007, 0.036, M("GunMetalDark"), g)
+        cyl_x("scope_ring_band", dx - _rw / 2 - 0.001, dx + _rw / 2 + 0.001, r * (1.22 if (name == "scope_2x" and dx == _rear_dx) else 1.14), M("GunBandTex"), g, cz=cz, verts=24)  # ED band matte sheen khatam untextured gehra, silver arc light-catch khatam
+        box("scope_ring_base", dx, -0.0035, _rw + 0.008, 0.007, 0.042, M("GunMetalMid"), g)
         for sy in (0.019, -0.019):
             screw_torx(dx, 0.010, sy, 0.0032, g)
-    decal("made", -0.035, cz, 0.042, 0.010, -(r + 0.0012), g, atlas="cb")
+    # CZ decal clear zone: mag-ring agla kinara se windage cap tak,
+    # ring band se bhi aagay — 2x 20->24.8mm, 4x 32->47.6mm, 8x 42->52mm
+    _z0 = max(-length/2 + 0.056,
+              _rear_dx + _rear_rw / 2 + (0.0 if name == "scope_8x" else 0.001)) + 0.002  # DI band kinara, 8x exact
+    _z1 = tx - 0.012 - 0.0015
+    _sx = min(0.052, _z1 - _z0)
+    decal("made", (_z0 + _z1) / 2, cz, _sx, min(0.012, _sx * 0.42),
+          -(r + 0.0012), g, atlas="cb")
     return "attach_%s.glb" % name
 
 def build_red_dot():
@@ -62,25 +116,43 @@ def build_red_dot():
     box("rd_mount", 0, -0.001, 0.058, 0.014, 0.030, M("GunMetalDark"), g)
     box("rd_clamp", 0, -0.005, 0.050, 0.006, 0.034, M("GunMetalMid"), g)
     for dx in (-0.018, 0.018):
-        screw_torx(dx, -0.001, -0.015, 0.0032, g)
+        screw_torx(dx, -0.001, -0.015, 0.0032, g, verts=12)  # DN funding turret/dot
     loft_x("rd_body", [(-0.038, 0.032, 0.022, 0.015),
                        (0.0, 0.034, 0.024, 0.017),
                        (0.038, 0.032, 0.022, 0.015)], M("GunPolymer"), g)
     for sy in (0.0155, -0.0155):
-        recess_panel(0, 0.032, 0.046, 0.028, sy, g,
+        recess_panel(-0.010, 0.032, 0.046, 0.028, sy, g,  # DY panel peechay: battery/slot/numbering pura saaf
                      inner=M("GunPolymer"), frame=M("GunPolymer"))
-    cyl_x("rd_lens_ring", 0.034, 0.0415, 0.019, M("GunMetalDark"), g, cz=0.034, verts=24)
-    cyl_x("rd_lens", 0.038, 0.0415, 0.016, M("GunLensRed"), g, cz=0.034, verts=24)
-    cyl_x("rd_rear_ring", -0.0415, -0.034, 0.018, M("GunMetalDark"), g, cz=0.034, verts=24)
-    cyl_x("rd_rear", -0.0415, -0.038, 0.015, M("GunLensDark"), g, cz=0.034, verts=24)
-    cyl_z("rd_turret", -0.006, 0.054, 0.072, 0.012, M("GunMetalMid"), g, verts=20)
+    # CZ gol dot + convex lens depth, front extent 0.0415 exact,
+    # ring/rear verts kam karke net tris -28 (in-gun jaisa)
+    # DB gehra convex lens in-gun jaisa, net -4 tris, extent 0.0415 exact
+    cyl_x_cap1("rd_lens_ring", 0.034, 0.0400, 0.019, M("GunMetalDark"), g, cz=0.034, verts=19, cap_at="x2")  # DW rear cap andar funding
+    loft_x("rd_lens", [(0.0365, 0.034, 0.0165, 0.0165),
+                       (0.0392, 0.034, 0.0169, 0.0169),
+                       (0.0404, 0.034, 0.0138, 0.0138),
+                       (0.0410, 0.034, 0.0108, 0.0108)],
+           M("GunLensDot"), g, seg=16, exp=0.98)  # DI decagon fix, ribbon bachat
+    lens_glint(0.0410, 0.034, 0.0169, g, warm=True)  # EF ruby warm
+    cyl_x_cap1("rd_dot", 0.0407, 0.0415, 0.0018, M("GunDotBright"), g, cz=0.034, verts=10, cap_at="x2")  # DW rear cap lens andar
+    cyl_x("rd_rear_ring", -0.0415, -0.034, 0.018, M("GunMetalDark"), g, cz=0.034, verts=16)  # DK rear ring seg
+    cyl_x_cap1("rd_rear", -0.0415, -0.038, 0.015, M("GunLensDark"), g, cz=0.034, verts=15, cap_at="x1")  # DW front cap andar, exact balance
+    cyl_z("rd_turret", -0.006, 0.054, 0.072, 0.012, M("GunMetalKnob"), g, verts=16)  # DS cap face stripes khatam
     for i in range(12):
         a = i * math.pi / 6
         box("rd_turret_knurl", -0.006 + math.cos(a) * 0.0125, 0.064,
             0.0025, 0.012, 0.0025, M("GunMetalDark"), g,
             cy=math.sin(a) * 0.0125, bevel=0.0004)
-    cyl_y("rd_battery", 0.020, 0.024, 0.009, 0.034, M("GunMetalMid"), g, verts=16)
-    decal("made", 0, 0.032, 0.036, 0.009, -0.0168, g, atlas="cb")
+    # DW battery cap flat disc khatam: coin slot + numbering dono
+    # faces (face 0.12mm andar, decal AABB exact), turret tick
+    cyl_y("rd_battery", 0.022, 0.022, 0.009, 0.03276, M("GunMetalMid"), g, verts=15)
+    for _s in (1, -1):
+        box("rd_battery_slot", 0.022, 0.022, 0.012, 0.0022, 0.0012,
+            M("GunDetailDark"), g, cy=_s * 0.0159, bevel=0)
+        decal("rail_num", 0.0255, 0.0172, 0.010, 0.0035, _s * 0.0165,
+              g, atlas="cb")  # DW panel kinare se bahar
+    box("rd_turret_tick", -0.006, 0.0714, 0.013, 0.0012, 0.003,
+        M("GunSteelBright"), g, bevel=0)
+    decal("made", -0.008, 0.032, 0.025, 0.0085, -0.0176, g, atlas="cb")  # DM body bulge (hw .017) se bahar, frame outer .0178 ke andar, battery se 8.5mm gap
     return "attach_red_dot.glb"
 
 def build_suppressor():

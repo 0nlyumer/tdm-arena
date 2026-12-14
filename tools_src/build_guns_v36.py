@@ -47,6 +47,7 @@ def make_tex(name, base, vary, wood=False, camo=False, rough_base=0.62):
     g2 = _vnoise_grid(32, _seed * 7 + 1)
     g3 = _vnoise_grid(128, _seed * 13 + 2)
     kind = ("wood" if wood else "camo" if camo else
+            "mag" if "magsteel" in name else
             "checker" if "bakelite" in name else
             "poly" if ("poly" in name or "stockgrey" in name or "tan" in name
                        or "beltbox" in name) else "metal")
@@ -63,18 +64,21 @@ def make_tex(name, base, vary, wood=False, camo=False, rough_base=0.62):
                 # grain runs along U: streak noise stretched in U,
                 # thin dark grain lines warped by low-freq noise,
                 # laminate bands (AK plywood tell) across V
+                # CM: regular stripes kam — line/band amplitude aadhi,
+                # warp zyada taake grain be-tarteeb parhay, print nahi
                 streak = _vnoise(g2, u * 0.18, v * 4.0)
-                line = 0.5 + 0.5 * math.sin(v * 520.0 + lo * 6.0
-                                            + streak * 3.5)
-                band = 0.5 + 0.5 * math.sin(v * 44.0 + lo * 1.5)
-                f = (0.84 + 0.15 * streak + 0.04 * band
-                     - 0.09 * max(0.0, line - 0.86) * 5.0
+                line = 0.5 + 0.5 * math.sin(v * 340.0 + lo * 11.0
+                                            + streak * 7.0 + mid * 2.5)
+                band = 0.5 + 0.5 * math.sin(v * 26.0 + lo * 3.0
+                                            + streak * 2.0)
+                f = (0.88 + 0.11 * streak + 0.015 * band
+                     - 0.04 * max(0.0, line - 0.90) * 4.0
                      + (hi - 0.5) * 0.05)
-                r = base[0] * f * (1.0 + 0.10 * band)
+                r = base[0] * f * (1.0 + 0.05 * band)
                 gg = base[1] * f
-                b = base[2] * f * (1.0 - 0.12 * band)
-                h = (0.55 + 0.18 * streak + 0.08 * band
-                     - 0.25 * max(0.0, line - 0.86) * 3.0
+                b = base[2] * f * (1.0 - 0.06 * band)
+                h = (0.55 + 0.14 * streak + 0.04 * band
+                     - 0.12 * max(0.0, line - 0.90) * 3.0
                      + (hi - 0.5) * 0.06)
             elif kind == "camo":
                 blotch = lo * 0.65 + mid * 0.35
@@ -98,6 +102,35 @@ def make_tex(name, base, vary, wood=False, camo=False, rough_base=0.62):
                      - (1.0 - dia) * (0.16 if kind == "checker" else 0.07))
                 r, gg, b = base[0] * f, base[1] * f, base[2] * f
                 h = 0.35 + dia * depth + (hi - 0.5) * 0.10
+            elif kind == "mag":
+                # CW stamped steel mag; CZ wavy repeat khatam — band
+                # phase seedha (lo warp band kinare lehrata tha), zor
+                # blotch se badalta hai taake print-repeat na parhay,
+                # groove/ridge naram taake geometry ribs se double
+                # bump na banay. Period V ~0.16 tile = z ~32mm.
+                band = (v * 6.25) % 1.0
+                amp = 0.62 + 0.55 * lo
+                groove = max(0.0, 1.0 - abs(band - 0.18) / 0.10) * amp
+                ridge = max(0.0, 1.0 - abs(band - 0.34) / 0.09) * amp
+                # DD bareek ribs: har main cycle mein 3 fine ribs —
+                # peak ridge (0.34) par, trough groove (0.18) par,
+                # darmiyan do extra bareek ribs geometry tris baghair
+                fine = 0.5 + 0.5 * math.cos(
+                    2 * math.pi * (band - 0.34) * 3.0)
+                streak = _vnoise(g2, u * 6.0, v * 0.35)
+                f = (1.0 - vary * 0.30 + (lo - 0.5) * vary * 0.85
+                     + (mid - 0.5) * vary * 0.55 + (hi - 0.5) * 0.10
+                     - groove * 0.26 + ridge * 0.22
+                     + (fine - 0.5) * 0.11 * amp
+                     + max(0.0, streak - 0.72) * 0.55)
+                h = (0.54 + (mid - 0.5) * 0.18 + (hi - 0.5) * 0.10
+                     - groove * 0.22 + ridge * 0.12
+                     + (fine - 0.5) * 0.08 * amp)
+                if (x + 3 * y) % 1543 == 0:
+                    f *= 1.55; h -= 0.14   # bright scratch
+                if (2 * x - y) % 2011 == 0:
+                    f *= 0.55; h -= 0.10   # dark scuff
+                r, gg, b = base[0] * f, base[1] * f, base[2] * f * 1.04
             else:  # metal: blued blotch, machining, scratch wear
                 f = (1.0 - vary * 0.28 + (lo - 0.5) * vary * 0.55
                      + (mid - 0.5) * vary * 0.30 + (hi - 0.5) * 0.07)
@@ -121,8 +154,8 @@ def make_tex(name, base, vary, wood=False, camo=False, rough_base=0.62):
     img.pixels = px
     img.pack()
     # normal (OpenGL Y+) + roughness from the same height field
-    strength = {"wood": 2.6, "checker": 3.2, "poly": 2.2,
-                "metal": 1.6, "camo": 1.8}[kind]
+    strength = {"wood": 1.9, "checker": 3.2, "poly": 2.2,
+                "metal": 1.6, "camo": 1.8, "mag": 2.2}[kind]
     npx = [0.0] * (S * S * 4)
     rpx = [0.0] * (S * S * 4)
     for y in range(S):
@@ -156,7 +189,8 @@ def make_tex(name, base, vary, wood=False, camo=False, rough_base=0.62):
     return (img, nimg, rimg)
 
 MATS = {}
-def mat(name, color, rough=0.6, metal=0.0, tex=None, emit=None):
+def mat(name, color, rough=0.6, metal=0.0, tex=None, emit=None,
+        emit_strength=2.0):
     if name in MATS:
         return MATS[name]
     m = bpy.data.materials.new(name)
@@ -189,7 +223,7 @@ def mat(name, color, rough=0.6, metal=0.0, tex=None, emit=None):
         bsdf.inputs["Base Color"].default_value = (*color, 1)
     if emit:
         bsdf.inputs["Emission Color"].default_value = (*emit, 1)
-        bsdf.inputs["Emission Strength"].default_value = 2.0
+        bsdf.inputs["Emission Strength"].default_value = emit_strength
     MATS[name] = m
     return m
 
@@ -199,8 +233,8 @@ def setup_mats():
     poly_tex = make_tex("tex_poly", (0.10, 0.10, 0.11), 0.30, rough_base=0.82)
     wood_tex = make_tex("tex_wood", (0.27, 0.135, 0.062), 0.2, wood=True, rough_base=0.54)
     bake_tex = make_tex("tex_bakelite", (0.135, 0.052, 0.028), 0.2, rough_base=0.50)
-    mag_tex = make_tex("tex_magsteel", (0.075, 0.08, 0.09), 0.30,
-                       rough_base=0.48)
+    mag_tex = make_tex("tex_magsteel", (0.235, 0.24, 0.245), 0.34,  # CW stamped band/scratch, flat grey nahi
+                       rough_base=0.46)
     mat("GunMetalDark", None, 0.37, 0.88, metal_tex)  # AV blued sheen
     # CB: mid metal (rail teeth/screws/bolt) bhi shared tex_metal par —
     # flat grey slab read khatam, naya texture pack mein nahi barhta
@@ -213,11 +247,97 @@ def setup_mats():
     mat("GunBakelite", None, 0.5, 0.0, bake_tex)
     mat("GunShellRed", (0.42, 0.05, 0.04), 0.55, 0.0)
     mat("GunBrass", (0.45, 0.32, 0.12), 0.35, 0.9)
-    mat("GunMagSteel", None, 0.48, 0.75, mag_tex)  # CB mag PBR
+    mat("GunMagSteel", None, 0.48, 0.35, mag_tex)  # CW steel sheen, band roshni pakray
     mat("GunRubber", (0.05, 0.05, 0.06), 0.95, 0.0)
     mat("GunDetailDark", (0.006, 0.006, 0.007), 0.98, 0.0)  # BB recess gehra
+    # CR: recess inner kaala slot tha — mid-tone stamped steel (flat,
+    # metallic kam taake diffuse parhay); bolt silver flat (textured
+    # SteelBright metallic zyada honay se kaala parhta tha); eyecup
+    # asal rubber kaala (GunRubber 0.05 grey parhta tha)
+    mat("GunRecessInner", (0.034, 0.036, 0.040), 0.62, 0.35)
+    mat("GunBoltSilver", (0.145, 0.152, 0.16), 0.46, 0.32)  # CT safed rectangle naram, worn steel
+    mat("GunBoltWear", (0.285, 0.29, 0.295), 0.28, 0.55)  # CW wear kinara door se bhi parhay
+    mat("GunEyecup", (0.013, 0.013, 0.014), 0.96, 0.0)
+    MATS["GunEyecup"].use_backface_culling = False  # DY open eyecup andar wall parhay, khokhla nahi
     mat("GunLensRed", (0.25, 0.02, 0.02), 0.25, 0.0, emit=(1, 0.08, 0.05))
-    mat("GunLensDark", (0.04, 0.06, 0.08), 0.15, 0.4)
+    # CW red-dot lens: coated gehra ruby glass, halki laal jhalak —
+    # side se orange emissive disc nahi (dot alag chhota bright hai)
+    # DB coated reflection: purple-ruby base + rough 0.04/metal 0.62,
+    # convex shoulder par safed highlight + rang-birangi jhalak parhay
+    mat("GunLensDot", (0.020, 0.003, 0.014), 0.10, 0.35,
+        emit=(0.30, 0.015, 0.01), emit_strength=0.10)  # DS metal kam, reflection stripes naram
+    mat("GunDotBright", (0.30, 0.01, 0.01), 0.3, 0.0,
+        emit=(1, 0.05, 0.03), emit_strength=0.9)
+    # DB scope coating: gehra neela glass, rough 0.05/metal 0.65 —
+    # objective par asal coated reflection, flat grey-blue disc nahi
+    # DS lens cap grey vertical reflection stripes: metal 0.65->0.30,
+    # rough 0.05->0.16, gehra neela + halki coated emission — cap ab
+    # coated glass parhta hai, grey mirror disc nahi
+    mat("GunLensDark", (0.006, 0.016, 0.040), 0.16, 0.30,
+        emit=(0.10, 0.25, 0.55), emit_strength=0.05)
+    # DS side-knob/turret-cap untextured metal: textured cap face par
+    # box-UV stripes parhti theen, knurl shading saaf parhay
+    mat("GunMetalKnob", (0.011, 0.0115, 0.0125), 0.48, 0.62)  # EF cap flat grey disc khatam, anodized tube jaisa
+    # DD lens refraction glint: coated glass ke andar offset inner
+    # element jaisi cyan crescent jhalak (env probe nahi hai, is
+    # liye geometry crescent shoulder par — highlight har angle par
+    # lens ke andar parhta hai, painted safed dot nahi)
+    # DF glint kinara naram: core halka gehra/kam emission, bahar
+    # faint halo layer — sakht cyan sticker ki jagah 2-step gradient
+    # DW glint painted sticker read kam: core gehra/kam saturated,
+    # halo aur faint — 2-step gradient naram, cap par chipka nahi
+    # DY glint aur ghula: rang desaturate (teal leaf read kam),
+    # emission kam — lens coating jhalak, painted sticker nahi
+    # EB glint painted leaf khatam: rang lens coating ke qareeb,
+    # emission aadhi se kam — jhalak ghuli, sticker kinara nahi
+    # ED glint dark crescent silhouette tha (lens se gehra) — rang
+    # lens coating neelay ke qareeb halka, emission aur kam: jhalak
+    # lens ke andar ghuli, painted kinara nahi
+    # EF glint painted leaf aur ghula: halo rang lens base ke bilkul
+    # qareeb + emission aadhi, core chhota/gehra — silhouette nahi,
+    # sirf coating jhalak. Red-dot ruby par neela crescent alag
+    # parhta tha: warm magenta-ruby glint alag material.
+    # EH glint kaala leaf parhta tha (lens gradient se gehra) — ab
+    # lens se halka bright coating crescent, rim arc geometry ke saath
+    # EJ glint phir bhi gehra teal leaf parhta tha (halo lens
+    # gradient se gehra) — rang aur bright, geometry rim-hug
+    # crescent (lens_glint) ke saath patli coating jhalak
+    mat("GunLensGlint", (0.058, 0.128, 0.200), 0.08, 0.20,
+        emit=(0.35, 0.55, 0.72), emit_strength=0.060)
+    mat("GunLensGlintSoft", (0.030, 0.072, 0.118), 0.10, 0.20,
+        emit=(0.35, 0.55, 0.72), emit_strength=0.026)
+    mat("GunLensGlintWarm", (0.150, 0.032, 0.092), 0.08, 0.20,
+        emit=(0.65, 0.16, 0.40), emit_strength=0.065)
+    mat("GunLensGlintWarmSoft", (0.085, 0.018, 0.055), 0.10, 0.20,
+        emit=(0.65, 0.16, 0.40), emit_strength=0.028)
+    # ED ring band smooth sheen patti: matte gehra untextured
+    # (rough .52->.84, metal .45->.22) — chauri chamak tube mein ghuli
+    mat("GunBandMatte", (0.0055, 0.0058, 0.0065), 0.92, 0.05)  # EJ eyecup ribs halki grey metallic banden theen: asal rubber matte gehra (band ab GunBandTex par hai, ye sirf ribs)
+    # EH ring band extreme close par smooth slab tha, tube textured —
+    # band/obj-ring ab wahi shared tex_metal (naya texture nahi), UV
+    # scale tube jaisa 5.0 taake grain kinare par musalsal parhay.
+    # Eyecup ribs GunBandMatte dark hi rehti hain (rubber read).
+    mat("GunBandTex", None, 0.45, 0.80, metal_tex)
+    # ED rear lens flat neela wash khatam: gehra coating, kam
+    # emission, zyada specular — dome par gradient highlight parhay
+    # EF rear flat navy: rough kam/metal zyada + emission kam —
+    # 2-ring dome par asal specular gradient, flat wash nahi
+    mat("GunLensRear", (0.005, 0.013, 0.037), 0.05, 0.68,
+        emit=(0.06, 0.16, 0.38), emit_strength=0.018)
+    # EH rear dome highlight light angle par nahi aata tha, lens flat
+    # navy — centre fan halka coating core (inner element jhalak),
+    # outer ring gehra: 2-step gradient, tris wahi
+    # EJ core kinara sakht circle tha: darmiyani ring band alag
+    # mid material, core specular zyada/emission kam — 3-step
+    # gradient, har qadam chhota, tris wahi
+    mat("GunLensRearMid", (0.007, 0.018, 0.046), 0.06, 0.62,
+        emit=(0.08, 0.21, 0.47), emit_strength=0.024)
+    mat("GunLensRearCore", (0.010, 0.025, 0.060), 0.04, 0.70,
+        emit=(0.10, 0.26, 0.56), emit_strength=0.028)
+    # EB eyecup inner element ring; ED halka metallic taake kinara
+    # roshni pakray, tunnel mein retaining ring saaf parhay
+    mat("GunInnerRing", (0.030, 0.031, 0.033), 0.45, 0.60)
+    MATS["GunInnerRing"].use_backface_culling = False
 
 M = lambda n: MATS[n]
 
@@ -227,7 +347,7 @@ UV_SCALE = {"GunWood": 2.4, "GunWalnut": 2.4, "GunBakelite": 5.0,
             "GunTanLight": 5.0, "GunTanDark": 5.0, "GunGreen": 3.0, "GunStockGrey": 5.0,
             "GunNickel": 5.0, "GunBeltBox": 5.0, "GunReceiverGrey": 5.0,
             "GunSteelBright": 5.0, "GunLimb": 5.0, "GunCastIron": 5.0,
-            "GunBladeSteel": 5.0, "GunCrowbarRed": 5.0}
+            "GunBladeSteel": 5.0, "GunCrowbarRed": 5.0, "GunBandTex": 5.0}
 
 def finish(obj, material, group="body", bevel=0.0025, keep_uv=False):
     if material:
@@ -289,13 +409,58 @@ def box(name, cx, cz, sx, sz, width, material, group="body", cy=0.0, rot_y=0.0, 
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     return finish(o, material, group, min(bevel, min(sx, sz, width) * 0.3))
 
+def bolt_detail(cx, cz, sx, sz, cy):
+    """CV/CW: flat silver bolt rectangle par wear/groove — oopar
+    bright ghisa kinara (CW mota + halka proud, door se parhay),
+    darmiyan gehra groove, aagay extractor notch.
+    3 bevel-0 box = 36 tris, bolt extent ke andar."""
+    s = 1.0 if cy >= 0 else -1.0
+    box("bolt_wear", cx - sx * 0.02, cz + sz * 0.30, sx * 0.90,
+        max(0.0022, sz * 0.30), 0.0049, M("GunBoltWear"),
+        cy=cy + s * 0.0002, bevel=0)
+    box("bolt_groove", cx, cz - sz * 0.10, sx * 0.92,
+        max(0.0024, sz * 0.22), 0.0045, M("GunDetailDark"), cy=cy, bevel=0)
+    box("bolt_notch", cx + sx * 0.34, cz, max(0.003, sx * 0.07),
+        sz * 0.72, 0.0045, M("GunDetailDark"), cy=cy, bevel=0)
+
+def _band_cyl_uv(o, r, length):
+    """EJ band box-UV side angle par vertical dhaariyan deta tha
+    (dominant-axis switch par seam/stretch). Primitive cylinder
+    ki wrap UV rakho, tube grain jaisi orientation/scale: texture
+    U gun axis (length*5), V gird (circumference*5)."""
+    me = o.data
+    if not me.uv_layers:
+        return False
+    uv = me.uv_layers.active.data
+    for loop in uv:
+        u, v = loop.uv
+        loop.uv = (v * length * 5.0, u * 2.0 * math.pi * r * 5.0)
+    return True
+
 def cyl_x(name, x1, x2, r, material, group="body", cz=0.0, cy=0.0, verts=20):
     bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=abs(x2 - x1),
                                         location=((x1 + x2) / 2, cy, cz),
                                         rotation=(0, math.radians(90), 0))
     o = bpy.context.active_object
     o.name = name
-    return finish(o, material, group, 0)
+    keep = bool(material and material.name == "GunBandTex"
+                and _band_cyl_uv(o, r, abs(x2 - x1)))
+    return finish(o, material, group, 0, keep_uv=keep)
+
+def cyl_x_open(name, x1, x2, r, material, group="body", cz=0.0, cy=0.0, verts=20):
+    # DN objective ring: cap wala cylinder lens/glint dhak deta tha
+    # (front flat striped disc). Open tube = asal recess depth,
+    # tris side-only 2*verts (cap bachat seg oopar par kharch).
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r,
+                                        depth=abs(x2 - x1),
+                                        end_fill_type='NOTHING',
+                                        location=((x1 + x2) / 2, cy, cz),
+                                        rotation=(0, math.radians(90), 0))
+    o = bpy.context.active_object
+    o.name = name
+    keep = bool(material and material.name == "GunBandTex"
+                and _band_cyl_uv(o, r, abs(x2 - x1)))
+    return finish(o, material, group, 0, keep_uv=keep)
 
 def cyl_y(name, cx, cz, r, length, material, group="body", cy=0.0, verts=14):
     bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=length,
@@ -310,6 +475,255 @@ def cyl_z(name, cx, z1, z2, r, material, group="body", cy=0.0, verts=14):
     o = bpy.context.active_object
     o.name = name
     return finish(o, material, group, 0)
+
+def cyl_y_open(name, cx, cz, r, length, material, group="body", cy=0.0, verts=14):
+    # DS hidden caps funding (windage tube caps cap/tube ke andar thay)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=length,
+                                        end_fill_type='NOTHING',
+                                        location=(cx, cy, cz), rotation=(math.radians(90), 0, 0))
+    o = bpy.context.active_object
+    o.name = name
+    return finish(o, material, group, 0)
+
+def cyl_z_open(name, cx, z1, z2, r, material, group="body", cy=0.0, verts=14):
+    # DS hidden caps funding (turret caps cap/tube ke andar thay)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=abs(z2 - z1),
+                                        end_fill_type='NOTHING',
+                                        location=(cx, cy, (z1 + z2) / 2))
+    o = bpy.context.active_object
+    o.name = name
+    return finish(o, material, group, 0)
+
+def cyl_x_cap1(name, x1, x2, r, material, group="body", cz=0.0, cy=0.0,
+               verts=20, cap_at="x2", dome=0.0):
+    """DS tube + sirf visible cap fan (3*verts tris): doosra cap hamesha
+    andar chhupa tha, us ki bachat knob knurl par kharch."""
+    rings = []
+    for x in (x1, x2):
+        rings.append([(x, cy + r * math.cos(j * 2 * math.pi / verts),
+                       cz + r * math.sin(j * 2 * math.pi / verts))
+                      for j in range(verts)])
+    verts_list = [v for ring in rings for v in ring]
+    faces = [(j, (j + 1) % verts, verts + (j + 1) % verts, verts + j)
+             for j in range(verts)]
+    ci = len(verts_list)
+    if cap_at == "x2":
+        verts_list.append((x2 + dome, cy, cz))  # EB convex centre, tris wahi
+        faces += [(ci, verts + j, verts + (j + 1) % verts)
+                  for j in range(verts)]
+    else:
+        verts_list.append((x1 - dome, cy, cz))  # EB convex centre, tris wahi
+        faces += [(ci, (j + 1) % verts, j) for j in range(verts)]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts_list, [], faces)
+    me.update()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    return finish(o, material, group, 0)
+
+def scope_rear_lens(x1, x2, r, group, cz=0.0):
+    """EB rear lens flat cap nahi: cap fan centre 1.8mm peechay
+    convex dome (tris wahi, smooth shading gol highlight) +
+    inner element annulus ring (seg12, 24 tris; funding eyecup
+    ribs verts -2 har site) — eyecup tunnel gehra kaala khokhla
+    nahi, andar retaining ring parhta hai. Dome centre eyecup
+    kinare se ab bhi recessed (x1 pehle jaisa)."""
+    # ED dome 1.8->3.0mm (centre eyecup kinare se ab bhi ~1mm
+    # recessed, AABB exact), rear coating material alag
+    # EF single centre fan cone jaisa flat parhta tha: 2-ring dome
+    # (mid ring rho .58r, x -2.16mm) gol normal gradient deta hai,
+    # highlight dome par phailta hai. +48 tris, funding eyecup
+    # ribs verts -4 har site (net 0).
+    _seg = 24
+    _rings = [(x2, r), (x1, r), (x1 - 0.00216, r * 0.58)]
+    _vl = [(x, rho * math.cos(j * 2 * math.pi / _seg),
+            cz + rho * math.sin(j * 2 * math.pi / _seg))
+           for x, rho in _rings for j in range(_seg)]
+    _ci = len(_vl); _vl.append((x1 - 0.0030, 0.0, cz))
+    _fc = []
+    for k in range(2):
+        _fc += [(k * _seg + j, k * _seg + (j + 1) % _seg,
+                 (k + 1) * _seg + (j + 1) % _seg, (k + 1) * _seg + j)
+                for j in range(_seg)]
+    _fc += [(_ci, 2 * _seg + (j + 1) % _seg, 2 * _seg + j)
+            for j in range(_seg)]
+    _me = bpy.data.meshes.new("scope_lens_rear")
+    _me.from_pydata(_vl, [], _fc); _me.update()
+    _o = bpy.data.objects.new("scope_lens_rear", _me)
+    bpy.context.collection.objects.link(_o)
+    bpy.context.view_layer.objects.active = _o
+    # EH centre fan halka core; EJ darmiyani band mid material —
+    # 3-step gradient, sakht aik circle ki jagah do naram qadam
+    _me.materials.append(M("GunLensRear"))
+    _me.materials.append(M("GunLensRearMid"))
+    _me.materials.append(M("GunLensRearCore"))
+    for _pi, _poly in enumerate(_me.polygons):
+        _poly.material_index = (2 if _pi >= 2 * _seg
+                                else 1 if _pi >= _seg else 0)
+    finish(_o, None, group, 0)
+    seg, xa = 12, x1 + 0.0002
+    verts_list = []
+    for rho in (r * 0.88, r * 1.22):
+        for j in range(seg):
+            a = j * 2 * math.pi / seg
+            verts_list.append((xa, rho * math.cos(a), cz + rho * math.sin(a)))
+    faces = [(j, seg + j, seg + (j + 1) % seg, (j + 1) % seg)
+             for j in range(seg)]
+    me = bpy.data.meshes.new("scope_eye_inner_ring")
+    me.from_pydata(verts_list, [], faces); me.update()
+    o = bpy.data.objects.new("scope_eye_inner_ring", me)
+    bpy.context.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    return finish(o, M("GunInnerRing"), group, 0)
+
+def turret_tick(cx, top, group):
+    """ED turret tick box cap top se coplanar tha (z-fight dhaariyan
+    turrettop crop mein) — ab patla quad exact top par, cap 0.2mm
+    neechay (caller), AABB exact, box 12 -> quad 2 tris."""
+    verts = [(cx - 0.0009, -0.007, top), (cx + 0.0009, -0.007, top),
+             (cx + 0.0009, 0.007, top), (cx - 0.0009, 0.007, top)]
+    me = bpy.data.meshes.new("scope_turret_tick")
+    me.from_pydata(verts, [], [(0, 1, 2, 3)]); me.update()
+    o = bpy.data.objects.new("scope_turret_tick", me)
+    bpy.context.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    return finish(o, M("GunBoltWear"), group, 0)
+
+def cyl_z_cap1(name, cx, z1, z2, r, material, group="body", cy=0.0,
+               verts=20):
+    """DW tube + sirf oopar cap fan (3*verts tris): turret cap ka
+    neechay wala cap turret tube ke andar chhupa tha, bachat knob
+    cap tick/numbering par kharch."""
+    rings = []
+    for z in (z1, z2):
+        rings.append([(cx + r * math.cos(j * 2 * math.pi / verts),
+                       cy + r * math.sin(j * 2 * math.pi / verts), z)
+                      for j in range(verts)])
+    verts_list = [v for ring in rings for v in ring]
+    faces = [(j, (j + 1) % verts, verts + (j + 1) % verts, verts + j)
+             for j in range(verts)]
+    ci = len(verts_list)
+    verts_list.append((cx, cy, z2))
+    faces += [(ci, verts + j, verts + (j + 1) % verts)
+              for j in range(verts)]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts_list, [], faces)
+    me.update()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    return finish(o, material, group, 0)
+
+def knob_y(name, cx, cz, r, length, material, group="body", cy=0.0, teeth=11):
+    """DS side knob knurl: alternating-radius daant (seg 2*teeth) +
+    outer bevel step ring (0.84r) + flat cap — plain disc khatam.
+    Outer face cy+-length/2 exact (AABB wahi), max radius r exact.
+    Tris: 3 rings side 4*seg... side 2 band*2*seg + caps 2*seg = 6*seg
+    (teeth11 seg22 = 132; capped cyl cap ngon tris 4v-4 math)."""
+    seg = teeth * 2
+    s = 1.0 if cy >= 0 else -1.0
+    y_in, y_out = cy - s * length / 2, cy + s * length / 2
+    # DW cap face 0.12mm andar: numbering decal plane outer face
+    # exact AABB par, tick flush — cap saada disc nahi raha
+    y_face = y_out - s * 0.00012
+    rings = []
+    for y, rr, alt in ((y_in, r, True), (y_face - s * 0.0016, r, True),
+                       (y_face, r * 0.84, False)):
+        ring = []
+        for j in range(seg):
+            a = j * 2 * math.pi / seg
+            rad = rr * (0.93 if alt and j % 2 else 1.0)
+            ring.append((cx + rad * math.cos(a), y, cz + rad * math.sin(a)))
+        rings.append(ring)
+    verts_list = [v for ring in rings for v in ring]
+    faces = []
+    for i in range(2):
+        for j in range(seg):
+            k = (j + 1) % seg
+            faces.append((i * seg + j, i * seg + k,
+                          (i + 1) * seg + k, (i + 1) * seg + j))
+    c0 = len(verts_list); verts_list.append((cx, y_in, cz))
+    c1 = len(verts_list); verts_list.append((cx, y_face, cz))
+    for j in range(seg):
+        k = (j + 1) % seg
+        faces.append((c0, k, j))
+        faces.append((c1, 2 * seg + j, 2 * seg + k))
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts_list, [], faces)
+    me.update()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    finish(o, material, group, 0)
+    # DY tick safed parhay: textured GunSteelBright saaye mein kaala
+    # slot tha — untextured GunBoltWear quad (box 12 -> quad 2 tris,
+    # bachat numbering arc par). Numbering seedhi line ki jagah gol
+    # arc strip (6 seg, rail_num cb atlas wahi, naya texture nahi):
+    # digit top centre ki taraf, asal knob tartib. Kul 14 tris/knob
+    # exact pehle jaisay, outer face y_out exact AABB.
+    # EB tick chaura block nahi: 3.4mm -> 1.6mm patli index line
+    # ED tick ab bhi chunky rectangle tha: 1.6->1.1mm, lambai kam
+    # EH tick extreme close par chunky grey rectangle tha: 1.1->0.7mm,
+    # lambai r*.48-.78 -> .56-.78, rang BoltWear->BoltSilver gehra
+    # EJ tick ab bhi safed rectangle parhta tha: 0.7->0.55mm,
+    # lambai .58-.76, rang RecessInner mid-grey (cap se contrast
+    # barqarar, safed block nahi)
+    _tv = [(cx - 0.000275, y_out, cz + r * 0.58),
+           (cx + 0.000275, y_out, cz + r * 0.58),
+           (cx + 0.000275, y_out, cz + r * 0.76),
+           (cx - 0.000275, y_out, cz + r * 0.76)]
+    _tm = bpy.data.meshes.new(name + "_tick")
+    _tm.from_pydata(_tv, [], [(0, 1, 2, 3) if s < 0 else (0, 3, 2, 1)])
+    _tm.update()
+    _to = bpy.data.objects.new(name + "_tick", _tm)
+    bpy.context.collection.objects.link(_to)
+    bpy.context.view_layer.objects.active = _to
+    finish(_to, M("GunRecessInner"), group, 0)  # EJ tick mid-grey
+    # EB numbering: musalsal arc strip digit ko bend karti thi —
+    # ab har number alag seedha quad (6 quad = 12 tris, strip
+    # jitnay hi), radial tartib wahi, UV glyph par cropped
+    # (rail_num "2 4 6 8 10 12": scale6, cell mein glyph
+    # x 25+ci*36, y 39..81/120) taake digit bara/saaf parhay
+    _mat_d = _decal_atlas("cb")
+    _cu0, _cv0, _cu1, _cv1 = DECAL_CELLS["cb"]["rail_num"]
+    # ED "2" oopar kinara kata tha: glyph UV exact kinare par tha
+    # (39..81/120), filtering clip karti thi — padding ke saath
+    # 36..84/120, quad thora bara taake digit size wahi rahay
+    _vb = _cv0 + 0.30 * (_cv1 - _cv0)
+    _vt = _cv0 + 0.70 * (_cv1 - _cv0)
+    _av, _af, _auv = [], [], []
+    for _i, (_ci, _ln) in enumerate(((0, 1), (2, 1), (4, 1),
+                                     (6, 1), (8, 2), (11, 2))):
+        _a = -math.pi / 2 + (_i - 2.5) * 0.36
+        _d = (math.cos(_a), math.sin(_a))
+        _t = (-math.sin(_a), math.cos(_a))
+        _cc = (cx + r * 0.60 * _d[0], cz + r * 0.60 * _d[1])
+        _hw = r * (0.055 if _ln == 1 else 0.095)
+        _hr = r * 0.095
+        _px0, _px1 = 22 + _ci * 36, 28 + (_ci + _ln) * 36 - 6
+        _ua = _cu0 + (_px0 / 512) * (_cu1 - _cu0)
+        _ub = _cu0 + (_px1 / 512) * (_cu1 - _cu0)
+        if s > 0:
+            _ua, _ub = _ub, _ua
+        _base = len(_av)
+        for _st, _sd, _uv in ((-1, 1, (_ua, _vb)), (1, 1, (_ub, _vb)),
+                              (1, -1, (_ub, _vt)), (-1, -1, (_ua, _vt))):
+            _av.append((_cc[0] + _st * _hw * _t[0] + _sd * _hr * _d[0],
+                        y_out,
+                        _cc[1] + _st * _hw * _t[1] + _sd * _hr * _d[1]))
+            _auv.append(_uv)
+        _af.append((_base, _base + 1, _base + 2, _base + 3))
+    _am = bpy.data.meshes.new(name + "_num")
+    _am.from_pydata(_av, [], _af); _am.update()
+    _uvl = _am.uv_layers.new(name="UVMap")
+    for _li, _loop in enumerate(_am.loops):
+        _uvl.data[_li].uv = _auv[_loop.vertex_index]
+    _ao = bpy.data.objects.new(name + "_num", _am)
+    bpy.context.collection.objects.link(_ao)
+    bpy.context.view_layer.objects.active = _ao
+    finish(_ao, _mat_d, group, 0, keep_uv=True)
+    return o
 
 def prism(name, profile, width, material, group="body", cy=0.0, bevel=0.003):
     """Extrude side profile [(x,z),...] along Y."""
@@ -330,23 +744,35 @@ def prism(name, profile, width, material, group="body", cy=0.0, bevel=0.003):
 
 # ---------- BZ detail helpers (BW plan Phase A.6) ----------
 def recess_panel(cx, cz, sx, sz, cy, group="body", inner=None, frame=None):
-    """Stamped recess: gehra andar wala plate + proud frame rails.
-    cy = side surface offset (sign = side). Flat slab par asal depth."""
-    inner = inner or M("GunDetailDark")
+    """Stamped recess asal depth ke saath (CM): bahar wala frame proud,
+    phir do stepped kinare andar utarte hue, inner plate sab se gehra
+    (+0.4mm) aur bare panel par stiffening ribs. Outer extent pehle
+    jaisa exact (cy+2.3mm) — AABB/grip fit nahi badalta, lekin flat
+    plate ki jagah roshni mein asal seedhi (step) parhti hai."""
+    inner = inner or M("GunRecessInner")  # CR
     frame = frame or M("GunMetalDark")
     s = 1.0 if cy >= 0 else -1.0
-    box("recess_in", cx, cz, sx, sz, 0.002, inner, group,
-        cy=cy - s * 0.0005, bevel=0.001)
-    for dz in (sz / 2, -sz / 2):
-        box("recess_fr", cx, cz + dz, sx + 0.004, 0.0035, 0.003, frame,
-            group, cy=cy + s * 0.0008, bevel=0.0008)
-    for dx in (sx / 2, -sx / 2):
-        box("recess_fr", cx + dx, cz, 0.0035, sz, 0.003, frame,
-            group, cy=cy + s * 0.0008, bevel=0.0008)
+    box("recess_in", cx, cz, sx, sz, 0.0012, inner, group,
+        cy=cy - s * 0.0002, bevel=0)
+    # stepped kinare: (inset, rail width, thickness, centre offset)
+    for inset, rw, th, off in ((0.0, 0.0035, 0.003, 0.0008),
+                               (0.0032, 0.0028, 0.0022, 0.0002),
+                               (0.0062, 0.0020, 0.0016, -0.0001)):
+        ix = min(inset, sx * 0.16); iz = min(inset, sz * 0.16)
+        for dz in (sz / 2 - iz, -sz / 2 + iz):
+            box("recess_fr", cx, cz + dz, sx + 0.004 - ix * 2, rw, th,
+                frame, group, cy=cy + s * off, bevel=0)
+        for dx in (sx / 2 - ix, -sx / 2 + ix):
+            box("recess_fr", cx + dx, cz, rw, max(sz - iz * 2, 0.004), th,
+                frame, group, cy=cy + s * off, bevel=0)
+    if sx >= 0.045 and sz >= 0.020:  # stamped stiffening ribs andar
+        for dz in (sz * 0.22, -sz * 0.22):
+            box("recess_rib", cx, cz + dz, sx - 0.018, 0.0022, 0.0018,
+                frame, group, cy=cy, bevel=0)
 
-def screw_torx(x, z, cy, r=0.0045, group="body"):
+def screw_torx(x, z, cy, r=0.0045, group="body", verts=16):
     """Torx screw: head + cross slot + centre hole, side par proud."""
-    cyl_y("screw", x, z, r, 0.004, M("GunMetalMid"), group, cy=cy, verts=16)
+    cyl_y("screw", x, z, r, 0.004, M("GunMetalMid"), group, cy=cy, verts=verts)
     box("screw_slot", x, z, r * 1.5, 0.0016, 0.005, M("GunDetailDark"),
         group, cy=cy, bevel=0.0004)
     box("screw_slot2", x, z, 0.0016, r * 1.5, 0.005, M("GunDetailDark"),
@@ -377,10 +803,10 @@ def vent_hole(x, z, cy, r=0.006, group="body", barrel=True):
         cyl_y("vent_barrel", x, z, r * 0.34, 0.004, M("GunMetalMid"),
               group, cy=cy - s * 0.002, verts=12)
 
-def knurl_ring_x(x, r, group="body", cz=0.0, n=16, w=0.008):
+def knurl_ring_x(x, r, group="body", cz=0.0, n=16, w=0.008, verts=24):
     """Knurled ring barrel/muzzle axis par: chhotay daant circumference par."""
     cyl_x("knurl_base", x - w / 2, x + w / 2, r, M("GunMetalMid"), group,
-          cz=cz, verts=24)
+          cz=cz, verts=verts)  # DW scope mag base 23 funding
     for i in range(n):
         ang = i * 2 * math.pi / n
         o = box("knurl_tooth", x, cz + math.sin(ang) * r, w * 0.8, 0.0035,
@@ -408,34 +834,64 @@ def _superellipse(a, exp=0.72):
     return math.copysign(abs(c) ** exp, c), \
         math.copysign(abs(math.sin(a)) ** exp, math.sin(a))
 
-def _loft_mesh(name, rings, material, group):
-    """rings: list of vertex rings (same count), caps dono siron par."""
+def _loft_mesh(name, rings, material, group, uv_rows=None, caps="both"):
+    """rings: list of vertex rings (same count), caps dono siron par.
+    uv_rows (DB mag): har ring ke liye v, u = j/seg*2 — texture band
+    centreline ke saath chalta hai, world-Z box UV se misalign nahi."""
     seg = len(rings[0])
+    # DD UV seam fix: uv_rows ho to har ring ka pehla vertex akhir
+    # mein duplicate (u=2.0) — pehle wrap quad u 1.857->0 poori
+    # texture ulta sample karta tha, mag ke aglay kinare par seam
+    # smeared band parhta tha. Tris +0, sirf duplicate verts.
+    stride = seg + 1 if uv_rows is not None else seg
+    if uv_rows is not None:
+        rings = [ring + [ring[0]] for ring in rings]
     verts = [v for ring in rings for v in ring]
     faces = []
     for i in range(len(rings) - 1):
         for j in range(seg):
-            k = (j + 1) % seg
-            faces.append((i * seg + j, i * seg + k,
-                          (i + 1) * seg + k, (i + 1) * seg + j))
-    c0 = len(verts)
-    verts.append(tuple(sum(v[i] for v in rings[0]) / seg for i in range(3)))
-    c1 = len(verts)
-    verts.append(tuple(sum(v[i] for v in rings[-1]) / seg for i in range(3)))
-    base = (len(rings) - 1) * seg
+            k = j + 1 if uv_rows is not None else (j + 1) % seg
+            faces.append((i * stride + j, i * stride + k,
+                          (i + 1) * stride + k, (i + 1) * stride + j))
+    # DS caps option: bell loft ke dono cap chhupay thay (rear tube
+    # andar, front recess peechay) — bachat inner sleeve par
+    c0 = c1 = None
+    if caps in ("both", "rear"):
+        c0 = len(verts)
+        verts.append(tuple(sum(v[i] for v in rings[0][:seg]) / seg
+                           for i in range(3)))
+    if caps in ("both", "front"):
+        c1 = len(verts)
+        verts.append(tuple(sum(v[i] for v in rings[-1][:seg]) / seg
+                           for i in range(3)))
+    base = (len(rings) - 1) * stride
     for j in range(seg):
-        k = (j + 1) % seg
-        faces.append((c0, k, j))
-        faces.append((c1, base + j, base + k))
+        k = j + 1 if uv_rows is not None else (j + 1) % seg
+        if c0 is not None:
+            faces.append((c0, k, j))
+        if c1 is not None:
+            faces.append((c1, base + j, base + k))
     me = bpy.data.meshes.new(name)
     me.from_pydata(verts, [], faces)
     me.update()
     o = bpy.data.objects.new(name, me)
     bpy.context.collection.objects.link(o)
     bpy.context.view_layer.objects.active = o
+    if uv_rows is not None:
+        uv_layer = me.uv_layers.new(name="UVMap")
+        for poly in me.polygons:
+            for li in poly.loop_indices:
+                vi = me.loops[li].vertex_index
+                if vi < len(rings) * stride:
+                    uv_layer.data[li].uv = ((vi % stride) / seg * 2.0,
+                                            uv_rows[vi // stride])
+                else:  # caps: darmiyan v
+                    uv_layer.data[li].uv = (0.5, uv_rows[0] if vi == c0
+                                            else uv_rows[-1])
+        return finish(o, material, group, 0, keep_uv=True)
     return finish(o, material, group, 0)
 
-def loft_x(name, stations, material, group="body", seg=14, exp=0.72):
+def loft_x(name, stations, material, group="body", seg=14, exp=0.72, caps="both"):
     """Gol cross-section loft lambai (X) ke saath — stock/handguard/
     receiver cover. stations: (x, cz, half_h, half_w[, cy])."""
     rings = []
@@ -448,7 +904,7 @@ def loft_x(name, stations, material, group="body", seg=14, exp=0.72):
             sy, sz = _superellipse(a, exp)
             ring.append((x, cy + sy * hw, cz + sz * hh))
         rings.append(ring)
-    return _loft_mesh(name, rings, material, group)
+    return _loft_mesh(name, rings, material, group, caps=caps)
 
 def loft_z(name, stations, material, group="body", seg=14, exp=0.72):
     """Gol cross-section loft grip axis (Z) ke saath, palm swell ke liye.
@@ -463,6 +919,66 @@ def loft_z(name, stations, material, group="body", seg=14, exp=0.72):
         rings.append(ring)
     return _loft_mesh(name, rings, material, group)
 
+def lens_glint(x_front, cz, r, group, warm=False):
+    """DK arc-ribbon glint (proud kam 0.08/0.20mm, n=8): DI DF 2-layer loft ka core close crop mein
+    octagon polygon shard parhta tha (seg8 cap silhouette). Ab dono
+    layer lens shoulder ke saath tapered arc ribbon hain (halo chaura
+    faint, core patla tez, siron par width sin-taper se zero, ends
+    andar curl) — kinara gol curve, shard khatam. 10 seg x 2 layer
+    = 40 tris (pehle 96), bachat 56 lens seg wapas oopar (decagon
+    faceting fix) par kharch, net <=0 har site. Ribbon lens cap se
+    0.15/0.35mm proud, bahar kinara slope drop follow karta hai;
+    front extent ring/dot ke andar (falcon scope par lens hi front
+    hai, wahan +0.35mm, gun AABB muzzle se peechay)."""
+    def ribbon(name, span, rho_out, width, proud, material):
+        # EJ symmetric taper+curl leaf/shark-fin deta tha (nok
+        # andar ki taraf). Ab asymmetric crescent: bahar kinara
+        # rim circle par sabit, andar kinara taper se bahar
+        # kinare se milta hai — sliver rim se chipka, leaf nahi.
+        n = 9  # DM kinara smooth (funding battery/eyecup site par)
+        theta0 = 0.75  # DS oopar-left zyada wazeh  # oopar + decal side (-y), DF wahi jagah
+        verts = []
+        for i in range(n + 1):
+            t = i / n
+            theta = theta0 + (t - 0.5) * span
+            taper = math.sin(math.pi * t) ** 1.5
+            for rho in (r * (rho_out - width * taper),
+                        r * rho_out):
+                drop = r * 0.55 * max(0.0, rho / r - 0.72) ** 2
+                verts.append((x_front + proud - drop,
+                              -rho * math.sin(theta),
+                              cz + rho * math.cos(theta)))
+        faces = [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2)
+                 for i in range(n)]
+        me = bpy.data.meshes.new(name)
+        me.from_pydata(verts, [], faces)
+        me.update()
+        o = bpy.data.objects.new(name, me)
+        bpy.context.collection.objects.link(o)
+        bpy.context.view_layer.objects.active = o
+        return finish(o, material, group, 0)
+    # DW painted crescent naram: halo chaura/faint, core patla/
+    # chhota span, proud kam (0.05/0.12mm) — sticker kinara khatam,
+    # jhalak lens ke andar ghuli parhay, tris wahi
+    # DY halo chaura/faint, core patla/chhota span — kinara ghula
+    # EB halo leaf silhouette ghula: span/width kam, proud
+    # 0.02/0.06mm, core patla chhota — painted crescent nahi
+    # ED halo/core aur chhotay patlay: painted crescent silhouette
+    # khatam, sirf halki coating jhalak (tris wahi)
+    # EF halo chaura lekin lens-rang/faint (gradient ghulna), core
+    # chhota patla — painted crescent silhouette khatam; warm =
+    # red-dot ruby coating jhalak, neela alag nahi
+    # EH leaf lens ke darmiyan tairta tha — ab rim ke saath patli arc
+    # (rho .70/.74, halo half-w .13->.065, core span .50->.85):
+    # coating crescent kinare par, painted leaf nahi. Tris wahi.
+    # EJ halo bahar rho .765 (lens cap kinara ~.775r), chauraai
+    # .13r sirf darmiyan mein; core .755 par patli .035r line
+    ribbon("lens_glint_soft", 1.35, 0.765, 0.13, 0.00002,
+           M("GunLensGlintWarmSoft" if warm else "GunLensGlintSoft"))
+    ribbon("lens_glint", 0.95, 0.755, 0.035, 0.00005,
+           M("GunLensGlintWarm" if warm else "GunLensGlint"))
+
+
 def mag_loft(name, centreline, half_thick, width, material, group="mag",
              ribs=True):
     """Smooth curved mag: Catmull-Rom centreline, gol cross-section,
@@ -470,7 +986,7 @@ def mag_loft(name, centreline, half_thick, width, material, group="mag",
     pts = [(float(x), float(z)) for x, z in centreline]
     ext = [pts[0]] + pts + [pts[-1]]
     samples = []
-    nseg = 16
+    nseg = 18  # DD 4 rib cycles ke liye zyada rings, seg 14->12 offset
     for i in range(len(pts) - 1):
         p0, p1, p2, p3 = ext[i], ext[i + 1], ext[i + 2], ext[i + 3]
         steps = max(2, nseg // (len(pts) - 1))
@@ -484,7 +1000,8 @@ def mag_loft(name, centreline, half_thick, width, material, group="mag",
                 for d in range(2)))
     samples.append(pts[-1])
     rings = []
-    seg = 14
+    uv_rows = []
+    seg = 12
     for i, (x, z) in enumerate(samples):
         x2, z2 = samples[min(i + 1, len(samples) - 1)]
         x0, z0 = samples[max(i - 1, 0)]
@@ -492,9 +1009,18 @@ def mag_loft(name, centreline, half_thick, width, material, group="mag",
         tl = math.hypot(tx, tz) or 1.0
         nx, nz = tz / tl, -tx / tl  # thickness direction
         t = i / max(len(samples) - 1, 1)
+        # DB rib alignment centreline UV par; DD 3 chaure cycles ki
+        # jagah 4 bareek cycles (asal mag ribs qareeb hotay hain),
+        # texture V phase waisa hi bandha — ridge (0.34) bump peak
+        # par, groove (0.18) uthan se pehle, fine ribs texture mein.
+        phase = (t - 0.06) / 0.88 * 4.0
+        uv_rows.append(phase * 0.16 - 0.0256)
         bump = 1.0
-        if ribs and 0.12 < t < 0.92:
-            bump = 1.0 + 0.055 * max(0.0, math.sin(t * math.pi * 7)) ** 3
+        if ribs:
+            env = (min(max((t - 0.06) / 0.06, 0.0), 1.0)
+                   * min(max((0.94 - t) / 0.06, 0.0), 1.0))
+            rib = 0.5 + 0.5 * math.cos(2 * math.pi * (phase - 0.5))
+            bump = 1.0 + 0.068 * env * rib ** 2
         taper = 1.0 - 0.06 * t
         ring = []
         for j in range(seg):
@@ -504,7 +1030,8 @@ def mag_loft(name, centreline, half_thick, width, material, group="mag",
                          sy * width / 2 * bump * taper,
                          z + nz * sn * half_thick * bump * taper))
         rings.append(ring)
-    _loft_mesh(name, rings, material, group)
+    _loft_mesh(name, rings, material, group,
+               uv_rows=uv_rows if ribs else None)
     (x1, z1), (x2, z2) = samples[-2], samples[-1]
     ang = math.atan2(z2 - z1, x2 - x1)
     box(name + "_base", x2, z2 - 0.003, half_thick * 2 + 0.002, 0.010,
@@ -683,26 +1210,53 @@ def red_dot(cx, rail_z, scale=1.0):
     box("rd_mount", cx, rail_z + 0.007 * scale, 0.045 * scale, 0.014 * scale, 0.034, M("GunMetalDark"), g)
     box("rd_clamp", cx, rail_z + 0.003 * scale, 0.038 * scale, 0.006 * scale, 0.040, M("GunMetalMid"), g)
     for dx in (-0.014, 0.014):
-        screw_torx(cx + dx * scale, rail_z + 0.007 * scale, -0.021, 0.0032, g)
+        screw_torx(cx + dx * scale, rail_z + 0.007 * scale, -0.021, 0.0032, g, verts=12)  # DN funding turret/dot (3.2mm head)
     loft_x("rd_body", [(cx - 0.027 * scale, rail_z + 0.032 * scale, 0.017 * scale, 0.018),
                        (cx, rail_z + 0.033 * scale, 0.019 * scale, 0.020),
                        (cx + 0.027 * scale, rail_z + 0.032 * scale, 0.017 * scale, 0.018)],
            M("GunPolymer"), g)
     for sy in (0.019, -0.019):  # hood side walls + recess
-        recess_panel(cx, rail_z + 0.032 * scale, 0.034 * scale, 0.020 * scale,
+        # DY panel peechay khiska: battery disc/slot/numbering panel
+        # kinare ke peechay aadhi chhupti thi — ab pura saaf, AABB wahi
+        recess_panel(cx - 0.006 * scale, rail_z + 0.032 * scale, 0.034 * scale, 0.020 * scale,
                      sy, g, inner=M("GunPolymer"), frame=M("GunPolymer"))
-    cyl_x("rd_lens_ring", cx + 0.024 * scale, cx + 0.030 * scale, 0.017 * scale, M("GunMetalDark"), g, cz=rail_z + 0.034 * scale, verts=24)
-    cyl_x("rd_lens", cx + 0.027 * scale, cx + 0.030 * scale, 0.014 * scale, M("GunLensRed"), g, cz=rail_z + 0.034 * scale, verts=24)
-    cyl_x("rd_rear_ring", cx - 0.030 * scale, cx - 0.024 * scale, 0.016 * scale, M("GunMetalDark"), g, cz=rail_z + 0.034 * scale, verts=24)
-    cyl_x("rd_rear", cx - 0.030 * scale, cx - 0.027 * scale, 0.013 * scale, M("GunLensDark"), g, cz=rail_z + 0.034 * scale, verts=24)
-    cyl_z("rd_turret", cx - 0.005, rail_z + 0.049 * scale, rail_z + 0.060 * scale, 0.011 * scale, M("GunMetalMid"), g, verts=20)
+    # CZ gol dot + lens depth: ring peechay step, lens convex loft
+    # (shoulder slope par coated highlight), dot 10-gon cylinder —
+    # square dot/flat disc khatam. Front extent cx+0.030*scale exact.
+    # Tris: dot +24, lens +12, ring/rear verts kam karke net -28.
+    _lcz = rail_z + 0.034 * scale
+    # DB lens depth: 4-station gehra convex (shoulder slope lamba,
+    # front cap chhota) seg 18->14 + ring verts 20->18, net -4 tris
+    cyl_x_cap1("rd_lens_ring", cx + 0.024 * scale, cx + 0.0284 * scale, 0.017 * scale, M("GunMetalDark"), g, cz=_lcz, verts=19, cap_at="x2")  # DW rear cap body andar, battery detail funding
+    loft_x("rd_lens", [(cx + 0.0258 * scale, _lcz, 0.0145 * scale, 0.0145 * scale),
+                       (cx + 0.0282 * scale, _lcz, 0.0149 * scale, 0.0149 * scale),
+                       (cx + 0.0293 * scale, _lcz, 0.0122 * scale, 0.0122 * scale),
+                       (cx + 0.0297 * scale, _lcz, 0.0095 * scale, 0.0095 * scale)],
+           M("GunLensDot"), g, seg=16, exp=0.98)  # DI decagon fix, ribbon bachat
+    lens_glint(cx + 0.0297 * scale, _lcz, 0.0149 * scale, g, warm=True)  # EF ruby warm
+    cyl_x_cap1("rd_dot", cx + 0.0294 * scale, cx + 0.030 * scale,
+          0.0017 * scale, M("GunDotBright"), g, cz=_lcz, verts=10, cap_at="x2")  # DW rear cap lens andar
+    cyl_x("rd_rear_ring", cx - 0.030 * scale, cx - 0.024 * scale, 0.016 * scale, M("GunMetalDark"), g, cz=_lcz, verts=16)  # DK rear ring seg
+    cyl_x_cap1("rd_rear", cx - 0.030 * scale, cx - 0.027 * scale, 0.013 * scale, M("GunLensDark"), g, cz=_lcz, verts=15, cap_at="x1")  # DW front cap andar, exact balance
+    cyl_z("rd_turret", cx - 0.005, rail_z + 0.049 * scale, rail_z + 0.060 * scale, 0.011 * scale, M("GunMetalKnob"), g, verts=16)  # DS cap face stripes khatam  # DN turret 12-gon top par wazeh, restore
     for i in range(12):  # turret knurl daant
         a = i * math.pi / 6
         box("rd_turret_knurl", cx - 0.005 + math.cos(a) * 0.0115 * scale,
             rail_z + 0.055 * scale, 0.0025, 0.008 * scale, 0.0025,
-            M("GunMetalDark"), g, cy=math.sin(a) * 0.0115 * scale, bevel=0.0004)
-    cyl_y("rd_battery", cx + 0.016 * scale, rail_z + 0.026 * scale, 0.008 * scale, 0.042, M("GunMetalMid"), g, verts=16)
-    decal("made", cx, rail_z + 0.032 * scale, 0.030 * scale, 0.008 * scale, -0.0205, g, atlas="cb")
+            M("GunMetalDark"), g, cy=math.sin(a) * 0.0115 * scale, bevel=0)
+    # DW battery cap flat disc khatam: coin slot + numbering dono
+    # faces par (face 0.12mm andar, decal AABB exact), turret tick
+    cyl_y("rd_battery", cx + 0.018 * scale, rail_z + 0.024 * scale, 0.008 * scale, 0.03976, M("GunMetalMid"), g, verts=15)
+    for _s in (1, -1):
+        box("rd_battery_slot", cx + 0.018 * scale, rail_z + 0.024 * scale,
+            0.011 * scale, 0.0022, 0.0012, M("GunDetailDark"), g,
+            cy=_s * 0.0194, bevel=0)
+        # DW numbering recess panel kinare se bahar wale hisse par
+        decal("rail_num", cx + 0.0215 * scale, rail_z + 0.0198 * scale,
+              0.010 * scale, 0.0035, _s * 0.020, g, atlas="cb")
+    box("rd_turret_tick", cx - 0.005, rail_z + 0.0594 * scale,
+        0.012 * scale, 0.0012 * scale, 0.003, M("GunSteelBright"), g, bevel=0)
+    decal("made", cx - 0.0075 * scale, rail_z + 0.032 * scale, 0.018 * scale, 0.007 * scale, -0.0205, g, atlas="cb")  # DM battery se 8.5mm gap, pura text saaf
 
 def suppressor(x_start, length, r):
     # CI: weld rings, rear knurl, front cap recess, seam + marking.
@@ -770,6 +1324,9 @@ def build_viper():
     prism("magwell", [(0.385, -0.038), (0.468, -0.038), (0.478, -0.098), (0.402, -0.102)],
           0.040, M("GunMetalDark"))
     box("eject_port", 0.435, 0.022, 0.075, 0.026, 0.004, M("GunRubber"), cy=0.027)
+    box("eject_bolt", 0.430, 0.022, 0.052, 0.015, 0.003,
+        M("GunBoltSilver"), cy=0.028, bevel=0)  # CR silver bolt port mein
+    bolt_detail(0.430, 0.022, 0.052, 0.015, 0.028)  # CV wear/groove
     cyl_y("selector", 0.315, -0.018, 0.009, 0.056, M("GunMetalMid"))
     box("selector_lever", 0.302, -0.018, 0.034, 0.009, 0.006, M("GunMetalMid"), cy=-0.030)
     box("selector_ambi", 0.326, -0.018, 0.028, 0.008, 0.006,
@@ -879,10 +1436,12 @@ def build_bear():
                           (0.520, 0.040, 0.011, 0.020)],
            M("GunMetalDark"), exp=0.60)  # BZ gol cover loft
     box("eject_port", 0.465, 0.020, 0.070, 0.024, 0.004, M("GunRubber"), cy=-0.026)  # BR visible -Y
-    # long selector lever (right side tell)
+    # long selector lever (right side tell) — CW fire position
+    # (neechay ki taraf): pehle safe position mein bolt groove/wear
+    # ka aadha hissa chhupata tha, ab ejection port khula parhta hai
     cyl_y("selector_pivot", 0.355, 0.008, 0.011, 0.056, M("GunMetalMid"))
-    box("selector", 0.410, 0.012, 0.118, 0.011, 0.004, M("GunMetalDark"), cy=-0.028, rot_y=-0.20)
-    box("selector_tab", 0.462, 0.024, 0.020, 0.016, 0.010, M("GunMetalDark"), cy=-0.028, rot_y=-0.20)
+    box("selector", 0.408, -0.007, 0.118, 0.011, 0.004, M("GunMetalDark"), cy=-0.028, rot_y=0.28)
+    box("selector_tab", 0.458, -0.022, 0.020, 0.016, 0.010, M("GunMetalDark"), cy=-0.028, rot_y=0.28)
     cyl_y("charging", 0.495, 0.012, 0.008, 0.045, M("GunMetalMid"), cy=-0.038)  # BR visible -Y
     box("mag_release", 0.405, -0.045, 0.016, 0.030, 0.012, M("GunMetalMid"))
     # BZ eject recess frame visible side, far side matching panel,
@@ -934,7 +1493,8 @@ def build_bear():
     box("rs_leaf", 0.514, 0.066, 0.050, 0.006, 0.020, M("GunMetalDark"), rot_y=-0.14)
     # silver bolt carrier showing in the ejection port (real AKM tell)
     box("bolt_carrier", 0.468, 0.020, 0.062, 0.018, 0.004,
-        M("GunSteelBright"), cy=-0.027)  # BR visible -Y (pehle far side)
+        M("GunBoltSilver"), cy=-0.027)  # BR visible -Y (pehle far side)
+    bolt_detail(0.468, 0.020, 0.062, 0.018, -0.027)  # CV wear/groove
     box("carrier_rail", 0.420, 0.032, 0.150, 0.006, 0.003,
         M("GunSteelBright"), cy=-0.026)
     # BZ palm swell ab handguard loft ke cross-section mein hai
@@ -1047,9 +1607,8 @@ def build_wasp():
     box("eject_port", 0.300, 0.028, 0.058, 0.022, 0.004, M("GunRubber"),
         cy=-0.0285)  # BR visible -Y (pehle far side)
     box("bolt_face", 0.300, 0.028, 0.038, 0.015, 0.003,
-        M("GunSteelBright"), cy=-0.0295)
-    box("bolt_groove", 0.300, 0.028, 0.038, 0.003, 0.004,
-        M("GunDetailDark"), cy=-0.0295, bevel=0.0005)
+        M("GunBoltSilver"), cy=-0.0295)
+    bolt_detail(0.300, 0.028, 0.038, 0.015, -0.0295)  # CV wear/groove/notch
     box("extractor", 0.322, 0.034, 0.012, 0.005, 0.004,
         M("GunMetalMid"), cy=-0.0295, bevel=0.0005)
     # CB stamped channel recess dono taraf + engraving decals

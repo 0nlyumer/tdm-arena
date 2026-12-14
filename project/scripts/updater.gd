@@ -41,10 +41,51 @@ extends CanvasLayer
 #      AndroidRuntime 4.4+ mein aaye, is liye 4.3 APK par countdown ke
 #      baad game band hogi aur dobara kholne par update laga milega;
 #      code future engine par AlarmManager relaunch khud try karega.
+#
+# Child DU (13 Dec, Omer phone feedback: download stuck on
+# implementation, no self-restart, reopen par koi farq nazar nahi):
+#  ROOT CAUSE 1: _dl.timeout was 30.0 -- HTTPRequest.timeout is the
+#  TOTAL request duration (Godot docs: file downloads must use 0.0).
+#  Full pack 149.7 MB needs >5 MB/s sustained to finish inside 30 s;
+#  delta v13 97.8 MB needs >3.3 MB/s. Slower link = RESULT_TIMEOUT
+#  every attempt, reconnecting loop, never implements. Fixed: 0.0,
+#  stall watchdog owns dead-link detection.
+#  ROOT CAUSE 2: SHA-256 of the whole pack ran synchronously on the
+#  main thread at verify AND at every boot (content_boot) -- game
+#  froze on "verifying" / splash. Fixed: worker-thread verify;
+#  boot skips re-hash when size+mtime match the verified record.
+#  ROOT CAUSE 3: no visible version anywhere + no Android relaunch
+#  (4.3) = applied update was invisible. Fixed: lobby stamp (mounted
+#  content version + marker), cloud icon, native TdmUpdate plugin
+#  (notification + AlarmManager/ProcessPhoenix relaunch), minor
+#  hot-apply (contentRestart:"none"), delta->full auto fallback,
+#  silent background check (no repeated popups).
 
 const Cfg := preload("res://scripts/update_config.gd")
 
 const ORANGE := Color(0.98, 0.55, 0.15)
+
+
+## Lobby cloud icon (child DU, PUBG-like): drawn, no font glyph risk.
+## Badge dot = update pending; orange = downloading/ready.
+class CloudIcon:
+	extends Control
+	var badge := false
+	var active := false
+	func _draw() -> void:
+		var c := ORANGE if active else Color(0.92, 0.95, 1.0, 0.92)
+		draw_circle(Vector2(24, 30), 15, c)
+		draw_circle(Vector2(42, 22), 18, c)
+		draw_circle(Vector2(56, 32), 13, c)
+		draw_rect(Rect2(14, 28, 52, 16), c)
+		# down arrow cut-out
+		var bg := Color(0.05, 0.07, 0.10, 0.85)
+		draw_rect(Rect2(37, 24, 6, 14), bg)
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(31, 36), Vector2(49, 36), Vector2(40, 46)]), bg)
+		if badge:
+			draw_circle(Vector2(64, 10), 8, Color(0.95, 0.25, 0.20))
+			draw_circle(Vector2(64, 10), 8, Color(1, 1, 1, 0.0))
 const PANEL_BG := Color(0.05, 0.07, 0.10, 0.97)
 const TEXT_DIM := Color(0.75, 0.80, 0.86)
 
@@ -52,7 +93,7 @@ const TEXT_DIM := Color(0.75, 0.80, 0.86)
 # never changes these.
 var version_url := Cfg.VERSION_URL
 var test_mode := false  # allows http://127.0.0.1 manifest/downloads in QA
-var state := "idle"     # idle|checking|offered|downloading|retry_wait|cancelled|failed|restart_wait|restart|apk_done
+var state := "idle"     # idle|checking|available|offered|downloading|retry_wait|verifying|cancelled|failed|apply_wait|restart_wait|restart|apk_done
 var download_fraction := 0.0
 var countdown_seconds := 8.0     # Omer: 5-10s; 8 default
 var retry_base_s := 2.0          # backoff 2,4,8,... cap retry_cap_s
@@ -126,6 +167,22 @@ var _attempt_start_bytes := 0  # .part size when this attempt began
 var _stall_last_bytes := 0
 var _stall_last_at := 0.0
 var _abort_reason := ""        # "" | "stall" (user cancel uses its own flag)
+# Child DU state.
+var _update_available := false  # cloud badge (silent check, no popup)
+var _force_full := false        # delta failed/boot-error: full pack only
+var _fallback_reason := ""      # short user-visible reason, e.g. delta fail
+var _stamp: Label
+var _stamp_dot: ColorRect
+var _cloud: Control
+var _cloud_pct: Label
+var _chrome_poll_at := 0.0
+var _notif_at := 0.0
+var _verify_done := false
+var _verify_ok := false
+var _verify_got := 0
+var _hot_dest := ""
+var _hot_version := 0
+var _prev_active := {}
 var _countdown_left := 0.0
 var _count_label: Label
 var _restart_postponed := false  # player tapped Later on the countdown
@@ -141,6 +198,7 @@ func _ready() -> void:
 	set_process(true)
 	if DisplayServer.get_name() == "headless" and not test_mode:
 		return
+	_build_chrome()  # lobby stamp + cloud icon (child DU)
 	# Child AX: adhoora consented download hai to manifest check se pehle
 	# wahi khud resume karo -- player pehle hi haan keh chuka hai, dobara
 	# popup/tap nahi. Pending invalid/stale ho to normal manifest check.
@@ -290,9 +348,24 @@ func _on_version_response(result: int, code: int, _h: PackedStringArray, body: P
 		int(data.get("contentVersion", 0)),
 		" requiresApk=", bool(data.get("requiresApkUpdate", false)))
 	if _validate_remote(data):
-		_show_offer()
+		# Child DU: silent. Cloud badge only; offer opens on cloud
+		# tap. Mandatory shows ONE popup per version, never repeats.
+		_update_available = true
+		state = "available"
+		_refresh_chrome()
+		print("[UPDATE] update available (silent, cloud badge)")
+		if bool(data.get("contentMandatory", false)):
+			var seen := Cfg.read_json_file(Cfg.SEEN_JSON)
+			var key := "%s:%d" % [_kind,
+				int(data.get("contentVersion", data.get("versionCode", 0)))]
+			if String(seen.get("mandatorySeen", "")) != key:
+				seen["mandatorySeen"] = key
+				Cfg.write_json_file(Cfg.SEEN_JSON, seen)
+				_show_offer()
 		return
 	state = "idle"
+	_update_available = false
+	_refresh_chrome()
 	print("[UPDATE] up to date / nothing valid on offer")
 
 
@@ -321,7 +394,15 @@ func _validate_remote(data: Dictionary) -> bool:
 			and Cfg.is_hex_sha256(pck_sha):
 		_kind = "content"
 		_have_content = have_content
-		_use_delta = _delta_eligible(data, have_content, pck_size)
+		# Child DU: a pack that failed boot mount/verify for THIS
+		# version must not be retried as the same delta -- full only.
+		var be := Cfg.read_json_file(Cfg.BOOT_ERROR_JSON)
+		if int(be.get("contentVersion", -1)) == content_version \
+				and int(be.get("apkVersionCode", -1)) == Cfg.BAKED_VERSION_CODE:
+			_force_full = true
+			_fallback_reason = "Update fail — full download"
+		_use_delta = not _force_full \
+			and _delta_eligible(data, have_content, pck_size)
 		if _use_delta:
 			print("[UPDATE] delta pack eligible: v", have_content,
 				" -> v", content_version, " (",
@@ -487,25 +568,152 @@ func _close_overlay() -> void:
 	_count_label = null
 
 
+# ------------------------------------------------- lobby chrome (DU)
+# Stamp = ACTUALLY MOUNTED content (content_boot meta, not manifest)
+# + marker shipped in the pack. Cloud = update entry point; badge =
+# pending. Both lobby-only (hidden in match), short labels only.
+
+func _build_chrome() -> void:
+	_stamp_dot = ColorRect.new()
+	_stamp_dot.name = "ContentStampDot"
+	_stamp_dot.anchor_top = 1.0
+	_stamp_dot.anchor_bottom = 1.0
+	_stamp_dot.offset_left = 14
+	_stamp_dot.offset_right = 28
+	_stamp_dot.offset_top = -26
+	_stamp_dot.offset_bottom = -12
+	_stamp_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_stamp_dot)
+	_stamp = Label.new()
+	_stamp.name = "ContentStamp"
+	_stamp.anchor_top = 1.0
+	_stamp.anchor_bottom = 1.0
+	_stamp.offset_left = 34
+	_stamp.offset_right = 640
+	_stamp.offset_top = -30
+	_stamp.offset_bottom = -6
+	_stamp.add_theme_font_size_override("font_size", 16)
+	_stamp.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	_stamp.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	_stamp.add_theme_constant_override("shadow_offset_y", 1)
+	_stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_stamp)
+	_cloud = CloudIcon.new()
+	_cloud.name = "UpdateCloud"
+	_cloud.anchor_left = 1.0
+	_cloud.anchor_right = 1.0
+	_cloud.offset_left = -438
+	_cloud.offset_right = -362
+	_cloud.offset_top = 6
+	_cloud.offset_bottom = 62
+	_cloud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_cloud)
+	_cloud_pct = Label.new()
+	_cloud_pct.name = "CloudPct"
+	_cloud_pct.anchor_left = 1.0
+	_cloud_pct.anchor_right = 1.0
+	_cloud_pct.offset_left = -438
+	_cloud_pct.offset_right = -362
+	_cloud_pct.offset_top = 54
+	_cloud_pct.offset_bottom = 76
+	_cloud_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cloud_pct.add_theme_font_size_override("font_size", 15)
+	_cloud_pct.add_theme_color_override("font_color", ORANGE)
+	_cloud_pct.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_cloud_pct)
+	var tap := Button.new()
+	tap.name = "CloudTap"
+	tap.anchor_left = 1.0
+	tap.anchor_right = 1.0
+	tap.offset_left = -442
+	tap.offset_right = -358
+	tap.offset_top = 2
+	tap.offset_bottom = 80
+	tap.flat = true
+	tap.focus_mode = Control.FOCUS_NONE
+	tap.pressed.connect(_on_cloud_tap)
+	add_child(tap)
+	_refresh_chrome()
+
+
+func _stamp_color(version: int) -> Color:
+	# Visible per-version colour: applied pack changes the dot even
+	# when the content change itself is subtle detailing.
+	var palette := [Color(0.55, 0.60, 0.68), Color(0.20, 0.85, 0.45),
+		Color(0.20, 0.65, 1.0), Color(0.98, 0.55, 0.15),
+		Color(0.85, 0.30, 0.95), Color(0.95, 0.85, 0.20),
+		Color(0.20, 0.90, 0.85), Color(0.95, 0.35, 0.45)]
+	return palette[absi(version) % palette.size()]
+
+
+func _refresh_chrome() -> void:
+	if _stamp == null or not is_instance_valid(_stamp):
+		return
+	var in_match := _in_match()
+	var v := Cfg.effective_content_version()
+	_stamp.text = "v%s  •  content v%d  •  %s" % [
+		Cfg.BAKED_VERSION_NAME, v, Cfg.marker_text()]
+	_stamp.visible = not in_match
+	_stamp_dot.color = _stamp_color(v)
+	_stamp_dot.visible = not in_match
+	var busy := state in ["downloading", "retry_wait", "verifying",
+		"restart_wait", "apply_wait", "failed"]
+	_cloud.set("badge", _update_available or busy)
+	_cloud.set("active", busy)
+	_cloud.visible = not in_match
+	_cloud.queue_redraw()
+	_cloud_pct.visible = not in_match and state in [
+		"downloading", "retry_wait", "verifying"]
+	_cloud_pct.text = "%.0f%%" % (download_fraction * 100.0)
+
+
+func _on_cloud_tap() -> void:
+	match state:
+		"available", "offered":
+			_show_offer()
+		"downloading", "retry_wait", "verifying", "failed", "cancelled":
+			_show_download_ui()
+		"restart_wait", "apply_wait":
+			_show_restart_wait_card()
+		_:
+			_show_up_to_date()
+
+
+func _show_up_to_date() -> void:
+	var vb := _build_overlay()
+	_title.text = "UPDATE"
+	_notes.text = "v%s  •  content v%d\n%s\n%s" % [
+		Cfg.BAKED_VERSION_NAME, Cfg.effective_content_version(),
+		Cfg.marker_text(),
+		"Checking…" if state == "checking" else "Up to date ✓"]
+	_add_buttons(vb, "Close", "Close")
+	_btn_secondary.visible = false
+	_btn_primary.pressed.connect(_close_overlay)
+
+
 func _show_offer() -> void:
 	state = "offered"
 	var vb := _build_overlay()
 	if _kind == "content":
 		_title.text = "UPDATE AVAILABLE"
-		var notes := String(_remote.get("contentNotes", _remote.get("notes", "")))
-		_notes.text = "New content v%d  •  %s\n%s\nBackground mein download hoga — khelte raho, reinstall nahi chahiye. Complete honay par game khud restart ho jayegi." % [
+		_notes.text = "Content v%d  •  %s%s%s" % [
 			int(_remote.get("contentVersion", 0)),
 			_fmt_mb(int(_remote.get("contentDeltaSize", 0)) if _use_delta
-				else int(_remote.get("contentSize", 0))), notes]
+				else int(_remote.get("contentSize", 0))),
+			"\n" + _fallback_reason if _fallback_reason != "" else "",
+			"\n" + String(_remote.get("contentNotes", "")).left(120)
+				if String(_remote.get("contentNotes", "")) != "" else ""]
 	else:
 		_title.text = "UPDATE AVAILABLE — v" + String(_remote.get("versionName", ""))
-		_notes.text = "%s\nThis update changes the app itself (system/native), so Android will ask to install it once. Normal updates after this download inside the game." % \
-			String(_remote.get("notes", ""))
+		_notes.text = "APK install  •  %s\n%s" % [
+			_fmt_mb(int(_remote.get("apkSize", 0))),
+			String(_remote.get("notes", "")).left(120)]
 	_add_buttons(vb, "Download", "Later")
 	_btn_secondary.visible = not bool(_remote.get("contentMandatory", false))
 	_btn_secondary.pressed.connect(func():
 		_close_overlay()
-		state = "idle")
+		state = "available"  # cloud badge rehta hai, popup repeat nahi
+		_refresh_chrome())
 	_btn_primary.pressed.connect(_start_download)
 
 
@@ -516,13 +724,13 @@ func _show_download_ui() -> void:
 	var vb := _build_overlay()
 	_title.text = "DOWNLOADING UPDATE"
 	if _kind == "content":
-		_notes.text = "content_v%d%s.pck  •  Content v%d  •  %s\nBackground mein download ho raha hai — khel sakte ho." % [
+		_notes.text = "Content v%d%s  •  %s%s" % [
 			int(_remote.get("contentVersion", 0)),
-			"_delta" if _use_delta else "",
-			int(_remote.get("contentVersion", 0)),
-			_fmt_mb(_dl_expected)]
+			" delta" if _use_delta else "",
+			_fmt_mb(_dl_expected),
+			"\n" + _fallback_reason if _fallback_reason != "" else ""]
 	else:
-		_notes.text = "TDM-Arena.apk  •  v%s  •  %s\nBackground mein download ho raha hai — khel sakte ho." % [
+		_notes.text = "APK v%s  •  %s" % [
 			String(_remote.get("versionName", "")), _fmt_mb(_dl_expected)]
 	_add_bar(vb)
 	_add_buttons(vb, "Play", "Cancel")
@@ -615,7 +823,7 @@ func _hide_pill() -> void:
 
 
 func _on_pill_tap() -> void:
-	if state == "restart_wait":
+	if state in ["restart_wait", "apply_wait"]:
 		_show_restart_wait_card()
 	elif state in ["downloading", "retry_wait", "verifying", "failed", "cancelled"]:
 		_show_download_ui()
@@ -641,6 +849,8 @@ func _refresh_pill() -> void:
 			_pill_label.text = "UPDATE 100%  •  verifying…"
 		"restart_wait":
 			_pill_label.text = "UPDATE READY  •  match ke baad restart"
+		"apply_wait":
+			_pill_label.text = "UPDATE READY  •  match ke baad apply"
 		"failed":
 			_pill_label.text = "UPDATE FAILED  •  tap"
 		_:
@@ -681,16 +891,21 @@ func _show_restart_wait_card() -> void:
 	_hide_pill()
 	var vb := _build_overlay()
 	_title.text = "UPDATE READY"
-	_notes.text = "Content v%d downloaded and verified.\nMatch khatam hotay hi game khud restart ho jayegi. Abhi restart karna hai to Restart Now dabao." % \
-		int(_remote.get("contentVersion", 0))
-	_add_buttons(vb, "Restart Now",
-		"After Match" if _in_match() else "Later")
+	_notes.text = "Content v%d" % int(_remote.get("contentVersion", 0))
+	if state == "apply_wait":
+		_add_buttons(vb, "Apply Now", "After Match")
+		_btn_primary.pressed.connect(func():
+			_close_overlay()
+			_hot_apply())
+	else:
+		_add_buttons(vb, "Restart karen",
+			"After Match" if _in_match() else "Later")
+		_btn_primary.pressed.connect(_do_restart)
 	_btn_secondary.pressed.connect(func():
 		_close_overlay()
 		if not _in_match():
 			_restart_postponed = true
 		_show_pill())
-	_btn_primary.pressed.connect(_do_restart)
 
 
 func _show_countdown() -> void:
@@ -699,7 +914,7 @@ func _show_countdown() -> void:
 	_countdown_left = countdown_seconds
 	var vb := _build_overlay()
 	_title.text = "UPDATE READY"
-	_notes.text = "Content v%d downloaded and verified.\nGame restart honay lagi hai — updated version khulay ga. Agar game band ho jaye to dobara kholo, update lag chuka hoga." % \
+	_notes.text = "Content v%d  •  Restart…" % \
 		int(_remote.get("contentVersion", 0))
 	_count_label = Label.new()
 	_count_label.name = "CountdownLabel"
@@ -707,7 +922,7 @@ func _show_countdown() -> void:
 	_count_label.add_theme_font_size_override("font_size", 130)
 	_count_label.add_theme_color_override("font_color", ORANGE)
 	vb.add_child(_count_label)
-	_add_buttons(vb, "Restart Now", "Later")
+	_add_buttons(vb, "Restart karen", "Later")
 	_btn_secondary.pressed.connect(func():
 		# Later = abhi nahi; pill reh jayega, match khel kar lobby aane
 		# par countdown dobara khud aayega (postponed flag match mein
@@ -741,8 +956,13 @@ func _do_restart() -> void:
 	if restart_hook.is_valid():
 		restart_hook.call()
 		return
-	_try_android_relaunch()
-	OS.set_restart_on_exit(true, OS.get_cmdline_user_args())
+	_notify_clear()
+	var plugin := _plugin()
+	if plugin != null and plugin.has_method("restartApp"):
+		# Native: AlarmManager relaunch + process kill (child DU).
+		plugin.call("restartApp")
+	elif not _try_android_relaunch():
+		OS.set_restart_on_exit(true, OS.get_cmdline_user_args())
 	get_tree().quit()
 
 
@@ -789,6 +1009,36 @@ func _try_android_relaunch() -> bool:
 	return true
 
 
+# ------------------------------------------- native plugin (DU)
+# TdmUpdate Android plugin (android_plugin/ in repo, injected into the
+# APK at release): system notification with progress + self-relaunch.
+# Absent plugin (old APK/desktop) = silent no-op, pill still works.
+
+func _plugin() -> Object:
+	if OS.get_name() == "Android" and Engine.has_singleton("TdmUpdate"):
+		return Engine.get_singleton("TdmUpdate")
+	return null
+
+
+func _notify_progress() -> void:
+	var plugin := _plugin()
+	if plugin == null or not plugin.has_method("showProgress"):
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _notif_at < 1.0:
+		return
+	_notif_at = now
+	plugin.call("showProgress", int(download_fraction * 100.0),
+		_dl_got / 1024,
+		(_dl_total if _dl_total > 0 else _dl_expected) / 1024)
+
+
+func _notify_clear() -> void:
+	var plugin := _plugin()
+	if plugin != null and plugin.has_method("clearNotification"):
+		plugin.call("clearNotification")
+
+
 # --------------------------------------------------------------- download
 
 func _fmt_mb(bytes: int) -> String:
@@ -816,6 +1066,10 @@ func _start_download() -> void:
 		return
 	_retry_attempt = 0
 	_sha_retries = 0
+	_update_available = false
+	var plugin := _plugin()
+	if plugin != null and plugin.has_method("requestNotificationPermission"):
+		plugin.call("requestNotificationPermission")
 	_save_pending()
 	_close_overlay()
 	_show_pill()
@@ -876,7 +1130,11 @@ func _begin_attempt() -> void:
 			PackedStringArray(), PackedByteArray())
 		return
 	_dl = HTTPRequest.new()
-	_dl.timeout = 30.0
+	# DU ROOT-CAUSE FIX: HTTPRequest.timeout is TOTAL request time.
+	# 30.0 killed every pack download slower than ~5 MB/s (full
+	# 149.7 MB) mid-flight -> reconnecting loop, never implemented.
+	# 0.0 = no total timeout; stall watchdog handles dead links.
+	_dl.timeout = 0.0
 	_dl.use_threads = true
 	# Chhota chunk: slow link par bhi downloaded-bytes counter aur disk
 	# file jaldi jaldi badlein, progress har 0.1s mein fresh mile.
@@ -910,6 +1168,7 @@ func _on_download_secondary() -> void:
 ## taake dobara Download wahi se resume kare.
 func _cancel_download() -> void:
 	_clear_pending()
+	_notify_clear()
 	if state == "retry_wait":
 		state = "cancelled"
 		_hide_pill()
@@ -1045,24 +1304,74 @@ func _verify_and_finish(got: int) -> void:
 		state = "verifying"
 		_set_progress(got, got)
 		_refresh_pill()
+		_refresh_chrome()
 		if _status and is_instance_valid(_status):
-			_status.text = "Download complete — verifying…"
-		if Cfg.sha256_of_file(_dl_part) != _dl_sha:
-			# Corrupt or tampered: throw the file away, never mount it,
-			# aur fresh download khud shuru karo (limited dafa).
-			_discard_and_redownload(
-				"verification failed (SHA-256 mismatch)")
-			return
+			_status.text = "Verifying…"
+		# DU ROOT-CAUSE FIX: whole-pack SHA-256 on the main thread
+		# froze the game on "verifying" (~150 MB). Worker thread;
+		# _process polls the task. Pill/spinner stay alive.
+		_verify_done = false
+		_verify_ok = false
+		_verify_got = got
+		var part := _dl_part
+		var want := _dl_sha
+		# EL fix: worker thread member vars NA likhe. Pehle lambda
+		# _verify_ok/_verify_done worker thread se likhta tha jab
+		# main thread poll kar raha tha -- GDScript variant race,
+		# quit par intermittent heap corruption (double free,
+		# ~50% harness runs). Ab result call_deferred se main
+		# thread par aata hai (wait_for_task_completion result
+		# nahi, Error deta hai -- probe se confirm).
+		WorkerThreadPool.add_task(func() -> void:
+			var ok := Cfg.sha256_of_file(part) == want
+			call_deferred("_verify_result", ok))
+		return
 	if _kind == "content":
 		_finish_content_install(got)
 	else:
 		_finish_apk_install(got)
 
 
+func _verify_result(ok: bool) -> void:
+	# Main thread only (call_deferred from the verify worker).
+	_verify_ok = ok
+	_verify_done = true
+
+
+func _verify_poll() -> void:
+	if state != "verifying" or not _verify_done:
+		return
+	_verify_done = false
+	if not _verify_ok:
+		_discard_and_redownload("verification failed (SHA-256 mismatch)")
+		return
+	print("[UPDATE] SHA-256 verified (worker thread)")
+	if _kind == "content":
+		_finish_content_install(_verify_got)
+	else:
+		_finish_apk_install(_verify_got)
+
+
 ## Kharab bytes (SHA/size/range): .part phenko, shuru se khud download.
 ## 2 fresh koshishon ke baad ruk jao -- manifest ka SHA hi galat ho to
 ## hamesha retry karna bekaar hai; pending saaf taake agla launch
 ## fresh manifest se dobara offer kare.
+## Child DU: delta apply path failed -> automatic FULL pack, short
+## visible reason, never stuck retrying the same delta.
+func _fallback_to_full(why: String) -> void:
+	print("[UPDATE] delta failed (", why, ") -- full pack fallback")
+	_use_delta = false
+	_force_full = true
+	_fallback_reason = "Delta fail — full download"
+	_sha_retries = 0
+	_dl_got = 0
+	_dl_existing = 0
+	download_fraction = 0.0
+	_save_pending()  # pending ab full pack ki taraf ishara kare
+	_schedule_retry(_fallback_reason)
+	_refresh_chrome()
+
+
 func _discard_and_redownload(why: String) -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(_dl_part))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(_dl_seg))
@@ -1070,6 +1379,9 @@ func _discard_and_redownload(why: String) -> void:
 	_dl_existing = 0
 	download_fraction = 0.0
 	_sha_retries += 1
+	if _use_delta and _sha_retries >= 2:
+		_fallback_to_full(why)
+		return
 	if _sha_retries > 2:
 		_clear_pending()
 		_download_failed(why + " — file discarded")
@@ -1083,7 +1395,9 @@ func _discard_and_redownload(why: String) -> void:
 ## resume hote hain. Card khula ho to wahi dikhao, warna pill.
 func _download_failed(why: String) -> void:
 	print("[UPDATE] download failed: ", why)
+	_notify_clear()
 	state = "failed"
+	_refresh_chrome()
 	_retry_reason = why
 	if _dl and is_instance_valid(_dl):
 		_dl.queue_free()
@@ -1116,10 +1430,16 @@ func _finish_content_install(size: int) -> void:
 	if _use_delta and _have_content > Cfg.BAKED_CONTENT_VERSION:
 		chain = _active_chain(_have_content)
 		if chain.is_empty():
-			_download_failed("base content chain missing — reopen the game and retry")
+			# DU: pehle ye dead-end tha (pending loop, stuck).
+			# Ab delta phenk kar full pack khud download hoga.
+			DirAccess.remove_absolute(
+				ProjectSettings.globalize_path(dest))
+			_fallback_to_full("base chain missing")
 			return
+	_prev_active = Cfg.read_active()
 	chain.append({"pckFile": file_name, "sha256": _dl_sha,
-		"version": version})
+		"version": version, "size": size,
+		"mtime": int(FileAccess.get_modified_time(dest))})
 	var active := {
 		"contentVersion": version,
 		"pckFile": file_name,
@@ -1151,8 +1471,61 @@ func _finish_content_install(size: int) -> void:
 			if name.begins_with("content_v") and not keep.has(name):
 				dir.remove(name)
 	_clear_pending()
-	print("[UPDATE] content v", version, " verified + saved, restart flow")
-	_begin_restart_flow()
+	DirAccess.remove_absolute(
+		ProjectSettings.globalize_path(Cfg.BOOT_ERROR_JSON))
+	_notify_clear()
+	_update_available = false
+	print("[UPDATE] content v", version, " verified + saved")
+	if Cfg.restart_mode(_remote) == "none":
+		# Minor: hot-apply, restart nahi (child DU).
+		_hot_dest = dest
+		_hot_version = version
+		if _in_match():
+			state = "apply_wait"
+			_restart_postponed = false
+			download_fraction = 1.0
+			_close_overlay()
+			_show_pill()
+			_refresh_chrome()
+		else:
+			_hot_apply()
+	else:
+		_begin_restart_flow()
+
+
+## Minor hot-apply: mount the verified pack in-process, stamp updates
+## immediately, lobby scene reloads with cache-ignore. Autoload
+## scripts keep running code until next launch -- coordinator marks
+## "none" only for asset/scene-data changes (see UPDATE-DU.md).
+func _hot_apply() -> void:
+	_close_overlay()
+	_hide_pill()
+	if not ProjectSettings.load_resource_pack(_hot_dest, true):
+		print("[UPDATE] hot-apply mount failed -- full fallback")
+		# active.json wapas purani halat par, phir full download.
+		if _prev_active.is_empty():
+			DirAccess.remove_absolute(
+				ProjectSettings.globalize_path(Cfg.ACTIVE_JSON))
+		else:
+			Cfg.write_json_file(Cfg.ACTIVE_JSON, _prev_active)
+		Cfg.write_json_file(Cfg.BOOT_ERROR_JSON, {
+			"reason": "mount", "contentVersion": _hot_version,
+			"apkVersionCode": Cfg.BAKED_VERSION_CODE,
+			"at": Time.get_datetime_string_from_system()})
+		_fallback_to_full("mount failed")
+		return
+	Engine.set_meta("tdm_content_version", _hot_version)
+	state = "idle"
+	download_fraction = 1.0
+	_refresh_chrome()
+	print("[UPDATE] hot-applied content v", _hot_version,
+		" marker=", Cfg.marker_text())
+	var cur := get_tree().current_scene
+	if cur and cur.scene_file_path == "res://scenes/main.tscn":
+		var packed := ResourceLoader.load("res://scenes/main.tscn", "",
+			ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+		if packed:
+			get_tree().change_scene_to_packed(packed)
 
 
 func _finish_apk_install(size: int) -> void:
@@ -1161,6 +1534,7 @@ func _finish_apk_install(size: int) -> void:
 	DirAccess.rename_absolute(ProjectSettings.globalize_path(_dl_part),
 		ProjectSettings.globalize_path(dest))
 	_clear_pending()
+	_notify_clear()
 	state = "apk_done"
 	_hide_pill()
 	_set_progress(size, size)
@@ -1254,6 +1628,21 @@ func _refresh_progress_text() -> void:
 
 func _process(delta: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
+	_verify_poll()
+	if now - _chrome_poll_at >= 0.25:
+		_chrome_poll_at = now
+		_refresh_chrome()
+	if state == "apply_wait":
+		if now - _poll_at >= 0.25:
+			_poll_at = now
+			_refresh_pill()
+			if _in_match():
+				_restart_postponed = false
+			elif not _restart_postponed \
+					and not (_overlay and is_instance_valid(_overlay)):
+				print("[UPDATE] match khatam/lobby -- hot-apply")
+				_hot_apply()
+		return
 	# Child AX timers: auto-retry, restart countdown, match-end poll.
 	if state == "retry_wait":
 		if now - _dl_text_at >= 0.25:
@@ -1327,6 +1716,7 @@ func _process(delta: float) -> void:
 		_abort_attempt("stall")
 		return
 	_refresh_bar_visual(delta)
+	_notify_progress()
 	if now - _dl_text_at >= 0.1:
 		_dl_text_at = now
 		_refresh_progress_text()

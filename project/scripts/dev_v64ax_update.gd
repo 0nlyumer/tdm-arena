@@ -125,7 +125,12 @@ func _pill_visible() -> bool:
 
 func _run_bg() -> void:
 	_make_updater()
-	_check("update offered", await _wait_state("offered", 10.0))
+	# Child DU: silent check -> cloud badge, offer only on cloud tap.
+	_check("update available silently (no popup)",
+		await _wait_state("available", 10.0) and _updater._overlay == null)
+	_check("cloud tap opens offer", _press("CloudTap"))
+	await get_tree().create_timer(0.4).timeout
+	_check("update offered", _updater.state == "offered")
 	await _shot("v64ax-01-offer.png")
 	_check("press Download", _press("BtnPrimary"))
 	_check("pending.json saved for kill-resume",

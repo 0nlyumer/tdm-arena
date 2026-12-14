@@ -136,10 +136,11 @@ def detail_bear():
     # dust-cover top rib + rear trunnion tang screws
     box("cover_rib", 0.392, 0.054, 0.240, 0.005, 0.018, MD(), bevel=0.001)
     screw(0.240, 0.010, 0.024); screw(0.240, 0.010, -0.024)
-    # selector detent notches on the long lever arc
+    # selector detent notches on the long lever arc (CW fire
+    # position lever par, bolt wear kinara khula)
     for i in range(3):
-        box("sel_notch", 0.440 + i * 0.018, 0.030 - i * 0.004, 0.008, 0.003,
-            0.004, DK(), cy=-0.027, bevel=0.0003)  # BZ visible -Y
+        box("sel_notch", 0.428 + i * 0.017, -0.013 - i * 0.005, 0.008, 0.003,
+            0.002, DK(), cy=-0.0305, rot_y=0.28, bevel=0.0003)
     # charging handle knurl rings
     for i in range(3):
         cyl_y("charge_knurl", 0.495, 0.012, 0.0095, 0.004, DK(),
