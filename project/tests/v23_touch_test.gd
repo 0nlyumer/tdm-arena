@@ -446,7 +446,7 @@ func _run() -> void:
 
 
 	# ---- AW point 8: joystick sprint lock + crouch slide ----
-	local.global_position = Vector3(-32, 0.1, -14)  # open north lane
+	local.global_position = Vector3(-40, 0.1, -17.5)  # open north lane (GLB map)
 	local.velocity = Vector3.ZERO
 	local.stance = "stand"
 	local.yaw = -PI / 2.0  # facing +x

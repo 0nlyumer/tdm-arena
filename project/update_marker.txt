@@ -1,1 +1,1 @@
-CONTENT v15 - update fix + char/gun round DI-EK
+CONTENT v16 - map rebuild + char/gun detailing, gate NOT met

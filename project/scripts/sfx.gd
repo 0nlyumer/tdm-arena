@@ -118,9 +118,11 @@ var indoor_zone := ""                # current zone name (debug/QA)
 # crossfade instead of switching.
 const ZONE_FALLOFF_M := 1.4
 const INDOOR_ZONES := [
-    ["warehouse", Vector3(0, 0, 0), Vector2(9.5, 5.5), 4.6, 1.0],
-    ["pergola_se", Vector3(13.5, 0, 16.5), Vector2(3.5, 2.5), 3.2, 0.45, -0.38],
-    ["pergola_nw", Vector3(-10.5, 0, -17.5), Vector2(3.25, 2.5), 3.2, 0.45, 0.49],
+    ["warehouse", Vector3(0, 0, 0), Vector2(12.06, 10.73), 10.54, 1.0],
+    ["spawn_west", Vector3(-44.38, 0, -4.89), Vector2(5.74, 14.24), 6.29, 0.7],
+    ["spawn_east", Vector3(48.37, 0, 1.74), Vector2(5.74, 14.24), 6.29, 0.7],
+    ["pergola_se", Vector3(11.57, 0, 29.31), Vector2(4.17, 3.27), 5.66, 0.45, 0.946],
+    ["pergola_nw", Vector3(-9.30, 0, -30.24), Vector2(4.17, 3.27), 5.66, 0.45, 1.065],
 ]
 var amb_battle_db := -60.0           # current battle-layer level (debug/QA)
 var _indoor_target := 0.0

@@ -827,7 +827,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         # CE P6: sheet-sampled own textures (gen_ce_ref14_textures.py),
         # tints neutral ~0.5-0.65 (blown-out tee/royal jeans/saturated
         # bomber khatam), har kapray ka apna BX normal.
-        "Char1Shirt": _mat(Color(0.35, 0.36, 0.37), 0.96, _tex("res://assets/textures/de_tee_plain.png"), 2.2, 0.0, _tex("res://assets/textures/ce_tee1_n.png"), 0.60),  # EK board/flap: detail v12 gol/folds, collar v10 neechay, tint halka
+        "Char1Shirt": _mat(Color(0.42, 0.43, 0.44), 0.96, _tex("res://assets/textures/de_tee_plain.png"), 2.2, 0.0, _tex("res://assets/textures/ce_tee1_n.png"), 0.60),  # EM sleeve arm-axis v13, collar v11 scoop, tint halka V band kam
         "Char_TeeWhite": _mat(Color(0.46, 0.46, 0.45), 0.94, _tex("res://assets/textures/ce_tee3.png"), 2.2, 0.0, _tex("res://assets/textures/ce_tee3_n.png"), 0.45),
         "Char_TeeBlack": _mat(Color(0.62, 0.62, 0.63), 0.94, _tex("res://assets/textures/ce_tee4.png"), 2.2, 0.0, _tex("res://assets/textures/ce_tee4_n.png"), 0.45),
         "Char_Denim": _mat(Color(0.56, 0.56, 0.58), 0.94, _tex("res://assets/textures/ce_jeans1.png"), 2.0, 0.0, _tex("res://assets/textures/ce_jeans1_n.png"), 0.5),
@@ -870,7 +870,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char2MhSkin": _mat(Color(0.84, 0.80, 0.77), 0.60, _tex("res://assets/textures/mh_skin2.jpg"), 1.0, 0.0, skin_n, 0.30),
         "Char3MhSkin": _mat(Color(0.86, 0.82, 0.79), 0.54, _tex("res://assets/textures/mh_skin3.jpg"), 1.0, 0.0, skin_n, 0.25),
         "Char4MhSkin": _mat(Color(0.84, 0.80, 0.77), 0.58, _tex("res://assets/textures/mh_skin4.jpg"), 1.0, 0.0, skin_n, 0.30),
-        "Char1MhEye": _mat(Color(0.96, 0.94, 0.92), 0.30, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
+        "Char1MhEye": _mat(Color(0.64, 0.62, 0.60), 0.42, _tex("res://assets/textures/mh_eye.jpg"), 1.0),  # HT googly: mh_eye lum.751, tint peers EyeWhite.52-.60 band, eye GLB sink4mm
         "Char2MhEye": _mat(Color(0.96, 0.94, 0.92), 0.30, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
         "Char3MhEye": _mat(Color(0.96, 0.94, 0.92), 0.30, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
         "Char4MhEye": _mat(Color(0.96, 0.94, 0.92), 0.30, _tex("res://assets/textures/mh_eye.jpg"), 1.0),
@@ -878,17 +878,17 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         # short02): alpha-scissor strand diffuse, uv scale 1 (authored
         # card UVs); tint = sheet hair tone over the CC0 diffuse colour.
         # Scalp underlay + brows + beard keep the solid Char_Hair* mats.
-        "Char1MhHair": _mat(Color(0.88, 0.86, 0.85), 0.94,  _tex("res://assets/textures/mh_hair1.png"), 2.0),  # DJ strand scale dome kam
+        "Char1MhHair": _mat(Color(0.92, 0.89, 0.86), 0.94, _tex("res://assets/textures/mh_hair1.png"), 2.0),  # DJ strand scale dome kam  # HQ tex contrast stretch p50.124->.191, albedo wapas 
         "Char2MhHair": _mat(Color(0.88, 0.86, 0.85), 0.76, _tex("res://assets/textures/mh_hair2.png"), 1.0),
         "Char3MhHair": _mat(Color(0.88, 0.86, 0.85), 0.72, _tex("res://assets/textures/mh_hair3.png"), 1.0),
         "Char4MhHair": _mat(Color(0.88, 0.86, 0.85), 0.74, _tex("res://assets/textures/mh_hair4.png"), 1.0),
         # v3.3 layered strand cards (own geometry/texture, alpha tips) +
         # dark matte scalp underlay so card gaps read as shadow depth
-        "Char1MhCards": _mat(Color(0.86, 0.84, 0.83), 0.74, _tex("res://assets/textures/hair_cards1.png"), 1.0, 0.0, null, 0.7, true),
+        "Char1MhCards": _mat(Color(0.90, 0.87, 0.84), 0.74, _tex("res://assets/textures/hair_cards1.png"), 1.0, 0.0, null, 0.7, true),  # HQ cards tex stretch
         "Char2MhCards": _mat(Color(0.86, 0.84, 0.83), 0.76, _tex("res://assets/textures/hair_cards2.png"), 1.0, 0.0, null, 0.7, true),
         "Char3MhCards": _mat(Color(0.86, 0.84, 0.83), 0.72, _tex("res://assets/textures/hair_cards3.png"), 1.0, 0.0, null, 0.7, true),
         "Char4MhCards": _mat(Color(0.86, 0.84, 0.83), 0.74, _tex("res://assets/textures/hair_cards4.png"), 1.0, 0.0, null, 0.7, true),
-        "Char1MhScalp": _mat(Color(0.16, 0.10, 0.06), 0.96),  # EC3 scalp band gehra hair-shadow
+        "Char1MhScalp": _mat(Color(0.45, 0.36, 0.28), 0.96, _tex("res://assets/textures/mh_hair1.png"), 1.0),  # EU5 scalp slab texture, flat band kam
         "Char2MhScalp": _mat(Color(0.16, 0.13, 0.12), 0.96),
         "Char3MhScalp": _mat(Color(0.34, 0.24, 0.18), 0.96),
         "Char4MhScalp": _mat(Color(0.38, 0.28, 0.20), 0.96),
@@ -922,9 +922,9 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char5Shoes": _mat(Color(0.52, 0.42, 0.34), 0.68, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
         # child W: bright copper bob (reference) — tint no longer
         # multiplies the copper texture down to dark brown
-        "Char5Hair": _mat(Color(0.42, 0.55, 0.55), 0.94, _tex("res://assets/textures/vit_hair_shell5.png"), 2.3),  # DJ strand scale helmet kam
-        "Char5Cards": _mat(Color(0.46, 0.58, 0.58), 0.80, _tex("res://assets/textures/vit_hair_cards5.png"), 1.0, 0.0, null, 0.7, true),  # BY bx_haircard atlas 1024
-        "Char5Brow": _mat(Color(0.36, 0.21, 0.13), 0.85),  # BY copper-brown ghani brow
+        "Char5Hair": _mat(Color(0.62, 0.68, 0.68), 0.94, _tex("res://assets/textures/vit_hair_shell5.png"), 2.3),  # DJ strand scale helmet kam  # HP shell tex mean.444/.195/.108 copper lift (purana.19/.11/.06)
+        "Char5Cards": _mat(Color(0.60, 0.66, 0.66), 0.80, _tex("res://assets/textures/vit_hair_cards5.png"), 1.0, 0.0, null, 0.7, true),  # BY bx_haircard atlas 1024  # HP cards opaque mean.48/.21/.12 lift
+        "Char5Brow": _mat(Color(0.20, 0.11, 0.06), 0.85),  # FQ brow band hai, copper skin mein ghulta tha, gehra
         "Char5EyeWhite": _mat(Color(0.54, 0.52, 0.50), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
         "Char5Iris": _mat(Color(1.0, 0.96, 0.90), 0.55, _tex("res://assets/textures/vit_iris5.png"), 1.0),  # BY dark brown/hazel (green ghalti fix)
         "Char5Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),
@@ -967,13 +967,13 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char7Shirt": _mat(Color(0.58, 0.58, 0.59), 0.96, _tex("res://assets/textures/vit_hoodie7.png"), 2.2, 0.0, _tex("res://assets/textures/vit_hoodie7_n.png"), 0.5),  # CD hoodie kaala #2c2c2c (grey-blue khatam)
         "Char7Pants": _mat(Color(0.55, 0.55, 0.53), 0.94, _tex("res://assets/textures/vit_cargo7.png"), 2.0, 0.0, _tex("res://assets/textures/vit_cargo7_n.png"), 0.5),  # CD cargo #3a392d
         "Char7Shoes": _mat(Color(0.65, 0.65, 0.68), 0.82, _tex("res://assets/textures/char_sneaker_dark.jpg"), 2.4, 0.0, cloth_n, 0.4),
-        "Char7Hair": _mat(Color(0.88, 0.86, 0.85), 0.94, _tex("res://assets/textures/vit_hair_shell7.png"), 2.3),  # DJ strand scale helmet kam
+        "Char7Hair": _mat(Color(1.02, 0.98, 0.94), 0.94, _tex("res://assets/textures/vit_hair_shell7.png"), 2.3),  # DJ strand scale helmet kam  # HQ shell tex contrast p50.136->.185, albedo wapas
         "Char7Brow": _mat(Color(0.10, 0.06, 0.04), 0.90),  # EC brow gehra, pale patch kam
         "Char7Accent": _mat(Color(0.10, 0.10, 0.11), 0.9),
-        "Char7EyeWhite": _mat(Color(0.60, 0.58, 0.55), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),  # EK cartoon: white tang, pupil chhota/sink clear, crescent kam
-        "Char7Iris": _mat(Color(0.60, 0.43, 0.31), 0.50,  _tex("res://assets/textures/vit_iris7.png"), 1.0),  # EE iris gehra brown, pupil 6mm clear
-        "Char7Lid": _mat(Color(0.78, 0.62, 0.50), 0.86),  # DJ socket saaya halka  # CN lid tex kaala saaya tha, flat skin,
-        "Char7UpLid": _mat(Color(0.76, 0.60, 0.49), 0.88),  # DJ socket saaya halka  # CN flat skin lid,
+        "Char7EyeWhite": _mat(Color(0.52, 0.50, 0.48), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),  # ET crescent safedi kam, eyeball sink GLB mein
+        "Char7Iris": _mat(Color(0.95, 0.82, 0.68), 0.50,  _tex("res://assets/textures/vit_iris7.png"), 1.0),  # EX iris texture desat dark brown, tint neutral (orange ring khatam)
+        "Char7Lid": _mat(Color(0.66, 0.50, 0.40), 0.86),  # DJ socket saaya halka  # CN lid tex kaala saaya tha, flat skin,
+        "Char7UpLid": _mat(Color(0.62, 0.47, 0.38), 0.88),  # EP pale arc kam, socket saaya  # CN flat skin lid,
         "Char7Lash": _mat(Color(0.25, 0.20, 0.17), 0.55),
         "Char7Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.14),
         "Char7Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),  # v5.5 matte, no 2nd dot
@@ -985,12 +985,12 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         "Char8Pants": _mat(Color(0.50, 0.50, 0.52), 0.94, _tex("res://assets/textures/vit_pants8.png"), 2.0, 0.0, _tex("res://assets/textures/vit_pants8_n.png"), 0.5),  # CD pants #2e3241 navy slate
         "Char8Shoes": _mat(Color(0.52, 0.43, 0.36), 0.72, _tex("res://assets/textures/char_leather_brown.jpg"), 2.2, 0.0, cloth_n, 0.35),
         "Char8Hair": _mat(Color(0.85, 0.83, 0.82), 0.96, _tex("res://assets/textures/vit_hair_shell8.png"), 2.3),  # DJ strand scale dome kam
-        "Char8Cap": _mat(Color(0.86, 0.86, 0.87), 0.94, _tex("res://assets/textures/dt_cap8.png"), 1.0, 0.0, cloth_n, 0.4),  # EK brim v10 chhota/utha, underside band halka tint
+        "Char8Cap": _mat(Color(0.70, 0.72, 0.78), 0.94, _tex("res://assets/textures/dt_cap8.png"), 1.0, 0.0, cloth_n, 0.4),  # HJ muted navy: tex mean .277/.308/.378 x albedo .92 halka neela tha, ab .19/.22/.29
         "Char8Accent": _mat(Color(0.16, 0.17, 0.16), 0.7),
         "Char8EyeWhite": _mat(Color(0.60, 0.58, 0.56), 0.46, _tex("res://assets/textures/vit_sclera.png"), 1.0),
         "Char8Iris": _mat(Color(0.85, 0.80, 0.76), 0.60, _tex("res://assets/textures/vit_iris8.png"), 1.0),  # CD dark brown (green ghalti fix, sheet)
-        "Char8Lid": _mat(Color(0.95, 0.89, 0.85), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
-        "Char8UpLid": _mat(Color(0.98, 0.95, 0.92), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),
+        "Char8Lid": _mat(Color(0.74, 0.60, 0.52), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # EU ring skin-jaisa
+        "Char8UpLid": _mat(Color(0.76, 0.62, 0.54), 0.80, _tex("res://assets/textures/vit_lid.png"), 1.0),  # EU ring skin-jaisa
         "Char8Lash": _mat(Color(0.18, 0.14, 0.12), 0.52),
         "Char8Cornea": _mat(Color(1.0, 1.0, 1.0, 0.02), 0.14),
         "Char8Pupil": _mat(Color(0.015, 0.012, 0.012), 0.70),  # v5.5 matte, no 2nd dot
@@ -1016,7 +1016,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         # v4.7 painted strand shell (CharNHair) + v4.4 strand cards (
         # scissor below) + cylindrical painted face per sheet4 char
         "Char6Cards": _mat(Color(0.78, 0.76, 0.74), 0.74, _tex("res://assets/textures/vit_hair_cards6.png"), 1.0, 0.0, null, 0.7, true),
-        "Char7Cards": _mat(Color(0.78, 0.76, 0.74), 0.76, _tex("res://assets/textures/vit_hair_cards7.png"), 1.0, 0.0, null, 0.7, true),
+        "Char7Cards": _mat(Color(0.98, 0.94, 0.90), 0.76, _tex("res://assets/textures/vit_hair_cards7.png"), 1.0, 0.0, null, 0.7, true),  # HQ cards tex stretch p50.116->.171
         "Char8Cards": _mat(Color(0.78, 0.76, 0.74), 0.74, _tex("res://assets/textures/vit_hair_cards8.png"), 1.0, 0.0, null, 0.7, true),
         "Char9Cards": _mat(Color(0.80, 0.78, 0.76), 0.74, _tex("res://assets/textures/vit_hair_cards9.png"), 1.0, 0.0, null, 0.7, true),  # BI: BE tint crushed cards to black slabs
         "Char7BeardCards": _mat(Color(0.88, 0.85, 0.83), 0.90, _tex("res://assets/textures/vit_beard_cards7.png"), 1.0, 0.0, null, 0.7, true),
@@ -1140,7 +1140,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         # child AU: char9 finer strand cut 0.34 -> 0.40
         # child BA: 0.40 -> 0.46, 6px clumps cut as strands
         # BM: 0.58 cut strand tips, left chunk cores -> 0.50
-        hm.alpha_scissor_threshold = 0.50 if hn == "Char9Cards" else (0.52 if hn == "Char7Cards" else (0.48 if hn == "Char8Cards" else (0.56 if hn == "Char1MhCards" else (0.18 if hn.begins_with("Char6") else (0.52 if "MhCards" in hn else 0.30)))))  # DL hair clump strand cut +0.015
+        hm.alpha_scissor_threshold = 0.50 if hn == "Char9Cards" else (0.34 if hn == "Char7Cards" else (0.48 if hn == "Char8Cards" else (0.30 if hn == "Char1MhCards" else (0.18 if hn.begins_with("Char6") else (0.52 if "MhCards" in hn else (0.38 if hn == "Char1MhHair" else 0.30))))))  # EY2 skin patch cover fuller, slab peeche gaya tha  # EX3 slab aur toote, scalp dark neeche  # EX scalp dark neeche hai, slab strand mein toote  # EU bald patch cover fuller  # DL hair clump strand cut +0.015
         hm.cull_mode = BaseMaterial3D.CULL_DISABLED
     # child F Char5 reference: hi-res textures stay crisp at lobby
     # distance/grazing angles (aniso+mips), cards/tattoo alpha-scissor,
@@ -1161,7 +1161,7 @@ static func apply(inst: Node, variant := "woodland", accent := Color(0.35, 0.4, 
         var c5m := mats[c5] as StandardMaterial3D
         c5m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
         # child W: tattoo edge was jagged at 0.30; cards fuller at 0.24
-        c5m.alpha_scissor_threshold = 0.64 if c5 == "Char5Cards" else 0.32  # EE card slash strand cut
+        c5m.alpha_scissor_threshold = 0.24 if c5 == "Char5Cards" else 0.32  # FY centre-top coverage fuller # EU fringe spikes aur chhotay
     for c5 in ["Char5Shirt", "Char5Corset", "Char5Belt"]:
         (mats[c5] as StandardMaterial3D).cull_mode = \
             BaseMaterial3D.CULL_BACK
@@ -1364,7 +1364,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             and not ("Beard" in name):
         var fringe: float = {6: 0.024, 7: 0.027, 8: 0.012, 9: 0.014}[ch]
         var side_dn: float = {6: 0.013, 7: 0.011, 8: 0.015, 9: 0.015}[ch]
-        var amp: float = {6: 0.0024, 7: 0.0046, 8: 0.0014, 9: 0.0030}[ch]
+        var amp: float = {6: 0.0024, 7: 0.0018, 8: 0.0014, 9: 0.0030}[ch]  # HT char7 speck: crown gap min1mm, amp.0028 dip>gap
         if "Cards" in name:
             # card tips hang below the shell edge (overlap, no gap)
             fringe *= 0.55; side_dn *= 1.15; amp *= 0.7
@@ -1389,19 +1389,41 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             # follows softer so the edge keeps clump undulation.
             var sweep_y := 1.868 + 0.010 * _gate_ss(-0.09, 0.09, v.x) \
                 * (1.0 if ch in [6, 9] else 0.3)
+            if ch == 7:
+                # HI: sweep 1.868 = brow top 1.865, centre shell/cards
+                # levelled into a black forehead tab; fringe above brow
+                # HL: seedhi sweep line = kala cap kinara (logs/
+                # hl-measure: fringe ymin centre1.873-76 flat) --
+                # diagonal 9mm + clump wave, kinara cap nahi lagega
+                # HN: fringe ymin centre1.877 flat + brow proud
+                # 7mm = kala cap + shadow eyes (logs/hn-measure)
+                # -- sweep 1.884 brow se 16mm oopar, diagonal13
+                # HS: centre fringe ymin flat 1.883-86 seedha band
+                # (55freq wave period114mm + levelling.92) -- diagonal
+                # 17mm + clump wave 95freq/4.5mm + doosra harmonic
+                # HT: band ab bhi seedha -- diagonal20 + wave6mm,
+                # base1.884 (brow top1.869, min sweep ~1.876 clear)
+                sweep_y = 1.884 + 0.020 * _gate_ss(-0.09, 0.09, v.x) \
+                    + 0.0060 * sin(v.x * 95.0 + 0.9) \
+                    + 0.0025 * sin(v.x * 41.0 + 2.1)
             if ch == 9:
                 # child AM: AI sweep sat low on the -x side with
                 # 6mm sine teeth; raise + flatten the wave
                 sweep_y = 1.870 + 0.0025 * sin(v.x * 48.0 + 1.2) \
                     + 0.004 * _gate_ss(-0.09, 0.09, v.x)
-            var lvl := _gate_ss(1.95, 1.87, v.y) * front
+            # HT2 char7 speck: levelling band sweep+55mm crown-front
+            # shell ko ~9mm neeche kheench kar head mein dhasata tha
+            var lvl := _gate_ss(1.915 if ch == 7 else 1.95, 1.87, v.y) * front  # HT3 speck band aur chhota
             # child AI char9 teeth root cause: gaps between card
             # quads showed forehead skin because the scalp edge
             # sat ABOVE the card tips. Scalp now levels BELOW
             # the sweep line so every card gap reads dark hair;
             # shell follows close behind the cards.
             if "Scalp" in name:
-                sweep_y -= 0.014
+                # HJ: -14mm scalp band char7 centre forehead par kala
+                # rectangle strip tha (cards1.880/shell1.877/scalp1.866);
+                # char7 scalp shell ke barabar, char9 purana -14mm
+                sweep_y -= 0.003 if ch == 7 else 0.014
             elif "Cards" not in name:
                 sweep_y -= 0.003
             if "Cards" in name:
@@ -1417,7 +1439,10 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
                     v.y = sweep_y - 0.014 \
                         + 0.002 * sin(v.x * 52.0 + 0.7)
                 elif v.y < sweep_y:
-                    v.y = lerpf(v.y, sweep_y, 0.92 * lvl)
+                    # HS char7 levelling naram: authored clump
+                    # variation zinda rahe, seedha band toote
+                    v.y = lerpf(v.y, sweep_y,
+                        (0.62 if ch == 7 else 0.92) * lvl)  # HT levelling aur naram
                 elif v.y < sweep_y + 0.018:
                     v.y = lerpf(v.y, sweep_y + 0.018, 0.35 * lvl)
             else:
@@ -1441,11 +1466,13 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
                     # the front layer covering the opening. Back to
                     # AI's 5mm, fill only between card strips.
                     v.z += 0.005 * front * _gate_ss(1.92, 1.86, v.y)
-                elif v.y > sweep_y and v.y < sweep_y + 0.055:
-                    v.y = lerpf(v.y, sweep_y, 0.88 * lvl)
+                elif v.y > sweep_y and v.y < sweep_y + (0.012 if ch == 7 else 0.055):  # HT3 crown speck band
+                    v.y = lerpf(v.y, sweep_y,
+                        (0.60 if ch == 7 else 0.88) * lvl)  # HT band toote
                     v.z += 0.005 * front * _gate_ss(1.92, 1.86, v.y)
                 elif v.y <= sweep_y:
-                    v.y = lerpf(v.y, sweep_y, 0.90 * lvl)
+                    v.y = lerpf(v.y, sweep_y,
+                        (0.64 if ch == 7 else 0.90) * lvl)  # HT
                     v.z += 0.005 * front * _gate_ss(1.92, 1.86, v.y)
         # sides: edge drops to a tapered sideburn over the temple,
         # strongest at the front-side hairline corner
@@ -1595,22 +1622,22 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         # child AA sheet identity: 5 soft arch, 6 straight strong,
         # 7 heavy low, 8 high arch, 9 slim slight arch
         # child AM identity pass 3: brow contrast widened
-        var arch: float = {5: 0.0072, 6: 0.0002, 7: 0.0008,  # CU brow seedhi
-            8: 0.0105, 9: 0.0042}[ch]  # child BA pass 6
+        var arch: float = {5: 0.0072, 6: 0.0002, 7: 0.0,  # EU brow arc khatam
+            8: 0.0015, 9: 0.0042}[ch]  # ET2 char8 brow triangle flat
         var thick: float = {5: 0.96, 6: 1.52, 7: 1.18,
-            8: 0.76, 9: 0.90}[ch]  # child BA pass 6
-        var drop: float = {5: 0.0014, 6: -0.0032, 7: -0.0018,  # DR brow aankh se alag
-            8: 0.0050, 9: -0.0010}[ch]  # child BA pass 6
+            8: 0.62, 9: 0.90}[ch]  # ET2 char8 brow aur patli
+        var drop: float = {5: 0.0014, 6: -0.0032, 7: -0.0045,  # FQ brow wedge: drop kam, patla band eye top ke oopar
+            8: -0.0010, 9: -0.0010}[ch]  # HQ brow aur down  # HP brow eye se 22mm oopar floating tha, drop kam
         var u := clampf((ax - 0.040) / 0.030, -1.2, 1.2)
         # child AE: brow set/spacing per sheet (7 close+low,
         # 8 wide+high, 9 slim set, 5 soft, 6 straight)
         var brow_x: float = {5: 0.0355, 6: 0.041, 7: 0.0360,
-            8: 0.0440, 9: 0.0385}[ch]  # child BA pass 6
+            8: 0.0415, 9: 0.0385}[ch]  # HQ brow set andar  # child BA pass 6
         v.x = signf(v.x) * (brow_x + (ax - 0.040) * 0.92)
-        var bfac := (thick - 0.75 * absf(u)) if ch != 7 else 1.50  # EK brow moti, slash kam
+        var bfac := (thick - 0.75 * absf(u)) if ch != 7 else (1.35 - 0.55 * absf(u))  # FQ 1.55 flat wedge tha, taper band; FQ2 centre thora bhari
         v.y = 1.855 + (v.y - 1.855) * bfac \
             + (1.0 - u * u) * arch - 0.0015 + drop
-        v.z = 0.082 + (v.z - 0.082) * 1.15 - u * u * 0.0045
+        v.z = 0.082 + (v.z - 0.082) * (1.0 if ch == 7 else 1.15) - u * u * 0.0045  # FQ ch7 z-stretch proud wedge
         return v
     # ---- child AI faces identity: eye set/size + mouth width
     # per sheet (all five shared one eye/mouth placement, so
@@ -1623,13 +1650,13 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             return v  # BY aankhen chhoti/gehri baked
         # child AM identity pass 3: eye set spread widened
         var eye_s: float = {5: 1.08, 6: 0.80, 7: 1.00,  # DA slit khuli
-            8: 1.30, 9: 0.85}[ch]  # child BA pass 6
-        var eye_dx: float = {5: -0.001, 6: -0.0035, 7: -0.0020,
-            8: 0.0070, 9: 0.0015}[ch]  # child BA pass 6
+            8: 1.00, 9: 0.85}[ch]  # ES char8 ring aur kam, eye_s 1.04->1.00
+        var eye_dx: float = {5: -0.001, 6: -0.0035, 7: 0.0,  # ES char7 eye centre GLB par
+            8: 0.0040, 9: 0.0015}[ch]  # HQ googly set kam  # child BA pass 6
         var eye_dy: float = {5: 0.0012, 6: -0.0020, 7: 0.0005,  # DA3 forehead dash fix
-            8: 0.0065, 9: -0.0005}[ch]  # child BA pass 6
+            8: 0.0040, 9: -0.0005}[ch]  # HQ eye height kam  # child BA pass 6
         var eye_dz: float = {5: 0.0012, 6: -0.0060, 7: -0.0005,  # DA
-            8: 0.0032, 9: -0.0030}[ch]  # child BA pass 6
+            8: 0.0015, 9: -0.0030}[ch]  # HQ eye proud kam  # child BA pass 6
         if "LoLid" in name:
             v.y = 1.826 + (v.y - 1.826) * 0.52
             v.z -= 0.0022
@@ -1655,7 +1682,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
             var sy7 := 1.02 if "Eye" in name else (1.00 if "Pupil" in name else 1.0)  # DR slit finish
             v.y = 1.830 + eye_dy + (v.y - 1.830 - eye_dy) * sy7
             if "UpLid" in name:
-                v.y += 0.003
+                v.y += -0.002  # FQ uplid brow-top safed dash tha, lift wapas
             elif "Pupil" in name:
                 v.y += 0.0  # DC pupil geometry centre par
         v.z += eye_dz
@@ -1702,7 +1729,7 @@ static func _gate_vertex(name: String, ch: int, v: Vector3,
         return v
     if ch == 8 and "Brim" in name:
         var bu := clampf(ax / 0.078, 0.0, 1.0)
-        v.y -= bu * bu * 0.005 + _gate_ss(0.10, 0.17, v.z) * 0.002  # EK underside band: side/tip drop kam
+        v.y -= bu * bu * 0.003 + _gate_ss(0.10, 0.17, v.z) * 0.001  # EM underside band: side/tip drop aur kam
         return v
     if false and ch == 8 and "Ponytail" in name:  # CD ponytail moti baked
         var ps := _gate_profile(v.y, [[1.40, 0.72], [1.58, 0.88],
@@ -2540,16 +2567,21 @@ static func _lid_shell_mesh() -> ArrayMesh:
     var st := SurfaceTool.new()
     st.begin(Mesh.PRIMITIVE_TRIANGLES)
     var cols := 13
-    var rows := 5
+    var rows := 7
     var pts: Array = []
     for r in range(rows):
         var v := float(r) / float(rows - 1)  # 0 top -> 1 rim
         var row: Array = []
         for c in range(cols):
             var u := -1.0 + 2.0 * float(c) / float(cols - 1)
-            var x := u * 0.5 * (1.0 - 0.10 * v * u * u)
-            var y := -v * (1.0 - 0.24 * u * u) - 0.06 * (1.0 - u * u) * v
-            var z := 0.55 * (1.0 - u * u) * sin(v * PI * 0.72) - 0.38 * u * u
+            # HK blink disc: band lid pale/grey disc read tha --
+            # geometry: rim almond (centre gehra, corners oopar),
+            # width rim par taper, z bulge 0.55->0.34 (4-5mm proud
+            # cap), corners peeche tuck, fold crease groove shading
+            var x := u * 0.5 * (1.0 - 0.24 * v * u * u)
+            var y := -v * (1.0 - 0.38 * u * u) - 0.10 * (1.0 - u * u) * v
+            var z := 0.34 * (1.0 - u * u) * sin(v * PI * 0.72) - 0.58 * u * u \
+                - 0.10 * exp(-pow((v - 0.35) / 0.12, 2.0)) * (1.0 - u * u)
             row.append(Vector3(x, y, z))
         pts.append(row)
     for r in range(rows - 1):
@@ -3452,12 +3484,33 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
     # char3 lash) is kept, repositioned to the hm08 socket (eye centre
     # ~x+-0.037 y0.131 z0.113 in holder metres). Soldier keeps full stack.
     var mh := character >= 1 and character <= 9
-    var eye_x := 0.037 if mh else 0.037
-    var eye_y := (0.134 if character == 3 else 0.131) if mh else 0.128
-    var eye_z := (0.106 if character == 3 else 0.110) if mh else 0.1215
-    if character >= 5:  # Vitruvian eye centre vs its Head bone (holder m)
-        eye_y = 0.112
-        eye_z = 0.109
+    # HJ blink verify: lid x baked eye centre se (gate deform ke baad
+    # 6:0.034 8:0.043, Char5 widen ke baad 0.041) -- shared 0.037
+    # Char5/8 par 4-6mm off-centre tha
+    var eye_x: float = {1: 0.032, 2: 0.034, 3: 0.032, 4: 0.031,
+        5: 0.040, 6: 0.034, 7: 0.042, 8: 0.040, 9: 0.037}.get(  # HQ blink eye set
+        character, 0.037)
+    # HI measured baked-eye centre vs Head bone bind (holder m,
+    # logs/hi-measure4.log): Char5 eye y0.047 (shared 0.112 sat the
+    # blink lid 71mm above the eye = pale slit crescents on the bob),
+    # Char7 face proud z0.202 (lid buried in forehead). Per-char now.
+    # HJ: Char5 face-shear fix ke baad eye z 0.116->0.106, Char7
+    # shelf pullback ke baad 0.202->0.162 (logs/hj-measure-final);
+    # 6/8/9 gate eye_dy/dz bhi shamil (6:-2/-6mm, 8:+6.5/+3.2mm);
+    # HJ blink shot: lid z (eye_z+11.5mm) pupil front se peeche tha
+    # 6/8/9 par (band aankh phir bhi dikhti thi) -- eye_z pupil-front
+    # naap par (6:0.119 8:0.133 9:0.122 local)
+    # HK: Char5 upper-head lift +55mm GLB mein (eye cen bind
+    # 1.765->1.820, baqi chars ~1.830) -- blink eye_y 0.047->0.102
+    var eye_y: float = {1: 0.131, 2: 0.129, 3: 0.128, 4: 0.130,
+        5: 0.102, 6: 0.110, 7: 0.121, 8: 0.1165, 9: 0.112}.get(  # HQ blink eye_y
+        character, 0.128)
+    # HK2: Char7 eye stack GLB sink dz-8mm, blink eye_z bhi -8mm
+    # HN: Char5 eye stack GLB dz+8mm net (face plane se peeche tha),
+    # Char7 dz+3mm -- blink lid z bhi utna hi aage
+    var eye_z: float = {1: 0.099, 2: 0.108, 3: 0.108, 4: 0.106,
+        5: 0.115, 6: 0.108, 7: 0.157, 8: 0.120, 9: 0.111}.get(  # HQ blink eye_z
+        character, 0.1215)
     for side in [-1.0, 1.0]:
         if not mh:
             # eye: smaller + inset into the sculpted socket (was googly in v0.5)
@@ -3488,18 +3541,52 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
             # builder/material fix missed it. Sheet4: desaturated
             # shadow tone, shell tucked up/thinner when open so it
             # only reads during the blink sweep.
+            # HK lid width baked eye xw naap par (logs/hk-measure2:
+            # 1:25 5:29 6:36 7:29 8:18 9:34mm, clamp 24-30) --
+            # shared 27/28mm disc eye se chauda tha; depth kam
+            var lid_w: float = {1: 0.022, 2: 0.026, 3: 0.026, 4: 0.026,  # HP almond eye25 se patla
+                5: 0.031, 6: 0.030, 7: 0.029, 8: 0.024, 9: 0.030}.get(
+                character, 0.027)  # HN lid eye xw par: 1:25->24 almond, 5:31, 8:24
+            # HK measured lid tone (logs/hk-measure3): face texture
+            # mean x material albedo x0.92 -- purana lid Char5 par
+            # grey/desaturated tha (face .757/.414/.244 vs lid
+            # .516/.406/.319). Smooth shell specular bhi calm.
+            lid_mat.roughness = 0.88
+            lid_mat.metallic_specular = 0.05
+            # HN char1 tone measured face tex mean x albedo
+            # 0.736/0.528/0.402 (logs/hn-measure2) ka 0.82x
+            var lid_tone: Color = {1: Color(0.46, 0.31, 0.22),  # HP pale almond tone gehra
+                5: Color(0.696, 0.381, 0.224),
+                6: Color(0.473, 0.317, 0.221),
+                7: Color(0.409, 0.269, 0.190),
+                8: Color(0.552, 0.411, 0.303),
+                9: Color(0.521, 0.358, 0.251)}.get(character, Color(0, 0, 0, 0))
+            if lid_tone.a > 0.0:
+                lid_mat.albedo_color = lid_tone
             if character >= 5:
-                lid_mat.albedo_color = Color(lid_col.r * 0.60,
-                    lid_col.g * 0.58, lid_col.b * 0.56)  # v5.7 blink cap was dark eye lobe (v5.4k .47 too dark)
+                if lid_tone.a <= 0.0:
+                    lid_mat.albedo_color = Color(lid_col.r * 0.60,
+                        lid_col.g * 0.58, lid_col.b * 0.56)  # v5.7 blink cap was dark eye lobe (v5.4k .47 too dark)
                 lid = _part(head, _lid_shell_mesh(),
                     Vector3(side * eye_x, eye_y + 0.0155, eye_z + 0.0115),
-                    lid_mat, Vector3(0.027, 0.0042, 0.010))
+                    lid_mat, Vector3(lid_w, 0.0052, 0.0075))
             else:
-                lid_mat.albedo_color = Color(lid_col.r * 0.72, lid_col.g * 0.56,
-                    lid_col.b * 0.45)  # v3.7 warm blink tone (was grey)
+                if lid_tone.a <= 0.0:
+                    lid_mat.albedo_color = Color(lid_col.r * 0.72, lid_col.g * 0.56,
+                        lid_col.b * 0.45)  # v3.7 warm blink tone (was grey)
+                # HL droopy lid root (logs/hl-measure): chars1-4 open
+                # rim eye_y+11.5-1.1*6.0=+5.1mm, eye top +10mm --
+                # band shell iris ka oopar aadha hissa dhakta tha
+                # (pale droopy). Ab chars5-9 jaisa: rim +9.5mm.
+                # HN pale almond: shell patli (depth7.5->6.0,
+                # open_h5.2->4.6 rim +9.9mm), band disc kam
+                # HP char1 almond: shell aur patli/oonchi (2-4 wahi)
+                var lid_h := 0.0042 if character == 1 else 0.0046
+                var lid_d := 0.0050 if character == 1 else 0.0060
+                var lid_y := 0.0155 if character == 1 else 0.0150
                 lid = _part(head, _lid_shell_mesh(),
-                    Vector3(side * eye_x, eye_y + 0.0115, eye_z + 0.0135),
-                    lid_mat, Vector3(0.028, 0.0075, 0.012))
+                    Vector3(side * eye_x, eye_y + lid_y, eye_z + 0.0115),
+                    lid_mat, Vector3(lid_w, lid_h, lid_d))
         else:
             lid = _part(head, _sphere(),
                 Vector3(side * eye_x, eye_y + 0.0080, eye_z + 0.012),
@@ -3507,8 +3594,11 @@ static func _attach_gear(inst: Node, camo: Texture2D, accent: Color,
         lid.set_meta("perf_keep", true)  # blinking: stays its own mesh
         lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         lid.visibility_range_end = 11.0  # v2.1 blink unreadable past 11 m
+        # HL: chars1-4 lid pos +3.5mm oopar, closed sweep bhi
+        # bara (21.5mm + 3.5mm drop) taake band aankh poori dhake
         gear["eyelids"].append([lid, lid.position, lid.scale,
-            0.0185 if mh else 0.023, 0.002 if mh else 0.008])
+            (0.0215 if character <= 4 else 0.0185) if mh else 0.023,
+            (0.0035 if character <= 4 else 0.002) if mh else 0.008])
         # helmet chin strap, outside the baked beard (dome/visor only)
         if helm_style in ["dome", "visor", "helm2", "helm3"]:
             _part(head, _box(Vector3(0.014, 0.125, 0.030)),

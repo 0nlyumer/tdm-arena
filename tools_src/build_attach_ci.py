@@ -21,7 +21,7 @@ def build_scope(name, length, width, height):
     cz = top - 0.040
     r_obj = width / 2
     r = r_obj / 1.45
-    cyl_x_open("scope_tube", -length/2, length/2, r, M("GunMetalDark"), g, cz=cz, verts=28)  # DS hidden caps funding
+    cyl_x_open("scope_tube", -length/2, length/2, r, M("GunMetalDark"), g, cz=cz, verts=24)  # FR inner-ring seg24 funding -8
     # DW bell chhoti scope par aagay: front ring band bell slope ko
     # kaat raha tha (scallop) — bell band ke baad shuru, rear kinara
     # tube andar tuck (hollow/scallop dono khatam), tris wahi
@@ -32,7 +32,7 @@ def build_scope(name, length, width, height):
                          (length/2 - 0.006, cz, r_obj, r_obj)],
            M("GunMetalDark"), g, seg=28, exp=0.98, caps="none")  # DS bell caps chhupay, sleeve funding
     cyl_x_open("scope_obj_ring", length/2 - 0.008, length/2, r_obj, M("GunBandTex"), g, cz=cz, verts=28)  # ED obj ring matte grey rim khatam, lens/glint nazar
-    cyl_x_open("scope_obj_sleeve", length/2 - 0.008, length/2, r_obj * 0.965, M("GunDetailDark"), g, cz=cz, verts=28)  # DS ring inner tunnel dark
+    cyl_x_open("scope_obj_sleeve", length/2 - 0.008, length/2, r_obj * 0.965, M("GunDetailDark"), g, cz=cz, verts=20)  # FR inner-ring seg24 funding -16, tunnel dark
     cyl_x_cap1("scope_lens_recess", length/2 - 0.006, length/2 - 0.002, r_obj * 0.88, M("GunDetailDark"), g, cz=cz, verts=28, cap_at="x2")  # DS sirf visible cap
     # DB objective convex lens (flat disc nahi), seg18 loft -4 tris,
     # front extent length/2-0.001 exact pehle jaisa

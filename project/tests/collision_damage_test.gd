@@ -97,62 +97,59 @@ func _run() -> void:
     check("overlap separation >=0.70m", sep >= 0.70, "dist=%.3f" % sep)
 
     # 2) separation cannot push a body through a wall
-    _place(_a, Vector3(-9.9, 0.1, 4))   # just outside warehouse west wall (x=-9.5)
-    _place(_b, Vector3(-10.1, 0.1, 4))
+    _place(_a, Vector3(-12.3, 0.1, 4))  # outside warehouse west wall x=-12.06
+    _place(_b, Vector3(-12.5, 0.1, 4))
     await _frames(3)
     for i in range(30):
         Player.separate_pair(_a, _b)
         await get_tree().physics_frame
-    check("separation respects wall", _a.global_position.x < -9.6,
+    check("separation respects wall", _a.global_position.x < -12.1,
         "a.x=%.3f" % _a.global_position.x)
 
     # 3) sprint into warehouse wall: solid, no clipping
-    _place(_a, Vector3(-12, 0.1, 4))
+    _place(_a, Vector3(-15, 0.1, 4))
     _place(_b, Vector3(30, 0.1, 20))
     await _frames(3)
     await _drive(_a, Vector3(6.6, 0, 0), 2.0)
-    # Child M warehouse rectangle: west wall face x=-9.5, sprint
-    # stops outside it, capsule radius ~0.36.
+    # GLB warehouse: west wall outer face x=-12.06, sprint stops
+    # outside it, capsule radius ~0.38.
     check("warehouse wall solid at sprint",
-        _a.global_position.x < -9.7 and _a.global_position.x > -10.4,
+        _a.global_position.x < -12.2 and _a.global_position.x > -12.9,
         "x=%.3f" % _a.global_position.x)
 
     # 4) sprint + jump into indoor container side
-    _place(_a, Vector3(-6, 0.1, -3.2))
+    _place(_a, Vector3(1.62, 0.1, 7.5))
     await _frames(3)
     _a.velocity.y = 5.0
-    await _drive(_a, Vector3(6.6, 0, 0), 1.5)
-    check("container solid (no enter)", _a.global_position.x < -3.2,
+    await _drive(_a, Vector3(0, 0, -6.6), 1.5)
+    check("container solid (no enter)", _a.global_position.z > 3.8,
         "pos=%s" % str(_a.global_position.round()))
 
-    # 5) log pile is solid (Child M west log pile, east face x=-22.7
-    # approached from the open centre lane)
-    _place(_a, Vector3(-20.0, 0.1, 6.0))
+    # 5) train solid (GLB west train east face, centre lane approach)
+    _place(_a, Vector3(-19.0, 0.1, 11.0))
     await _frames(3)
     await _drive(_a, Vector3(-4.3, 0, 0), 1.5)
-    check("log pile solid",
-        _a.global_position.x < -21.8 and _a.global_position.x > -22.8,
+    check("train solid",
+        _a.global_position.x < -19.4 and _a.global_position.x > -20.4,
         "x=%.3f" % _a.global_position.x)
 
-    # 6) boundary: sprint at the hexagon perimeter on the ground
-    # (v3.0 edge (4,-21)-(24,-14.5): 6.5x-20z=446 on the line,
-    # interior below it; capsule stop ~438 at radius 0.36)
-    _place(_a, Vector3(14, 0.1, -14))
+    # 6) boundary: sprint at the measured fence polygon on the
+    # ground (edge (26.2,-19.2)-(40.9,-12.9), outward drive)
+    _place(_a, Vector3(30, 0.1, -13))
     await _frames(3)
-    # drive into that edge (mostly outward normal (6.5,-20)/21;
-    # exact-normal drive clips a yard prop short of the wall)
-    await _drive(_a, Vector3(2.81, 0, -5.97), 2.0)
-    var edge_val := 6.5 * _a.global_position.x - 20.0 * _a.global_position.z
+    await _drive(_a, Vector3(2.6, 0, -6.05), 2.0)
     check("ground boundary holds",
-        edge_val < 445.0 and edge_val > 425.0,
-        "pos=%s edge=%.1f" % [str(_a.global_position.round()), edge_val])
+        _a.global_position.z < -14.5 and _a.global_position.z > -20.0
+        and _a.global_position.x < 41.0,
+        "pos=%s" % str(_a.global_position.round()))
 
     # 7) boundary from a roof: shed roof sprint-jump toward perimeter
-    _place(_a, Vector3(0, 3.2, 17))
+    _place(_a, Vector3(14, 5.8, 29.3))
     await _frames(3)
     _a.velocity.y = 5.0
     await _drive(_a, Vector3(0, 0, 6.6), 3.0)
-    check("roof boundary holds (no map exit)", _a.global_position.z < 23.1,
+    check("roof boundary holds (no map exit)",
+        _a.global_position.z < 36.0 and _a.global_position.z > 33.0,
         "pos=%s" % str(_a.global_position.round()))
 
     # 8) floor: drop from height lands on slab, never falls through
@@ -171,9 +168,9 @@ func _run() -> void:
     ceil_box.size = Vector3(3, 0.3, 3)
     ceil_shape.shape = ceil_box
     ceil_body.add_child(ceil_shape)
-    ceil_body.position = Vector3(-24, 1.45, 0)  # underside at 1.30 m
+    ceil_body.position = Vector3(-20, 1.45, -1)  # underside at 1.30 m
     world.add_child(ceil_body)
-    _place(_a, Vector3(-24, 0.1, 0))
+    _place(_a, Vector3(-20, 0.1, -1))
     _a.stance = "crouch"
     _a._apply_stance()
     await _frames(3)
@@ -191,10 +188,10 @@ func _run() -> void:
     # 10) prone capsule valid + crawl into wall stays out
     _a.stance = "prone"
     _a._apply_stance()
-    _place(_a, Vector3(-12, 0.1, 4))
+    _place(_a, Vector3(-15, 0.1, 4))
     await _frames(3)
     await _drive(_a, Vector3(1.3, 0, 0), 3.0)
-    check("prone wall solid", _a.global_position.x < -9.6,
+    check("prone wall solid", _a.global_position.x < -12.1,
         "x=%.3f y=%.3f" % [_a.global_position.x, _a.global_position.y])
     _a.stance = "stand"
     _a._apply_stance()
@@ -216,10 +213,8 @@ func _run() -> void:
     for team in [0, 1]:
         var pts: Array = info["spawns"][team]
         for i in range(pts.size()):
-            # v3.0 spawn strip: x=+-36.6 behind wall |x|=33.5,
-            # back boundary |x|=39, strip z +-12.5
-            if absf(pts[i].x) > 38.0 or absf(pts[i].x) < 33.5 \
-                    or absf(pts[i].z) > 12.5:
+            # GLB spawn buildings: inside the measured shell
+            if not info["hut_bounds"][team].has_point(pts[i]):
                 spawns_ok = false
             for j in range(i + 1, pts.size()):
                 if pts[i].distance_to(pts[j]) < 1.4:
@@ -227,36 +222,38 @@ func _run() -> void:
     check("spawn points in-bounds + spaced", spawns_ok)
 
 
-    # 13) AW climb: step crate -> indoor container roof. Scripted
-    # vault arc pehle container ke andar se guzarta tha (feet roof
-    # se neeche, xz wall ke paar). Sample har physics frame:
-    # footprint ke andar feet roof se neeche kabhi na hon.
+    # 13) climb: step crates -> indoor block roof (y3.31). Arc
+    # feet roof se neeche footprint ke andar kabhi na hon.
     _a.mode = "bot"
     _a.stance = "stand"
     _a._apply_stance(true)
     _a.set_physics_process(true)
-    _place(_a, Vector3(-4.0, 1.35, -3.2))  # step crate top (1.3)
+    _place(_a, Vector3(-5.92, 2.35, -4.24))  # tall step crate top 2.28
     await _frames(10)
-    var climb_started: bool = _a.try_vault(Vector3.RIGHT)
+    var climb_started: bool = _a.try_vault(
+        Vector3(0.946, 0, 0.326))
     var min_inside_y := 99.0
     var guard := 0
     while _a.is_vaulting() and guard < 120:
         await get_tree().physics_frame
         guard += 1
         var pp := _a.global_position
-        if pp.x > -3.03 and pp.x < 3.03 and pp.z > -4.42 and pp.z < -1.98:
+        var rel := pp - Vector3(-1.62, 0, -2.76)
+        var ax := rel.x * 0.946 + rel.z * 0.326
+        var perp := -rel.x * 0.326 + rel.z * 0.946
+        if ax > -3.5 and ax < 3.95 and absf(perp) < 1.3:
             min_inside_y = minf(min_inside_y, pp.y)
-    check("climb crate->container roof starts", climb_started)
-    check("climb arc never inside container", min_inside_y >= 2.5,
+    check("climb crate->block roof starts", climb_started)
+    check("climb arc never inside block", min_inside_y >= 3.0,
         "min_inside_y=%.2f" % min_inside_y)
-    check("climb lands on container roof",
-        _a.global_position.y > 2.5 and _a.global_position.y < 2.8,
+    check("climb lands on block roof",
+        _a.global_position.y > 3.1 and _a.global_position.y < 3.6,
         "pos=%s" % str(_a.global_position.round()))
 
-    # 14) AW ramp: west L ramp drive-up -- roof par pahunche, bar
+    # 14) ramp: west L ramp (36.85 deg) drive-up -- roof par pahunche, bar
     # footprint ke andar roof se neeche kabhi na ho
     _a.set_physics_process(false)
-    _place(_a, Vector3(-24.5, 0.1, -1.2))
+    _place(_a, Vector3(-34.5, 0.1, -6.14))
     await _frames(3)
     var ramp_max_y := 0.0
     var ramp_min_inside := 99.0
@@ -268,11 +265,11 @@ func _run() -> void:
         _a.move_and_slide()
         ramp_max_y = maxf(ramp_max_y, _a.global_position.y)
         var rp := _a.global_position
-        if rp.x > -20.3 and rp.x < -17.7 and rp.z > -6.75 and rp.z < -0.25:
+        if rp.x > -29.28 and rp.x < -26.68 and rp.z > -7.14 and rp.z < -5.14:
             ramp_min_inside = minf(ramp_min_inside, rp.y)
-    check("ramp drive reaches container roof", ramp_max_y > 2.4,
+    check("ramp drive reaches container roof", ramp_max_y > 3.0,
         "max_y=%.2f pos=%s" % [ramp_max_y, str(_a.global_position.round())])
-    check("ramp never inside container bar", ramp_min_inside >= 2.4,
+    check("ramp never inside container bar", ramp_min_inside >= 3.0,
         "min_inside_y=%.2f" % ramp_min_inside)
 
     print("[TEST] SUMMARY checks=", _checks, " failures=", _failures)

@@ -245,6 +245,20 @@ def detail_falcon():
                 (0.480, -0.186)], 0.027, 0.027)
     mag_detail([(0.454, -0.065), (0.456, -0.118), (0.467, -0.168),
                 (0.487, -0.214)], 0.0295, 0.031, "attach_ext_mag")
+    # GK mag spine host-mat segmented stiffener dono taraf body+ext
+    # (FU longshot usool; falcon mag plain grey wavy slab tha).
+    # 20 bevel-0 box = 240 tris, funding charging knob seg.
+    for sy in (0.0142, -0.0142):
+        for mx, mz in ((0.455, -0.088), (0.460, -0.128),
+                       (0.468, -0.162), (0.478, -0.190)):
+            box("mag_spine", mx, mz, 0.006, 0.026, 0.0025,
+                M("GunMagSteel"), "mag", cy=sy, bevel=0)
+    for sy in (0.0162, -0.0162):
+        for mx, mz in ((0.455, -0.090), (0.458, -0.128),
+                       (0.463, -0.162), (0.470, -0.192),
+                       (0.479, -0.214), (0.486, -0.228)):
+            box("mag_spine", mx, mz, 0.007, 0.028, 0.0025,
+                M("GunMagSteel"), "attach_ext_mag", cy=sy, bevel=0)
 
 JOBS = {"viper": (build_viper, detail_viper),
         "bear": (build_bear, detail_bear),

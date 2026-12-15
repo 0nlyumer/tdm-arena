@@ -104,8 +104,8 @@ def detail_marksman():
     for sy in (0.024, -0.024):
         screw(0.325, 0.008, sy); screw(0.465, 0.008, sy)
         panel(0.305, 0.488, -0.014, sy)            # receiver/stock line
-        cyl_y("crossbolt", 0.560, -0.030, 0.009, 0.004, MM(), cy=sy,
-              verts=14)                            # stock crossbolt disc
+        cyl_y("crossbolt", 0.560, -0.023, 0.009, 0.004, MM(), cy=sy,
+              verts=12)  # GG groove se oopar wood par; funding
         screw(0.625, -0.014, sy + (0.003 if sy > 0 else -0.003), 0.0035)
         screw(0.865, -0.010, sy + (0.003 if sy > 0 else -0.003), 0.0035)
         panel(0.520, 0.885, 0.020, sy * 0.82)      # handguard seam
@@ -118,7 +118,7 @@ def detail_marksman():
     box("extractor", 0.345, 0.028, 0.050, 0.006, 0.004, MM(), cy=-0.019)
     for i in range(3):
         cyl_x("shroud_rib", 0.272 + i * 0.008, 0.275 + i * 0.008, 0.021,
-              DK(), cz=0.014, verts=14)
+              DK(), cz=0.014, verts=12)  # GG funding
     # rear-sight graduation ticks + front hood screw
     for i in range(5):
         box("rs_tick", 0.492 + i * 0.009, 0.047 + i * 0.0015, 0.003, 0.003,
@@ -131,6 +131,15 @@ def detail_marksman():
     screw(0.004, -0.020, 0.014, 0.0035); screw(0.004, -0.105, 0.014, 0.0035)
     sling_stud(0.760, -0.058)
     turret_knurl(0.400, 0.079, "attach_scope_4x")
+    # FU floorplate spine: stamped longitudinal spine + transverse
+    # stiffeners dono taraf (flat grey strip read khatam). 10 bevel-0
+    # boxes = 120 tris, funding builder knob/disc seg.
+    for sy in (0.0195, -0.0195):
+        box("floor_spine", 0.423, -0.068, 0.068, 0.0035, 0.0025, MM(),  # FU host-mat, slot nahi
+            cy=sy, bevel=0)
+        for fx in (0.395, 0.414, 0.433, 0.452):
+            box("floor_rib", fx, -0.068, 0.003, 0.010, 0.0025, MM(),
+                cy=sy, bevel=0)
 
 # ================= TWIN (S686 over/under) =================
 def detail_twin():
@@ -166,8 +175,9 @@ def detail_longshot():
     pin(0.400, 0.005, 0.029, 0.0035)
     # CG recess/picatinny/vent_hole builder mein
     # cheek-riser screws + stock texture lines + thumbhole edge line
-    screw(0.060, 0.048, 0.027, 0.0035); screw(0.165, 0.048, 0.027, 0.0035)
-    screw(0.060, 0.048, -0.027, 0.0035); screw(0.165, 0.048, -0.027, 0.0035)
+    # GE cheek wheels (r 12mm) se clear screws
+    screw(0.100, 0.052, 0.027, 0.0035); screw(0.185, 0.046, 0.027, 0.0035)
+    screw(0.100, 0.052, -0.027, 0.0035); screw(0.185, 0.046, -0.027, 0.0035)
     # CG loft stock/forend par panel lines float karti theen — hata di
     # grip stipple/recess builder mein
     butt_ribs(0.001, -0.120, 0.030, 0.050, n=6)  # CG AABB lambai exact
@@ -190,6 +200,17 @@ def detail_longshot():
                 0.022, DK(), cy=sy, bevel=0.0003)
     muzzle_slots(1.196, 1.242, 0.023, cz=0.028)
     sling_stud(0.700, -0.068); sling_stud(0.120, -0.136)
+    # FU mag spine: segmented vertical stiffener dono taraf, body +
+    # ext (spine band edge_frac mag se aadha tha — plain spine).
+    # 20 bevel-0 boxes = 240 tris, funding builder seg trims.
+    for sy in (0.0172, -0.0172):
+        for i in range(4):
+            box("mag_spine", 0.511, -0.032 - i * 0.019, 0.006, 0.014,
+                0.0025, M("GunMagSteel"), "mag", cy=sy, bevel=0)  # FU host-mat
+    for sy in (0.0207, -0.0207):
+        for i in range(6):
+            box("mag_spine", 0.509, -0.040 - i * 0.021, 0.007, 0.016,
+                0.0025, M("GunMagSteel"), "attach_ext_mag", cy=sy, bevel=0)
     turret_knurl(0.470, 0.105, "attach_scope_8x", r=0.0155)
     for rx in (0.585, 0.610):  # objective bell rings
         cyl_x("obj_ring", rx, rx + 0.008, 0.0335, DK(),
@@ -363,12 +384,27 @@ def detail_crossbow():
     rail_grooves(0.300, 0.700, 0.042, 0.016)
     # CV: ribs grip centre par (cx 0.308 peechay tha, kinare spike
     # ban kar bahar nikaltay thay); w 0.034->0.030, rake grip lean jitna
-    grip_ribs(0.322, -0.045, -0.118, 0.018, rake=0.16, n=6, w=0.030)
+    grip_ribs(0.311, -0.048, -0.112, 0.0195, rake=0.16, n=6, w=0.017)  # GG ribs panel andar
     for i in range(4):
         box("quiver_rib", 0.210 + i * 0.060, -0.088, 0.008, 0.046, 0.056,
             DK(), "attach_quiver", bevel=0.0005)
     butt_ribs(0.001, -0.058, 0.018, 0.046)
     turret_knurl(0.420, 0.087, "attach_scope_4x")
+    # FU limb spine: top-face longitudinal spine har split limb par +
+    # transverse limb bands + fore-grip side spine (top view limb
+    # plain black paddle tha, edge_frac .011). 12 bevel-0 boxes =
+    # 144 tris, funding builder cam/hub/dampener seg.
+    for side in (-1, 1):
+        for lz in (0.069, 0.041):  # GE patli limb top face follow, root AABB 0.072 wahi
+            box("limb_spine", 0.730, lz, 0.012, 0.002, 0.200, M("GunLimb"),
+                cy=side * 0.185, bevel=0)  # GD taper centre follow
+        for ly, bsx, bx in ((0.120, 0.105, 0.733), (0.185, 0.095, 0.730),
+                            (0.250, 0.082, 0.726)):  # GD band chord taper
+            box("limb_band", bx, 0.052, bsx, 0.040, 0.006, M("GunLimb"),
+                cy=side * ly, bevel=0)
+    for sy in (0.0195, -0.0195):
+        box("fore_spine", 0.582, -0.052, 0.005, 0.070, 0.0025, M("GunPolymer"),
+            cy=sy, bevel=0)
 
 
 JOBS_OLD = {"marksman": (build_marksman, detail_marksman),

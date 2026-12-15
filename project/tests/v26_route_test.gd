@@ -1,7 +1,6 @@
 extends Node3D
-# Route/map validation (v2.6 exact-spot yard, v3.0.0 small spawn
-# strip + simple front wall + 3 exits): bot routes vs the measured
-# yard elements and the spawn wall. Head-height sphere sweep (r=0.34 at y=1.35, so low
+# Route/map validation (GLB rebuild 15 Dec): bot routes vs the
+# measured yard elements, spawn buildings and warehouse doors. Head-height sphere sweep (r=0.34 at y=1.35, so low
 # crouch cover the bots vault does not count) along every route
 # segment, both teams, all lanes + roof route, jittered samples;
 # waypoint + cover-point clearance; measured element centres occupied.
@@ -60,7 +59,7 @@ func _ready() -> void:
 	seed(26011)
 	for team in [0, 1]:
 		for lane in [0, 1, 2]:
-			_sweep(m._route_pts(team, m.ROUTE_LANES[lane], false),
+			_sweep(m._route_pts(team, m._lane_xz(team, lane), false),
 				"team%d lane%d" % [team, lane])
 			for s in range(6):
 				_sweep(m._make_route(team, lane, "support"),
@@ -83,7 +82,7 @@ func _ready() -> void:
 	var wp_bad := ""
 	for team in [0, 1]:
 		for lane in [0, 1, 2]:
-			for p in m._route_pts(team, m.ROUTE_LANES[lane], false):
+			for p in m._route_pts(team, m._lane_xz(team, lane), false):
 				if _blocked(Vector3(p.x, 1.55, p.z)):
 					wp_bad = "team%d lane%d %s" % [team, lane, str(p)]
 	check("all waypoints clear", wp_bad == "", wp_bad)
@@ -93,52 +92,62 @@ func _ready() -> void:
 		if _blocked(Vector3(c.x, 1.55, c.z)):
 			cov_bad += " " + str(c)
 	check("cover points clear", cov_bad == "", cov_bad)
-	# Child M reference element centres are occupied at cover height
-	for spec in [[-19.0, -3.5], [-16.0, -1.2], [-24.5, 6.0],
-			[-14.5, 7.5], [16.0, -7.5], [20.5, 1.5], [23.0, 5.0],
-			[18.5, 10.5], [3.0, -12.5], [-4.5, 12.5], [-26.0, -10.5],
-			[29.5, 6.0], [-12.07, -14.17]]:
+	# GLB element centres are occupied at cover height
+	for spec in [[-22.86, 6.76], [25.34, -8.03], [-27.98, -10.05],
+			[28.49, 7.53], [-17.61, -19.18], [19.90, 18.14],
+			[-24.27, -6.25], [24.64, 3.85], [-32.63, 6.18],
+			[36.57, -7.13], [-11.78, -25.73], [14.51, 25.10],
+			[-5.73, 18.92], [8.09, -19.27], [37.22, 16.02],
+			[-13.50, 8.25], [13.35, -7.85], [-5.20, -13.64],
+			[5.79, 13.62]]:
 		var pos := Vector3(spec[0], 1.35, spec[1])
-		check("element at reference (%.1f,%.1f)" % [pos.x, pos.z],
+		check("element at GLB (%.1f,%.1f)" % [pos.x, pos.z],
 			_blocked(pos))
-	# warehouse rectangle: N/S walls at z=+-5.5, open yard beyond
-	check("warehouse north wall solid", _blocked(Vector3(4, 1.55, -5.5)))
-	check("yard open north of warehouse", not _blocked(Vector3(-1, 1.55, -9.0)))
-	check("warehouse east wall solid", _blocked(Vector3(9.5, 1.55, 3)))
-	# v3.0.0 spawn strip: small + simple wall + exactly 3 exits.
-	# Wall segments solid, centre gap + both end passages clear,
-	# spawns inside the 5.5 m strip, bounds match the strip.
-	for sx in [1.0, -1.0]:
-		for wz in [-6.25, 6.25]:
-			check("spawn wall solid (%.0f,%.1f)" % [sx * 33.5, wz],
-				_blocked(Vector3(sx * 33.5, 1.55, wz)))
-		for ez in [-11.8, 0.0, 11.8]:
-			check("spawn exit clear (%.0f,%.1f)" % [sx * 33.5, ez],
-				not _blocked(Vector3(sx * 33.5, 1.55, ez)))
+	# warehouse 24.11x21.46: walls solid, 6 doors clear, centre open
+	check("warehouse north wall solid", _blocked(Vector3(4, 1.55, -10.555)))
+	check("yard open north of warehouse", not _blocked(Vector3(-1, 1.55, -14.0)))
+	check("warehouse east wall solid", _blocked(Vector3(11.885, 1.55, 3)))
+	check("warehouse east door clear", not _blocked(Vector3(11.885, 1.55, 0)))
+	check("warehouse west side door clear",
+		not _blocked(Vector3(-11.885, 1.55, -7.49)))
+	check("warehouse east side door clear",
+		not _blocked(Vector3(11.885, 1.55, 7.48)))
+	check("warehouse side doors clear",
+		not _blocked(Vector3(0, 1.55, -10.555))
+		and not _blocked(Vector3(0, 1.55, 10.555)))
+	check("indoor block solid", _blocked(Vector3(1.62, 1.55, 2.76)))
+	check("centre LMG head clear", not _blocked(Vector3(0, 1.55, 0)))
+	# spawn buildings: front wall solid between 3 exits each
+	check("west spawn wall solid", _blocked(Vector3(-41.2, 1.55, -9.39)))
+	check("east spawn wall solid", _blocked(Vector3(45.19, 1.55, 6.24)))
+	for ez in [-13.89, -4.89, 4.11]:
+		check("west spawn exit clear z=%.2f" % ez,
+			not _blocked(Vector3(-41.2, 1.55, ez)))
+	for ez in [-7.26, 1.74, 10.74]:
+		check("east spawn exit clear z=%.2f" % ez,
+			not _blocked(Vector3(45.19, 1.55, ez)))
 	for team in [0, 1]:
-		var strip_ok := true
+		var inside_ok := true
 		for sp in info["spawns"][team]:
-			if absf(sp.x) < 33.5 or absf(sp.x) > 39.0 or absf(sp.z) > 12.5:
-				strip_ok = false
+			if not info["hut_bounds"][team].has_point(sp):
+				inside_ok = false
 			if _blocked(Vector3(sp.x, 1.55, sp.z)):
-				strip_ok = false
-		check("team%d spawns in open strip" % team, strip_ok)
+				inside_ok = false
+		check("team%d spawns inside building" % team, inside_ok)
 		var b: AABB = info["hut_bounds"][team]
-		check("team%d strip bounds 5.5 deep" % team,
-			absf(b.size.x - 5.5) < 0.01 and absf(b.size.z - 25.0) < 0.01,
-			str(b))
-	# open ground in front of the wall: no joined element within
-	# 5 m of the wall on the centre line (container edge is 6.8 m)
-	for sx in [1.0, -1.0]:
-		check("open gap in front of spawn wall x=%.0f" % sx,
-			not _blocked(Vector3(sx * 30.0, 1.55, 0.0)))
+		check("team%d building bounds 11.48x28.48" % team,
+			absf(b.size.x - 11.48) < 0.01
+			and absf(b.size.z - 28.48) < 0.01, str(b))
+	# solid border on the measured fence polygon
+	check("border wall solid north", _blocked(Vector3(-3, 1.55, 28.8)))
+	check("border wall solid south", _blocked(Vector3(4, 1.55, -31.0)))
 	# roof route raised tail sits over the indoor container
 	var roof: Array = m._make_roof_route(0, 2)
 	var tail: Vector3 = roof[roof.size() - 1]
 	var q := PhysicsRayQueryParameters3D.create(
 		tail + Vector3(0, 2.0, 0), tail + Vector3(0, -1.0, 0), 1)
 	var hit := _space.intersect_ray(q)
-	check("roof spot over container roof",
+	check("roof spot over indoor block roof",
 		not hit.is_empty() and hit["position"].y > 2.3,
 		"hit_y=%.2f" % (hit["position"].y if not hit.is_empty() else -1.0))
 	print("[V26R] SUMMARY checks=", _checks, " failures=", _failures)

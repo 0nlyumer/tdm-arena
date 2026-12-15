@@ -704,50 +704,54 @@ func _physics_process(_delta: float) -> void:
     if is_authority():
         for p in players:
             if p.alive and p.mode != "remote" and (p.global_position.y < -3.0
-                    or absf(p.global_position.x) > 41.0
-                    or absf(p.global_position.z) > 25.0):
+                    or p.global_position.x < -52.0 or p.global_position.x > 56.0
+                    or absf(p.global_position.z) > 38.0):
                 print("[MATCH] boundary rescue ", p.pname, " from ", p.global_position)
                 p.global_position = _pick_spawn(p.team)
                 p.velocity = Vector3.ZERO
 
-## Child M bot routes for the reference-picture layout (12 Dec):
-## spawn wall |x|=33.5, THREE exits (centre gap + around the wall
-## ends z=+-11.8), canopies behind the wall. Lane 0 = north flank
-## (square block / angled block / pergola NW / diagonal N / train
-## NE), lane 1 = centre (north of the west log pile, south of the
-## west L leg, through the warehouse, north of the east L bar),
-## lane 2 = south flank (train W / diagonal S / log pile S /
-## pergola SE / open frame). Authored team-0 frame, rotated
-## (-x,-z) for team 1; the pictured layout is near-rotational and
-## every segment was swept both ways (tests/v26_route_test.gd).
+## GLB-rebuild bot routes (15 Dec): spawn buildings west
+## (-44.38,-4.89) / east (+48.37,+1.74), 3 exits each, warehouse
+## doors 5.59 m. Lane 0 = z- flank (L bar north, flank container,
+## warehouse north, diagonal N, train E north), lane 1 = centre
+## (spawn-exit containers, L legs, warehouse through, LMG),
+## lane 2 = z+ flank (train W, diagonal S, side fin, diagonal
+## 0267 E, flank container E, block E). Authored west->east;
+## team 1 runs the same swept path reversed (asymmetry kept in
+## the geometry, routes stay clear both ways -- route test).
 const ROUTE_LANES := [
-    [[-38.0, -11.8], [-32.0, -11.8], [-29.0, -14.2], [-23.0, -14.8],
-     [-18.0, -14.6], [-13.0, -12.6], [-7.0, -11.2], [-1.0, -9.0],
-     [6.0, -9.4], [9.0, -11.5], [13.0, -13.8], [19.0, -13.5],
-     [24.0, -12.0], [29.0, -12.2], [32.0, -11.8]],
-    # Child AO door funnel: [-12,0.6]->[-6,0] segment west door
-    # (gap z -1.2..1.2, posts inner |z|=1.11) ko z=0.875 par cross
-    # karta tha -- combat drift ke baad bot post/wall edge par phas
-    # jata, aur resume-route nearest-waypoint andar walay bot ko
-    # east wall ke paar [11,-0.6] bhej deta tha. Funnel points door
-    # centre se guzarte hain; placement/geometry untouched.
-    [[-36.6, 0.0], [-32.0, 0.0], [-27.0, 1.6], [-22.0, 1.8],
-     [-17.0, 1.4], [-12.0, 0.6], [-10.5, 0.0], [-8.0, 0.0],
-     [-6.0, 0.0], [0.0, 0.0], [6.0, 0.0], [8.0, 0.0], [10.5, 0.0],
-     [11.0, -0.6], [16.0, -1.4], [21.0, -1.7], [26.0, -1.4],
-     [29.0, -0.7], [32.0, 0.0]],
-    [[-38.0, 11.8], [-32.0, 11.8], [-28.0, 12.3], [-23.0, 13.8],
-     [-16.0, 15.2], [-10.0, 15.6], [-5.0, 16.6], [1.0, 15.4],
-     [7.0, 14.2], [12.0, 11.9], [17.0, 14.6], [22.0, 13.8],
-     [23.0, 14.2], [30.0, 13.6], [32.0, 11.8]],
+    [[-44.6, -6.5], [-42.6, -12.0], [-41.2, -13.89], [-39.5, -13.89],
+     [-36.0, -15.5], [-31.0, -17.0], [-26.0, -17.5], [-22.0, -16.0],
+     [-20.5, -12.5], [-14.0, -13.0], [-7.0, -18.8], [0.0, -19.8],
+     [5.0, -15.8], [12.0, -15.5], [19.0, -17.8], [27.0, -17.2],
+     [33.0, -14.0], [39.0, -12.2], [43.8, -7.26], [45.19, -7.26],
+     [47.0, -6.0]],
+    [[-44.6, -4.89], [-41.2, -4.89], [-39.0, -4.89], [-35.0, -4.5],
+     [-30.0, -2.35], [-23.5, -2.35], [-20.0, -1.8], [-15.0, -0.8],
+     [-13.5, 0.0], [-11.0, 0.0], [-6.0, 0.0], [-3.78, -1.3],
+     [0.0, 0.0], [3.78, 1.3], [6.0, 0.6], [11.0, 0.0],
+     [13.5, 0.0], [18.0, 0.8], [21.0, 0.4], [24.0, 0.1],
+     [26.8, -0.2], [30.0, -0.9], [34.0, -0.5], [37.0, 0.2],
+     [39.5, 0.9], [43.8, 1.74],
+     [45.19, 1.74], [47.0, 1.74]],
+    [[-44.6, 2.5], [-42.6, 4.11], [-41.2, 4.11], [-39.5, 4.11],
+     [-35.5, 11.5], [-31.0, 13.2], [-26.0, 15.5], [-20.0, 16.8],
+     [-14.0, 16.0], [-7.0, 15.0], [0.0, 15.2], [4.0, 18.8],
+     [9.0, 20.5], [15.0, 19.5], [16.5, 23.8], [23.0, 25.5],
+     [28.0, 20.0], [33.0, 13.0], [39.0, 11.5], [43.8, 10.74],
+     [45.19, 10.74], [47.0, 9.5]],
 ]
+
+func _lane_xz(team: int, lane: int) -> Array:
+    var xz: Array = ROUTE_LANES[lane].duplicate()
+    if team == 1:
+        xz.reverse()
+    return xz
 
 func _route_pts(team: int, xz: Array, jitter := true) -> Array:
     var pts: Array = []
     for i in range(xz.size()):
         var p := Vector3(float(xz[i][0]), 0.0, float(xz[i][1]))
-        if team == 1:
-            p = Vector3(-p.x, 0.0, -p.z)  # rotational twin
         if jitter and i >= 3 and i < xz.size() - 2:
             p += Vector3(randf_range(-0.3, 0.3), 0,
                 randf_range(-0.3, 0.3))
@@ -763,29 +767,24 @@ func _make_route(team: int, lane := -1, role := "",
     # and hold the sniper spot there instead of a ground lane
     if allow_roof and role == "sniper" and randf() < 0.55:
         return _make_roof_route(team, lane)
-    return _route_pts(team, ROUTE_LANES[lane])
+    return _route_pts(team, _lane_xz(team, lane))
 
-## Container-roof sniper route (v1.5, re-routed v2.6): free side exit
-## -> centre corridor -> warehouse door (z=0) -> step crate at
-## (+-4, +-3.2) -> indoor container roof (2.6 m) -> sniper spot facing
-## the enemy side. Raised waypoints carry their height so player.gd
-## probes climbs faster and dwells on the final spot. The bot vault
-## probe does the actual mantles; no teleporting.
+## Indoor-block roof sniper route: centre lane to the warehouse
+## door, step crate at the block end, mantle onto the tilted
+## indoor block roof (y3.31) and hold facing the enemy side.
+## Raised waypoints carry height; the vault probe does the climb.
 func _make_roof_route(team: int, lane: int) -> Array:
-    var sz := -1.0 if lane == 0 else (1.0 if lane == 2
-        else (1.0 if randf() < 0.5 else -1.0))
-    # v1.6 fix kept: enter through the door (z=0) and only then turn
-    # toward the step crate -- a diagonal across the warehouse wall
-    # stuck-jumped forever. v3.0: approach via the centre spawn exit,
-    # rounding the spawn-exit container end like lane 1.
-    var pts := _route_pts(team, [[-36.6, 0.0], [-32.0, 0.0],
-        [-27.0, 1.6], [-22.0, 1.8], [-17.0, 1.4], [-12.0, 0.6],
-        [-10.5, 0.0]], false)
-    var tail := [Vector3(-6.4, 0, 0), Vector3(-6.4, 0, sz * 3.2),
-        Vector3(-4.0, 1.3, sz * 3.2), Vector3(-1.8, 2.6, sz * 3.2),
-        Vector3(0.8, 2.62, sz * 3.2)]
+    var centre := _lane_xz(team, 1)
+    var cut := 10 if team == 0 else 11
+    var pts := _route_pts(team, centre.slice(0, cut), false)
+    var tail := [Vector3(-8.0, 0, -1.5), Vector3(-7.06, 1.68, -4.63),
+        Vector3(-5.92, 2.28, -4.24), Vector3(-4.6, 3.31, -3.75),
+        Vector3(-2.2, 3.33, -2.95)] \
+        if team == 0 else [Vector3(8.0, 0, 1.5),
+        Vector3(7.06, 1.68, 4.63), Vector3(5.92, 2.28, 4.24),
+        Vector3(4.6, 3.31, 3.75), Vector3(2.2, 3.33, 2.95)]
     for p in tail:
-        pts.append(Vector3(-p.x, p.y, -p.z) if team == 1 else p)
+        pts.append(p)
     return pts
 
 ## resume=true (v4.4 stuck recovery): trim the fresh route to the
@@ -806,15 +805,13 @@ func bot_new_route(bot: Player, resume := false, avoid_lane := -1) -> void:
     var returning := false
     if resume and bot.bot_lane >= 0 and bot.bot_lane < 3 \
             and bot.global_position.y <= 1.5:
-        var fin_arr: Array = ROUTE_LANES[bot.bot_lane][
-            ROUTE_LANES[bot.bot_lane].size() - 1]
+        var lane_xz := _lane_xz(bot.team, bot.bot_lane)
+        var fin_arr: Array = lane_xz[lane_xz.size() - 1]
         var fin := Vector3(float(fin_arr[0]), 0.0, float(fin_arr[1]))
-        if bot.team == 1:
-            fin = Vector3(-fin.x, 0.0, -fin.z)
         returning = Vector2(bot.global_position.x - fin.x,
             bot.global_position.z - fin.z).length() < 4.5
     if returning:
-        var rroute := _route_pts(bot.team, ROUTE_LANES[bot.bot_lane])
+        var rroute := _route_pts(bot.team, _lane_xz(bot.team, bot.bot_lane))
         rroute.reverse()
         bot.bot_init_route(rroute, bot._bot_skill, bot.bot_lane,
             bot.bot_role)
@@ -875,27 +872,24 @@ func bot_new_route(bot: Player, resume := false, avoid_lane := -1) -> void:
 ## doors/pillars, flank sheds, crouch crates). Returns the nearest point
 ## within 14 m that actually blocks the target's line of sight, else INF.
 const COVER_POINTS := [
-    # Child M reference layout cover (clear of geometry, swept in
-    # tests/v26_route_test.gd)
-    Vector3(-22.5, 0, -10.5), Vector3(-21.5, 0, -5.0),
-    Vector3(-16.0, 0, -4.5), Vector3(-13.0, 0, -10.0),
-    Vector3(-21.0, 0, 6.0), Vector3(-17.5, 0, 9.0),
-    Vector3(-10.5, 0, -13.5), Vector3(-4.5, 0, 9.5),
-    Vector3(-11.2, 0, 2.2), Vector3(26.0, 0, 8.5),
-    Vector3(28.0, 0, 3.0), Vector3(16.5, 0, 10.5),
-    Vector3(13.5, 0, 12.8), Vector3(7.0, 0, 14.0),
-    Vector3(-1.0, 0, -9.0), Vector3(12.5, 0, -7.0),
-    Vector3(25.0, 0, -1.8), Vector3(20.5, 0, -1.8),
-    # warehouse doors (19x11 rectangle, doors x=+-9.5 z=+-5.5)
-    Vector3(-11.0, 0, -2.5), Vector3(-11.0, 0, 2.5),
-    Vector3(11.0, 0, -2.5), Vector3(11.0, 0, 2.5),
-    Vector3(-2.5, 0, -7.5), Vector3(2.5, 0, -7.5),
-    Vector3(-2.5, 0, 7.5), Vector3(2.5, 0, 7.5),
-    # spawn-wall exit corners (three exits, both ends)
-    Vector3(-32.6, 0, -9.6), Vector3(32.6, 0, 9.6),
-    Vector3(-32.6, 0, 9.6), Vector3(32.6, 0, -9.6),
-    Vector3(-32.6, 0, 2.4), Vector3(32.6, 0, -2.4),
-    Vector3(-32.6, 0, -2.4), Vector3(32.6, 0, 2.4),
+    # GLB-rebuild cover (clear of geometry, swept in route test)
+    Vector3(-30.5, 0, -12.5), Vector3(-25.5, 0, -3.2),
+    Vector3(-20.5, 0, -16.5), Vector3(-35.5, 0, 0.5),
+    Vector3(-30.0, 0, 12.5), Vector3(-19.0, 0, 11.0),
+    Vector3(-14.5, 0, 12.0), Vector3(-7.0, 0, 13.5),
+    Vector3(-14.0, 0, -13.5), Vector3(-3.0, 0, -17.5),
+    Vector3(3.0, 0, -16.0), Vector3(30.5, 0, 13.5),
+    Vector3(20.0, 0, 11.0), Vector3(33.0, 0, -13.5),
+    Vector3(20.0, 0, -11.0), Vector3(27.0, 0, 14.5),
+    Vector3(35.0, 0, 12.0), Vector3(-6.0, 0, -28.5),
+    Vector3(11.57, 0, 25.5), Vector3(-36.5, 0, -9.0),
+    Vector3(-36.5, 0, 9.5), Vector3(40.5, 0, -11.0),
+    Vector3(40.5, 0, 13.0),
+    # warehouse doors (24.11x21.46, main + side doors)
+    Vector3(-14.5, 0, -2.5), Vector3(-14.5, 0, 2.5),
+    Vector3(14.5, 0, 2.5), Vector3(14.5, 0, -2.5),
+    Vector3(-3.5, 0, -13.0), Vector3(3.5, 0, -13.0),
+    Vector3(-3.5, 0, 13.0), Vector3(8.5, 0, 13.0),
 ]
 
 func bot_cover_point(bot: Player, target: Player) -> Vector3:

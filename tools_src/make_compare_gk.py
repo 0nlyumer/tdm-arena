@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""GK before=gi-after/after=gk-after wide compares: 13 guns +
+standalone + GE shape rows (crossbow top, marksman/longshot stock)."""
+from PIL import Image, ImageDraw
+S = "screenshots/"
+def load(n, w=960):
+    im = Image.open(S + n).convert("RGB")
+    return im.resize((w, int(im.height * w / im.width)))
+def grid(rows, out, label_h=30):
+    cols = max(len(r) for r in rows)
+    cw = max(load(n).width for r in rows for n, _ in r)
+    rh = [max(load(n).height for n, _ in r) + label_h for r in rows]
+    canvas = Image.new("RGB", (cw * cols, sum(rh)), (24, 24, 28))
+    d = ImageDraw.Draw(canvas); y = 0
+    for r, row in enumerate(rows):
+        x = 0
+        for n, lab in row:
+            canvas.paste(load(n), (x, y + label_h))
+            d.text((x + 10, y + 8), lab, fill=(255, 255, 255)); x += cw
+        y += rh[r]
+    canvas.save(S + out); print(out, canvas.size)
+for wid in ["viper","bear","wasp","falcon","marksman","longshot","buzzsaw","ridge","kite","hornet","pistol","pump","crossbow"]:
+    third = "grip" if wid == "crossbow" else "mag"
+    rows = [[(f"v88ew-gi-after-close-fitted-{wid}.png", f"before {wid} fitted close (GI)"),
+             (f"v88ew-gk-after-close-fitted-{wid}.png", f"after {wid} fitted close (GK)")],
+            [(f"v88ew-gi-after-close-{third}-{wid}.png", f"before {wid} {third}"),
+             (f"v88ew-gk-after-close-{third}-{wid}.png", f"after {wid} {third}")]]
+    if wid == "crossbow":
+        rows.append([(f"v88ew-gi-after-top-crossbow.png", "before crossbow top (GI)"),
+                     (f"v88ew-gk-after-top-crossbow.png", "after crossbow top (GK)")])
+    if wid in ("marksman", "longshot"):
+        rows.append([(f"v88ew-gi-after-close-stock-{wid}.png", f"before {wid} stock"),
+                     (f"v88ew-gk-after-close-stock-{wid}.png", f"after {wid} stock GK")])
+    grid(rows, f"v88ew-gk-compare-{wid}.png")
+grid([[(f"v88ew-gi-after-standalone-scope_8x-rear.png", "before 8x rear"),
+       (f"v88ew-gk-after-standalone-scope_8x-rear.png", "after 8x rear GK")],
+      [(f"v88ew-gi-after-standalone-scope_4x-extreme.png", "before 4x extreme"),
+       (f"v88ew-gk-after-standalone-scope_4x-extreme.png", "after 4x extreme unchanged")],
+      [(f"v88ew-gi-after-standalone-reddot-front.png", "before red_dot"),
+       (f"v88ew-gk-after-standalone-reddot-front.png", "after red_dot unchanged")],
+      [(f"v88ew-gi-after-standalone-extmag.png", "before ext_mag"),
+       (f"v88ew-gk-after-standalone-extmag.png", "after ext_mag unchanged")]],
+     "v88ew-gk-compare-standalone.png")

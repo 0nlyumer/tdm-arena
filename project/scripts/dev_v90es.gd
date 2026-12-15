@@ -1,0 +1,312 @@
+extends Node3D
+# Child ES: cloth geometry chars + rewear + height + lobby grip.
+# lobby grip (Char5 viper, CA parity). No sweep.
+# Run: xvfb-run -a tools/godot --path project res://scenes/dev_v90es.tscn \
+#   --resolution 1600x900 -- v90es-before chars|lobby
+const PreviewScript := preload("res://scripts/character_preview.gd")
+var _cam: Camera3D
+var _prefix := "v90es-before"
+var _mode := "chars"
+
+func _wait(s: float) -> void: await get_tree().create_timer(s).timeout
+
+func _shot(n: String) -> void:
+	_cam.current = true
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	print("[ES] shot ", n, " err=", img.save_png(
+		"res://../screenshots/" + _prefix + "-" + n + ".png"))
+
+func _stage() -> void:
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.58, 0.63, 0.70)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.74, 0.79, 0.85)
+	env.ambient_light_energy = 0.5
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.03
+	env.adjustment_contrast = 1.05
+	we.environment = env
+	add_child(we)
+	for spec in [[Vector3(-42, -32, 0), 1.5, Color(1, 0.95, 0.87), true],
+			[Vector3(-25, 130, 0), 0.55, Color(1, 0.86, 0.66), false],
+			[Vector3(-15, 45, 0), 0.22, Color(0.74, 0.82, 0.94), false]]:
+		var l := DirectionalLight3D.new()
+		l.rotation_degrees = spec[0]; l.light_energy = spec[1]
+		l.light_color = spec[2]; l.shadow_enabled = spec[3]
+		if spec[3]:
+			# DH: game shadow settings parity (environment_setup.gd
+			# sun bias 0.06/0.9) -- harness default bias tee par
+			# shadow-acne rib banata tha, game mein nahi hai
+			l.shadow_bias = 0.06
+			l.shadow_normal_bias = 0.9
+			l.directional_shadow_mode = \
+				DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+			l.directional_shadow_blend_splits = true
+			l.directional_shadow_max_distance = 80.0
+			l.directional_shadow_split_1 = 0.12
+			l.directional_shadow_split_2 = 0.32
+			l.directional_shadow_split_3 = 0.62
+		add_child(l)
+	var ground := MeshInstance3D.new()
+	var plane := PlaneMesh.new(); plane.size = Vector2(40, 40)
+	ground.mesh = plane
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color(0.42, 0.41, 0.39); gm.roughness = 0.95
+	ground.material_override = gm
+	add_child(ground)
+	_cam = Camera3D.new(); _cam.fov = 40.0
+	add_child(_cam)
+
+func _spawn(ch: int, extra := {}) -> Node3D:
+	var inst: Node3D = load(CharacterLook.model_path(ch)).instantiate()
+	inst.scale = Vector3.ONE * CharacterLook.model_scale(ch)
+	add_child(inst)
+	var look := {"character": ch, "helmet_style": "none",
+		"backpack_style": "none", "gloves_style": "none",
+		"mask_style": "none", "cap_style": "none", "vest_style": "none"}
+	for k in extra: look[k] = extra[k]
+	CharacterLook.apply(inst, "woodland", Color(0.35, 0.4, 0.3),
+		Color(0, 0, 0, 0), false, look)
+	for n in inst.find_children("*", "MeshInstance3D", true, false):
+		(n as MeshInstance3D).custom_aabb = AABB(
+			Vector3(-400, -400, -400), Vector3(800, 800, 800))
+	return inst
+
+func _pose(inst: Node3D, clip: String, phase: float) -> void:
+	CharacterLook.ensure_shared_anims(inst)
+	for n in inst.find_children("*", "AnimationPlayer", true, false):
+		var anim := n as AnimationPlayer
+		if anim.has_animation(clip):
+			anim.play(clip)
+			anim.seek(anim.get_animation(clip).length * phase, true)
+			anim.advance(0.0)
+			return
+
+func _skel_of(root: Node) -> Skeleton3D:
+	for n in root.find_children("*", "Skeleton3D", true, false):
+		return n
+	return null
+
+func _bone_w(skel: Skeleton3D, bn: String) -> Vector3:
+	var b := skel.find_bone(bn)
+	return (skel.global_transform * skel.get_bone_global_pose(b)).origin
+
+func _cam_at(pos: Vector3, look: Vector3, fov: float) -> void:
+	_cam.fov = fov
+	_cam.position = pos
+	_cam.look_at(look)
+
+func _ready() -> void:
+	seed(7505)
+	get_tree().create_timer(420.0).timeout.connect(func() -> void:
+		print("[ES] WATCHDOG"); get_tree().quit(9))
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 0: _prefix = args[0]
+	if args.size() > 1: _mode = args[1]
+	_stage()
+	if _mode == "chars":
+		await _run_chars()
+	else:
+		await _run_lobby()
+	print("[ES] DONE ", _mode)
+	get_tree().quit(0)
+
+func _run_chars() -> void:
+	for ch in [1, 5, 7, 8, 9]:
+		var inst := _spawn(ch)
+		await _wait(0.18)
+		_pose(inst, "idle", 0.25)
+		await _wait(0.12)
+		var lo := Vector3(9, 9, 9); var hi := Vector3(-9, -9, -9)
+		for n in inst.find_children("*", "MeshInstance3D", true, false):
+			var mi := n as MeshInstance3D
+			if not mi.visible or mi.mesh == null: continue
+			var ab: AABB = mi.global_transform * mi.get_aabb()
+			lo = lo.min(ab.position); hi = hi.max(ab.position + ab.size)
+		print("[ES] AABB char%d lo=%s hi=%s height=%.3f scale=%.3f" % [ch,
+			lo.snapped(Vector3.ONE * 0.001), hi.snapped(Vector3.ONE * 0.001),
+			hi.y - lo.y, CharacterLook.model_scale(ch)])
+		inst.rotation.y = -0.32
+		_cam_at(Vector3(0, 1.02, 3.15), Vector3(0, 0.88, 0), 38.0)
+		await _wait(0.10); await _shot("char%d-full" % ch)
+		inst.rotation.y = 0.0
+		await _wait(0.06); await _shot("char%d-front" % ch)
+		_cam_at(Vector3(0.06, 1.62, 1.02), Vector3(0, 1.55, 0), 26.0)
+		await _wait(0.08); await _shot("char%d-face" % ch)
+		_cam_at(Vector3(0, 1.30, 1.45), Vector3(0, 1.18, 0), 28.0)
+		await _wait(0.08); await _shot("char%d-chest" % ch)
+		_cam_at(Vector3(0, 0.55, 1.80), Vector3(0, 0.45, 0), 30.0)
+		await _wait(0.08); await _shot("char%d-legs" % ch)
+		inst.rotation.y = PI / 2.0
+		_cam_at(Vector3(0, 1.02, 3.15), Vector3(0, 0.88, 0), 38.0)
+		await _wait(0.08); await _shot("char%d-side" % ch)
+		inst.rotation.y = PI - 0.3
+		await _wait(0.08); await _shot("char%d-back" % ch)
+		inst.rotation.y = -0.25
+		await _wait(0.06)
+		var skel := _skel_of(inst)
+		var hw := _bone_w(skel, "mixamorig_RightHand")
+		_cam_at(hw + Vector3(-0.16, 0.10, 0.52), hw + Vector3(0, -0.05, 0), 26.0)
+		await _wait(0.08); await _shot("char%d-handR" % ch)
+		remove_child(inst); inst.free()
+		await _wait(0.08)
+		# rewearable proof per char (shirt/pants/boots recolours)
+		var inst2 := _spawn(ch, {"shirt_color": Color(0.55, 0.10, 0.14),
+			"pants_color": Color(0.08, 0.32, 0.34),
+			"boots_color": Color(0.62, 0.48, 0.30)})
+		await _wait(0.18)
+		_pose(inst2, "idle", 0.25)
+		inst2.rotation.y = -0.32
+		_cam_at(Vector3(0, 1.02, 3.15), Vector3(0, 0.88, 0), 38.0)
+		await _wait(0.10); await _shot("char%d-rewear" % ch)
+		remove_child(inst2); inst2.free()
+		await _wait(0.08)
+	# height lineup 1-9
+	for ch in range(1, 10):
+		var inst: Node3D = load(CharacterLook.model_path(ch)).instantiate()
+		inst.scale = Vector3.ONE * CharacterLook.model_scale(ch)
+		inst.position = Vector3((ch - 5) * 0.62, 0, 0)
+		add_child(inst)
+		var look := {"character": ch, "helmet_style": "none",
+			"backpack_style": "none", "gloves_style": "none",
+			"mask_style": "none", "cap_style": "none", "vest_style": "none"}
+		CharacterLook.apply(inst, "woodland", Color(0.35, 0.4, 0.3),
+			Color(0, 0, 0, 0), false, look)
+		_pose(inst, "idle", 0.2)
+		await _wait(0.10)
+		var top := -9.0; var sole := 9.0
+		for n in inst.find_children("*", "MeshInstance3D", true, false):
+			var mi := n as MeshInstance3D
+			if not mi.visible or mi.mesh == null: continue
+			var ab: AABB = mi.global_transform * mi.get_aabb()
+			top = maxf(top, ab.position.y + ab.size.y)
+			sole = minf(sole, ab.position.y)
+		print("[ES] HEIGHT char%d scale=%.3f head_top=%.3f sole=%.3f" % [ch,
+			CharacterLook.model_scale(ch), top, sole])
+	_cam_at(Vector3(0, 1.15, 6.4), Vector3(0, 0.95, 0), 34.0)
+	await _wait(0.25)
+	await _shot("height-lineup")
+
+func _grip_line(preview: Node3D, skel: Skeleton3D, tag: String) -> void:
+	for side0 in ["Right", "Left"]:
+		var sh := _bone_w(skel, "mixamorig_" + side0 + "Arm")
+		var el := _bone_w(skel, "mixamorig_" + side0 + "ForeArm")
+		var wr := _bone_w(skel, "mixamorig_" + side0 + "Hand")
+		var mk := _bone_w(skel, "mixamorig_" + side0 + "HandMiddle1")
+		print("[ES] RIG %s %s upper=%.0fmm fore=%.0fmm wrist_knuckle=%.0fmm" % [tag, side0, sh.distance_to(el)*1000.0, el.distance_to(wr)*1000.0, wr.distance_to(mk)*1000.0])
+	var gb: Basis = preview._gun.global_transform.basis.orthonormalized()
+	var grip_pt: Vector3 = preview._gun.global_position \
+		- gb.y * 0.045 - gb.z * 0.010
+	var fore_w: Vector3 = preview._gun.global_transform \
+		* Vector3(0, Weapons.fore_y_off("viper"), -preview._gun_fore)
+	for side in ["Right", "Left"]:
+		var hb := (skel.global_transform.basis * skel.get_bone_global_pose(
+			skel.find_bone("mixamorig_" + side + "Hand")).basis).orthonormalized()
+		var wrist := _bone_w(skel, "mixamorig_" + side + "Hand")
+		var palm: Vector3 = wrist + hb.y * 0.052 + hb.z * 0.010
+		var apt: Vector3 = grip_pt if side == "Right" else fore_w
+		var line := ""
+		for finger in ["Index", "Middle", "Ring", "Pinky", "Thumb"]:
+			var pts: Array = []
+			for j in range(1, 4):
+				pts.append(_bone_w(skel, "mixamorig_" + side
+					+ "Hand" + finger + str(j)))
+			var tip: Vector3 = pts[2] + (pts[2] - pts[1]) * 0.85
+			var rel: Vector3 = tip - apt
+			var bend := rad_to_deg((pts[1] - pts[0]).normalized().angle_to(
+				(pts[2] - pts[1]).normalized()))
+			var axis_d: float = (rel - gb.y * rel.dot(gb.y)).length()
+			line += " %s=%.0fmm/%.0fdeg" % [finger.left(3), axis_d * 1000.0, bend]
+		print("[ES] GRIP %s %s palm=%.0fmm tips%s" % [tag, side,
+			palm.distance_to(apt) * 1000.0, line])
+
+func _run_lobby() -> void:
+	var had_save := FileAccess.file_exists(GS.SAVE_PATH)
+	var original := FileAccess.get_file_as_bytes(GS.SAVE_PATH) \
+		if had_save else PackedByteArray()
+	GS.settings["tutorial_seen"] = true
+	GS.settings["fpp"] = false
+	GS.settings["graphics_tier"] = "Balanced"
+	GS.settings["show_lobby_weapon"] = true
+	GS.profile["character"] = int(_mode.substr(5)) if _mode.length() > 5 else 5
+	GS.apply_graphics()
+	var preview := Node3D.new()
+	preview.set_script(PreviewScript)
+	GS.profile["loadout"] = {"primaries": ["viper"],
+		"pistol": "pistol", "melee": "pan"}
+	add_child(preview)
+	await _wait(0.9)
+	preview._build_gun("viper")
+	preview._idle_alt = true
+	preview._idle_timer = 999.0
+	preview._idle_next = 999.0
+	preview._idle_beh = ""
+	preview._sneeze_next = 99999.0
+	preview._relaxed_w = 1.0
+	await _wait(0.8)
+	var skel := _skel_of(preview)
+	_grip_line(preview, skel, "base")
+	var sw_min := 99.0; var rp_max := 0.0
+	var lp_max := 0.0; var lt_max := 0.0
+	for k in range(31):
+		preview._pose_t = k * 0.5
+		await _wait(0.07)
+		var h2 := _bone_w(skel, "mixamorig_Hips")
+		var n2 := _bone_w(skel, "mixamorig_Neck")
+		var mc := 99.0
+		for q in range(9):
+			var gp2: Vector3 = preview._gun.global_transform \
+				* Vector3(0, 0, lerpf(0.30, -preview._gun_fore - 0.15, q / 8.0))
+			var ab2 := n2 - h2
+			var tt2 := clampf((gp2 - h2).dot(ab2) / ab2.length_squared(), 0.0, 1.0)
+			mc = minf(mc, gp2.distance_to(h2 + ab2 * tt2))
+		sw_min = minf(sw_min, mc)
+		var gb2: Basis = preview._gun.global_transform.basis.orthonormalized()
+		var gp_pt: Vector3 = preview._gun.global_position \
+			- gb2.y * 0.045 - gb2.z * 0.010
+		var fw: Vector3 = preview._gun.global_transform \
+			* Vector3(0, Weapons.fore_y_off("viper"), -preview._gun_fore)
+		for side2 in ["Right", "Left"]:
+			var hb2 := (skel.global_transform.basis * skel.get_bone_global_pose(
+				skel.find_bone("mixamorig_" + side2 + "Hand")).basis).orthonormalized()
+			var palm2: Vector3 = _bone_w(skel, "mixamorig_" + side2 + "Hand") \
+				+ hb2.y * 0.052 + hb2.z * 0.010
+			if side2 == "Right":
+				rp_max = maxf(rp_max, palm2.distance_to(gp_pt))
+			else:
+				lp_max = maxf(lp_max, palm2.distance_to(fw))
+				var tp: Array = []
+				for j2 in range(1, 4):
+					tp.append(_bone_w(skel, "mixamorig_LeftHandThumb" + str(j2)))
+				var tip2: Vector3 = tp[2] + (tp[2] - tp[1]) * 0.85
+				var rel2: Vector3 = tip2 - fw
+				lt_max = maxf(lt_max,
+					(rel2 - gb2.y * rel2.dot(gb2.y)).length())
+	print("[ES] SWAYSUM clear_min=%.3f rpalm_max=%.0fmm lpalm_max=%.0fmm lthumb_axis_max=%.0fmm"
+		% [sw_min, rp_max * 1000.0, lp_max * 1000.0, lt_max * 1000.0])
+	preview._pose_t = 2.0
+	await _wait(0.3)
+	_grip_line(preview, skel, "final")
+	var grip_w: Vector3 = preview._gun.global_position
+	var fore_w: Vector3 = preview._gun.global_transform \
+		* Vector3(0, Weapons.fore_y_off("viper"), -preview._gun_fore)
+	_cam_at(Vector3(0.50, 1.36, 3.05), Vector3(0, 1.02, 0), 32.0)
+	await _wait(0.2); await _shot("lobby-full")
+	_cam_at(grip_w + Vector3(-0.42, 0.16, 0.62), grip_w, 28.0)
+	await _wait(0.2); await _shot("lobby-right")
+	_cam_at(fore_w + Vector3(-0.42, 0.16, 0.62), fore_w, 28.0)
+	await _wait(0.2); await _shot("lobby-left")
+	preview.queue_free()
+	await _wait(0.3)
+	if had_save:
+		var f := FileAccess.open(GS.SAVE_PATH, FileAccess.WRITE)
+		f.store_buffer(original)
+		f.close()
+	elif FileAccess.file_exists(GS.SAVE_PATH):
+		DirAccess.remove_absolute(
+			ProjectSettings.globalize_path(GS.SAVE_PATH))

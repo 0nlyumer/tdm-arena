@@ -1,5 +1,5 @@
 extends Control
-# Minimap: v2.4 hexagon arena outline + v2.7 exact-spot yard icons
+# Minimap: GLB-rebuild arena outline + exact-spot yard icons
 # (audited 1:1 vs map_builder centres/sizes/yaws; minimap rotation
 # sign is the negative of world yaw because _map keeps +z down-screen)
 # + own-team dots,
@@ -7,10 +7,16 @@ extends Control
 
 # Child AC: static geometry/colours were re-allocated on every 20 Hz
 # redraw; constants now (values unchanged, placement exact).
-const BOUNDARY := [Vector2(39, -12.5), Vector2(39, 12.5), Vector2(27, 16),
-	Vector2(10, 23), Vector2(-4, 21), Vector2(-24, 14.5), Vector2(-39, 12.5),
-	Vector2(-39, -12.5), Vector2(-27, -16), Vector2(-10, -23),
-	Vector2(4, -21), Vector2(24, -14.5)]
+const BOUNDARY := [
+	Vector2(-50.1, 9.4), Vector2(-50.1, -19.1), Vector2(-42.5, -21.5),
+	Vector2(-30.6, -23.2), Vector2(-13.0, -36.3), Vector2(1.0, -30.9),
+	Vector2(7.3, -31.0), Vector2(10.1, -29.1), Vector2(15.3, -25.5),
+	Vector2(26.2, -19.2), Vector2(40.9, -12.9), Vector2(50.1, -12.8),
+	Vector2(54.1, -12.5), Vector2(54.1, 16.0), Vector2(45.7, 17.2),
+	Vector2(31.6, 18.3), Vector2(26.7, 25.8), Vector2(14.0, 35.6),
+	Vector2(1.5, 28.8), Vector2(-7.6, 28.8), Vector2(-9.9, 26.9),
+	Vector2(-17.6, 21.8), Vector2(-28.9, 17.2), Vector2(-31.4, 15.5),
+	Vector2(-37.1, 13.4), Vector2(-42.9, 13.2), Vector2(-45.1, 11.1)]
 const CREAM := Color(0.85, 0.82, 0.72, 0.50)
 const SAGE := Color(0.55, 0.68, 0.55, 0.50)
 const RUST := Color(0.78, 0.52, 0.40, 0.50)
@@ -21,26 +27,26 @@ const WOOD := Color(0.85, 0.68, 0.40, 0.45)
 # array literal allocate karte thay. Placement exact waisa hi
 # (Child M reference-layout icons, map_builder _stage_yards).
 const ICONS := [
-	[Vector2(-26.0, -10.5), Vector2(4.6, 4.6), 0.0, CREAM],
-	[Vector2(-19.0, -3.5), Vector2(2.6, 6.5), 0.0, SAGE],
-	[Vector2(-16.0, -1.2), Vector2(5.5, 2.6), 0.0, RUST],
-	[Vector2(-15.5, -10.0), Vector2(2.6, 5.0), -0.44, SLATE],
-	[Vector2(-24.5, 6.0), Vector2(3.5, 7.0), 0.0, WOOD],
-	[Vector2(-14.5, 7.5), Vector2(2.6, 9.5), -0.31, SLATE],
-	[Vector2(-10.5, -17.5), Vector2(6.5, 5.0), -0.49, WOOD],
-	[Vector2(-4.5, 12.5), Vector2(6.0, 2.6), -0.56, SAGE],
-	[Vector2(16.0, -7.5), Vector2(2.6, 10.0), 0.49, RUST],
-	[Vector2(25.0, -6.8), Vector2(5.0, 4.2), 0.0, WOOD],
-	[Vector2(20.5, 1.5), Vector2(6.0, 2.6), 0.0, SLATE],
-	[Vector2(23.0, 5.0), Vector2(2.6, 6.5), 0.0, SAGE],
-	[Vector2(18.5, 10.5), Vector2(2.6, 6.0), 0.0, RUST],
-	[Vector2(13.5, 16.5), Vector2(7.0, 5.0), 0.38, WOOD],
-	[Vector2(7.0, 19.0), Vector2(4.4, 6.5), 0.0, WOOD],
-	[Vector2(29.5, 8.5), Vector2(5.0, 5.0), 0.0, CREAM],
-	[Vector2(3.0, -12.5), Vector2(6.0, 2.6), -0.56, SLATE],
+	[Vector2(-22.86, 6.76), Vector2(3.43, 13.86), -0.222, SLATE],
+	[Vector2(25.34, -8.03), Vector2(3.43, 13.86), -0.243, RUST],
+	[Vector2(-27.98, -10.05), Vector2(2.60, 10.24), 0.0, SAGE],
+	[Vector2(28.49, 7.53), Vector2(2.60, 10.24), 0.0, SAGE],
+	[Vector2(-17.61, -19.18), Vector2(2.60, 10.24), 0.0, SLATE],
+	[Vector2(19.90, 18.14), Vector2(2.60, 10.24), 0.0, SLATE],
+	[Vector2(-24.27, -6.25), Vector2(5.17, 2.60), 1.571, RUST],
+	[Vector2(24.64, 3.85), Vector2(5.17, 2.60), 1.571, RUST],
+	[Vector2(-32.63, 6.18), Vector2(3.00, 8.78), 0.0, SLATE],
+	[Vector2(36.57, -7.13), Vector2(3.00, 8.78), 0.0, SLATE],
+	[Vector2(-11.78, -25.73), Vector2(3.00, 8.78), 2.098, SAGE],
+	[Vector2(14.51, 25.10), Vector2(3.00, 8.78), 2.218, RUST],
+	[Vector2(-5.73, 18.92), Vector2(2.49, 6.14), 1.171, SLATE],
+	[Vector2(8.09, -19.27), Vector2(2.49, 6.14), 1.171, SAGE],
+	[Vector2(-9.30, -30.24), Vector2(6.53, 8.33), 0.506, WOOD],
+	[Vector2(11.57, 29.31), Vector2(6.53, 8.33), 0.625, WOOD],
+	[Vector2(37.22, 16.02), Vector2(3.35, 2.23), 1.571, CREAM],
 ]
-const DOORS := [Vector2(9.5, 0), Vector2(-9.5, 0), Vector2(0, 5.5),
-	Vector2(0, -5.5)]
+const DOORS := [Vector2(12.06, 0), Vector2(-12.06, 0), Vector2(0, 10.73),
+	Vector2(0, -10.73), Vector2(-12.06, -7.49), Vector2(12.06, 7.48)]
 
 var match_ref: Node = null
 var _poly_cache := PackedVector2Array()  # AK perf: boundary poly per size
@@ -71,31 +77,30 @@ func _draw() -> void:
 		draw_line(Vector2(size.x * i / 6.0, 0), Vector2(size.x * i / 6.0, size.y), Color(1, 1, 1, 0.05), 1.0)
 		draw_line(Vector2(0, size.y * i / 6.0), Vector2(size.x, size.y * i / 6.0), Color(1, 1, 1, 0.05), 1.0)
 	# lane hints (inside the hexagon at z=+-14, not full width)
-	for z in [-14.0, 14.0]:
-		draw_line(_map(Vector2(-22, z)), _map(Vector2(22, z)),
+	for z in [-19.0, 19.0]:
+		draw_line(_map(Vector2(-30, z)), _map(Vector2(30, z)),
 			Color(1, 1, 1, 0.10), 5.0)
 	# warehouse block (Child M reference rectangle 19x11) + spawn strips
-	draw_rect(Rect2(_map(Vector2(-9.5, -5.5)),
-		_map(Vector2(9.5, 5.5)) - _map(Vector2(-9.5, -5.5))),
+	draw_rect(Rect2(_map(Vector2(-12.06, -10.73)),
+		_map(Vector2(12.06, 10.73)) - _map(Vector2(-12.06, -10.73))),
 		Color(1, 1, 1, 0.18))
 	# indoor containers + centre LMG dot + 4 door gaps
-	for cz in [-3.2, 3.2]:
-		_draw_rot_rect(Vector2(0, cz), Vector2(6.06, 2.44), 0.0,
-			Color(1, 1, 1, 0.30))
+	_draw_rot_rect(Vector2(1.62, 2.76), Vector2(2.60, 7.90), 1.239,
+		Color(1, 1, 1, 0.30))
+	_draw_rot_rect(Vector2(-1.62, -2.76), Vector2(2.60, 7.90), 1.239,
+		Color(1, 1, 1, 0.30))
 	draw_circle(_map(Vector2.ZERO), 2.6, Color(0.98, 0.80, 0.25, 0.9))
 	for d in DOORS:
 		var dp := _map(d)
 		draw_rect(Rect2(dp - Vector2(2.2, 2.2), Vector2(4.4, 4.4)),
 			Color(0.06, 0.09, 0.11, 0.9))
-	# v3.0 spawn strips: 5.5 m deep behind the front wall x=+-33.5,
-	# wall drawn as two segments (centre gap = middle exit, the
-	# passages around its ends are the other two exits)
-	draw_rect(Rect2(_map(Vector2(-39, -12.5)), _map(Vector2(-33.5, 12.5)) - _map(Vector2(-39, -12.5))), Color(0.25, 0.55, 1.0, 0.30))
-	draw_rect(Rect2(_map(Vector2(33.5, -12.5)), _map(Vector2(39, 12.5)) - _map(Vector2(33.5, -12.5))), Color(1.0, 0.35, 0.30, 0.30))
-	for wx in [-33.5, 33.5]:
-		for seg in [[-11.0, -1.5], [1.5, 11.0]]:
-			draw_line(_map(Vector2(wx, seg[0])), _map(Vector2(wx, seg[1])),
-				Color(1, 1, 1, 0.75), 2.0)
+	# spawn buildings (GLB shells, east half longer)
+	draw_rect(Rect2(_map(Vector2(-50.12, -19.13)),
+		_map(Vector2(-38.64, 9.35)) - _map(Vector2(-50.12, -19.13))),
+		Color(0.25, 0.55, 1.0, 0.30))
+	draw_rect(Rect2(_map(Vector2(42.63, -12.50)),
+		_map(Vector2(54.11, 15.98)) - _map(Vector2(42.63, -12.50))),
+		Color(1.0, 0.35, 0.30, 0.30))
 	# Child AS: icon polys size-keyed cache se (placement exact)
 	if _icon_size != size:
 		_icon_size = size
@@ -170,7 +175,7 @@ func _draw() -> void:
 			draw_circle(pos, 3.5, col)
 
 func _map(world: Vector2) -> Vector2:
-	return Vector2((world.x + 39.0) / 78.0 * size.x, (world.y + 23.0) / 46.0 * size.y)
+	return Vector2((world.x + 52.0) / 108.0 * size.x, (world.y + 38.0) / 76.0 * size.y)
 
 const CORNERS := [Vector2(-0.5, -0.5), Vector2(0.5, -0.5),
 	Vector2(0.5, 0.5), Vector2(-0.5, 0.5)]

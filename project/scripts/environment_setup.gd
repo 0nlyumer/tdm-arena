@@ -273,11 +273,11 @@ func apply_settings() -> void:
     # the backdrop skyline/hills sit in haze instead of reading as flat
     # cut-outs; far end of the 72 m arena gets only a light veil.
     var cfg: Array = [
-        [0.65, 1024, 40.0, false, 0.0024, Sky.RADIANCE_SIZE_64, 0.23, 1.16, 1.0, 0.25],
-        [0.85, 2048, 45.0, false, 0.00135, Sky.RADIANCE_SIZE_128, 0.25, 1.26, 1.4, 0.22],  # v1.8 fog down: hills were fog-white cones
-        [1.00, 4096, 64.0, true, 0.0011, Sky.RADIANCE_SIZE_256, 0.26, 1.34, 1.7, 0.15],  # v5.7 shadow dist 80->64: arena is 72 m, far casters were redrawn for unreadable shadows
-        [1.00, 4096, 80.0, true, 0.0011, Sky.RADIANCE_SIZE_512, 0.27, 1.40, 2.0, 0.12],  # v5.7 shadow dist 100->80
-        [1.00, 4096, 90.0, true, 0.00095, Sky.RADIANCE_SIZE_512, 0.28, 1.45, 2.2, 0.12],  # v5.7 atlas 8192->4096 (4x shadow VRAM/bandwidth, blur 2.2 hides texel step) + dist 120->90
+        [0.65, 1024, 48.0, false, 0.0020, Sky.RADIANCE_SIZE_64, 0.23, 1.16, 1.0, 0.25],
+        [0.85, 2048, 56.0, false, 0.00115, Sky.RADIANCE_SIZE_128, 0.25, 1.26, 1.4, 0.22],  # v1.8 fog down: hills were fog-white cones
+        [1.00, 4096, 76.0, true, 0.00095, Sky.RADIANCE_SIZE_256, 0.26, 1.34, 1.7, 0.15],  # v5.7 shadow dist 80->64: arena is 72 m, far casters were redrawn for unreadable shadows
+        [1.00, 4096, 92.0, true, 0.00095, Sky.RADIANCE_SIZE_512, 0.27, 1.40, 2.0, 0.12],  # v5.7 shadow dist 100->80
+        [1.00, 4096, 104.0, true, 0.00085, Sky.RADIANCE_SIZE_512, 0.28, 1.45, 2.2, 0.12],  # v5.7 atlas 8192->4096 (4x shadow VRAM/bandwidth, blur 2.2 hides texel step) + dist 120->90
     ][ti]
 
     if vp:

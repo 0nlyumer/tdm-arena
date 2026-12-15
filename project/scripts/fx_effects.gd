@@ -501,13 +501,13 @@ static func surface_kind(hit: Dictionary) -> String:
 static func _ground_kind(pos: Vector3) -> String:
     # Depot Yard ground zones: asphalt lanes + warehouse/hut floors are
     # concrete, wall-edge strips grow grass, the open yard is dirt.
-    if absf(pos.z) > 20.3 or absf(pos.x) > 35.4:
+    if absf(pos.z) > 30.0 or pos.x < -46.0 or pos.x > 50.0:
         return "grass"
-    if absf(pos.x) < 8.4 and absf(pos.z) < 7.4:
+    if absf(pos.x) < 12.6 and absf(pos.z) < 11.2:
         return "concrete"  # warehouse floor
-    if absf(pos.x) > 26.0 and absf(pos.z) < 6.9:
-        return "concrete"  # spawn hut floor
-    for lane_z in [0.0, -14.0, 14.0]:
+    if pos.x < -38.6 or pos.x > 42.6:
+        return "concrete"  # spawn building floor
+    for lane_z in [0.0, -19.0, 19.0]:
         if absf(pos.z - lane_z) < 2.4:
             return "concrete"  # asphalt lane
     return "dirt"

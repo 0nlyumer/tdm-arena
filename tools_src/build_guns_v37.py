@@ -33,7 +33,7 @@ def scope(cx, rail_z, length, r_tube, r_obj, group):
     cz = rail_z + 0.032
     top = cz + r_tube + 0.018
     cyl_x_open("scope_tube", cx - length / 2, cx + length / 2, r_tube,
-          M("GunMetalDark"), group, cz=cz, verts=28)  # DS hidden caps funding
+          M("GunMetalDark"), group, cz=cz, verts=24)  # FR inner-ring seg24 funding -8
     loft_x("scope_obj", [(cx + length / 2 - 0.045, cz, r_tube * 0.99, r_tube * 0.99),  # DW bell rear tube andar tuck
                          (cx + length / 2 - 0.018, cz, r_obj * 0.92, r_obj * 0.92),
                          (cx + length / 2 + 0.002, cz, r_obj, r_obj)],
@@ -41,7 +41,7 @@ def scope(cx, rail_z, length, r_tube, r_obj, group):
     cyl_x_open("scope_obj_ring", cx + length / 2 + 0.002, cx + length / 2 + 0.008,
           r_obj, M("GunBandTex"), group, cz=cz, verts=28)  # EH obj ring textured matte grey rim khatam
     cyl_x_open("scope_obj_sleeve", cx + length / 2 + 0.002, cx + length / 2 + 0.008,
-          r_obj * 0.965, M("GunDetailDark"), group, cz=cz, verts=28)  # DS ring inner tunnel dark, stripes khatam
+          r_obj * 0.965, M("GunDetailDark"), group, cz=cz, verts=20)  # FR inner-ring seg24 funding -16, tunnel dark
     cyl_x_cap1("scope_lens_recess", cx + length / 2 + 0.004, cx + length / 2 + 0.009,
           r_obj * 0.88, M("GunDetailDark"), group, cz=cz, verts=28, cap_at="x2")  # DS sirf visible cap
     # DB objective convex lens, seg18 loft -4 tris, extent exact
@@ -116,23 +116,57 @@ def build_falcon():
     pin_domed(0.248, 0.030, 0.027, 0.009)
     box("stock_latch", 0.228, -0.018, 0.040, 0.013, 0.020, M("GunTanDark"), rot_y=0.2)
     # boxy monolithic upper receiver + lower (tan, dark controls)
-    box("upper", 0.475, 0.038, 0.455, 0.072, 0.056, M("GunTanLight"))
-    box("lower", 0.405, -0.018, 0.215, 0.062, 0.050, M("GunTan"))
+    # GO upper slab box -> tapered loft (rear/front patla, beech
+    # height/width exact, top rail seat exact)
+    # HR receiver-solid root cause: tan satah port par 28.0 flat thi,
+    # cavity floor 28.1 se gehra ja hi nahi sakta tha (lip se 2.9mm).
+    # Port range mein upper loft hw 28.0->26.2 machined dip (dono
+    # taraf symmetric, ramp 10mm), floor/carrier andar ja sakte hain.
+    # +4 station seg20 = +160 tris, funding barrel/brake/screw/stem.
+    loft_x("upper", [(0.248, 0.038, 0.030, 0.024),
+                     (0.300, 0.038, 0.036, 0.028),
+                     (0.415, 0.038, 0.036, 0.028),
+                     (0.425, 0.038, 0.036, 0.0254),
+                     (0.485, 0.038, 0.036, 0.0254),  # HU dip 26.2->25.4 floor/carrier aur gehra, station/tris/AABB wahi, boolean nahi
+                     (0.495, 0.038, 0.036, 0.028),
+                     (0.620, 0.038, 0.036, 0.028),
+                     (0.702, 0.038, 0.031, 0.025)],
+           M("GunTanLight"), seg=20, exp=0.50)  # GO tri exact
+    # GQ lower slab box -> tapered gol loft (beech height/width exact)
+    loft_x("lower", [(0.298, -0.018, 0.024, 0.021),
+                     (0.345, -0.018, 0.031, 0.025),
+                     (0.465, -0.018, 0.031, 0.025),
+                     (0.512, -0.018, 0.025, 0.022)],
+           M("GunTan"), seg=16, exp=0.50)  # GQ tri exact funding knob
     prism("magwell", [(0.410, -0.038), (0.492, -0.038), (0.500, -0.095),
                       (0.424, -0.098)], 0.042, M("GunTanDark"))
     # CC receiver recess dono taraf (bara tan slab khatam) + eject frame
     for sy in (0.0285, -0.0285):
-        recess_panel(0.345, 0.038, 0.150, 0.042, sy,
+        # HH2 hornet wala masla: panel x270-420 port (419-491) ke
+        # left hisay ko dhakta tha. Panel chhota, port clear.
+        recess_panel(0.325, 0.038, 0.110, 0.042, sy,
                      inner=M("GunTanDark"), frame=M("GunTanLight"))
     for sy in (0.0255, -0.0255):
         recess_panel(0.365, -0.018, 0.140, 0.038, sy,
                      inner=M("GunTanDark"), frame=M("GunTan"))
     recess_panel(0.455, 0.042, 0.080, 0.028, -0.0285,
-                 inner=M("GunDetailDark"), frame=M("GunTanDark"))
-    box("eject_port", 0.455, 0.042, 0.072, 0.021, 0.004, M("GunRubber"), cy=-0.029)
-    box("eject_bolt", 0.450, 0.042, 0.048, 0.012, 0.003,
-        M("GunBoltSilver"), cy=-0.030)
-    bolt_detail(0.450, 0.042, 0.048, 0.012, -0.030)  # CV wear/groove
+                 inner=M("GunDetailDark"), frame=M("GunTanDark"),
+                 open_port=True)  # GW
+    # HM tan band root cause: upper hw28.0 = carrier face 28.0 flush,
+    # cavity back outer 27.7 tan receiver face ke PEECHAY chhupa —
+    # carrier ke gird tan floor band (port tan_frac .404). Carrier
+    # 1.3mm bahar (face 29.3, lip 31 se recessed), back plate bahar
+    # (outer 28.6, receiver se agey, carrier se 0.7 peechay) — kaala
+    # cavity floor har taraf, AABB lip hi extent hai.
+    # HO depth: HM floor lip se sirf 2.4mm peechay thi. Floor outer
+    # 28.6->28.1 (tan receiver 28.0 se phir bhi agey), carrier face
+    # 29.3->28.4 (lip 31 se 2.6 recessed, floor se 0.3 agey).
+    # HR dip ke baad floor outer 28.1->26.7 (tan dip 26.2 se agey,
+    # lip 31 se 4.3 gehra), carrier face 28.4->27.1 (lip se 3.9).
+    eject_open(0.455, 0.042, 0.072, 0.024, -0.029, back_off=0.0046)  # HU floor outer 26.7->25.9 lip31 se 5.1 gehra (tan dip25.4 se agey plate dhakti hai)
+    # GK eject silver plate cover se proud thi (midgrey .574) — ab
+    # cover face se recessed, dark carrier steel, wear strip nahi.
+    bolt_flat(0.455, 0.042, 0.044, 0.0089, -0.0287)  # HU carrier face 27.1->26.7 lip se 4.3 gehra, floor se 0.8 agey
     decal("falcon_name", 0.345, 0.038, 0.125, 0.015, -0.0305, atlas="cb")  # selector se nahi chhupta
     decal("falcon_cal", 0.345, 0.038, 0.085, 0.013, 0.0305, atlas="cb")
     decal("serial", 0.465, -0.018, 0.070, 0.011, 0.0275, atlas="cb")
@@ -143,9 +177,9 @@ def build_falcon():
     box("mag_release", 0.498, -0.018, 0.018, 0.022, 0.009, M("GunMetalDark"), cy=-0.028)
     box("bolt_release", 0.405, 0.006, 0.014, 0.034, 0.007, M("GunMetalDark"), cy=-0.028)
     # large reciprocating charging-handle knob (side tell)
-    cyl_y("charging_stem", 0.585, 0.034, 0.007, 0.040, M("GunMetalDark"), cy=-0.040)
+    cyl_y("charging_stem", 0.585, 0.034, 0.007, 0.040, M("GunMetalDark"), cy=-0.040, verts=12)  # HR dip funding -12
     # CC gol charging knob (flat disc khatam)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=14,
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=13, ring_count=11,  # GQ lower loft funding -20
         radius=0.015, location=(0.585, -0.062, 0.034))
     knob = bpy.context.active_object; knob.name = "charging_knob"
     knob.scale = (1.0, 0.92, 1.0)
@@ -179,7 +213,7 @@ def build_falcon():
     picatinny(0.255, 0.725, 0.081, material=M("GunTanDark"))
     decal("rail_num", 0.490, 0.0825, 0.200, 0.007, -0.0175, atlas="cb")
     # barrel, gas block + tall flip front sight, rear flip sight, muzzle brake
-    cyl_x("barrel", 0.715, 0.862, 0.011, M("GunMetalDark"))
+    cyl_x("barrel", 0.715, 0.862, 0.011, M("GunMetalDark"), verts=17)  # HR dip funding -24
     box("gas_block", 0.745, 0.032, 0.036, 0.075, 0.036, M("GunMetalDark"))
     box("sight_front_base", 0.745, 0.074, 0.030, 0.014, 0.034, M("GunMetalDark"))
     box("sight_front_ear", 0.745, 0.096, 0.008, 0.034, 0.006, M("GunMetalDark"), cy=0.015)
@@ -191,16 +225,22 @@ def build_falcon():
     cyl_x("muzzle_brake", 0.855, 0.890, 0.016, M("GunMetalDark"))
     for i in range(3):
         cyl_x("brake_slot", 0.862 + i * 0.009, 0.866 + i * 0.009, 0.017,
-              M("GunMetalMid"), verts=18)
+              M("GunMetalMid"), verts=13)  # HR dip funding -60
     # upper receiver screw row + ejection cover + brass deflector
     for sy in (0.029, -0.029):
         for sx in (0.300, 0.410, 0.520, 0.630):
             cyl_y("upper_screw", sx, 0.058, 0.005, 0.004,
-                  M("GunMetalDark"), cy=sy, verts=10)
-    box("eject_cover", 0.455, 0.042, 0.084, 0.032, 0.003,
+                  M("GunMetalDark"), cy=sy, verts=8)  # HR dip funding -64
+    # HB measured: cover plate 78x26 outer -31 carrier face -30 ke
+    # SAAMNE thi — GX flat carrier pura dhaka, port khaali slab.
+    # Wahi box ab port ke oopar hinge rail strip, carrier khula.
+    box("eject_cover", 0.455, 0.0585, 0.078, 0.005, 0.003,
         M("GunTanDark"), cy=-0.0295)
-    prism("deflector", [(0.408, 0.028), (0.428, 0.056), (0.410, 0.058)],
-          0.008, M("GunTanDark"), cy=-0.028)
+    # HM deflector port ke left kinare (419) par overlap tha —
+    # peechay khiska, asal jagah port ke peechay hai, tris wahi
+    prism("deflector", [(0.388, 0.030), (0.408, 0.042), (0.406, 0.056),
+                        (0.388, 0.056)],
+          0.008, M("GunTanDark"), cy=-0.028, bevel=0)  # GO triangle fold khatam
     # gas regulator knob at gas block + barrel profile steps
     cyl_z("gas_reg", 0.745, 0.060, 0.076, 0.012, M("GunMetalMid"),
           verts=12)
@@ -248,34 +288,105 @@ def build_marksman():
     box("buttplate", 0.006, -0.062, 0.012, 0.140, 0.046, M("GunMetalDark"), rot_y=0.05)
     for sy in (0.0235, -0.0235):  # sling slot recess dono taraf
         recess_panel(0.150, -0.062, 0.042, 0.009, sy)
-    for sy in (0.0215, -0.0215):  # wrist checkering recess panels
-        recess_panel(0.285, -0.052, 0.055, 0.038, sy,
-                     inner=M("GunWalnut"), frame=M("GunBakelite"))
+    for sy in (0.0215, -0.0215):  # wrist checkering panels
+        # GD diamond pointed-end field (rectangular recess + ribs
+        # grille parhta tha); FU checker-inner/walnut-frame barqarar
+        # GG carve: flat checker plate (lum_sd 13.3) -> 3-strip depth
+        diamond_panel(0.285, -0.052, 0.072, 0.042, sy, carve=True,
+                      inner=M("GunWalnutChecker"))  # GX asal checker normal, walnut base
+    # GX wrist checker asal diagonal grooves: GW border+inner dono
+    # GunWalnutDark honay se carve strips dono layers par theen
+    # (160 tris); ab inner alag checker material, wohi tris groove
+    # geometry par (6 box/side = 144) + barrel seg wapas (16).
+    for sy in (0.0230, -0.0230):
+        for gx in (0.268, 0.285, 0.302):
+            for gr in (0.6, -0.6):
+                box("checker_groove", gx, -0.052, 0.018, 0.0012,
+                    0.0016, M("GunWalnutDark"), cy=sy, rot_y=gr,
+                    bevel=0)  # GX2 bare X laces thay, chhotay/naram
+    for sy in (0.0188, -0.0188):  # GD forend checkering dono taraf
+        diamond_panel(0.680, -0.038, 0.170, 0.028, sy, carve=True,
+                      inner=M("GunWalnutChecker"))  # GX checker normal
+    # GF forend grasping groove + handguard longitudinal groove:
+    # handguard/forend smooth tube tha (edge_frac 0.0273/0.0192),
+    # asal Kar98 forend par lambi finger groove hoti hai. Walnut-dark
+    # saaya, plate nahi. 2 hex prism (40) + 4 bevel-0 box (48) =
+    # 88 tris, funding bolt knob sphere seg neeche.
+    # GG groove nok-daar tha (tip height 21px vs centre 37px) — ab
+    # 12-pt capsule, gol blunt siron (asal finger groove). +24/side.
+    # GI groove flat dark plate thi (row lum 17 har row, concave
+    # shading zero) — ab walnut concave channel grid: kinare stock
+    # satah par, darmiyan 2mm gehra, siron par capsule taper.
+    # 10x3 grid=60 tris/side (prism 36 thi), funding hood/knob seg.
+    for sy in (0.0195, -0.0195):
+        _s = 1.0 if sy > 0 else -1.0
+        _verts, _faces = [], []
+        # GK tip light point (maxlum 181): taper sirf 4.5mm tha, tip
+        # face tez slant par roshni pakarta tha. Ab 12mm ellipse taper,
+        # nonuniform stations, kinara+depth dono stock satah mein fade.
+        for _j in range(4):
+            _t = -1.0 + 2.0 * _j / 3
+            for _off in (-0.039, -0.036, -0.031, -0.024, -0.014, 0.0,
+                         0.014, 0.024, 0.031, 0.036, 0.039):
+                _x = 0.5465 + _off
+                _dx = max(abs(_off) - 0.027, 0.0)
+                _fade = math.sqrt(max(1.0 - (_dx / 0.012) ** 2, 0.0))
+                _hh = 0.0045 * (0.18 + 0.82 * _fade)
+                _depth = (1.0 - _t * _t) * _fade
+                _verts.append((_x, sy + _s * (
+                    0.0008 * _fade - 0.0003 * (1.0 - _fade)
+                    - 0.0020 * _depth), -0.038 + _t * _hh))
+        for _j in range(3):
+            for _i in range(10):
+                _a = _j * 11 + _i
+                _b, _c, _d = _a + 1, _a + 11, _a + 12
+                _faces += [(_a, _b, _d), (_a, _d, _c)] if _s < 0 else \
+                          [(_a, _d, _b), (_a, _c, _d)]
+        _me = bpy.data.meshes.new("finger_groove")
+        _me.from_pydata(_verts, [], _faces); _me.update()
+        _o = bpy.data.objects.new("finger_groove", _me)
+        bpy.context.collection.objects.link(_o)
+        bpy.context.view_layer.objects.active = _o
+        finish(_o, M("GunWalnut"), "body", 0)  # GI concave walnut
+        box("hg_groove", 0.605, 0.006, 0.190, 0.0025, 0.0016,
+            M("GunWalnutGroove"), cy=sy * 0.965, bevel=0)
+        box("hg_groove", 0.795, 0.004, 0.170, 0.0025, 0.0016,
+            M("GunWalnutGroove"), cy=sy * 0.882, bevel=0)
     decal("marksman_name", 0.150, -0.030, 0.130, 0.016, -0.0245, atlas="cb")
     decal("marksman_cal", 0.150, -0.030, 0.085, 0.014, 0.0245, atlas="cb")
     # receiver + barrel (600 mm) + stepped muzzle
-    box("receiver", 0.395, 0.008, 0.190, 0.052, 0.046, M("GunMetalDark"))
+    # GO receiver slab box -> tapered gol loft (ends patlay, beech
+    # full height/width exact, top/bottom exact) silhouette asal
+    # bolt-rifle receiver jaisi, flat diwaar khatam.
+    loft_x("receiver", [(0.300, 0.008, 0.019, 0.019),
+                        (0.340, 0.008, 0.026, 0.023),
+                        (0.450, 0.008, 0.026, 0.023),
+                        (0.490, 0.008, 0.020, 0.020)],
+           M("GunMetalDark"), seg=18, exp=0.52)  # GO tri exact
     cyl_x("receiver_top", 0.305, 0.490, 0.020, M("GunMetalDark"),
-          cz=0.030, verts=18)  # BF gol top, slab nahi
+          cz=0.030, verts=18)  # GI seg wapas
     # BN: ejection port visible side par (pehle far side tha) +
     # receiver stamped panel dono taraf + soft cheek swell
     # CC eject recess frame visible -Y + receiver recess dono taraf
-    recess_panel(0.420, 0.016, 0.070, 0.022, -0.0235)
-    box("eject_port", 0.420, 0.016, 0.062, 0.016, 0.003,
-        M("GunRubber"), cy=-0.024, bevel=0.001)
-    box("eject_bolt", 0.415, 0.016, 0.044, 0.010, 0.003,
-        M("GunBoltSilver"), cy=-0.025)
-    bolt_detail(0.415, 0.016, 0.044, 0.010, -0.025)  # CV wear/groove
-    box("extractor", 0.442, 0.020, 0.012, 0.004, 0.003,
-        M("GunMetalMid"), cy=-0.0255, bevel=0.0005)
-    for sy in (0.0235, -0.0235):
-        recess_panel(0.395, -0.006, 0.150, 0.020, sy)
+    recess_panel(0.420, 0.016, 0.070, 0.022, -0.0235, open_port=True)  # GW
+    eject_open(0.420, 0.016, 0.062, 0.019, -0.024)  # GX port bara (open 9->15.8mm)
+    # GK eject silver plate (midgrey .505, recv .003): bolt port se
+    # proud + bright wear = safed rectangle. Ab chhota, port andar
+    # recessed, blued GunMetalMid, wear strip nahi. -12 funding neeche.
+    # GO flat bolt plate slot+plus parhti thi -> gol bolt body
+    # port andar recessed, curved satah par roshni gradient.
+    bolt_flat(0.420, 0.016, 0.040, 0.0068, -0.0250)  # GX flat carrier
+    box("extractor", 0.442, 0.019, 0.012, 0.004, 0.003,
+        M("GunMetalMid"), cy=-0.0225, bevel=0.0005)  # HB carrier recess saath
+    for sy in (0.0235, -0.0235):  # GO silver serial strip -> host dark
+        recess_panel(0.395, -0.006, 0.150, 0.020, sy,
+                     inner=M("GunMetalDark"), frame=M("GunMetalDark"))
     decal("serial", 0.395, -0.006, 0.075, 0.010, 0.0255, atlas="cb")
     for px in (0.330, 0.470):
         cyl_y("recv_pin", px, -0.006, 0.0035, 0.050, M("GunMetalMid"), verts=10)
-    cyl_x("receiver_ring", 0.465, 0.495, 0.026, M("GunMetalDark"), cz=0.012, verts=18)
-    cyl_x("barrel_rear", 0.480, 0.760, 0.0135, M("GunMetalDark"), cz=0.012)
-    cyl_x("barrel_front", 0.755, 1.095, 0.0095, M("GunMetalDark"), cz=0.012)  # AV blued, stepped
+    cyl_x("receiver_ring", 0.465, 0.495, 0.026, M("GunMetalDark"), cz=0.012, verts=18)  # GI4 exact
+    cyl_x("barrel_rear", 0.480, 0.760, 0.0135, M("GunMetalDark"), cz=0.012, verts=17)  # GI4 exact
+    cyl_x("barrel_front", 0.755, 1.095, 0.0095, M("GunMetalDark"), cz=0.012, verts=21)  # GX checker tri wapas
     cyl_x("muzzle", 1.088, 1.110, 0.013, M("GunMetalDark"), cz=0.012)
     # wood top handguard over most of the barrel
     loft_x("handguard", [(0.508, 0.014, 0.016, 0.018),
@@ -309,11 +420,13 @@ def build_marksman():
     box("bolt_shroud", 0.282, 0.014, 0.028, 0.040, 0.038, M("GunMetalDark"))
     cyl_y("bolt_stem", 0.330, 0.008, 0.006, 0.045, M("GunMetalMid"), cy=-0.038)
     cyl_z("bolt_drop", 0.330, -0.038, 0.006, 0.006, M("GunMetalMid"), cy=-0.058)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=14,
-                                         radius=0.0145, location=(0.330, -0.058, -0.042))
+    # GM bolt knob ball bara tha (29mm) — 23mm teardrop, AABB y
+    # extent wahi (-0.0693), stem tak pahuncha hua.
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=14, ring_count=9,  # GO tri exact
+                                         radius=0.0115, location=(0.330, -0.0601, -0.042))  # GM knob z extent wahi
     knob = bpy.context.active_object
     knob.name = "bolt_knob"
-    knob.scale = (1.05, 0.80, 0.95)
+    knob.scale = (1.32, 0.80, 1.02)  # GQ gol ball -> lamba teardrop, y/z extent andar
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     finish(knob, M("GunMetalMid"), "body", 0)  # CC gol flattened knob
     # tangent rear sight + hooded front sight
@@ -322,7 +435,7 @@ def build_marksman():
     box("fs_base", 1.035, 0.026, 0.034, 0.020, 0.028, M("GunMetalDark"))
     cyl_z("fs_post", 1.035, 0.030, 0.058, 0.003, M("GunMetalMid"))
     bpy.ops.mesh.primitive_torus_add(major_radius=0.013, minor_radius=0.0028,
-                                     major_segments=18, minor_segments=8,
+                                     major_segments=18, minor_segments=8,  # GM hood top AABB height wahi
                                      location=(1.035, 0, 0.048),
                                      rotation=(0, math.radians(90), 0))
     hood = bpy.context.active_object
@@ -332,11 +445,14 @@ def build_marksman():
                        (0.906, -0.046)], 0.044, M("GunMetalDark"))
     box("bayonet_lug", 0.945, -0.016, 0.045, 0.012, 0.014, M("GunMetalDark"))
     cyl_y("stock_disc", 0.185, -0.058, 0.011, 0.047, M("GunMetalDark"), verts=16)
-    cyl_y("disc_hole", 0.185, -0.058, 0.004, 0.049, M("GunRubber"), verts=10)
+    cyl_y("disc_hole", 0.185, -0.058, 0.004, 0.049, M("GunRubber"), verts=5)  # GM bevel funding -20
     # scope mounts on receiver (bases stay with body) + long slim 4x scope.
     # Extended mag is INTERNAL: no attach_ext_mag mesh at all.
-    for mx in (0.345, 0.455):
-        box("scope_base", mx, 0.040, 0.030, 0.014, 0.036, M("GunMetalDark"))
+    for mx in (0.345, 0.455):  # GW scope-base slab -> tapered loft
+        loft_x("scope_base", [(mx - 0.015, 0.040, 0.005, 0.014),
+                              (mx, 0.040, 0.007, 0.018),
+                              (mx + 0.015, 0.040, 0.005, 0.014)],
+               M("GunMetalDark"), seg=6, exp=0.5)  # GW tri funding
     scope(0.400, 0.047, 0.275, 0.016, 0.024, "attach_scope_4x")
     suppressor(1.082, 0.200, 0.018)
     # suppressor() builds around z=0; barrel line is z=0.012 — shift its parts
